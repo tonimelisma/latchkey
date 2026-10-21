@@ -50,6 +50,12 @@ code or decision that changes them. Never let them drift.
 ## Working with the maintainer
 
 - Plain, short language. Lead with the answer. Explain unavoidable jargon in a few words.
+- Never use internal labels with the maintainer (milestone codes like M1, task IDs like T015, requirement
+  IDs, command names like `make run`) without saying in words what they are. Questions especially
+  must make sense to someone who hasn't read the plan.
+- No manual work for the maintainer. Claude runs every test and check itself, scripted. Ask the maintainer only for
+  what only the owner can do (his accounts, his devices, approvals), keep it to the minimum, and say so
+  plainly up front.
 - the maintainer wants complete solutions, not partial matches. Say plainly when something falls short.
 
 ## the maintainer decides
