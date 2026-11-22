@@ -196,6 +196,9 @@ Bank A by Latchkey alone (the maintainer: "log in to bank yourself now", unlocke
 code asked) but answered "Safari's tabs changed": Bank A sent Claude's tab on to online.bank.com,
 and the check inside Safari just before each script accepted only a marked tab or an address
 Latchkey loaded. Now it also takes the address Latchkey's own survey just found the tab at.
+And a click that sends one of the owner's tabs to a page Latchkey can't surely tell is the same
+tab (Bank A's End, View All Statements) ran, but was answered "nothing was done to any tab"; it
+is now answered as done, with the tab dropped as before.
 Live check (0.8.175, Mac locked, 2026-11-21 00:54): groups logins, browser, files, shell: 51 of 51
 worked. A fresh Claude signed in to the-internet.herokuapp.com as tomsmith with the fixture's test
 sign-in (`logins-fixture.sh`); none of its 10 tool results held the password except the test
