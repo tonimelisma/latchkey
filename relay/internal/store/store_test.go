@@ -307,3 +307,6 @@ func TestAuditLog(t *testing.T) {
 	assert.Equal(t, store.OutcomeOffline, entries[0].Outcome)
 	assert.Equal(t, old.Duration, entries[1].Duration)
 }
+
+// The requirements this file's tests cite (docs/requirements/; script/process-check).
+// Validates: FR-1001, FR-1002

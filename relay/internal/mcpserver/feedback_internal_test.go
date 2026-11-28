@@ -11,7 +11,7 @@ import (
 )
 
 // A report lists the machines Claude named, or every online machine when it named none
-// (spec 014 FR-1412; Sam, 2026-11-24); never a machine's name.
+// (spec 014 FR-1412; decided 2026-11-24); never a machine's name.
 func TestReportMachines(t *testing.T) {
 	locked := true
 	mac := machine{
@@ -42,3 +42,6 @@ func TestReportMachines(t *testing.T) {
 		assert.NotContains(t, m.Kind+m.Version+m.System+m.Screen, "home-server", "never a machine's name")
 	}
 }
+
+// The requirements this file's tests cite (docs/requirements/; script/process-check).
+// Validates: FR-1412

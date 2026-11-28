@@ -263,3 +263,6 @@ func TestNoTraceStore(t *testing.T) {
 	res := call(t, cs, "battery_status")
 	assert.False(t, res.IsError)
 }
+
+// The requirements this file's tests cite (docs/requirements/; script/process-check).
+// Validates: FR-683

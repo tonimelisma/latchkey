@@ -4,7 +4,7 @@ import Testing
 @testable import Latchkey
 
 /// How each of the tools Claude sees reaches its operations. Their names, descriptions, annotations and input
-/// schemas aren't pinned by tests (Sam, 2026-11-26); this suite checks how the levels shape the tool list.
+/// schemas aren't pinned by tests (decided 2026-11-26); this suite checks how the levels shape the tool list.
 @Suite struct PublicToolsTests {
     /// At read-only levels only the tools that look are left, and a capability turned off has none.
     @MainActor @Test func readOnlyLevelsKeepOnlyLooking() {

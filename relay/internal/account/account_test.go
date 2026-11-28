@@ -1181,3 +1181,7 @@ func TestAccountPageAddToClaude(t *testing.T) {
 	assert.NotContains(t, page.body, `id="next-claude"`, "Claude has access: no next step")
 	assert.Equal(t, 1, strings.Count(page.body, `href="`+link+`"`), "the Claude section keeps its button")
 }
+
+// The requirements this file's tests cite (docs/requirements/; script/process-check).
+// Validates: FR-042a, FR-042b, FR-043, FR-045, FR-047, FR-047a, FR-048, FR-049a, FR-054, FR-082
+// Validates: FR-099, FR-659, FR-660, FR-699, FR-1001, FR-1012, FR-1602

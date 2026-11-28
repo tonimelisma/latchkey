@@ -520,3 +520,6 @@ func TestDeleteSucceedsWhileAnotherProcessWritesTheAccount(t *testing.T) {
 		assert.NoDirExists(t, filepath.Join(dir, id), "round %d", round)
 	}
 }
+
+// The requirements this file's tests cite (docs/requirements/; script/process-check).
+// Validates: FR-684, FR-687

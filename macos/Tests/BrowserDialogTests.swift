@@ -4,7 +4,7 @@ import WebKit
 
 @testable import Latchkey
 
-/// Spec 005 FR-432 (Sam, 2026-11-03: "Answer them, Claude can say OK"): a page's own dialogs
+/// Spec 005 FR-432 (decided 2026-11-03: "Answer them, Claude can say OK"): a page's own dialogs
 /// never make Claude wait. Latchkey's answers go into the page before each script; a page that
 /// already waits on a dialog is told within 2 s, and can be loaded over or closed.
 @Suite(.serialized) struct BrowserDialogTests {
@@ -165,3 +165,6 @@ import WebKit
         #expect(throws: ArgumentError.self) { try BrowserCapability.answer(.object(["confirm": .string("yes")])) }
     }
 }
+
+// The requirements this file's tests cite (docs/requirements/; script/process-check).
+// Validates: FR-432

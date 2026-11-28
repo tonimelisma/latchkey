@@ -279,3 +279,6 @@ func withoutBattery(s *agentproto.State) *agentproto.State {
 	s.HasBattery = &no
 	return s
 }
+
+// The requirements this file's tests cite (docs/requirements/; script/process-check).
+// Validates: FR-065a, FR-200, FR-671

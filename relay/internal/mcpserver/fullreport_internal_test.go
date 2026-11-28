@@ -96,3 +96,6 @@ func TestTakePrivate(t *testing.T) {
 	assert.NotContains(t, string(cleaned), "hunter2x")
 	assert.NotContains(t, string(cleaned), "sams-mbp")
 }
+
+// The requirements this file's tests cite (docs/requirements/; script/process-check).
+// Validates: FR-1448, FR-1450

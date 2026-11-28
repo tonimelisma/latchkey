@@ -127,3 +127,6 @@ import Testing
         #expect(SiteMatch.site(of: "android://abc@com.example") == nil)
     }
 }
+
+// The requirements this file's tests cite (docs/requirements/; script/process-check).
+// Validates: FR-1300, FR-1303, FR-1321

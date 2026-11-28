@@ -63,7 +63,7 @@ func TestMergedToolsOneKind(t *testing.T) {
 	assert.Nil(t, mergedTools(nil, true), "nothing paired: no tools at all, not even machines")
 }
 
-// Sam, 2026-10-31: one tool, with a part per kind of machine and the options only one kind has
+// decided 2026-10-31: one tool, with a part per kind of machine and the options only one kind has
 // marked as such (plan D2).
 func TestMergedToolsPerKindNotes(t *testing.T) {
 	macShell := shellTool("Runs a command in zsh, never as administrator.", map[string]any{
@@ -111,7 +111,7 @@ func TestMergedToolsPerKindNotes(t *testing.T) {
 
 	fp := props(t, files)
 	assert.Equal(t, []any{"write", "trash", "delete"}, fp["action"].(map[string]any)["enum"], "enum values united")
-	// Sam, 2026-11-24: latchkey_log offered "settings" to a Mac, which refused it; values only
+	// decided 2026-11-24: latchkey_log offered "settings" to a Mac, which refused it; values only
 	// some kinds take are named in the option's description.
 	assert.Equal(t, "(trash: Mac only; delete: Linux servers only)", fp["action"].(map[string]any)["description"],
 		"values one kind lacks are marked")

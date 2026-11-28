@@ -316,3 +316,6 @@ final class PageLoad: NSObject, WKNavigationDelegate {
                 == "https://user@en.wikipedia.org/wiki/A")
     }
 }
+
+// The requirements this file's tests cite (docs/requirements/; script/process-check).
+// Validates: FR-405, FR-406, FR-409, FR-410

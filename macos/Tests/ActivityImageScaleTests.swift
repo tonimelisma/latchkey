@@ -3,7 +3,7 @@ import Testing
 
 @testable import Latchkey
 
-/// A log like Sam's on 2026-10-27: a few hundred entries, about 19 MB, most of it screenshots
+/// A log like the maintainer's on 2026-10-27: a few hundred entries, about 19 MB, most of it screenshots
 /// in computer-control results. The Activity window must open at once (its first page off the
 /// main thread, the main thread doing only cheap work), and Export… must write the images too.
 @Suite(.serialized) struct ActivityImageScaleTests {

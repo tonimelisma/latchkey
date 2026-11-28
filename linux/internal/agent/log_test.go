@@ -112,3 +112,6 @@ func TestACallIsLoggedWhole(t *testing.T) {
 	assert.True(t, e.IsError)
 	assert.Equal(t, int64(1500), e.DurationMS)
 }
+
+// The requirements this file's tests cite (docs/requirements/; script/process-check).
+// Validates: FR-1052, FR-1053, FR-1056, FR-1057

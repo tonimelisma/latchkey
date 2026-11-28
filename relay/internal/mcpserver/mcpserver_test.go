@@ -532,3 +532,6 @@ func TestForgetGrantClosesOnlyThatGrantsSessions(t *testing.T) {
 	e.ms.ForgetGrant("usr_unknown", "grt_b")
 	assert.Equal(t, http.StatusOK, e.rawPost(b, pingBody).StatusCode)
 }
+
+// The requirements this file's tests cite (docs/requirements/; script/process-check).
+// Validates: FR-013, FR-022a, FR-061, FR-062, FR-065, FR-090, FR-191, FR-200, SC-03, SC-08

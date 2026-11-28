@@ -164,3 +164,6 @@ func TestAccountPageRemovesOneMachine(t *testing.T) {
 	r = b.form("/account/machines/remove", url.Values{"csrf": {"forged"}, "id": {mac.ID}})
 	assert.Equal(t, http.StatusForbidden, r.status)
 }
+
+// The requirements this file's tests cite (docs/requirements/; script/process-check).
+// Validates: FR-656, FR-1011, FR-1022

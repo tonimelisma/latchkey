@@ -179,3 +179,6 @@ func TestMachineNameAndKindFromHello(t *testing.T) {
 	}
 	assert.False(t, e.hub.Online(e.device.ID))
 }
+
+// The requirements this file's tests cite (docs/requirements/; script/process-check).
+// Validates: FR-1002, SC-1001, SC-1002, SC-1004

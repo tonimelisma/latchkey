@@ -492,3 +492,6 @@ func TestSecurityEmailsAreCappedPerAccount(t *testing.T) {
 	assert.Equal(t, "other@example.com", got[0].To)
 	assert.True(t, strings.HasPrefix(got[0].Subject, "An app was allowed"))
 }
+
+// The requirements this file's tests cite (docs/requirements/; script/process-check).
+// Validates: FR-696, FR-697, FR-699, FR-699a

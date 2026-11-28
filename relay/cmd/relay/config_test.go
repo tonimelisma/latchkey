@@ -174,3 +174,6 @@ func TestSMTPPasswordFromTheVault(t *testing.T) {
 		t.Fatal("started without the password")
 	}
 }
+
+// The requirements this file's tests cite (docs/requirements/; script/process-check).
+// Validates: FR-193, FR-907, FR-908

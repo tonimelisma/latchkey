@@ -46,3 +46,6 @@ import Testing
         #expect(empty.plainText.contains("no sign-ins yet"))
     }
 }
+
+// The requirements this file's tests cite (docs/requirements/; script/process-check).
+// Validates: FR-1320, FR-1326, FR-1340
