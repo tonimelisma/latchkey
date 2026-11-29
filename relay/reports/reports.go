@@ -215,17 +215,21 @@ func Shaped(sealed []byte) bool {
 // Hour is the proof of work's hour: the UTC hour, as text.
 func Hour(t time.Time) string { return t.UTC().Truncate(time.Hour).Format("2006-01-02T15Z") }
 
-func workHash(sealed []byte, hour string, nonce uint64) [32]byte {
+// workInput is what each try hashes (the contract, feedback-intake.md): the report's own SHA-256,
+// the hour, then 8 bytes for the nonce. The report is hashed once, here, not once per try: a 5 MB
+// report hashed a million times kept a small server's core busy for hours (2026-11-29).
+func workInput(sealed []byte, hour string) []byte {
 	body := sha256.Sum256(sealed)
-	var n [8]byte
-	binary.BigEndian.PutUint64(n[:], nonce)
-	h := sha256.New()
-	h.Write(body[:])
-	h.Write([]byte(hour))
-	h.Write(n[:])
-	var out [32]byte
-	copy(out[:], h.Sum(nil))
-	return out
+	in := make([]byte, 0, len(body)+len(hour)+8)
+	in = append(in, body[:]...)
+	in = append(in, hour...)
+	return append(in, make([]byte, 8)...)
+}
+
+// workHash hashes in with the nonce in its last 8 bytes.
+func workHash(in []byte, nonce uint64) [32]byte {
+	binary.BigEndian.PutUint64(in[len(in)-8:], nonce)
+	return sha256.Sum256(in)
 }
 
 func zeroBits(h [32]byte) int {
@@ -240,10 +244,12 @@ func zeroBits(h [32]byte) int {
 	return n
 }
 
-// Prove finds a nonce for the sealed report and the hour (a second of CPU, give or take).
+// Prove finds a nonce for the sealed report and the hour: one pass over the report, then about
+// 2^bitsNeeded hashes of 54 bytes (WorkBits: a second of CPU or less, whatever the report's size).
 func Prove(sealed []byte, hour string, bitsNeeded int) uint64 {
+	in := workInput(sealed, hour)
 	for nonce := uint64(0); ; nonce++ {
-		if zeroBits(workHash(sealed, hour, nonce)) >= bitsNeeded {
+		if zeroBits(workHash(in, nonce)) >= bitsNeeded {
 			return nonce
 		}
 	}
@@ -251,5 +257,5 @@ func Prove(sealed []byte, hour string, bitsNeeded int) uint64 {
 
 // Proven checks a proof of work.
 func Proven(sealed []byte, hour string, nonce uint64, bitsNeeded int) bool {
-	return zeroBits(workHash(sealed, hour, nonce)) >= bitsNeeded
+	return zeroBits(workHash(workInput(sealed, hour), nonce)) >= bitsNeeded
 }

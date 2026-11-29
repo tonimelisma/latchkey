@@ -1,6 +1,7 @@
 package reports_test
 
 import (
+	"crypto/sha256"
 	"strings"
 	"testing"
 	"time"
@@ -62,6 +63,40 @@ func TestProofOfWork(t *testing.T) {
 	assert.True(t, reports.Proven(sealed, hour, nonce, 12))
 	assert.False(t, reports.Proven([]byte("LKR1 other bytes"), hour, nonce, 12), "bound to the report")
 	assert.False(t, reports.Proven(sealed, "2026-11-23T06Z", nonce, 12), "bound to the hour")
+}
+
+// The proof is the contract's (docs/design/contracts/feedback-intake.md): SHA-256 of (SHA-256 of
+// the body, the hour, the nonce as 8 bytes big-endian). These nonces were found by the relay of
+// 2026-11-28, so relays and intakes of either side of a change keep accepting each other.
+// Validates: FR-1420
+func TestProofOfWorkKeepsTheContractsHash(t *testing.T) {
+	sealed := []byte("LKR1 a report as the contract hashes it")
+	assert.Equal(t, uint64(5119), reports.Prove(sealed, "2026-11-29T05Z", 12))
+	assert.Equal(t, uint64(163272), reports.Prove(sealed, "2026-11-29T05Z", 16))
+	assert.True(t, reports.Proven(sealed, "2026-11-29T05Z", 163272, 16))
+}
+
+// Regression 2026-11-29: the hosted relay used a whole core for hours while idle. Prove hashed the
+// whole sealed report again for every nonce it tried, so a 5 MB report cost about a million times
+// 5 MB of hashing: hours on a small server, the proof's hour gone before it was found, the intake
+// refusing it, and the next try starting over (FR-1414: the report was never delivered). The
+// report's own hash is taken once, so proving costs about one pass over the report whatever its
+// size; timed against that pass, so the test holds on a fast or a slow machine.
+// Validates: FR-1414
+func TestProvingALargeReportHashesItOnce(t *testing.T) {
+	sealed := append([]byte(reports.Magic), make([]byte, reports.MaxSealed-len(reports.Magic))...)
+	onePass := time.Duration(1<<63 - 1)
+	for range 3 {
+		start := time.Now()
+		_ = sha256.Sum256(sealed)
+		onePass = min(onePass, time.Since(start))
+	}
+	start := time.Now()
+	nonce := reports.Prove(sealed, "2026-11-29T05Z", 12) // about 4000 tries
+	took := time.Since(start)
+	require.True(t, reports.Proven(sealed, "2026-11-29T05Z", nonce, 12))
+	assert.Less(t, took, 20*onePass, "proving a %d-byte report took %s, one pass over it %s (nonce %d)",
+		len(sealed), took, onePass, nonce)
 }
 
 // The built-in developer key is a valid public key of this suite.
