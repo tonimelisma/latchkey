@@ -214,3 +214,4 @@ saying so. New decisions get the next number.
 | [0203](0203-problem-reports-build-fast-answer-in-bounded-time-and-keep-late-answers.md) | plan 014 D8 | Problem reports build fast, answer in bounded time, and keep late answers (amends 0164) |
 | [0206](0206-a-reports-chat-is-the-one-claudes-app-names-or-the-pages-claude-names.md) | problem reports 2026-11-29 | A report's chat is the one Claude's app names, or the pages Claude names |
 | [0207](0207-a-report-keeps-the-scripts-claude-ran.md) | problem reports 2026-11-29 | A report keeps the scripts Claude ran |
+| [0208](0208-a-safari-tab-keeps-latchkeys-mark-in-its-session-storage.md) | problem reports 2026-11-29 | A Safari tab keeps Latchkey's mark in its session storage |

@@ -85,13 +85,14 @@ import Testing
     }
 
     /// FR-429; security review 2026-10-29 (fourth round): a script of Claude's never opens the
-    /// allowance, so a script that sends the page elsewhere loses the tab, even on the same site.
+    /// allowance, so a script that sends the page to another site loses the tab. (On the same
+    /// site, since 2026-11-29, the tab's own process vouches for it: FR-429a.)
     // Validates: FR-429, FR-470
     @Test func aScriptThatGoesElsewhereLosesTheOwnersTab() async throws {
         let fake = FakeSafariTabs()
         let b = browser(fake)
         try await b.pick("10.2")
-        fake.scriptGoesTo = "https://news.example.com/next"
+        fake.scriptGoesTo = "https://news.example.org/next"
         // FR-470: the script runs as an async function, and the tab is seen gone while its
         // result is collected: said as run, with what to do.
         #expect(try await b.run("location.href = '/next'").hasPrefix("The script ran"))
@@ -147,9 +148,88 @@ import Testing
         let fake = FakeSafariTabs()
         let b = browser(fake)
         try await b.pick("10.2")
-        fake.clickThenElsewhere = "https://elsewhere.example.com/"
+        fake.clickThenElsewhere = "https://elsewhere.example.org/"
         await #expect(throws: SafariBrowser.Failure.goneAfterAction) { _ = try await b.click("e1") }
         #expect(BrowserCapability.explain(.goneAfterAction).hasPrefix("Done"))
+    }
+
+    /// Problem report of 2026-11-29: the owner's tab was lost after the site's own "Save & next"
+    /// (a form sent, then a redirect to another page of the site) and after a script's
+    /// location.reload(), though it was the same tab. Latchkey's mark is also in the tab's
+    /// session storage, which stays on one origin in that tab.
+    // Validates: FR-429a
+    @Test func theOwnersTabKeepsItsMarkOnItsOrigin() async throws {
+        let fake = FakeSafariTabs()
+        let b = browser(fake)
+        try await b.pick("10.2")
+        _ = try await b.read(offset: 0)
+        fake.clickThenElsewhere = "https://news.example.com/campaigns/7/design"
+        let page = try await b.click("e1")
+        #expect(page.url == "https://news.example.com/campaigns/7/design")
+        #expect(await b.working() == "10.2")
+        fake.scriptGoesTo = "https://news.example.com/campaigns/7/design"  // location.reload()
+        _ = try await b.run("location.reload()")
+        #expect(try await b.read(offset: 0).url == "https://news.example.com/campaigns/7/design")
+        #expect(await b.working() == "10.2", "still the tab Claude picked")
+        #expect(try await b.closeWorking() == "https://news.example.com/campaigns/7/design", "and closes")
+    }
+
+    /// Security review 2026-11-29 of FR-429a: copies of the session mark vouch for nothing. Two
+    /// tabs carrying it (a duplicated tab) lose the pick; a tab known only by it is never closed.
+    // Validates: FR-429a
+    @Test func copiesOfTheMarkAndClosingVouchForNothing() async throws {
+        let fake = FakeSafariTabs()
+        let b = browser(fake)
+        try await b.pick("10.2")
+        _ = try await b.read(offset: 0)
+        fake.ownerOpens("https://news.example.com/")
+        fake.windows[0].tabs[2].kept = fake.windows[0].tabs[1].kept  // the owner duplicated it
+        await #expect(throws: SafariBrowser.Failure.tabGone) { _ = try await b.read(offset: 0) }
+
+        let other = FakeSafariTabs()
+        let c = browser(other)
+        try await c.pick("10.2")
+        _ = try await c.read(offset: 0)
+        other.clickThenElsewhere = "https://news.example.com/next"
+        _ = try await c.click("e1")
+        let kept = other.windows[0].tabs[1].kept
+        other.windows[0].tabs[1].mark = nil  // the next page, without the page's own mark
+        other.windows[0].tabs[1].kept = kept
+        await #expect(throws: SafariBrowser.Failure.tabGone) { _ = try await c.closeWorking() }
+        #expect(other.ownerTabs.count == 2, "the tab stays open")
+
+        // Known only by the session mark while the window's tab count changed: lost.
+        let third = FakeSafariTabs()
+        let d = browser(third)
+        try await d.pick("10.2")
+        _ = try await d.read(offset: 0)
+        third.clickThenElsewhere = "https://news.example.com/next"
+        _ = try await d.click("e1")
+        let k = third.windows[0].tabs[1].kept
+        third.windows[0].tabs[1].mark = nil
+        third.windows[0].tabs[1].kept = k
+        third.ownerOpens("https://mail.example.com/new")
+        await #expect(throws: SafariBrowser.Failure.tabGone) { _ = try await d.read(offset: 0) }
+    }
+
+    /// FR-429a: what the tab's session storage can't vouch for is still left alone: the tab sent
+    /// to another origin, and another tab of the same site put in its place (a new tab has its own
+    /// session storage, empty).
+    // Validates: FR-429a
+    @Test func anotherOriginOrAnotherTabIsLeftAlone() async throws {
+        let fake = FakeSafariTabs()
+        let b = browser(fake)
+        try await b.pick("10.2")
+        _ = try await b.read(offset: 0)
+        fake.clickThenElsewhere = "https://elsewhere.example.org/"
+        await #expect(throws: SafariBrowser.Failure.goneAfterAction) { _ = try await b.click("e1") }
+
+        try await b.pick("10.1")
+        _ = try await b.read(offset: 0)
+        fake.windows[0].tabs[0] = FakeSafariTabs.FakeTab(
+            url: "https://mail.example.com/", title: "Owner's", owner: "owner")
+        await #expect(throws: SafariBrowser.Failure.tabGone) { _ = try await b.read(offset: 0) }
+        #expect(fake.windows[0].tabs[0].scriptsRun == 0, "the tab in its place ran nothing")
     }
 
     /// The sandbox's third run, 2026-11-26: a form sent in a Safari tab of Claude's own was

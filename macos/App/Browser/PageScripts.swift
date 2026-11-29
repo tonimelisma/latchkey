@@ -614,6 +614,13 @@ enum PageScripts {
     /// 2026-10-29). Installed once per page. `token` is hex.
     static func tabMark(_ token: String) -> String {
         "try { Object.defineProperty(window, '__latchkeyTab', { value: \(literal(token)), configurable: true }); } catch (e) {}\n"
+            // The tab's own session storage too, under the token itself (no name a site's
+            // scripts could tell Latchkey by): it stays through reloads and the site's own pages
+            // in that tab (one origin), and a new tab starts without it, even on the same site
+            // (problem report 2026-11-29: the owner's tab was lost after a site's "Save & next"
+            // and after location.reload(); a tab's WebContent process was measured and couldn't
+            // tell it apart, as Safari hands a closed tab's process to the next). ADR 0208.
+            + "try { window.sessionStorage.setItem(\(literal(token)), \(literal(token))); } catch (e) {}\n"
             + "try { if (window.navigation && !Object.getOwnPropertyDescriptor(window, '__latchkeyGoal')) { (function (nav) { "
             + "var goal = ''; nav.addEventListener('navigate', function (e) { try { goal = String(e.destination.url); } catch (x) {} }); "
             + "Object.defineProperty(window, '__latchkeyGoal', { get: function () { var g = goal; goal = ''; return g; }, configurable: false, enumerable: false }); "
@@ -656,8 +663,13 @@ enum PageScripts {
     }
 
     /// Whether a page carries Claude's mark: "yes" or "no", nothing else of the page.
+    /// "yes" for the page Latchkey marked; "kept" for a later page of its origin in that tab,
+    /// known by the tab's session storage, but never in a window a page opened (it starts with a
+    /// copy of its opener's; security review 2026-11-29); "no" otherwise.
     static func tabCheck(_ token: String) -> String {
-        "window.__latchkeyTab === \(literal(token)) ? 'yes' : 'no'"
+        "window.__latchkeyTab === \(literal(token)) ? 'yes' : ((function () { try { "
+            + "return !window.opener && window.sessionStorage.getItem(\(literal(token))) === \(literal(token)); "
+            + "} catch (e) { return false; } })() ? 'kept' : 'no')"
     }
 
     /// Whether Claude's script waits on something (`await`): it then runs as the body of an

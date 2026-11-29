@@ -24,8 +24,8 @@ final class TestPage {
         </body></html>
         """
 
-    func load(_ html: String = TestPage.html) async throws {
-        try await PageLoad.load(html, base: URL(string: "https://shop.example.com/")!, in: view)
+    func load(_ html: String = TestPage.html, base: URL = URL(string: "https://shop.example.com/")!) async throws {
+        try await PageLoad.load(html, base: base, in: view)
     }
 
     func run(_ js: String) async throws -> String {
