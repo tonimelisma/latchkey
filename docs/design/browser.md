@@ -71,7 +71,8 @@ Decision record: [ADR 0074](../adr/0074-real-mouse-and-keyboard-in-latchkeys-own
 ## D16. Each call's own limit and steps (FR-490 to FR-492, 2026-11-29)
 
 browser_look and browser_act run inside `BrowserCapability.bounded` (`Browser/BrowserCall.swift`):
-27 s on `CallLimit.clock`, then the call is cancelled and answered with the step chain still
+27 s from the call's arrival (its `CallSteps` clock, started in `RunningCalls.start`) on
+`CallLimit.clock`, then the call is cancelled and answered with the step chain still
 running and whether a step marked `acts` had begun. Steps come from `CallSteps`
 (`App/CallSteps.swift`), a task-local list `AppModel.handle` sets around every call: Safari's
 scripts are named in `SafariBrowser.call` (`Script.stepName`: tab survey, do JavaScript, tab pick,

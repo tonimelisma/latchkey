@@ -332,6 +332,32 @@ struct ActingAfterTheLimitTests {
     }
 }
 
+/// Sandbox check safari-busy-tab (2026-11-29): the limit counted from when the browser's work
+/// began fired at 28.8 s of the call, and the relay gave up at 30. It counts from the call's arrival.
+struct LimitFromArrivalTests {
+    // Validates: FR-491
+    @Test func theLimitCountsFromTheCallsArrival() async throws {
+        let clock = ManualClock()
+        let steps = CallSteps(start: .now - .seconds(5))  // the call arrived 5 s ago
+        let gate = Gate()
+        let call = Task {
+            await CallSteps.$current.withValue(steps) {
+                await BrowserCapability.CallLimit.$clock.withValue(clock) {
+                    await BrowserCapability.bounded(.init(tool: "browser_look")) {
+                        await gate.wait()
+                        return .text("read")
+                    }
+                }
+            }
+        }
+        #expect(await clock.waitForSleepers(1))
+        clock.advance(by: BrowserCapability.CallLimit.limit - .seconds(5) + .milliseconds(100))
+        let r = await Deadline.first(within: .seconds(10)) { await call.value }
+        gate.open()
+        #expect(r?.isError == true, "answered by 27 s of the call, 22 s after its work began")
+    }
+}
+
 /// Opens once; `wait` returns once it is open, whatever cancellation says.
 final class Gate: @unchecked Sendable {
     private let lock = NSLock()

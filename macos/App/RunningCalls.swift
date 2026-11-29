@@ -185,8 +185,12 @@ actor RunningCalls {
 
     func start(_ call: Call, run: @escaping @Sendable (Call) async -> ToolResult, answer: @escaping Answer) {
         let token = UUID()
+        // FR-491, FR-492: the call's clock starts as it arrives, so its limit counts the wait for
+        // the app's main thread too (sandbox check safari-busy-tab, 2026-11-29: a limit counted
+        // from later fired at 28.8 s of the call, and the relay gave up at 30).
+        let steps = CallSteps()
         let task = Task {
-            let result = await run(call)
+            let result = await CallSteps.$current.withValue(steps) { await run(call) }
             // Cancelled, or already answered by `stop`: the late result is dropped.
             guard self.finish(call.id, token) else { return }
             await answer(call.id, result)

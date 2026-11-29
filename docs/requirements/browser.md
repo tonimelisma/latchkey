@@ -484,8 +484,8 @@ the sign-in came back unchanged without a word.
   done when the step came before Claude's action (problem reports 2026-11-28/29, 0.8.266: the
   Automation check hung and Claude was told Safari "answered the quick check first, so the page
   was busy"; owner-tab calls said "within 10 seconds" and took 20 s). [verified]
-- **FR-491** Every browser_look and browser_act call shall be answered within 27 seconds, before
-  the relay's 30 (Constitution II, ADR 0004): at that limit the call is stopped, and the answer
+- **FR-491** Every browser_look and browser_act call shall be answered within 27 seconds of its
+  arrival at the Mac, before the relay's 30 (Constitution II, ADR 0004): at that limit the call is stopped, and the answer
   names the step that was still running and for how long, and says whether Claude's action may
   already have happened (from the call's own steps, never from what a page said), or names the
   page of Claude's that browser_look opened, which stays open. A call stopped by its limit or

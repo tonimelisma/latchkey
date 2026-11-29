@@ -31,8 +31,10 @@ extension BrowserCapability {
         let steps = CallSteps.current ?? CallSteps()
         let ended = Ended()
         let clock = CallLimit.clock
+        // Counted from the call's arrival (its steps' clock), not from here.
+        let limit = max(CallLimit.limit - steps.elapsed, .seconds(1))
         let result = await CallSteps.$current.withValue(steps) {
-            await Deadline.first(within: CallLimit.limit, clock: clock) {
+            await Deadline.first(within: limit, clock: clock) {
                 let r = await body()
                 if ended.late {
                     EventLog.shared.record(

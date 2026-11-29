@@ -1263,8 +1263,10 @@ final class AppModel {
                 client: client))
         let registry = capabilities
         let wasPaused = paused
-        // FR-492: the steps the call takes, kept with its entry.
-        let steps = CallSteps()
+        // FR-492: the steps the call takes, kept with its entry; its clock started as it arrived
+        // (RunningCalls), and this notes when it reached the app's main thread.
+        let steps = CallSteps.current ?? CallSteps()
+        steps.note("reached the app")
         var result =
             wasPaused
             ? Pause.refused

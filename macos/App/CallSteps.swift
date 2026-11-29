@@ -31,7 +31,10 @@ final class CallSteps: @unchecked Sendable {
     static let maxSteps = 60
 
     private let lock = NSLock()
-    private let start = ContinuousClock.now
+    private let start: ContinuousClock.Instant
+
+    /// `start`: when the call arrived (tests give an earlier one).
+    init(start: ContinuousClock.Instant = .now) { self.start = start }
     private var steps: [Step] = []
     private var left = 0
     /// Kept apart from the list, so an acting step still counts when the list is full or the step
@@ -151,6 +154,12 @@ final class CallSteps: @unchecked Sendable {
         let value = await $depth.withValue(depth + 1) { await $folded.withValue(fold) { await body() } }
         steps.end(i ?? nil, began: began, outcome: Task.isCancelled ? "cancelled" : nil)
         return value
+    }
+
+    /// A moment of the call, as a step of no time (when it reached the app's main thread).
+    func note(_ name: String) {
+        guard let i = try? begin(name, acts: false) else { return }
+        lock.withLock { steps[i].ms = 0 }
     }
 
     /// One line for Latchkey's log: each step with its time, inner steps after "›".

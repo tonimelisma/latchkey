@@ -64,8 +64,11 @@ Constitution II; [ADR 0004](0004-deadlines.md).
   check, the script, or an Apple Event, -1712) and how long Latchkey had waited. The browser,
   Messages and Notes answer each with its own sentence and the real time; the owner's tab check
   says how long the call waited in all (FR-490).
-- `BrowserCapability.bounded` runs browser_look and browser_act within 27 s (`CallLimit`), 3 s
-  under the relay's 30 for the answer's way back. At the limit the call's task is cancelled
+- `BrowserCapability.bounded` runs browser_look and browser_act within 27 s (`CallLimit`) of the
+  call's arrival, 3 s under the relay's 30 for the answer's way back. The call's clock starts in
+  `RunningCalls.start`, as the call arrives, so the wait for the app's main thread counts too (the
+  first sandbox run had the limit fire at 28.8 s of the call, and the relay gave up at 30); a
+  "reached the app" step notes that moment. At the limit the call's task is cancelled
   (`osascript` ends at once, and `Deadline.first` now ends on cancellation, so the Automation
   check no longer holds a cancelled call's turn), and Claude is told the step chain that was
   running and for how long, and either that the action may already have happened (a step marked
