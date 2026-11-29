@@ -64,8 +64,9 @@ final class OwnPages {
         isLocked: @escaping @MainActor () -> Bool = { SystemScreen().isLocked() },
         fileAge: @escaping @Sendable () -> TimeInterval? = SafariCookies.fileAge,
         record: @escaping @Sendable (String) -> Void = { EventLog.shared.record(.browser, $0) },
-        sessions: OwnSessions? = nil
+        sessions: OwnSessions? = nil, keptFor: TimeInterval = OwnPages.keptFor
     ) {
+        self.keptForTime = keptFor
         self.sessions = sessions
         self.cookies = cookies
         self.fileAge = fileAge
@@ -257,18 +258,84 @@ final class OwnPages {
         }
     }
 
-    /// Closes a page with its cookies; false when there is none by that name.
+    /// How long a closed page of Latchkey's own browser stays described for a problem report
+    /// (spec 014 FR-1446, FR-1447; 2026-11-29: Claude closes its pages before it files a report,
+    /// so all four reports of that day said "isn't open any more", and a site signing out on
+    /// reload couldn't be looked into without that page's requests and statuses).
+    nonisolated static let keptFor: TimeInterval = 1800
+    /// The most closed pages kept at once; the oldest closed goes first.
+    nonisolated static let keptLimit = 10
+    /// Each read of the page as it closes has this long (the report's own reads have 3 s).
+    nonisolated static let closingStep: Duration = .seconds(1)
+    private let keptForTime: TimeInterval
+
+    /// A closed page as it was when it closed: its record and the page described as for a report
+    /// (fields blanked the same way), in memory only, never written anywhere, and sent only inside
+    /// a report. `id` tells this close from a later one of a page by the same name.
+    private struct Closed {
+        let at: Date
+        let id: UUID
+        let description: Task<JSONValue, Never>
+    }
+    private var closed: [String: Closed] = [:]
+    /// Closed pages still being described, whose views still live: at most `keptLimit` (security
+    /// review 2026-11-29: a chat opening and closing pages quickly would otherwise keep many
+    /// views running past their close), and discarded at once by `closeAll`.
+    private var closing: [UUID: LockedBrowser] = [:]
+
+    /// Describes the page, then discards it. The page is out of `pages` already, so no call of
+    /// Claude's reaches it while it is read; its view lives on only for those reads (each bounded
+    /// by `closingStep`). With `keptLimit` pages being described already, it is discarded at once
+    /// and not kept.
+    private func keepClosed(_ name: String, _ b: LockedBrowser) {
+        guard closing.count < Self.keptLimit else {
+            b.discard()
+            return
+        }
+        let at = Date(), id = UUID()
+        let locked = isLocked()
+        let asleep = ReportPart.displayAsleep()
+        closing[id] = b
+        let description = Task { @MainActor [weak self] in
+            let described = await b.describe(
+                name: name, macLocked: locked, displayAsleep: asleep, step: Self.closingStep)
+            b.discard()
+            self?.closing[id] = nil
+            guard case .object(var o) = described else { return described }
+            o["closed"] = .string(PageRecord.iso8601(at))
+            return .object(o)
+        }
+        closed[name] = Closed(at: at, id: id, description: description)
+        let oldest = closed.sorted { $0.value.at < $1.value.at }.prefix(max(0, closed.count - Self.keptLimit))
+        for (n, _) in oldest { closed[n] = nil }
+        let keptFor = keptForTime
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(keptFor))
+            if self?.closed[name]?.id == id { self?.closed[name] = nil }
+        }
+    }
+
+    /// Closes a page with its cookies; false when there is none by that name. A page of Latchkey's
+    /// own browser stays described for a report for `keptFor` (FR-1446).
     @discardableResult
-    func close(_ name: String) -> Bool {
+    func close(_ name: String) -> Bool { close(name, keep: true) }
+
+    @discardableResult
+    private func close(_ name: String, keep: Bool) -> Bool {
         guard let e = pages.removeValue(forKey: name) else { return false }
         order.removeAll { $0 == name }
         keepSecrets(name, e)
         switch e.kind {
+        case .own(let b) where keep: keepClosed(name, b)
         case .own(let b): b.discard()
         case .safari(let s): Task { _ = try? await s.closeWorking() }  // Claude's own tab only
         }
         return true
     }
+
+    /// Writes the log lines held back to merge repeats (`CookieWatch.Bursts`): the log is about to
+    /// be read for a report or latchkey_log.
+    func writeLog() { watch?.write() }
 
     /// Forgets a Safari page whose tab was closed already.
     func forget(_ name: String) {
@@ -305,8 +372,14 @@ final class OwnPages {
         return idle
     }
 
+    /// Every page goes at once (pause, a level change, the browser turned off), and the closed
+    /// pages kept for a report are forgotten with them.
     func closeAll() {
-        for name in order { close(name) }
+        for name in order { close(name, keep: false) }
+        // A page still being described goes now too; its description ends with what it had read.
+        for b in closing.values { b.discard() }
+        closing = [:]
+        closed = [:]
         watch?.stop()
         watch = nil
         if let store { LockedBrowser.forgetCopied(in: store.httpCookieStore) }
@@ -333,7 +406,8 @@ final class OwnPages {
     }
 
     /// The chat's pages as they are, for a problem report (spec 014 FR-1447): each one named that is
-    /// still open, at most 10; a name that isn't open any more is noted.
+    /// still open, or closed in the last `keptFor` as it was when it closed, at most 10; any other
+    /// name is noted.
     func describe(_ names: [String], displayAsleep: Bool) async -> (pages: [JSONValue], notes: [String]) {
         var out: [JSONValue] = []
         var notes: [String] = []
@@ -342,7 +416,11 @@ final class OwnPages {
             let n = raw.trimmingCharacters(in: .whitespaces).lowercased()
             guard !n.isEmpty, seen.insert(n).inserted, out.count < 10 else { continue }
             guard let e = pages[n] else {
-                notes.append("page \(n) isn't open any more")
+                if let c = closed[n], Date().timeIntervalSince(c.at) < keptForTime {
+                    out.append(await c.description.value)
+                } else {
+                    notes.append("page \(n) isn't open any more")
+                }
                 continue
             }
             switch e.kind {

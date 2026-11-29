@@ -4,7 +4,8 @@ import CryptoKit
 /// One of the Owner's tabs as Latchkey knows it while Claude works in it (spec 005 plan D8).
 /// Safari gives tabs no id, so the tab is known by its position, the window's tab count and its
 /// address when Latchkey last saw them, and a mark (`token`) Latchkey puts on its page, which a
-/// new page loses.
+/// new page loses, and in the tab's session storage, which a later page of the same origin in
+/// that tab keeps (FR-429a, ADR 0208).
 struct PickedTab: Equatable, Sendable {
     var index: Int
     var count: Int
@@ -26,6 +27,9 @@ struct TabSurvey: Equatable {
         var index: Int
         var sameAddress: Bool
         var marked: Bool
+        /// Not the page Latchkey marked, but a later page of its origin in the same tab, known by
+        /// the tab's session storage (`PageScripts.tabCheck`, FR-429a).
+        var kept = false
         var loading = false
         /// The page didn't answer within 10 s: it waits on a dialog it showed, or Safari has paused
         /// or is busy with the tab (spec 005 FR-432; 2 s until 2026-11-15, when a busy tab was
@@ -75,7 +79,8 @@ struct TabSurvey: Equatable {
             let f = line.split(separator: "\t").map { $0.trimmingCharacters(in: .whitespaces) }
             guard f.count >= 3, let i = Int(f[0]) else { return nil }
             return Row(
-                index: i, sameAddress: f[1] == "true", marked: f[2] == "true", loading: f.count > 3 && f[3] == "true",
+                index: i, sameAddress: f[1] == "true", marked: f[2] == "true", kept: f[2] == "kept",
+                loading: f.count > 3 && f[3] == "true",
                 waiting: f.count > 4 && f[4] == "true", address: f.count > 5 ? f[5] : "")
         }
     }
@@ -85,9 +90,19 @@ struct TabSurvey: Equatable {
     /// action loaded is loading (`navigating`; the new page has no mark yet), the tab at that
     /// position when the window has as many tabs as before and the tab shows that address; or,
     /// when tabs moved, a tab with the mark at the tab's last address.
-    static func pick(_ s: TabSurvey, remembered t: PickedTab, navigating: Bool, claudes: Bool = false) -> Int? {
+    static func pick(
+        _ s: TabSurvey, remembered t: PickedTab, navigating: Bool, claudes: Bool = false, closing: Bool = false
+    ) -> Int? {
+        // Two tabs carrying the mark: a copy (a duplicated tab, a window a page opened), so
+        // neither is surely the picked one (security review 2026-11-29).
+        if s.rows.filter({ $0.marked || $0.kept }).count > 1 { return nil }
         if let r = s.rows.first(where: { $0.index == t.index }) {
             if r.marked { return r.index }
+            // A later page of the tab's origin (FR-429a), at its place only, while the window has
+            // as many tabs (a copy of the tab, duplicated and its original closed, changes the
+            // count; automated security review 2026-11-29), and never for closing: a tab is
+            // closed only on its page's own mark, so nothing the owner typed in another is lost.
+            if r.kept && !closing && s.count == t.count { return r.index }
             if navigating && r.loading && s.count == t.count { return r.index }
             // A tab of Claude's own whose page went elsewhere (a redirect after the load's limit
             // took its mark; Bank A, 2026-11-21): still the tab at its place while the window has as
@@ -940,7 +955,9 @@ actor SafariBrowser {
             try await call(
                 Script.tabSurvey,
                 [window, String(t.index), t.address, PageScripts.tabCheck(t.token), loading.joined(separator: "\n")]))
-        guard let index = TabSurvey.pick(survey, remembered: t, navigating: !loading.isEmpty, claudes: claudesTab)
+        guard
+            let index = TabSurvey.pick(
+                survey, remembered: t, navigating: !loading.isEmpty, claudes: claudesTab, closing: !navigating)
         else {
             // Instrumentation (decided 2026-11-25): why the tab was lost, for tests and reports;
             // addresses are the owner's tabs', kept in memory only, never in an answer.
@@ -948,7 +965,7 @@ actor SafariBrowser {
                 "remembered tab \(t.index) of \(t.count) at \(t.address); loading \(loading); claudes \(claudesTab); "
                 + "survey \(survey.count): "
                 + survey.rows.map {
-                    "[\($0.index) same=\($0.sameAddress) marked=\($0.marked) loading=\($0.loading) waiting=\($0.waiting) \($0.address)]"
+                    "[\($0.index) same=\($0.sameAddress) marked=\($0.marked) kept=\($0.kept) loading=\($0.loading) waiting=\($0.waiting) \($0.address)]"
                 }.joined(separator: " ")
             losePick()
             throw Failure.tabGone
@@ -962,9 +979,12 @@ actor SafariBrowser {
         // www.bank.com to online.bank.com, 2026-11-21): the script's own check, just before it
         // acts, takes it only at the address found here, so a page that changes in between is
         // still left alone. Without it every script there failed with "tabs changed".
-        if row?.marked != true, let shown = row?.address, !shown.isEmpty, !loading.contains(shown) {
+        if row?.marked != true, row?.kept != true, let shown = row?.address, !shown.isEmpty, !loading.contains(shown) {
             loading.append(shown)
         }
+        // The acting script's own check takes a later page of the tab's origin ("kept") only when
+        // told to; never for closing (FR-429a).
+        if navigating { loading.append("kept") }
         picked?.tab = t
         return Found(window: window, tab: t, loading: loading, waiting: row?.waiting ?? false)
     }
@@ -1220,7 +1240,9 @@ actor SafariBrowser {
             if i is idx or sameURL then
             try
             with timeout of 10 seconds
-            set isMarked to ((do JavaScript checkJS in t) is "yes")
+            set theCheck to (do JavaScript checkJS in t)
+            if theCheck is "yes" then set isMarked to true
+            if theCheck is "kept" then set isMarked to "kept"
             end timeout
             on error number errNum
             if errNum is -1712 then set isWaiting to true
@@ -1274,7 +1296,8 @@ actor SafariBrowser {
             set waiting to false
             try
             with timeout of 6 seconds
-            set confirmed to ((do JavaScript checkJS in t) is "yes")
+            set theCheck to (do JavaScript checkJS in t)
+            set confirmed to (theCheck is "yes") or (theCheck is "kept" and ("kept" is in theExpected))
             end timeout
             on error number errNum
             if errNum is -1712 then set waiting to true
@@ -1393,7 +1416,7 @@ actor SafariBrowser {
             set isMarked to false
             try
             with timeout of 2 seconds
-            set isMarked to ((do JavaScript checkJS in (tab idx of w)) is "yes")
+            set isMarked to ((do JavaScript checkJS in (tab idx of w)) is in {"yes", "kept"})
             end timeout
             end try
             if isMarked then set current tab of w to tab previousIndex of w

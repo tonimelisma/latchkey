@@ -157,6 +157,21 @@ import Testing
         #expect(kept.first?.result == "line \(LatchkeyLog.maxLines + 5)")
     }
 
+    /// 2026-11-29: lines Latchkey holds back to merge repeats (a site's burst of cookie changes)
+    /// are written before the log is read, so Claude gets them without waiting for the site to go
+    /// quiet.
+    // Validates: FR-662
+    @MainActor @Test func heldBackLinesAreWrittenBeforeReading() async throws {
+        let trace = try TraceStore(inMemory: true, keys: MemoryTraceKey())
+        let events = EventLog()
+        events.attach { try trace.record($0) }
+        let entry = LatchkeyLog.entry(
+            source: LatchkeyLog.reading(trace.reader), fallback: LatchkeyLog.memory(events),
+            beforeReading: { await MainActor.run { events.record(.browser, "shop.example changed 30 times") } })
+        let r = await entry.handler(.object([:]))
+        #expect(Self.text(r).contains("shop.example changed 30 times"), "\(Self.text(r))")
+    }
+
     /// FR-662: offered whatever the capabilities' levels, and read-only.
     // Validates: FR-662
     @MainActor @Test func offeredWithEveryCapabilityOff() async throws {

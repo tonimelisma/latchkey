@@ -197,7 +197,8 @@ apps. It works in the background instead.
   of a page in Latchkey's own browser). Passwords, codes and cookie values are always left out,
   and machine names, your email address and the relay's address are replaced. Latchkey's own
   browser keeps that record of each page in memory only, from a hidden place the page can't see,
-  and drops it when the page closes. Reports are encrypted so only Latchkey's developer can read
+  and drops it 30 minutes after the page closes (at once when you pause Claude or turn the
+  browser off), so a report filed after Claude closed its pages still has them. Reports are encrypted so only Latchkey's developer can read
   them, up to 5 MB each. Nothing is kept on your side, and you can turn it off at any time.
   Someone running their own relay can block forwarding reports from it.
 - **It never interrupts you.** What Claude does on your Mac happens in the background, except

@@ -159,7 +159,8 @@ final class AppModel {
         // or this launch's lines when it can't be opened (FR-665).
         let log = LatchkeyLog.entry(
             source: activityLog.store.map { LatchkeyLog.reading($0.reader) },
-            fallback: LatchkeyLog.memory(EventLog.shared), version: Self.version)
+            fallback: LatchkeyLog.memory(EventLog.shared), version: Self.version,
+            beforeReading: { await BrowserCapability.ownPages.writeLog() })
         capabilities = CapabilityRegistry(
             capabilities: Self.makeCapabilities(), levels: levels, always: [log])
         // The app's own events go into the same log (FR-633); without one there is nowhere to
@@ -1322,6 +1323,7 @@ final class AppModel {
         if case .array(let listed)? = call.arguments["pages"] {
             for case .string(let name) in listed { pageNames.append(name) }
         }
+        BrowserCapability.ownPages.writeLog()  // the lines held back to merge repeats, before the log is read
         let typed = await BrowserCapability.ownPages.typedSecrets(pageNames)
         let result = await ReportPart.answer(call.arguments, entries: entries, secrets: typed) { @Sendable names in
             let found = await BrowserCapability.ownPages.describe(names, displayAsleep: asleep)

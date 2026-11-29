@@ -138,6 +138,10 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
   showing the page it showed or one Claude's own click, typing, or back went to under the same
   rules as Claude's own tab (plan D6). Otherwise it shall do nothing to any tab and tell Claude to
   list the tabs again (2026-11-03). [verified]
+- **FR-429a** A later page of the same origin in the tab Claude works in (the site's next page, a
+  reload) shall still be that tab, known by Latchkey's mark in the tab's session storage, at its
+  place only, while its window has as many tabs, never in a window a page opened, never when another tab carries the mark too, and
+  never for closing (ADR 0208, 2026-11-29). [verified]
 - **FR-430** While the Mac is locked (FR-420), Claude's own page shall stay in Latchkey's own
   browser, and the Owner's tabs shall still be listed, picked, and used through Safari while
   Safari answers; when Safari doesn't answer, Claude shall be told that the Owner's tabs can't
@@ -269,7 +273,11 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
   nothing recorded what that page did; "do we need further instrumentation"). [verified]
 - **FR-454** When a site replaces, removes, or adds a sign-in cookie in Claude's pages, Latchkey
   shall record in Latchkey's log, once per site for changes made together, which ones, by name,
-  and whether each replaced or removed one was still Safari's copy; never a value. [verified]
+  and whether each replaced or removed one was still Safari's copy; never a value. A site's
+  changes in a row shall be one line, saying how many and the first and last time (UTC), written
+  once the site has changed nothing for 10 seconds, a minute after its first change at the
+  latest, and before the log is read for a problem report or latchkey_log (2026-11-29: one site's
+  lines filled every report's log; [ADR 0204](../adr/0204-a-closed-page-stays-in-reports-for-30-minutes-and-a-sites-cookie-changes-in-a-row-are-one-line.md)). [verified]
 - **FR-455** (Amended 2026-11-24 by FR-474: a page opens in a Safari tab only when Claude asks to
   show it, and the sign-in cookie no longer decides; decided: "all actions should default to the
   background browser actually, unless the user wants to see whatever's going on". Was:) While the Mac is unlocked, when Claude opens a page of a site the Owner is signed in

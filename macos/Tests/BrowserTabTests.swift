@@ -11,8 +11,12 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
         var url: String
         var title: String
         var owner: String
-        /// What the page holds after Latchkey marked it; a new document loses it.
-        var mark: String?
+        /// What the page holds after Latchkey marked it; a new document loses it. Set to nil by a
+        /// test, every mark is gone, the session storage's too.
+        var mark: String? { didSet { if mark == nil { kept = nil } } }
+        /// The mark in the tab's session storage, with the origin it was written on: a later page
+        /// of that origin in the tab still has it (FR-429a).
+        var kept: (origin: String, token: String)?
         /// Scripts other than the yes/no check that ran in this tab.
         var scriptsRun = 0
         /// Times the yes/no check ran in this tab.
@@ -93,9 +97,34 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
         return w
     }
 
-    private func marked(_ tab: FakeTab, _ checkJS: String) -> Bool {
-        tab.mark.map { checkJS.contains("\"\($0)\"") } ?? false
+    /// A page load in tab i of window w: Latchkey's mark stays in the tab's session storage on
+    /// the same origin (a reload, the site's next page) and is gone on another.
+    private func load(_ w: Int, _ i: Int, _ url: String) {
+        let kept = windows[w].tabs[i].kept
+        windows[w].tabs[i].mark = nil
+        windows[w].tabs[i].kept = kept
+        windows[w].tabs[i].url = url
     }
+
+    static func origin(_ u: String) -> String {
+        guard let c = URLComponents(string: u), let host = c.host else { return "" }
+        return "\(c.scheme ?? "")://\(host):\(c.port ?? -1)"
+    }
+
+    /// Marks tab i of window w as Latchkey's script does: the page and the tab's session storage.
+    private func mark(_ w: Int, _ i: Int, _ token: String) {
+        windows[w].tabs[i].mark = token
+        windows[w].tabs[i].kept = (Self.origin(windows[w].tabs[i].url), token)
+    }
+
+    /// The mark check's answer (`PageScripts.tabCheck`): yes, kept, or no.
+    private func check(_ tab: FakeTab, _ checkJS: String) -> String {
+        if let m = tab.mark, checkJS.contains("\"\(m)\"") { return "yes" }
+        if let k = tab.kept, k.origin == Self.origin(tab.url), checkJS.contains("\"\(k.token)\"") { return "kept" }
+        return "no"
+    }
+
+    private func marked(_ tab: FakeTab, _ checkJS: String) -> Bool { check(tab, checkJS) == "yes" }
 
     /// Like the tab scripts' guard: the count is the same, and the tab carries Claude's mark or
     /// is loading an address Claude just loaded (args: window, index, count, check, addresses).
@@ -110,9 +139,12 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
             throw ScriptError.failed("execution error: LATCHKEY_MOVED (-2700)")
         }
         windows[w].tabs[i].checks += 1
-        let loading = !args[4].isEmpty && args[4].split(separator: "\n").contains { $0 == windows[w].tabs[i].url }
+        let lines = args[4].split(separator: "\n").map(String.init)
+        let loading = !args[4].isEmpty && lines.contains { $0 == windows[w].tabs[i].url }
         let waiting = windows[w].tabs[i].waiting
-        guard (!waiting && marked(windows[w].tabs[i], args[3])) || loading else {
+        let answer = waiting ? "no" : check(windows[w].tabs[i], args[3])
+        let keptAllowed = lines.contains("kept")
+        guard answer == "yes" || (answer == "kept" && keptAllowed) || loading else {
             throw ScriptError.failed(
                 "execution error: \(waiting ? "LATCHKEY_DIALOG_WAITING" : "LATCHKEY_MOVED") (-2700)")
         }
@@ -145,8 +177,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
                 let (w, i) = try guarded(args)
                 windows[w].tabs[i].waiting = false  // a new page replaces the one waiting
                 loads += 1
-                windows[w].tabs[i].url = args[5]
-                windows[w].tabs[i].mark = nil
+                load(w, i, args[5])
                 windows[w].tabs[i].scriptsRun += 1
                 return ""
             case SafariBrowser.Script.allTabs:
@@ -164,7 +195,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
                     throw ScriptError.failed("execution error: LATCHKEY_NO_TAB (-2700)")
                 }
                 if let token = Self.token(in: args[2]), !windows[w].tabs[i].scriptless, !windows[w].tabs[i].waiting {
-                    windows[w].tabs[i].mark = token
+                    mark(w, i, token)
                 }
                 windows[w].tabs[i].picks += 1
                 let marked =
@@ -178,12 +209,13 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
                 var out = "\(windows[w].tabs.count)\n"
                 for i in windows[w].tabs.indices {
                     let same = windows[w].tabs[i].url == args[2]
-                    var isMarked = false
+                    var isMarked = "false"
                     var loading = false
                     let waiting = windows[w].tabs[i].waiting && (i + 1 == idx || same)
                     if i + 1 == idx || same {
                         windows[w].tabs[i].checks += 1
-                        isMarked = !waiting && marked(windows[w].tabs[i], args[3])
+                        let answer = waiting ? "no" : check(windows[w].tabs[i], args[3])
+                        isMarked = answer == "yes" ? "true" : answer == "kept" ? "kept" : "false"
                     }
                     if i + 1 == idx { loading = expected.contains(windows[w].tabs[i].url) }
                     out += "\(i + 1)\t\(same)\t\(isMarked)\t\(loading)\t\(waiting)\t\(windows[w].tabs[i].url)\n"
@@ -197,7 +229,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
                 let js = args[5]
                 let waits = args.count > 7 && args[7] == "yes"
                 windows[w].tabs[i].scriptsRun += 1
-                if let token = Self.token(in: js) { windows[w].tabs[i].mark = token }
+                if let token = Self.token(in: js) { mark(w, i, token) }
                 let tab = windows[w].tabs[i]
                 func encoded(_ s: String) -> String { String(data: try! JSONEncoder().encode(s), encoding: .utf8)! }
                 var answer: String
@@ -256,13 +288,11 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
                 }
                 if let goesTo {
                     loads += 1
-                    windows[w].tabs[i].url = goesTo
-                    windows[w].tabs[i].mark = nil
+                    load(w, i, goesTo)
                 }
                 if waits, let away = clickThenElsewhere {
                     clickThenElsewhere = nil
-                    windows[w].tabs[i].url = away
-                    windows[w].tabs[i].mark = nil
+                    load(w, i, away)
                 }
                 let run =
                     wrapped
@@ -281,7 +311,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
             case SafariBrowser.Script.tabRestore:
                 let w = try window(args[0])
                 let i = Int(args[1])!
-                if windows[w].current == i, i <= windows[w].tabs.count, marked(windows[w].tabs[i - 1], args[3]) {
+                if windows[w].current == i, i <= windows[w].tabs.count, check(windows[w].tabs[i - 1], args[3]) != "no" {
                     windows[w].current = Int(args[2])!
                 }
                 return ""
@@ -633,7 +663,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
 
 /// Claude's mark in a real WebKit page (plan D6): set before a script, read back as yes or no.
 @Suite(.serialized) struct TabMarkTests {
-    // Validates: FR-429
+    // Validates: FR-429, FR-429a
     @MainActor @Test func marksThePageAndChecksOnlyYesOrNo() async throws {
         let page = TestPage()
         try await page.load()
@@ -644,7 +674,19 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
         #expect(try await page.run(PageScripts.tabCheck("other")) == "no")
         #expect(try await page.run("Object.keys(window).includes('__latchkeyTab') ? 'seen' : 'hidden'") == "hidden")
         try await page.load()
-        #expect(try await page.run(PageScripts.tabCheck("abc123")) == "no", "a new page loses the mark")
+        #expect(try await page.run(PageScripts.tabCheck("abc123")) == "kept", "kept on its origin (FR-429a)")
+        try await page.load(base: URL(string: "https://other.example.org/")!)
+        #expect(try await page.run(PageScripts.tabCheck("abc123")) == "no", "a page of another origin hasn't it")
+        let fresh = TestPage()
+        try await fresh.load()
+        #expect(try await fresh.run(PageScripts.tabCheck("abc123")) == "no", "nor has another tab of its site")
+        _ = try await page.load()
+        #expect(try await page.run(PageScripts.tabCheck("abc123")) == "kept", "back on its origin")
+        _ = try await page.run("window.opener = {}; 'ok'")
+        #expect(
+            try await page.run(PageScripts.tabCheck("abc123")) == "no",
+            "a window a page opened starts with a copy of its opener's session storage")
+        #expect(try await page.run("Object.keys(sessionStorage).join()") == "abc123", "no name of Latchkey's")
     }
 }
 

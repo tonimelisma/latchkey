@@ -100,7 +100,10 @@ the setting switches between tab and window, an Owner's tab slides into Claude's
 the survey and the action (for reading, opening, screenshot, and closing), Latchkey's own scripts
 keep running past the navigation allowance, and a click goes to another site. The Owner's tabs
 never run a script of Claude's, get the mark, load a page, close, or come forward.
-`TabSurvey.pick` has its own table of cases; the mark is checked in a WebKit view. Every new
+`TabSurvey.pick` has its own table of cases; the mark is checked in a WebKit view. The mark is
+also in the tab's session storage, under the token itself, so a later page of the same origin
+in that tab answers `kept` (FR-429a, ADR 0208): taken at the tab's place only, never with an
+opener, never with a second marked tab, never for closing. Every new
 AppleScript compiles (`ScriptSyntaxTests`).
 
 For the Owner's tabs (D8), the same stand-in Safari lists every window's tabs, picks one,
