@@ -12,6 +12,7 @@ import (
 )
 
 // FR-1450: over the budget, the oldest calls' answers go first; the newest picture stays.
+// Validates: FR-1450
 func TestFitLeavesOutOldestFirstAndKeepsTheNewestPicture(t *testing.T) {
 	big := strings.Repeat("x", 400_000)
 	img := func(tag string) any {
@@ -39,6 +40,7 @@ func TestFitLeavesOutOldestFirstAndKeepsTheNewestPicture(t *testing.T) {
 }
 
 // FR-1448: a code passed under any name, or as a bare code, is found; a page name is not.
+// Validates: FR-1448
 func TestSecretsInFindsCodes(t *testing.T) {
 	got := secretsIn([]reports.Call{
 		{Arguments: json.RawMessage(`{"fill":"code","code":"ab12cd","page":"pk4m2"}`)},
@@ -52,6 +54,7 @@ func TestSecretsInFindsCodes(t *testing.T) {
 // Security review 2026-11-25: a secret under an argument named like a structural field is still
 // blanked; only a picture's data and the relay's own times and ids are left as they are; secrets
 // in answers are found by their shape; names are replaced whatever their case.
+// Validates: FR-1448
 func TestScrubGoesByPlaceNotKeyName(t *testing.T) {
 	tree := map[string]any{"id": "fb_482913", "calls": []any{map[string]any{
 		"time": "2026-11-25T03:48:29.130Z", "call_id": "call_482913",
@@ -88,6 +91,7 @@ func TestPrivateNamesAreWholeWords(t *testing.T) {
 
 // Security review 2026-11-25: what a machine saw typed into a password or code field, and its
 // private names, are used for blanking and never sent.
+// Validates: FR-1448
 func TestTakePrivate(t *testing.T) {
 	secrets, private, cleaned := takePrivate(json.RawMessage(`{"private":["sams-mbp.local","sam"],"secrets":["typed-9x"],"pages":[{"name":"pk4m2","secrets":["hunter2x"]}]}`))
 	assert.Equal(t, []string{"typed-9x", "hunter2x"}, secrets)
@@ -96,6 +100,3 @@ func TestTakePrivate(t *testing.T) {
 	assert.NotContains(t, string(cleaned), "hunter2x")
 	assert.NotContains(t, string(cleaned), "sams-mbp")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1448, FR-1450

@@ -61,12 +61,12 @@ the maintainer because he is a user too. Other users' reports never reach the de
 
 ### Opting in
 - **FR-1400** The Mac app shall offer one setting, "Share problem reports with Latchkey's
-  developer", Off for a new install. unverified: no test cites it yet (migrated from spec 014 without one; #75)
+  developer", Off for a new install. [verified]
 - **FR-1401** While sharing is Off, Claude shall not see the `feedback` tool, nor any
   instruction or answer line about it (Constitution III). [verified]
 - **FR-1402** When the Owner turns sharing on, the app shall say, before it takes effect, what a
   report holds, that Claude writes it and is told to leave secrets out, that only the developer
-  can read it, and that it can be turned off at any time. unverified: no test cites it yet (migrated from spec 014 without one; #75)
+  can read it, and that it can be turned off at any time. [verified]
 - **FR-1403** The setting shall belong to the account on its relay (the relay answers
   `feedback`); the Mac app sets it. Turning it off shall drop the account's reports not yet
   delivered. [verified]
@@ -75,7 +75,7 @@ the maintainer because he is a user too. Other users' reports never reach the de
 - **FR-1405** While sharing is on, the `feedback` tool's description shall ask Claude to file a
   report whenever anything done with Latchkey didn't fully work: an error, no response, a wrong or
   unclear answer, a workaround, or giving up. (The relay's general instructions to Claude are
-  fixed for a whole session, so they no longer mention reports at all; FR-1401.) unverified: no test cites it yet (migrated from spec 014 without one; #75)
+  fixed for a whole session, so they no longer mention reports at all; FR-1401.) [verified]
 - **FR-1406** While sharing is on, every tool answer that is an error shall end with one short
   line naming `feedback`. [verified]
 
@@ -84,13 +84,13 @@ the maintainer because he is a user too. Other users' reports never reach the de
   problem involved), whether or not any machine is online. [verified]
 - **FR-1410a** The `feedback` tool's description shall ask Claude to name every machine the
   problem involved, whenever one was (decided 2026-11-24: "make claude also name the machines
-  involved in the feedback specifically"). unverified: no test cites it yet (migrated from spec 014 without one; #75)
+  involved in the feedback specifically"). [verified]
 - **FR-1411** The `feedback` tool's description shall tell Claude that the report goes to
   Latchkey's developer and must not contain passwords, verification codes, full account or card
   numbers, message or email texts, or anything else private that the problem doesn't need. The
   relay doesn't inspect or change what Claude wrote: the user's own Claude is trusted with what
   it submits, as with everything else it does (decided 2026-11-23; Constitution X). Withdrawn idea:
-  masking on the relay (pattern matching misses and mangles). unverified: no test cites it yet (migrated from spec 014 without one; #75)
+  masking on the relay (pattern matching misses and mangles). [verified]
 - **FR-1412** A shared report shall hold: the summary and details as Claude wrote them, the Claude app, the
   relay's Latchkey version, and for each machine Claude named as involved, or, when it named
   none, for every machine online at the time (decided 2026-11-24), the machine's kind, Latchkey
@@ -98,7 +98,7 @@ the maintainer because he is a user too. Other users' reports never reach the de
   (it differs per relay and can't be reversed). It shall hold no account, email address,
   machine name, or relay address. [verified]
 - **FR-1412a** A shared report shall hold the id the `feedback` answer gave Claude, so the user's
-  chat and the developer's list name the same report (decided 2026-11-24). unverified: no test cites it yet (migrated from spec 014 without one; #75)
+  chat and the developer's list name the same report (decided 2026-11-24). [verified]
 - **FR-1413** The relay shall encrypt each report to the developer's public key from its
   settings before storing or sending it; it never stores a report it could read. [verified]
 - **FR-1414** The relay shall send each encrypted report to the intake address from its
@@ -108,7 +108,7 @@ the maintainer because he is a user too. Other users' reports never reach the de
   Latchkey's developer by default: the user decides to send, so the opt-in is the user's (decided
   2026-11-23: "self-hosted relays will relay feedback since it's the end users deciding to send
   it, that's where the opt-in is"). A relay operator may set another intake address and developer
-  key (a fork's developer). unverified: no test cites it yet (migrated from spec 014 without one; #75)
+  key (a fork's developer). [verified]
 - **FR-1415a** A relay operator may also block forwarding on their relay, as an additional block
   on top of the user's choice (decided: "don't call it an opt out. just say it's an additional
   block"). While blocked, the setting of FR-1400 shall say this relay doesn't forward problem
@@ -121,7 +121,7 @@ the maintainer because he is a user too. Other users' reports never reach the de
   with a small proof of work, and refuse anything else. [verified]
 - **FR-1421** The intake shall limit how many reports one sending address may deliver per hour. [verified]
 - **FR-1422** The intake shall never hold the developer's private key; it stores each encrypted
-  report with the time it arrived. unverified: no test cites it yet (migrated from spec 014 without one; #75)
+  report with the time it arrived. [verified]
 - **FR-1423** With the developer's token, the intake shall list open reports, give one, and
   delete one once the developer's agent has dispositioned it (fixed, duplicate, expected, can't
   fix). [verified]
@@ -130,7 +130,7 @@ the maintainer because he is a user too. Other users' reports never reach the de
   record (decided 2026-11-23: "they stay there until the dev agent dispositions them"; "Just delete
   it. Git is the history"). [verified]
 - **FR-1425** The intake shall be a program in this repository that a fork's developer can run
-  for themselves. unverified: no test cites it yet (migrated from spec 014 without one; #75)
+  for themselves. [verified]
 - **FR-1426** Latchkey's own intake shall answer at `latchkey-feedback.melisma.net`, which relays
   use by default; it runs on the developer's own server, run outside this repository, with an
   ordinary certificate (the name is
@@ -139,7 +139,7 @@ the maintainer because he is a user too. Other users' reports never reach the de
   keeps its name (decided 2026-11-23: after the hosted server's agent's findings, moving it would have meant
   re-registered passkeys, a re-added connector, re-paired machines, a mail-name split and a stored
   DNS token for a small gain against mass scanning; "let's get a new hostname for the feedback.
-  something specific to latchkey"). The DNS record exists since 2026-11-23. unverified: no test cites it yet (migrated from spec 014 without one; #75)
+  something specific to latchkey"). The DNS record exists since 2026-11-23. [verified]
 
 ### The developer's agent
 - **FR-1430** The developer's agent shall open reports with the developer's private key inside its
@@ -231,7 +231,7 @@ plainly"; "Always record, memory only"; "5 MB, screenshots included"; "Hidden wo
   logs, as files the developer's agent can read. [verified]
 - **FR-1453** The `feedback` tool's description shall say that the report also carries the
   chat's tool calls and answers, Latchkey's logs, and the pages the chat used, so Claude needn't
-  copy them into details; details remain what Claude saw, expected, and tried. unverified: no test cites it yet (migrated from spec 014 without one; #75)
+  copy them into details; details remain what Claude saw, expected, and tried. [verified]
 - **FR-1454** Every account shall get the same reports (decided: "Same for everyone, said
   plainly"), and the explanation of FR-1402 shall say in plain words that reports include the
   chat's tool calls with their answers, Latchkey's logs, and the pages the chat used, with
@@ -248,14 +248,14 @@ FR-1420 (5 MB, FR-1455), FR-1421 (FR-1456).
 
 ## Success criteria
 
-- **SC-1401** With sharing Off, no `feedback` tool and no line about it appears (test suite). unverified: no test cites it yet (migrated from spec 014 without one; #75)
+- **SC-1401** With sharing Off, no `feedback` tool and no line about it appears (test suite). [verified]
 - **SC-1402** A report filed with sharing on reaches the intake encrypted; the relay's database
-  and the intake's hold no readable report at any time (test suite). unverified: no test cites it yet (migrated from spec 014 without one; #75)
-- **SC-1403** The `feedback` tool's description names what must stay out of a report (test). unverified: no test cites it yet (migrated from spec 014 without one; #75)
+  and the intake's hold no readable report at any time (test suite). [verified]
+- **SC-1403** The `feedback` tool's description names what must stay out of a report (test). [verified]
 - **SC-1405** A report filed through a real MCP client after browser and shell calls holds each
   call's arguments and answer, the relay's log, and each machine's part; a code passed to a
   tool is nowhere in it; a machine that doesn't answer in 10 s is listed as such (test suite). [verified]
 - **SC-1406** A page in Latchkey's own browser leaves no record on disk, and its record is gone
-  once it closes (test suite). unverified: no test cites it yet (migrated from spec 014 without one; #75)
+  once it closes (test suite). [verified]
 - **SC-1404** The developer's agent lists, opens, and dispositions reports with no user's machine
-  or relay involved. unverified: no test cites it yet (migrated from spec 014 without one; #75)
+  or relay involved. [verified]

@@ -142,7 +142,7 @@ final class AppModel {
     init() {
         let d = UserDefaults.standard
         keepAwakeEnabled = d.object(forKey: Keys.keepAwake) as? Bool ?? true
-        shareReports = d.object(forKey: Keys.shareReports) as? Bool ?? false
+        shareReports = Self.sharesReports(d)
         var levels = CapabilityRegistry.defaultLevels  // FR-121
         for (id, raw) in d.dictionary(forKey: Keys.levels) as? [String: String] ?? [:] {
             if let level = AccessLevel(rawValue: raw) { levels[id] = level }
@@ -170,6 +170,9 @@ final class AppModel {
             EventLog.shared.discard()
         }
     }
+
+    /// Whether the Owner shares problem reports (spec 014 FR-1400): Off until they turn it on.
+    static func sharesReports(_ d: UserDefaults) -> Bool { d.object(forKey: Keys.shareReports) as? Bool ?? false }
 
     private func event(_ category: EventCategory, _ text: String, error: Bool = false) {
         EventLog.shared.record(category, text, error: error)

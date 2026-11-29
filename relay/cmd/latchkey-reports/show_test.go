@@ -13,6 +13,7 @@ import (
 
 // Spec 014 FR-1452: a format 3 report becomes files the developer's agent can read, pictures as
 // pictures; never inside a git repository (FR-1431).
+// Validates: FR-1431, FR-1452
 func TestShowWritesTheReportAsFiles(t *testing.T) {
 	jpeg := base64.StdEncoding.EncodeToString([]byte{0xff, 0xd8, 0xff, 1, 2})
 	part, _ := json.Marshal(map[string]any{
@@ -51,6 +52,3 @@ func TestShowWritesTheReportAsFiles(t *testing.T) {
 		t.Error("a folder inside a repository is refused")
 	}
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1431, FR-1452

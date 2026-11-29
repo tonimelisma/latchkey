@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -72,6 +73,7 @@ func dev(t *testing.T, method, url, tok string) (*http.Response, []byte) {
 // Spec 014 FR-1420 to FR-1424: a proven, report-shaped body is taken; the developer lists it,
 // gets back exactly the sealed bytes (which open only with the developer's key), and deletes it,
 // leaving nothing.
+// Validates: FR-1420, FR-1423, FR-1424
 func TestTheDeveloperGetsAndDeletesWhatRelaysSent(t *testing.T) {
 	now := time.Date(2026, 11, 23, 5, 45, 0, 0, time.UTC)
 	srv := setup(t, 60, now)
@@ -103,6 +105,7 @@ func TestTheDeveloperGetsAndDeletesWhatRelaysSent(t *testing.T) {
 
 // FR-1420, FR-1423: what isn't a proven sealed report is refused; the developer's endpoints need
 // the token.
+// Validates: FR-1420, FR-1423
 func TestRefusals(t *testing.T) {
 	now := time.Date(2026, 11, 23, 5, 45, 0, 0, time.UTC)
 	srv := setup(t, 60, now)
@@ -132,6 +135,7 @@ func TestRefusals(t *testing.T) {
 }
 
 // FR-1421: one sender address gets its hourly number, then waits.
+// Validates: FR-1421
 func TestOneSenderIsLimited(t *testing.T) {
 	now := time.Date(2026, 11, 23, 5, 45, 0, 0, time.UTC)
 	srv := setup(t, 2, now)
@@ -151,6 +155,7 @@ func TestATooShortTokenIsRefused(t *testing.T) {
 
 // FR-1455, FR-1456: a 4 MB report is taken; one sender's bytes per hour and all waiting
 // reports' bytes are bounded.
+// Validates: FR-1455, FR-1456
 func TestBigReportsAndByteLimits(t *testing.T) {
 	now := time.Date(2026, 11, 25, 5, 45, 0, 0, time.UTC)
 	in, err := intake.Open(filepath.Join(t.TempDir(), "intake.db"), intake.Options{
@@ -177,6 +182,7 @@ func TestBigReportsAndByteLimits(t *testing.T) {
 	assert.Equal(t, http.StatusRequestEntityTooLarge, post(t, srv.URL, tooBig, hour, 0).StatusCode, "over 5 MB")
 }
 
+// Validates: FR-1456
 func TestAllWaitingBytesAreBounded(t *testing.T) {
 	now := time.Date(2026, 11, 25, 5, 45, 0, 0, time.UTC)
 	in, err := intake.Open(filepath.Join(t.TempDir(), "intake.db"), intake.Options{
@@ -199,5 +205,38 @@ func TestAllWaitingBytesAreBounded(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, post(t, srv.URL, body, hour, nonce).StatusCode, "4 MB waiting would be over 3 MB")
 }
 
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1420, FR-1421, FR-1423, FR-1424, FR-1455, FR-1456
+// FR-1422, SC-1402: the intake holds no key that opens a report; it stores the sealed bytes as
+// they came, with the time each arrived, and nothing readable is in its files.
+// Validates: FR-1422, SC-1402
+func TestTheIntakeKeepsOnlySealedBytesWithTheirArrival(t *testing.T) {
+	now := time.Date(2026, 11, 23, 5, 45, 0, 0, time.UTC)
+	dir := t.TempDir()
+	in, err := intake.Open(filepath.Join(dir, "intake.db"), intake.Options{
+		DeveloperToken: token, PerHour: 60, WorkBits: 4, Now: func() time.Time { return now },
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = in.Close() })
+	srv := httptest.NewServer(in.Handler())
+	t.Cleanup(srv.Close)
+	words := "the checkout button did nothing on the cart page"
+	body, _ := sealed(t, words)
+	hour := reports.Hour(now)
+	require.Equal(t, http.StatusAccepted, post(t, srv.URL, body, hour, reports.Prove(body, hour, 4)).StatusCode)
+
+	_, list := dev(t, http.MethodGet, srv.URL+"/v1/reports", token)
+	var listed []intake.Listed
+	require.NoError(t, json.Unmarshal(list, &listed))
+	require.Len(t, listed, 1)
+	assert.True(t, listed[0].Arrived.Equal(now), "stored with the time it arrived: %v", listed[0].Arrived)
+	_, got := dev(t, http.MethodGet, srv.URL+"/v1/reports/"+listed[0].ID, token)
+	assert.Equal(t, body, got, "the sealed bytes as they came")
+
+	files, err := filepath.Glob(filepath.Join(dir, "intake.db*"))
+	require.NoError(t, err)
+	require.NotEmpty(t, files)
+	for _, f := range files {
+		b, err := os.ReadFile(f) //nolint:gosec // the test's own temporary folder
+		require.NoError(t, err)
+		assert.NotContains(t, string(b), "checkout button", "%s holds the report's words", filepath.Base(f))
+	}
+}

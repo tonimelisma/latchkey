@@ -22,6 +22,7 @@ import WebKit
 
     /// FR-1446: errors and failed promises are recorded, the page sees no trace of the recorder,
     /// and the record is gone once the page closes.
+    // Validates: FR-1446, SC-1406
     @Test func thePageIsRecordedFromAWorldItCantSee() async throws {
         let b = LockedBrowser()
         _ = try await b.open(
@@ -43,10 +44,27 @@ import WebKit
             try await b.run("String(!!(window.webkit && window.webkit.messageHandlers.latchkeyRecord))") == "false")
         b.discard()
         #expect(b.record.events.isEmpty, "gone with the page")
+        // SC-1406: and none of it was ever on disk: not in Latchkey's own folder, its caches, or
+        // WebKit's data for it.
+        let library = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library")
+        let id = Bundle.main.bundleIdentifier ?? "none"
+        for folder in [
+            AppIdentity.current.supportDirectory, library.appending(path: "Caches/\(id)"),
+            library.appending(path: "WebKit/\(id)"),
+        ] {
+            let walk = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey])
+            while let url = walk?.nextObject() as? URL {
+                guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size < 20 << 20,
+                    let data = try? Data(contentsOf: url)
+                else { continue }
+                #expect(data.range(of: Data("checkout script broke".utf8)) == nil, "\(url.path)")
+            }
+        }
     }
 
     /// FR-1447: the page as it is; every field's value blanked, hidden fields too; cookie names
     /// only; whether it draws.
+    // Validates: FR-1447, FR-1448
     @Test func thePageIsDescribedWithItsFieldsBlanked() async throws {
         let b = LockedBrowser()
         defer { b.discard() }
@@ -86,6 +104,7 @@ import WebKit
     }
 
     /// Request addresses keep their query's names, never its values.
+    // Validates: FR-1446
     @Test func addressesLoseTheirQueryValues() {
         let shown = PageRecord.shownAddress("https://shop.example/api/checkout?token=abc123&cart=9#x")
         #expect(shown.hasPrefix("https://shop.example/api/checkout?token="), "\(shown)")
@@ -96,6 +115,7 @@ import WebKit
 
     /// Security review 2026-11-25: what Claude types into a password or code field is known, so the
     /// relay can blank it; the page's made-up events aren't recorded.
+    // Validates: FR-1448
     @Test func secretFieldsAreKnownAndMadeUpEventsIgnored() async throws {
         let b = LockedBrowser()
         defer { b.discard() }
@@ -120,6 +140,7 @@ import WebKit
     /// security review 2026-11-27 (FR-1448): what Claude typed into a password field stays known
     /// for blanking after the page is gone (closed, or a Safari tab Latchkey lost and forgot), so a
     /// report from the chat that typed it still blanks it in the calls.
+    // Validates: FR-1448
     @MainActor @Test func aClosedPagesTypedPasswordIsStillBlanked() async throws {
         let own = OwnPages(cookies: { [] }, isLocked: { false })
         defer { own.closeAll() }
@@ -133,6 +154,7 @@ import WebKit
     }
 
     /// The record keeps the newest events only.
+    // Validates: FR-1446
     @Test func theRecordIsBounded() {
         let r = PageRecord()
         for i in 0..<(PageRecord.limit + 20) { r.add(PageRecord.Event(time: "t", kind: "request", text: "\(i)")) }
@@ -145,6 +167,7 @@ import WebKit
 
     /// FR-1444: the part holds the span's public log lines (never a private one), this Mac's copy
     /// of the chat's calls (never another chat's), and the pages; it fits the size asked.
+    // Validates: FR-1444
     @Test func thePartHoldsTheLogTheCallsAndThePages() async throws {
         let now = Date()
         let entries: ReportPart.Entries = { _, _ in
@@ -188,6 +211,7 @@ import WebKit
     }
 
     /// Security review 2026-11-25: the Mac gives a part only while it shares reports itself.
+    // Validates: FR-1443
     @Test func noPartUnlessThisMacShares() {
         #expect(ReportPart.refusal(sharing: true, blocked: false, paused: false) == nil)
         #expect(ReportPart.refusal(sharing: false, blocked: false, paused: false)?.isError == true)
@@ -197,12 +221,41 @@ import WebKit
 
     /// FR-1443: announced in hello, so only a relay that knows the request asks; the relay's name
     /// for the tool (agentproto.ReportPartTool).
+    // Validates: FR-1443
     @Test func theFeatureIsAnnounced() {
         #expect(Hello.supportedFeatures.contains("report_part"))
         #expect(ReportPart.tool == "latchkey_report_part")
     }
 
+    /// Spec 014 FR-1400: one setting, Off for a new install.
+    // Validates: FR-1400
+    @Test func sharingIsOneSettingOffForANewInstall() throws {
+        let name = "report-sharing-\(UUID().uuidString)"
+        let d = try #require(UserDefaults(suiteName: name))
+        defer { d.removePersistentDomain(forName: name) }
+        #expect(!AppModel.sharesReports(d), "a new install")
+        d.set(true, forKey: "shareProblemReports")
+        #expect(AppModel.sharesReports(d))
+        #expect(SharingText.title == "Share Problem Reports with Latchkey's Developer")
+    }
+
+    /// FR-1402: what the Owner reads before sharing takes effect: what a report holds, that Claude
+    /// writes it and leaves secrets out, that only the developer can read it, and that it can be
+    /// turned off at any time.
+    // Validates: FR-1402
+    @Test func turningSharingOnSaysWhatItMeans() {
+        let t = SharingText.explanation
+        for words in [
+            "Claude sends Latchkey's developer a report", "what Claude wrote about the problem",
+            "Passwords, codes, and cookie values are always left out", "only the developer can read them",
+            "You can turn this off at any time",
+        ] {
+            #expect(t.contains(words), "\(words)")
+        }
+    }
+
     /// FR-1454: the setting says plainly what a report holds and what is left out.
+    // Validates: FR-1454
     @Test func theSettingSaysWhatAReportHolds() {
         let t = SharingText.explanation
         let said = [
@@ -213,6 +266,3 @@ import WebKit
         }
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1443, FR-1444, FR-1446, FR-1447, FR-1448, FR-1454

@@ -13,6 +13,7 @@ import (
 
 // Spec 014 FR-1413, FR-1430: a report sealed to the developer's key opens only with its private
 // key, and its sealed bytes hold none of its words.
+// Validates: FR-1413, FR-1430
 func TestASealedReportOpensOnlyWithTheDevelopersKey(t *testing.T) {
 	pub, priv, err := reports.GenerateKey()
 	require.NoError(t, err)
@@ -43,6 +44,7 @@ func TestASealedReportOpensOnlyWithTheDevelopersKey(t *testing.T) {
 }
 
 // FR-1420: the intake takes only report-shaped bytes, within the size limit.
+// Validates: FR-1420
 func TestOnlyReportShapedBytesPass(t *testing.T) {
 	assert.False(t, reports.Shaped([]byte("LKR1hello")))
 	assert.False(t, reports.Shaped([]byte(strings.Repeat("x", 2000))))
@@ -51,6 +53,7 @@ func TestOnlyReportShapedBytesPass(t *testing.T) {
 
 // FR-1420: a proof of work is found by the sender and checked cheaply; it is bound to the report
 // and the hour.
+// Validates: FR-1420
 func TestProofOfWork(t *testing.T) {
 	sealed := []byte("LKR1 some sealed bytes")
 	hour := reports.Hour(time.Date(2026, 11, 23, 5, 45, 0, 0, time.UTC))
@@ -67,6 +70,3 @@ func TestTheDefaultDeveloperKeyReads(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, reports.DefaultIntakeURL, "https://")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1413, FR-1420, FR-1430

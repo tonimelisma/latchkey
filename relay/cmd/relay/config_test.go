@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/tonimelisma/latchkey/relay/reports"
 )
 
 func env(overrides map[string]string) func(string) string {
@@ -137,6 +139,35 @@ func TestLoadConfigRejects(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Spec 014 FR-1415, FR-1426: every relay, self-hosted too, forwards shared reports to Latchkey's
+// developer by default, at latchkey-feedback.melisma.net, sealed to the developer's key; an
+// operator may name another intake and key (a fork's developer), or block forwarding (FR-1415a).
+// Validates: FR-1415, FR-1426
+func TestLoadConfigReportsGoToLatchkeysDeveloperByDefault(t *testing.T) {
+	c, err := loadConfig(env(nil))
+	require.NoError(t, err)
+	assert.Equal(t, "https://latchkey-feedback.melisma.net", c.ReportsIntakeURL)
+	def, err := reports.PublicKey(reports.DefaultDeveloperKey())
+	require.NoError(t, err)
+	assert.Equal(t, def.Bytes(), c.ReportsKey.Bytes(), "the developer's key")
+	assert.False(t, c.ReportsBlocked)
+
+	pub, _, err := reports.GenerateKey()
+	require.NoError(t, err)
+	c, err = loadConfig(env(map[string]string{
+		"REPORTS_INTAKE_URL": "https://intake.example.org", "REPORTS_DEVELOPER_KEY": pub, "REPORTS_BLOCK": "1",
+	}))
+	require.NoError(t, err)
+	assert.Equal(t, "https://intake.example.org", c.ReportsIntakeURL)
+	fork, err := reports.PublicKey(pub)
+	require.NoError(t, err)
+	assert.Equal(t, fork.Bytes(), c.ReportsKey.Bytes(), "a fork's developer's key")
+	assert.True(t, c.ReportsBlocked)
+
+	_, err = loadConfig(env(map[string]string{"REPORTS_INTAKE_URL": "http://intake.example.org"}))
+	require.Error(t, err, "only an https intake")
 }
 
 func TestLoadConfigAllowsLoopbackHTTP(t *testing.T) {

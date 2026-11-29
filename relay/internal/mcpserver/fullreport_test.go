@@ -121,6 +121,7 @@ func openOne(t *testing.T, intake *fakeIntake, priv string) map[string]any {
 // Spec 014 FR-1440 to FR-1449, SC-1405, end to end with a real MCP client: the report carries
 // every call of the chat that filed it (not another chat's), the relay's log, and the Mac's part
 // with its page; the code Claude passed is nowhere; machine names, the email: labels.
+// Validates: FR-1440, FR-1441, FR-1442, FR-1443, FR-1447, FR-1448, FR-1449, SC-1405
 func TestReportCarriesEverythingForThatChat(t *testing.T) {
 	e, intake, ring, priv := fullEnv(t, 5*time.Second, 0)
 	go e.ms.SendReports(ctx(t))
@@ -169,6 +170,7 @@ func TestReportCarriesEverythingForThatChat(t *testing.T) {
 
 // FR-1443, Constitution II: a machine that doesn't give its part in time is listed as such and
 // the report still goes.
+// Validates: FR-1443, SC-1405
 func TestReportGoesWithoutALateMachinesPart(t *testing.T) {
 	e, intake, _, priv := fullEnv(t, 300*time.Millisecond, 0)
 	go e.ms.SendReports(ctx(t))
@@ -194,6 +196,7 @@ func TestReportGoesWithoutALateMachinesPart(t *testing.T) {
 
 // FR-1451: an intake that takes only 64 KB gets the report's small version, which says what it
 // left out.
+// Validates: FR-1451
 func TestOldIntakeGetsTheSmallVersion(t *testing.T) {
 	e, intake, _, priv := fullEnv(t, 5*time.Second, reports.OldMaxSealed)
 	go e.ms.SendReports(ctx(t))
@@ -240,6 +243,7 @@ func (e *env) namedClient(version, name string) *mcp.ClientSession {
 // client without sessions gets its calls from the same Claude app in the last 2 hours (not
 // another app's); the Mac is asked for those calls and their pages; the relay's own starts and
 // stops are in the relay's log (FR-1442a).
+// Validates: FR-1441, FR-1442, FR-1442a
 func TestReportWithoutASessionCarriesTheAppsCalls(t *testing.T) {
 	e, intake, ring, priv := fullEnv(t, 5*time.Second, 0)
 	go e.ms.SendReports(ctx(t))
@@ -274,7 +278,3 @@ func TestReportWithoutASessionCarriesTheAppsCalls(t *testing.T) {
 	assert.Contains(t, string(all), "shutting down", "FR-1442a: the relay's own starts and stops")
 	assert.Contains(t, string(all), "api/checkout", "the Mac was asked for the page the calls used")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1440, FR-1441, FR-1442, FR-1442a, FR-1443, FR-1447, FR-1448, FR-1449, FR-1451
-// Validates: SC-1405

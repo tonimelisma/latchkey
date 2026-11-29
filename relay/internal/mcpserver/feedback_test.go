@@ -69,6 +69,7 @@ func sharingEnv(t *testing.T, blocked bool) (*env, *fakeIntake, string) {
 // Spec 014 FR-1401, FR-1403, FR-1410 to FR-1414, end to end with a real MCP client: no feedback
 // tool until the Mac says the Owner shares; then a report goes to the intake sealed, opens with
 // the developer's key with the fields of FR-1412, and the relay keeps nothing readable.
+// Validates: FR-1401, FR-1403, FR-1410, FR-1412, FR-1412a, FR-1414, FR-1416, SC-1401, SC-1402
 func TestSharedReportsReachTheIntakeSealed(t *testing.T) {
 	e, intake, priv := sharingEnv(t, false)
 	go e.ms.SendReports(ctx(t))
@@ -143,6 +144,7 @@ func TestSharedReportsReachTheIntakeSealed(t *testing.T) {
 
 // FR-1414: a report the intake doesn't accept yet stays sealed in the outbox and is retried;
 // FR-1403: turning sharing off drops it.
+// Validates: FR-1403, FR-1414, SC-1402
 func TestAWaitingReportIsDroppedWhenSharingStops(t *testing.T) {
 	e, intake, _ := sharingEnv(t, false)
 	intake.status = http.StatusServiceUnavailable
@@ -175,6 +177,7 @@ func TestAWaitingReportIsDroppedWhenSharingStops(t *testing.T) {
 }
 
 // FR-1415a: with the operator's block, no tool, whatever the Owner chose.
+// Validates: FR-1415a
 func TestTheOperatorsBlockOffersNoTool(t *testing.T) {
 	e, _, _ := sharingEnv(t, true)
 	e.pair()
@@ -188,6 +191,7 @@ func TestTheOperatorsBlockOffersNoTool(t *testing.T) {
 
 // FR-1406: while the Owner shares problem reports, an error answer ends with a reminder of the
 // feedback tool; without sharing it doesn't (TestMacErrorResultPassesThrough).
+// Validates: FR-1406
 func TestAnErrorRemindsClaudeOfFeedbackWhileSharing(t *testing.T) {
 	e, _, _ := sharingEnv(t, false)
 	e.pair()
@@ -208,6 +212,7 @@ func TestAnErrorRemindsClaudeOfFeedbackWhileSharing(t *testing.T) {
 // FR-1403 (security review 2026-11-23): the sender checks the Owner's choice again before each
 // send; a report queued while sharing was on never leaves once it is off, even if the drop at
 // the change was missed.
+// Validates: FR-1403
 func TestTheSenderChecksSharingAgain(t *testing.T) {
 	e, intake, _ := sharingEnv(t, false)
 	e.pair()
@@ -268,5 +273,44 @@ func TestFeedbackToolSaysWhenToFileOne(t *testing.T) {
 	assert.Contains(t, s.Properties, "machines")
 }
 
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1401, FR-1403, FR-1406, FR-1410, FR-1412, FR-1414, FR-1415a, FR-1416
+// FR-1405, FR-1410a, FR-1411, FR-1453, SC-1403: what the feedback tool's description, as a real
+// client lists it, asks of Claude: when to report, to name the machines, what never goes in, and
+// that the chat's calls, logs and pages come with the report.
+// Validates: FR-1405, FR-1410a, FR-1411, FR-1453, SC-1403
+func TestTheFeedbackToolSaysWhenToReportAndWhatToLeaveOut(t *testing.T) {
+	e, _, _ := sharingEnv(t, false)
+	e.pair()
+	share := true
+	e.agent.State.ShareReports = &share
+	e.connectMac()
+	cs := e.client(stateful, nil)
+	var desc string
+	require.Eventually(t, func() bool {
+		res, err := cs.ListTools(ctx(t), nil)
+		require.NoError(t, err)
+		for _, tool := range res.Tools {
+			if tool.Name == "feedback" {
+				desc = tool.Description
+			}
+		}
+		return desc != ""
+	}, 5*time.Second, 20*time.Millisecond)
+	for req, words := range map[string][]string{
+		"FR-1405 when to report": {
+			"didn't fully work", "gave an error", "didn't respond", "wrong, unclear", "workaround", "gave up",
+		},
+		"FR-1410a the machines": {"machines: every machine the problem involved", "name each one whenever a machine was involved"},
+		"FR-1411 what stays out": {
+			"Latchkey's developer", "never put in it passwords", "verification codes", "account or card numbers",
+			"the text of messages or emails", "anything else private the problem doesn't need",
+		},
+		"FR-1453 what comes with it": {
+			"this chat's Latchkey tool calls with their arguments and answers", "Latchkey's logs",
+			"the pages the chat used", "so don't copy them into details", "what you saw, what you expected, and what you tried",
+		},
+	} {
+		for _, w := range words {
+			assert.Contains(t, desc, w, req)
+		}
+	}
+}

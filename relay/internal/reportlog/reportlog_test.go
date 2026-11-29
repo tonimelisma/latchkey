@@ -51,6 +51,7 @@ func TestRingIsBounded(t *testing.T) {
 // FR-1442a (problem report of 2026-11-27: calls failed while the relay restarted, and the report
 // couldn't show it): a relay-wide line is in every account's lines, in time order, without its
 // marker; a line without the marker or account stays out.
+// Validates: FR-1442a
 func TestRelayWideLinesAreInEveryAccountsLines(t *testing.T) {
 	now := time.Date(2026, 11, 27, 22, 51, 0, 0, time.UTC)
 	r := New(func() time.Time { return now })
@@ -75,6 +76,3 @@ func TestRelayWideLinesAreInEveryAccountsLines(t *testing.T) {
 		}
 	}
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1442a

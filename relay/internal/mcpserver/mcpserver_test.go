@@ -393,6 +393,7 @@ func TestAuditLog(t *testing.T) {
 	assert.GreaterOrEqual(t, entries[1].Duration, 30*time.Millisecond, "and how long the call took")
 }
 
+// Validates: SC-1401
 func TestMacErrorResultPassesThrough(t *testing.T) {
 	e := setup(t)
 	e.pair()

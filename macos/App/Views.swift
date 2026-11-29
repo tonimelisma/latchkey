@@ -327,6 +327,7 @@ struct ConnectionPane: View {
 /// What the sharing setting says, in plain words (spec 014 FR-1402, FR-1454; decided 2026-11-25:
 /// "Same for everyone, said plainly").
 enum SharingText {
+    static let title = "Share Problem Reports with Latchkey's Developer"
     static let footer =
         "When something Claude does with Latchkey doesn't work, Claude sends Latchkey's developer a report "
         + "with that chat's Latchkey calls, logs, and web pages, so it gets fixed."
@@ -353,7 +354,7 @@ struct GeneralPane: View {
             // reading what it means.
             Section {
                 Toggle(
-                    "Share Problem Reports with Latchkey's Developer",
+                    SharingText.title,
                     isOn: Binding(
                         get: { model.shareReports && !model.reportsBlocked },
                         set: { on in if on { askingToShare = true } else { model.shareReports = false } })
