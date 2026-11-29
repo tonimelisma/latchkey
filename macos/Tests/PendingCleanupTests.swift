@@ -91,13 +91,14 @@ import Testing
     func b(_ t: String, me: Bool = false) -> CodeTextWindow.Balloon { .init(element: ax, text: t, fromMe: me) }
 
     @Test func exactFirstThenTheSameLettersAndDigits() {
-        let stored = "BofA: Your code is 123456. Don't share it."
+        let stored = "Bank C: Your code is 123456. Don't share it."
         #expect(
-            CodeTextWindow.matching([b("<#> BofA: Your code is 123456. Don't share it."), b(stored)], stored).map(
+            CodeTextWindow.matching([b("<#> Bank C: Your code is 123456. Don't share it."), b(stored)], stored).map(
                 \.text) == [stored])
-        #expect(CodeTextWindow.matching([b("BofA: Your code is 123456. Don't share it.\u{200E}")], stored).count == 1)
+        #expect(CodeTextWindow.matching([b("Bank C: Your code is 123456. Don't share it.\u{200E}")], stored).count == 1)
         #expect(
-            CodeTextWindow.matching([b("BofA: Your code is 654321. Don't share it.")], stored).isEmpty, "another code")
+            CodeTextWindow.matching([b("Bank C: Your code is 654321. Don't share it.")], stored).isEmpty, "another code"
+        )
         #expect(CodeTextWindow.matching([b(stored, me: true)], stored).isEmpty, "the owner's own")
         #expect(CodeTextWindow.matching([b("...")], "!!!").isEmpty, "no letters or digits: nothing")
         #expect(CodeTextWindow.matching([b("ok!")], "OK").isEmpty, "no code in it: exact only")
