@@ -131,6 +131,7 @@ Everything else (end-to-end checks, the sandbox Mac, evals, operator commands):
   (one per former spec): stable IDs (`FR-NNN`, `SC-NNN`), one EARS sentence each, current
   behavior only, each `[verified]` by a test tagged `Validates: <ID>` or `unverified: <why>`.
   Future work lives in GitHub issues, not in docs.
+- `docs/architecture.md` is the overview: the parts and which design doc covers each.
 - `docs/design/<capability>.md` (each starts with `GOVERNS: <paths>`) says how that part is built
   and why; `docs/design/contracts/` holds the protocols and tool contracts; `docs/adr/NNNN-title.md`
   records each decision (superseded, never deleted; [index](docs/adr/README.md)); dated research

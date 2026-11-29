@@ -135,7 +135,7 @@ Today: 306 lines, 3,400 words, plus 265 lines of `.claude/rules/`. Found:
 | 4 | The Mac's stopgap updater (`auto-update.sh`) "until Sparkle runs"; STATUS: never set up | Every finished batch ships 5 | stale |
 | 5 | Every Mac-visible issue needs a `cases.json` case; `state-check` hasn't run since 2026-11-23 | Every issue becomes a regression case | rule feeds a suite nothing runs |
 | 6 | The maintainer's standing rules ("don't ask whether", "never stop while something can move", "tests clean up") live only in `docs/cloud-sessions.md` | — | missing for both modes |
-| 7 | 19 dated attributions, the Bank A backstory, the list of what was removed on 2026-11-07 | throughout | history (belongs in `docs/decisions.md`) |
+| 7 | 19 dated attributions, the Bank A backstory, the list of what was removed on 2026-11-07 | throughout | history (belongs in the decision log, now ADRs 0182 to 0200) |
 | 8 | "No weekly run" said three times; commands repeated from `docs/commands.md`; cloud rules split over CLAUDE.md, the start hook and `docs/cloud-sessions.md` | Done means, Every issue, Commands, Cloud sessions | duplicates |
 | 9 | Cloud builds and tests the Mac app through Latchkey's `shell_run`, starts the updater through it, waits 12 minutes because "every Latchkey call counts as use" | `docs/cloud-sessions.md` | superseded on 2026-11-26 (no Latchkey in development) |
 | 10 | "The maintainer decides: ask before acting on anything not settled" next to "never ask whether or how to implement when it's clear" | The maintainer decides; cloud-sessions.md | tension, needs one wording |

@@ -1,6 +1,6 @@
 // Package keyvault gives Latchkey's own tools and the hosted relay their secrets: an environment
 // variable when it is set, otherwise the named secret from an Azure Key Vault, read when the
-// program needs it (docs/decisions.md, 2026-11-27). Nothing is written to disk and no value is
+// program needs it (docs/adr/0198-decision-log-the-hosted-relay-its-server-and-secrets.md, 2026-11-27). Nothing is written to disk and no value is
 // ever printed.
 //
 // Which tenant, app and vaults: only the environment says, with no built-in values
@@ -202,7 +202,7 @@ func fetch(ctx context.Context, getenv func(string) string, vault, secret string
 // keygen` writes it), for latchkey-reports and the e2e eval sender: LATCHKEY_REPORTS_KEY when it
 // is set, otherwise the file LATCHKEY_REPORTS_KEY_FILE names (an explicit override), otherwise
 // secret latchkey-reports-private-key in the release vault (ReleaseVault) through get (Get; a
-// stand-in in tests). No file is read that nobody named (docs/decisions.md, 2026-11-27).
+// stand-in in tests). No file is read that nobody named (docs/adr/0198-decision-log-the-hosted-relay-its-server-and-secrets.md, 2026-11-27).
 func ReportsKey(ctx context.Context, get func(ctx context.Context, env, vaultEnv, secret string) (string, error)) (string, error) {
 	k := os.Getenv("LATCHKEY_REPORTS_KEY")
 	if f := os.Getenv("LATCHKEY_REPORTS_KEY_FILE"); k == "" && f != "" {

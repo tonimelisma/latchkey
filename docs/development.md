@@ -6,7 +6,7 @@ Every installed version is also the public download (GitHub release `mac-<x.y.z>
 `make -C macos install`), with Sparkle's update archive and feed (spec 001 FR-072). It is signed for
 development, not notarized, so a downloaded copy opens after System Settings → Privacy &
 Security → Open Anyway, once per version. The relay's image is published
-at `ghcr.io/tonimelisma/latchkey-relay` ([self-hosting.md](self-hosting.md)). Open work: GitHub issues; the record so far: [STATUS.md](STATUS.md).
+at `ghcr.io/tonimelisma/latchkey-relay` ([self-hosting.md](self-hosting.md)). Open work: GitHub issues; the record up to 2026-11-27: [the status record](research/2026-11-27-status-record.md).
 How the product works: [how-it-works.md](how-it-works.md).
 
 
@@ -53,7 +53,8 @@ private repositories that manage them, not here.
   trusts only this repository's environment `release`. Environment name = vault secret:
   `SERVER_SIGNING_KEY` = `latchkey-server-signing-key`; `MAC_CERTIFICATE_P12` =
   `apple-development-p12-base64` (the "Apple Development" certificate with its key, exported
-  from Keychain Access, base64), `MAC_CERTIFICATE_PASSWORD` = `apple-development-p12-password`,
+  from Keychain Access, base64; the current one expires 2027-07-22, and a renewed one goes
+  into the vault before then), `MAC_CERTIFICATE_PASSWORD` = `apple-development-p12-password`,
   `MAC_DEVELOPMENT_TEAM` = `apple-development-team`, `SPARKLE_PRIVATE_KEY` =
   `latchkey-sparkle-private-key` (Sparkle's `generate_keys -x`), whose public key goes into
   `SPARKLE_PUBLIC_ED_KEY` in `macos/Config/Base.xcconfig` (public; committed).

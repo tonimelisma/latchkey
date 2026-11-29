@@ -13,7 +13,7 @@ The design it belongs to: [design/e2e-evals.md](../design/e2e-evals.md).
 ## Decision
 
 No release workflow changes: a merged commit is "checked" when its pull request's end-to-end
-checks passed (FR-1540). `docs/STATUS.md` gets a "Weekly run" line (date, release, passes, new failures).
+checks passed (FR-1540). The status record (docs/STATUS.md, retired 2026-11-28; the weekly run itself was dropped on 2026-11-25) gets a "Weekly run" line (date, release, passes, new failures).
 CLAUDE.md, "Done means the requester's conditions", gains one sentence: a weekly result is evidence only
 for a condition the test Mac really has (unlocked, Latchkey's own browser, a local page, test
 data), quoted with version and time; locked, lid closed, real iMessage, real sites and the maintainer's

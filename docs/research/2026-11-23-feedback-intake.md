@@ -2,7 +2,7 @@
 
 Spec 014's research (migrated from `specs/014-feedback-intake/research.md`; started 2026-11-23). Findings as of their dates.
 
-2026-11-23, with the maintainer. What happened before: spec 001 FR-690 to FR-695 and `docs/STATUS.md`,
+2026-11-23, with the maintainer. What happened before: spec 001 FR-690 to FR-695 and the status record (`docs/research/2026-11-27-status-record.md`),
 "Feedback reports, 2026-11-17 to 2026-11-23".
 
 ## Who owns what (decided: "I only own the dev agent"; "anyone can host their own latchkey relay. I

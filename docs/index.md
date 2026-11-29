@@ -5,6 +5,7 @@ users: [README](../README.md).
 
 ## Requirements, design and decisions
 
+- [Architecture](architecture.md): the parts, how a call travels, and which design doc covers each.
 - Requirements: what each capability does today, each line `[verified]` by tagged tests or
   `unverified:` with why (one file per former spec; `script/process-check` checks them).
   - [Core: connect Claude to the Mac](requirements/core.md) (spec 001)
@@ -53,8 +54,8 @@ users: [README](../README.md).
   - [task-format](design/contracts/task-format.md)
   - [trace-files](design/contracts/trace-files.md)
   - [Agent protocol fixtures](design/contracts/fixtures/README.md), read by the Go and Swift tests
-- [Decisions](adr/README.md): one ADR per decision; ADR 0001 is the constitution. The dated
-  [decision log](decisions.md) keeps every decision row, each pointing at its requirement or ADR.
+- [Decisions](adr/README.md): one ADR per decision; ADR 0001 is the constitution. The rows of the
+  retired dated decision log are ADRs 0182 to 0200, one per area, each row with its alias `DL-NNN`.
 - [Lessons](lessons.md): rules learned the hard way, and problems still open.
 
 ## Research
@@ -93,6 +94,6 @@ Dated research behind the designs, findings as of their dates:
 - [Commands](commands.md): every command beyond CLAUDE.md's.
 - [Cloud sessions](cloud-sessions.md) and [worktrees in a local session](git-worktrees.md).
 - [Regression coverage](regression-coverage.md): what covers each case of the retired hand-run kit.
-- [Status record](STATUS.md): the history of what was built, found and checked, by date. Open
+- [Status record](research/2026-11-27-status-record.md), retired 2026-11-28: the history of what was built, found and checked, by date. Open
   work lives in GitHub issues.
 - [Leftovers](ideas/leftovers.md): ideas once collected, and what became of them.

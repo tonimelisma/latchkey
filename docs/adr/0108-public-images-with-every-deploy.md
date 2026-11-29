@@ -13,7 +13,7 @@ The design it belongs to: [design/easy-relay-setup.md](../design/easy-relay-setu
 ## Decision
 
 
-Since 2026-11-23 (cloud-first, docs/decisions.md): `.github/workflows/relay-image.yml` builds and
+Since 2026-11-23 (cloud-first, [ADR 0198](0198-decision-log-the-hosted-relay-its-server-and-secrets.md)): `.github/workflows/relay-image.yml` builds and
 pushes the same two tags (the full commit hash and `latest`) after every relay change on main,
 with the workflow's own token, and signs them with cosign, keyless; the hosted server updates
 from the signed `latest` by itself. The two points below are the earlier way, from the Mac.

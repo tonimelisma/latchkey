@@ -1,13 +1,11 @@
-# Status record
+# Status record, 2026-10-20 to 2026-11-27
 
-The record of what was built, found and checked, kept as it was written up to the docs
-migration (2026-11-27). Open work lives in GitHub issues; current behavior in
-[the requirements](index.md). Sections below that read "next steps" or "open" are that day's
-view, not a plan.
-
-Xcode signing ready (2026-10-20): the maintainer's Xcode account has a valid "Apple Development" certificate
-(certificate expires 2027-07-22). Keep the team ID out of committed project files
-(open source); put it in a gitignored macos/Local.xcconfig as `DEVELOPMENT_TEAM`.
+What was built, found and checked, by date, as the status record (docs/STATUS.md) held it when it
+was frozen at the docs migration (2026-11-27) and retired (2026-11-28). Findings as of their dates;
+nothing here is current behavior (that is [the requirements](../index.md)) or a plan. The items it
+still listed as open are [issue #106](https://github.com/tonimelisma/latchkey/issues/106); its
+signing note is in `docs/development.md` ("Maintainer setup") and its one risk in
+`docs/lessons.md`. Sections below that read "next steps" or "open" are that day's view.
 
 ## Open acceptance (CLAUDE.md, "Done means the requester's conditions")
 
@@ -662,7 +660,7 @@ only, never contents.
 
 ## Next steps
 
-000. Secrets read from Key Vault at run time (2026-11-27, `docs/decisions.md`): `latchkey-reports`,
+000. Secrets read from Key Vault at run time (2026-11-27, the decision log (ADRs 0182 to 0200)): `latchkey-reports`,
      the relay's `SMTP_PASSWORD` and the Mac's `make release` in `linux/` read them themselves.
      Left for the hosted server (its private repository, after the relay image with this change
      is published): `LATCHKEY_KEYVAULT_AUTH=gce` in its `relay.env` and no `SMTP_PASSWORD`; the
@@ -1438,7 +1436,7 @@ The Mac state line appears in every result (it reported the battery warning at 1
    then Anthropic's Claude Security scan twice at high effort: 57 findings (none critical or
    high) that merge into about 25 issues, each fixed with a failing test first (app 0.8.6).
    Semgrep (with Latchkey's own rules), ShellCheck, OSV-Scanner, and a Sparkle advisory check
-   now gate every deploy. Choices the maintainer made are in docs/decisions.md (2026-10-24).
+   now gate every deploy. Choices the maintainer made are in the decision log (ADRs 0182 to 0200) (2026-10-24).
    The maintainer decided (2026-10-24): `golang.org/x/net` stays a direct relay dependency; the pairing
    and the activity log's key move to the app-only keychain together with notarized releases
    (until then another program gets a macOS prompt, not a hard refusal).
@@ -1449,7 +1447,7 @@ The Mac state line appears in every result (it reported the battery warning at 1
 6. ~~Second security review~~: done 2026-10-25. Six reviewers, one per trust boundary, checked
    against the MCP security pages, RFC 9700 and OWASP's MCP Top 10: nothing critical or high
    open, no path between accounts. About 40 medium and low issues fixed test-first in the relay,
-   the app and the deploy scripts (docs/decisions.md, 2026-10-25). The maintainer decided: the Allow page
+   the app and the deploy scripts (the decision log (ADRs 0182 to 0200), 2026-10-25). The maintainer decided: the Allow page
    every time; turning a capability down stops its running work; emailed codes and the daily
    lock stay as they are (accepted risks in docs/threat-model.md).
    The install then showed a bug from 0.8.4: the app's Keychain read always failed, so any
@@ -1482,7 +1480,7 @@ The Mac state line appears in every result (it reported the battery warning at 1
    page from claude.ai. All three are covered by tests against a real relay.
    Open for decided: have the terms and privacy policy read by a lawyer before sign-up opens to
    the public; keep a copy of the server's key file somewhere apart from the server; the
-   choices listed as Claude's in docs/decisions.md (operator record kept a year, liability
+   choices listed as Claude's in the decision log (ADRs 0182 to 0200) (operator record kept a year, liability
    wording); nightly disk copies from before 2026-10-25 still hold the old keys unencrypted
    until they age out (14 days), `relay reset-keys --confirm` would end that at once at the
    price of signing in and connecting Claude again.
@@ -1656,7 +1654,7 @@ suites (704 tests each, before and after), and its checks print what they saw.
 
 Done 2026-11-27: the evals' Claude token is in the keychain item `latchkey-eval-claude-token`
 (a session ran `claude setup-token` in a wide pseudo-terminal; 108 characters, never printed);
-the sandbox's three choices are answered (`docs/decisions.md`, 2026-11-27).
+the sandbox's three choices are answered (the decision log (ADRs 0182 to 0200), 2026-11-27).
 
 The other live checks that need the maintainer (the Allow page from claude.ai, removing an app's access,
 Shell switched off mid-command, a page with a filled password field, a suspended account) are

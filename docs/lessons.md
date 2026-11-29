@@ -25,3 +25,9 @@ deleted here. Path-specific rules learned on the Mac app and the relay live in `
 - 312 requirements have no tagged test yet ([#75](https://github.com/tonimelisma/latchkey/issues/75)).
 - Open items from the spec task lists, mostly live checks
   ([#76](https://github.com/tonimelisma/latchkey/issues/76)).
+- Open items from the retired status record: acceptance rows not yet verified live, a Finder
+  choice, the hosted relay's open questions ([#106](https://github.com/tonimelisma/latchkey/issues/106)).
+- Lid-closed keep-awake relies on `pmset disablesleep`, which Apple does not document; reports
+  conflict on Apple silicon charger changes. Mitigation: re-apply and read back on every power
+  change and wake ([ADR 0008](adr/0008-keep-awake-smappservice-helper-daemon.md)); no hardware
+  test runs it (decided 2026-10-20).

@@ -17,7 +17,7 @@ Serves FR-443 (amended), FR-444 to FR-451. Seen 2026-11-15 on Target: a "Remove 
 came after Claude's click had returned, so Safari's tab got Cancel or, once the page had its own
 dialog functions back, waited on a dialog no one could see; and two other chats loaded their
 pages (a menu, a complaint form) over the cart in Claude's one tab. The maintainer's choices are in
-`docs/decisions.md` (2026-11-15); the options weighed are in `docs/research/2026-10-22-browser.md` ("Pages by name and
+[ADR 0183](0183-decision-log-browser-control.md) (DL-299 to DL-305, 2026-11-15); the options weighed are in `docs/research/2026-10-22-browser.md` ("Pages by name and
 dialogs Claude answers").
 
 - **Pages** (FR-444 to FR-446): `OwnPages` (main actor, one for the app) holds Claude's pages:

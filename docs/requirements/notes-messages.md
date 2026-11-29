@@ -18,7 +18,7 @@ Mac. Also: the Mac's state as context in every answer (spec 001 FR-065), and the
 what Claude did.
 Out of scope: files in general (spec "Files"), shell, browser and computer control.
 
-Decisions from the interview with the maintainer on 2026-10-22 are recorded in `docs/decisions.md`.
+Decisions from the interview with the maintainer on 2026-10-22 are recorded in [ADR 0193](../adr/0193-decision-log-notes-and-messages.md).
 
 ## Problem
 

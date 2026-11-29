@@ -2,8 +2,10 @@
 
 One file per decision, `NNNN-title.md` ([template](0000-template.md)). ADR 0001 is the
 constitution, the principles every design is checked against. ADRs 0002 to 0179 are the decisions Dn of each spec's plan, migrated with their text unchanged;
-each names its old label ("plan 001 D1") as an alias, which code comments still use. A superseded
-or withdrawn ADR stays, with its status saying so. New decisions get the next number.
+each names its old label ("plan 001 D1") as an alias, which code comments still use. ADRs 0182 to 0200
+hold the rows of the retired decision log (docs/decisions.md), one ADR per area, each row word
+for word with its alias `DL-NNN` and its date. A superseded or withdrawn ADR stays, with its status
+saying so. New decisions get the next number.
 
 | ADR | Alias | Decision |
 |---|---|---|
@@ -188,3 +190,22 @@ or withdrawn ADR stays, with its status saying so. New decisions get the next nu
 | [0179](0179-two-ways-to-work.md) | plan 016 D6 | Two ways to work (spec: the maintainer's choices) |
 | [0180](0180-releases-run-after-ci-passes-on-main.md) | (new) | Releases run after CI passes on main |
 | [0181](0181-a-release-series-starts-in-a-committed-file.md) | (new) | A release series starts in a committed file (issue #79) |
+| [0182](0182-decision-log-core.md) | decisions.md, DL rows | Decision log: the relay, pairing and the Mac app (core) (116 rows, 2026-10-19 to 2026-11-27) |
+| [0183](0183-decision-log-browser-control.md) | decisions.md, DL rows | Decision log: browser control (30 rows, 2026-10-22 to 2026-11-25) |
+| [0184](0184-decision-log-calendar-reminders-contacts-location-and-maps.md) | decisions.md, DL rows | Decision log: calendar, Reminders, Contacts, Location and Maps (9 rows, 2026-10-26 to 2026-11-23) |
+| [0185](0185-decision-log-the-claude-plugin-withdrawn.md) | decisions.md, DL rows | Decision log: the Claude plugin (withdrawn) (1 rows, 2026-11-01 to 2026-11-01) |
+| [0186](0186-decision-log-computer-control.md) | decisions.md, DL rows | Decision log: computer control (6 rows, 2026-10-22 to 2026-11-23) |
+| [0187](0187-decision-log-end-to-end-tests-and-evals.md) | decisions.md, DL rows | Decision log: end-to-end tests and evals (14 rows, 2026-11-24 to 2026-11-27) |
+| [0188](0188-decision-log-easy-relay-setup.md) | decisions.md, DL rows | Decision log: easy relay setup (5 rows, 2026-10-31 to 2026-10-31) |
+| [0189](0189-decision-log-problem-reports-to-the-developer.md) | decisions.md, DL rows | Decision log: problem reports to the developer (13 rows, 2026-11-23 to 2026-11-26) |
+| [0190](0190-decision-log-files.md) | decisions.md, DL rows | Decision log: files (3 rows, 2026-10-22 to 2026-11-01) |
+| [0191](0191-decision-log-mail.md) | decisions.md, DL rows | Decision log: mail (12 rows, 2026-10-29 to 2026-11-05) |
+| [0192](0192-decision-log-several-machines-and-linux-servers.md) | decisions.md, DL rows | Decision log: several machines and Linux servers (17 rows, 2026-10-31 to 2026-11-15) |
+| [0193](0193-decision-log-notes-and-messages.md) | decisions.md, DL rows | Decision log: notes and Messages (25 rows, 2026-10-22 to 2026-11-22) |
+| [0194](0194-decision-log-shell.md) | decisions.md, DL rows | Decision log: shell (14 rows, 2026-10-22 to 2026-11-21) |
+| [0195](0195-decision-log-signing-in.md) | decisions.md, DL rows | Decision log: signing in (18 rows, 2026-11-04 to 2026-11-24) |
+| [0196](0196-decision-log-test-strategy-and-two-ways-to-work.md) | decisions.md, DL rows | Decision log: test strategy and two ways to work (9 rows, 2026-11-26 to 2026-11-27) |
+| [0197](0197-decision-log-whatsapp.md) | decisions.md, DL rows | Decision log: WhatsApp (11 rows, 2026-11-02 to 2026-11-05) |
+| [0198](0198-decision-log-the-hosted-relay-its-server-and-secrets.md) | decisions.md, DL rows | Decision log: the hosted relay, its server, and secrets (43 rows, 2026-10-23 to 2026-11-28) |
+| [0199](0199-decision-log-ci-branches-and-releases.md) | decisions.md, DL rows | Decision log: CI, branches and releases (15 rows, 2026-10-24 to 2026-11-26) |
+| [0200](0200-decision-log-how-the-repository-is-worked-on.md) | decisions.md, DL rows | Decision log: how the repository is worked on (64 rows, 2026-10-19 to 2026-11-26) |
