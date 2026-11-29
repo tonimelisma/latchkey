@@ -122,17 +122,22 @@ func TestBlankSecretsMatchesTheRegexps(t *testing.T) {
 	}
 }
 
-// feedback took 24 to 68 s in real use (2026-11-29): the key=value pattern ran at 0.2 MB/s over
-// every text of the report, 50 s of a report over a busy day measured here. A megabyte of page
-// text, with secret names in it, is scanned in well under a second now (5 s before, more under
-// the race detector).
+// feedback took 24 to 68 s in real use (2026-11-29): the key=value pattern ran at 0.2 to 2 MB/s
+// over every text of the report, 50 s of a report over a busy day measured here. Page text with
+// secret names in it is scanned at least five times as fast as the regexps over the whole text
+// (measured ten times as fast, 52 ms against 470 ms a megabyte); against them, not a clock, as a
+// loaded machine or the race detector slows both alike.
 // Validates: FR-1457
 func TestBlankSecretsIsFast(t *testing.T) {
-	page := strings.Repeat("Account summary: balance shown, the session token: none; more text on the page. ", 1_000_000/80)
+	page := strings.Repeat("Account summary: balance shown, the session token: none; more text on the page. ", 200_000/80)
 	start := time.Now()
 	got := blankSecrets(page)
 	took := time.Since(start)
-	assert.Less(t, took, time.Second, "a megabyte of page text took %s", took)
+	start = time.Now()
+	want := referenceBlank(page)
+	before := time.Since(start)
+	assert.Equal(t, want, got)
+	assert.Less(t, took*5, before, "the scan took %s, the regexps %s", took, before)
 	assert.Contains(t, got, "token: (blanked)")
 }
 
@@ -155,4 +160,14 @@ func TestFoldKeyFindsWhatTheRegexpFinds(t *testing.T) {
 	sc := newScrubber(nil, map[string]string{"Sam's MacBook Pro": "machine 1"})
 	assert.Equal(t, "on machine 1 now", sc.text("on sam's macbook pro now"))
 	assert.Equal(t, "nothing here", sc.text("nothing here"))
+}
+
+// Review of 2026-11-29: `az keyvault secret show` without --query prints JSON, whose value is on
+// a line with a space ("value": "…"); that value is blanked wherever else it appears too.
+// Validates: FR-1448
+func TestASecretCommandsJSONValuesAreBlankedEverywhere(t *testing.T) {
+	value := "Zq8-stand-in-vault-value-41"
+	out, _ := json.Marshal([]map[string]any{{"type": "text", "text": "{\n  \"id\": \"https://kv.vault.example/secrets/db/1\",\n  \"value\": \"" + value + "\",\n  \"tags\": null\n}\n\nExit status 0"}})
+	secrets, _ := blankSecretCommands([]reports.Call{{Tool: "shell_run", Arguments: json.RawMessage(`{"command":"az keyvault secret show --vault-name kv --name db"}`), Result: out}})
+	assert.Contains(t, secrets, value)
 }

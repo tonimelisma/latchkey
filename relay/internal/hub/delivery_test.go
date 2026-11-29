@@ -127,3 +127,59 @@ func TestAHandshakeWithoutHelloLogsHowFarItGot(t *testing.T) {
 	assert.Contains(t, line, "upgraded_ms=")
 	assert.NotContains(t, line, "welcome_ms=")
 }
+
+// Review of 2026-11-29: a panic in the code a late answer is passed to ran on a goroutine of its
+// own, where nothing recovered it, and would have ended the relay. It is logged, and the relay
+// and the machine's connection go on.
+// Validates: FR-1458
+func TestAPanicWithALateAnswerDoesNotEndTheRelay(t *testing.T) {
+	logs, tweak := logged(t)
+	e := setup(t, tweak)
+	e.agent.Handler = func(_ context.Context, call *agentproto.Call) *agentproto.Result {
+		time.Sleep(300 * time.Millisecond)
+		return &agentproto.Result{ID: call.ID, Content: []byte(`[]`)}
+	}
+	e.dial()
+	_, _, err := e.hub.CallWithID(ctxT(t), e.device.ID, agentproto.NewCallID(), "browser_act", nil, 50*time.Millisecond,
+		hub.CallOptions{Late: func(hub.LateAnswer) { panic("a bug in the caller") }})
+	require.ErrorIs(t, err, hub.ErrTimeout)
+	require.Eventually(t, func() bool { return len(logs.lines("late answer: passing it on failed")) == 1 }, 3*time.Second, 10*time.Millisecond)
+	assert.True(t, e.hub.Online(e.device.ID))
+}
+
+// Review of 2026-11-29: an answer that came as its call's deadline passed could be taken from
+// the waiting calls, then put where nobody read it once the call had timed out. Every answer is
+// either the call's result or passed on as a late one.
+// Validates: FR-1458
+func TestAnAnswerAtTheDeadlineIsNeverLost(t *testing.T) {
+	e := setup(t, nil)
+	e.agent.Handler = func(_ context.Context, call *agentproto.Call) *agentproto.Result {
+		time.Sleep(20 * time.Millisecond)
+		return &agentproto.Result{ID: call.ID, Content: []byte(`[]`)}
+	}
+	c := e.dial()
+	go func() { // the stand-in keeps every call and cancel in a channel of 100
+		for {
+			select {
+			case <-c.Calls:
+			case <-c.Cancels:
+			case <-ctxT(t).Done():
+				return
+			}
+		}
+	}()
+	for range 100 {
+		late := make(chan struct{}, 1)
+		_, _, err := e.hub.CallWithID(ctxT(t), e.device.ID, agentproto.NewCallID(), "browser_act", nil, 20*time.Millisecond,
+			hub.CallOptions{Late: func(hub.LateAnswer) { late <- struct{}{} }})
+		if err == nil {
+			continue
+		}
+		require.ErrorIs(t, err, hub.ErrTimeout)
+		select {
+		case <-late:
+		case <-time.After(2 * time.Second):
+			t.Fatal("an answer that came at the deadline was lost")
+		}
+	}
+}

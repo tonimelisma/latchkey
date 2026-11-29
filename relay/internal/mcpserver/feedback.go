@@ -154,6 +154,13 @@ func (s *Server) fileFeedback(userID string) mcp.ToolHandler {
 			built := make(chan error, 1)
 			session := sessionOf(req)
 			go func() {
+				// Its own goroutine, out of net/http's recovery: a panic is logged, not the relay's end.
+				defer func() {
+					if p := recover(); p != nil {
+						s.opts.Logger.Error("queue report: building it failed", "user", userID, "report", id, "panic", p)
+						built <- fmt.Errorf("building the report failed: %v", p)
+					}
+				}()
 				built <- s.queueReport(context.WithoutCancel(ctx), userID, session, client, ms, named, r, start)
 			}()
 			timer := time.NewTimer(s.reportDeadline())

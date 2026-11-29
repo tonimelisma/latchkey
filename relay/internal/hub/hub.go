@@ -778,10 +778,10 @@ func (c *conn) save(ctx context.Context) {
 }
 
 // allow counts a frame against the connection's allowance. A result or progress for a call the
-// relay is waiting on is free: the relay asked for it, /mcp's own limits bound how many calls
-// there are, and the app may answer all its running calls at once (when the Owner turns a
-// capability down). What is counted is what the Mac sends unasked: state, tools, goodbye, and
-// results or progress for calls the relay isn't waiting on.
+// relay is waiting on, or stopped waiting on within LateKeep, is free: the relay asked for it,
+// /mcp's own limits and maxLate bound how many there are, and the app may answer all its running
+// calls at once (when the Owner turns a capability down). What is counted is what the Mac sends
+// unasked: state, tools, goodbye, and results or progress for calls the relay never made.
 func (c *conn) allow(msg agentproto.Message) bool {
 	var id string
 	switch m := msg.(type) {
@@ -793,8 +793,9 @@ func (c *conn) allow(msg agentproto.Message) bool {
 	if id != "" {
 		c.mu.Lock()
 		_, asked := c.pending[id]
+		_, late := c.late[id] // asked too: counted, many timeouts closed the connection (2026-11-29)
 		c.mu.Unlock()
-		if asked {
+		if asked || late {
 			return true
 		}
 	}
@@ -875,11 +876,13 @@ func (c *conn) handle(ctx context.Context, msg agentproto.Message, d Delivery) b
 		delete(c.pending, m.ID)
 		late := c.late[m.ID]
 		delete(c.late, m.ID)
+		if p != nil {
+			// Under the lock, so a call timing out now finds it (rememberLate): sent after the
+			// unlock it could land where nobody reads (review 2026-11-29). Buffered: never blocks.
+			p.result <- answer{res: m, d: d}
+		}
 		c.mu.Unlock()
-		switch {
-		case p != nil:
-			p.result <- answer{res: m, d: d} // buffered
-		case late != nil:
+		if p == nil && late != nil {
 			c.lateAnswer(m, d, late)
 		} // unknown or cancelled IDs are ignored
 	case *agentproto.Goodbye:
@@ -1044,7 +1047,15 @@ func (c *conn) lateAnswer(m *agentproto.Result, d Delivery, l *lateCall) {
 		"device", c.device.ID, "call", m.ID, "tool", l.tool, "late_ms", after.Milliseconds(), "bytes", d.Bytes,
 		"transfer_ms", d.TransferMS, "is_error", m.IsError)
 	if l.late != nil {
-		go l.late(LateAnswer{Result: m, Delivery: d, Late: after})
+		go func() {
+			// Its own goroutine: nothing else would recover a panic, which would end the relay.
+			defer func() {
+				if p := recover(); p != nil {
+					c.hub.cfg.Logger.Error("late answer: passing it on failed", "user", c.device.UserID, "call", m.ID, "panic", p)
+				}
+			}()
+			l.late(LateAnswer{Result: m, Delivery: d, Late: after})
+		}()
 	}
 }
 

@@ -199,33 +199,35 @@ const secretCommandNote = "(blanked: the output of a command that reads a secret
 // copy of their answers goes too.
 func blankSecretCommands(calls []reports.Call) (secrets, callIDs []string) {
 	for i := range calls {
+		c := &calls[i]
 		var args any
-		if json.Unmarshal(calls[i].Arguments, &args) != nil || !anyString(args, readsSecret) {
+		if json.Unmarshal(c.Arguments, &args) != nil || !anyString(args, readsSecret) {
 			continue
 		}
-		if calls[i].CallID != "" {
-			callIDs = append(callIDs, calls[i].CallID)
+		if c.CallID != "" {
+			callIDs = append(callIDs, c.CallID)
 		}
 		var content []map[string]any
-		if json.Unmarshal(calls[i].Result, &content) != nil {
-			calls[i].Result = nil
+		if json.Unmarshal(c.Result, &content) != nil {
+			c.Result = nil
 			continue
 		}
-		for _, c := range content {
-			text, ok := c["text"].(string)
+		for _, item := range content {
+			text, ok := item["text"].(string)
 			if !ok {
 				continue
 			}
 			secrets = append(secrets, printedValues(text)...)
-			c["text"] = secretCommandNote
+			item["text"] = secretCommandNote
 		}
-		calls[i].Result, _ = json.Marshal(content)
+		c.Result, _ = json.Marshal(content)
 	}
 	return secrets, callIDs
 }
 
-// printedValues are the lines of a command's output that look like one value: no space inside,
-// 8 characters or more, quotes taken off.
+// printedValues are what a command's output printed that looks like one value, 8 characters or
+// more without a space: a line of its own, quotes taken off, or a JSON string after a name
+// (`"value": "…"`, as `az keyvault secret show` prints it without --query; review 2026-11-29).
 func printedValues(text string) []string {
 	var out []string
 	for line := range strings.SplitSeq(text, "\n") {
@@ -234,8 +236,14 @@ func printedValues(text string) []string {
 			out = append(out, v)
 		}
 	}
+	for _, m := range namedJSONString.FindAllStringSubmatch(text, -1) {
+		out = append(out, m[1])
+	}
 	return out
 }
+
+// namedJSONString is a JSON string value after its name, 8 characters or more without a space.
+var namedJSONString = regexp.MustCompile(`"[^"\n]*"\s*:\s*"([^"\s\\]{8,})"`)
 
 // anyString says whether f holds for some string in v.
 func anyString(v any, f func(string) bool) bool {
