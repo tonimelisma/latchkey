@@ -288,7 +288,14 @@ func (s *Server) sendDueReports(ctx context.Context) {
 			continue
 		}
 		hour := reports.Hour(s.opts.Now())
+		// Every try's line says how long its proof took: a proof that cost hours of CPU logged
+		// nothing until its try ended (2026-11-29).
+		proving := time.Now()
 		nonce := reports.Prove(rep.Sealed, hour, work)
+		about := []any{
+			"report", rep.ID, "bytes", len(rep.Sealed), "try", rep.Tries + 1,
+			"proof_ms", time.Since(proving).Milliseconds(),
+		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(r.IntakeURL, "/")+"/v1/reports", bytes.NewReader(rep.Sealed))
 		if err != nil {
 			s.opts.Logger.Error("report request", "err", err)
@@ -306,6 +313,7 @@ func (s *Server) sendDueReports(ctx context.Context) {
 		switch status {
 		case http.StatusAccepted, http.StatusOK:
 			_ = s.store.ReportDone(ctx, rep.ID)
+			s.opts.Logger.Info("report delivered", about...)
 		case http.StatusRequestEntityTooLarge:
 			// An intake from before 5 MB reports (FR-1451): its small version goes instead, once.
 			if small, err := s.store.ReportUseSmall(ctx, rep.ID); err == nil && small {
@@ -314,17 +322,17 @@ func (s *Server) sendDueReports(ctx context.Context) {
 				continue
 			}
 			_ = s.store.ReportDone(ctx, rep.ID)
-			s.opts.Logger.Error("report refused by the intake", "report", rep.ID, "status", status)
+			s.opts.Logger.Error("report refused by the intake", append(about, "status", status)...)
 		case http.StatusBadRequest:
 			_ = s.store.ReportDone(ctx, rep.ID) // never accepted, however often sent
-			s.opts.Logger.Error("report refused by the intake", "report", rep.ID, "status", status)
+			s.opts.Logger.Error("report refused by the intake", append(about, "status", status)...)
 		default: // unreachable, busy, over the limit, or an old proof: later
 			wait := time.Minute << min(rep.Tries, 10) // 1 minute, doubling, up to about 17 hours
 			_ = s.store.ReportRetry(ctx, rep.ID, s.opts.Now().Add(wait))
 			if err != nil {
-				s.opts.Logger.Warn("report not delivered", "report", rep.ID, "err", err)
+				s.opts.Logger.Warn("report not delivered", append(about, "err", err, "next_try", wait)...)
 			} else {
-				s.opts.Logger.Warn("report not delivered", "report", rep.ID, "status", status)
+				s.opts.Logger.Warn("report not delivered", append(about, "status", status, "next_try", wait)...)
 			}
 		}
 	}

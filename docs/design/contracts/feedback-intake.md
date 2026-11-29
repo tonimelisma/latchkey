@@ -26,7 +26,8 @@ then says this relay doesn't forward problem reports.
   the relay then sends the report's small version, FR-1451).
 - Proof of work: SHA-256 of (SHA-256 of the body, the hour, the nonce as 8 bytes big-endian)
   starts with 20 zero bits; the hour is the current or the previous UTC hour, written
-  `2006-01-02T15Z`.
+  `2006-01-02T15Z`. The body's own hash is taken once per report, so each try hashes 54 bytes
+  and a proof costs about a second of CPU whatever the report's size.
 - Headers: `Latchkey-Work-Hour: <the hour>`, `Latchkey-Work-Nonce: <decimal>`.
 - Answers: 202 `{"id": "<id>"}`; 400 malformed; 413 too big; 403 bad proof; 429 over the limit;
   503 full.

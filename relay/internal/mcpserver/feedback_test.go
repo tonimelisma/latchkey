@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/tonimelisma/latchkey/relay/agentproto"
 	"github.com/tonimelisma/latchkey/relay/internal/mcpserver"
+	"github.com/tonimelisma/latchkey/relay/internal/store"
 	"github.com/tonimelisma/latchkey/relay/reports"
 )
 
@@ -53,6 +55,11 @@ func (f *fakeIntake) received() [][]byte {
 
 func sharingEnv(t *testing.T, blocked bool) (*env, *fakeIntake, string) {
 	t.Helper()
+	return sharingEnvLogged(t, blocked, nil)
+}
+
+func sharingEnvLogged(t *testing.T, blocked bool, logger *slog.Logger) (*env, *fakeIntake, string) {
+	t.Helper()
 	pub, priv, err := reports.GenerateKey()
 	require.NoError(t, err)
 	pk, err := reports.PublicKey(pub)
@@ -60,7 +67,7 @@ func sharingEnv(t *testing.T, blocked bool) (*env, *fakeIntake, string) {
 	intake := &fakeIntake{}
 	srv := httptest.NewServer(intake)
 	t.Cleanup(srv.Close)
-	e := setupWith(t, mcpserver.Options{Reports: mcpserver.ReportsOptions{
+	e := setupWith(t, mcpserver.Options{Logger: logger, Reports: mcpserver.ReportsOptions{
 		IntakeURL: srv.URL, DeveloperKey: pk, Blocked: blocked, Client: srv.Client(), WorkBits: 4,
 	}})
 	return e, intake, priv
@@ -234,6 +241,54 @@ func TestTheSenderChecksSharingAgain(t *testing.T) {
 	}, 5*time.Second, 20*time.Millisecond, "dropped by the sender")
 	assert.Empty(t, intake.received(), "never sent")
 }
+
+// Regression 2026-11-29: a report's proof cost the hosted relay hours of CPU and the log showed
+// nothing. Every try's line names the report's size and what its proof cost, delivered or not.
+// Validates: FR-1414
+func TestEachDeliveryTrySaysWhatItsProofCost(t *testing.T) {
+	var mu sync.Mutex
+	var logged strings.Builder
+	logger := slog.New(slog.NewTextHandler(writerFunc(func(p []byte) (int, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return logged.Write(p)
+	}), nil))
+	lines := func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		return logged.String()
+	}
+	e, intake, _ := sharingEnvLogged(t, false, logger)
+	e.pair()
+	share := true
+	e.agent.State.ShareReports = &share
+	e.connectMac()
+	sealed := append([]byte(reports.Magic), make([]byte, 4096)...)
+	intake.status = http.StatusServiceUnavailable
+	require.NoError(t, e.store.AddReport(context.Background(), store.OutboxReport{
+		ID: "fb_try", UserID: e.user.ID, Created: time.Now(), Sealed: sealed,
+	}))
+	first, stop := context.WithCancel(ctx(t))
+	sent := make(chan struct{})
+	go func() { e.ms.SendReports(first); close(sent) }()
+	require.Eventually(t, func() bool { return strings.Contains(lines(), "report not delivered") }, 5*time.Second, 20*time.Millisecond)
+	stop()
+	<-sent
+	assert.Regexp(t, `msg="report not delivered" report=fb_try bytes=4100 try=1 proof_ms=\d+ status=503 next_try=1m0s`, lines())
+
+	// Due again (the store counts that as a try too); a sender starting sends at once.
+	intake.mu.Lock()
+	intake.status = 0
+	intake.mu.Unlock()
+	require.NoError(t, e.store.ReportRetry(context.Background(), "fb_try", time.Now()))
+	go e.ms.SendReports(ctx(t))
+	require.Eventually(t, func() bool { return strings.Contains(lines(), "report delivered") }, 5*time.Second, 20*time.Millisecond)
+	assert.Regexp(t, `msg="report delivered" report=fb_try bytes=4100 try=3 proof_ms=\d+`, lines())
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
 
 // FR-690, FR-695: the feedback tool takes a summary, the details and the machines involved, and
 // its description tells Claude that it exists and when to file a report.

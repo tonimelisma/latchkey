@@ -354,3 +354,9 @@ Issues in the sandbox's own scripts and checks are listed in `docs/research/2026
 | `linux_shell_limit_raced` | test | linux/internal/shell/shell_test.go › TestAtMost32CommandsRunAtOnce | Forty shell_run calls arriving together all started on a server (spec 010 FR-1030, spec 004 FR-312's limit of 32): the running count was read under the lock, and the new job added under it again only after the command started. A start now reserves its place under the same lock |
 | `release_run_cancelled_by_noop` | test | scripts/tests/ci_tools_test.sh › only a run that may release joins the release group | A pull request's CI finishing queued a no-op release run in the release workflows' one concurrency group, and GitHub cancelled the pending release of a merge for it (issue #100). Only runs that may release join the group now |
 | `linux_release_vault_name` | test | linux/scripts/release_test.go › TestReleaseReadsTheKeyFromTheReleaseVault | A local `make release` in linux/ read its vault name from `AZURE_KEY_VAULT` (the workflows' GitHub variable) instead of `LATCHKEY_KEYVAULT_RELEASE`, which every other local consumer of the release vault reads (issue #99) |
+
+## Found in production (2026-11-29)
+
+| Case | Covered by | Test | Why |
+|---|---|---|---|
+| `relay_idle_cpu_report_proof` | test | relay/reports/reports_test.go › TestProvingALargeReportHashesItOnce, TestProofOfWorkKeepsTheContractsHash; relay/internal/mcpserver/feedback_test.go › TestEachDeliveryTrySaysWhatItsProofCost | The hosted relay used a whole core for hours while idle: the report sender's proof of work hashed the whole sealed report again for every nonce, so a 5 MB report cost about a million 5 MB hashes, the proof's hour passed before it was found, the intake refused it, and the next try started over, with nothing in the log (spec 014 FR-1414) |

@@ -19,6 +19,9 @@ deleted here. Path-specific rules learned on the Mac app and the relay live in `
   that hadn't reported yet.
 - The Mac runner's timing differs from a real Mac's (a 2.8 s limit measured 13.6 s beside other
   test programs): tests that measure time limits run alone (`macos/scripts/shard-suites.py`).
+- When a size limit grows, measure every per-item cost at the new largest size: the report's
+  proof of work cost a second at 64 KB and hours at 5 MB, which kept the hosted relay's core busy
+  while it looked idle (2026-11-29, `TestProvingALargeReportHashesItOnce`).
 
 ## Open problems
 
