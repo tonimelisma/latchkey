@@ -169,6 +169,13 @@ plainly"; "Always record, memory only"; "5 MB, screenshots included"; "Hidden wo
   claude.ai and Claude Code both use the protocol without sessions (2026-07-28), the three
   reports of 2026-11-26/27 came with no calls, no pages, and under a minute of log
   (`TestReportWithoutASessionCarriesTheAppsCalls`). [verified]
+- **FR-1441a** When a call carries no connector session but names its chat in
+  `_meta["com.anthropic/session"]` (undocumented; seen on most of claude.ai's calls and some of
+  Claude Code's), that chat shall be its session for FR-1441, kept only as a hash, and the
+  report shall say its chat was the one Claude's app named (ADR 0206). [verified]
+- **FR-1441b** When the calls name no chat and `feedback` lists the pages its chat used, the
+  report shall leave out each call that worked only in other pages, and say which pages narrowed
+  it and how many calls were left out (ADR 0206). [verified]
 - **FR-1442** A shared report shall hold the relay's own log lines about the account from the
   first of those calls until the report, kept in memory only (the last 500 lines per account, for
   at most 24 hours), never written to disk for this. [verified]
@@ -207,7 +214,10 @@ plainly"; "Always record, memory only"; "5 MB, screenshots included"; "Hidden wo
   showing, moving, or changing anything the owner sees (Constitution IV), and without a
   screenshot. [verified]
 - **FR-1448** Passwords and codes shall never be in a report: a code or password Claude passed
-  to a tool in that chat shall be blanked wherever it appears in the report; the trace's own
+  to a tool in that chat shall be blanked wherever it appears in the report (every tool's
+  `code` argument counts as one, except the JavaScript of `browser_act` and `browser_script`,
+  which is kept and blanked like the report's other text, its code-shaped literals of 4 to 8
+  digits blanked; ADR 0207, 2026-11-29); the trace's own
   blanking (spec 013 FR-1372) holds; cookie values and field values are never collected. What
   Claude types into a password or code field of a page in Latchkey's own browser is known to the
   Mac and blanked (when the check gives no answer, the text counts as a secret); in Claude's

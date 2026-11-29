@@ -46,6 +46,14 @@ var (
 	typedKeys = map[string]bool{"text": true, "value": true, "keys": true}
 )
 
+// scriptTools are the tools whose "code" is a script Claude wrote, not a verification code: it is
+// what a report about a page most needs, so it is kept and scrubbed like any text (FR-1448,
+// decided 2026-11-29). Every other tool's "code" is a secret, so a new tool fails closed.
+var scriptTools = map[string]bool{"browser_act": true, "browser_script": true}
+
+// codeLiteral is a quoted literal of a code's shape inside a script ("731906").
+var codeLiteral = regexp.MustCompile("[\"'`]([0-9]{4,8})[\"'`]")
+
 // secretKeys are argument names whose value is a secret wherever they appear (FR-1448), and
 // secretParts are parts of a name that make it one (api_key, access_token, client_secret);
 // security review 2026-11-25.
@@ -53,7 +61,9 @@ var (
 	secretKeys  = map[string]bool{"code": true, "password": true, "passcode": true, "otp": true, "pin": true, "passphrase": true}
 	secretParts = []string{"password", "passwd", "token", "secret", "apikey", "api_key", "authorization", "cookie", "credential", "private_key"}
 	// bearerLike finds a credential written into text (a header in a shell command).
-	bearerLike = regexp.MustCompile(`(?i)\b(bearer|basic|token)\s+[A-Za-z0-9._~+/=-]{16,}`)
+	// A value starting with "-" is a command's option ("print-access-token --impersonate-…"),
+	// not a credential (a problem report of 2026-11-29 had that blanked and the token kept).
+	bearerLike = regexp.MustCompile(`(?i)\b(bearer|basic|token)\s+[A-Za-z0-9._~+/=][A-Za-z0-9._~+/=-]{15,}`)
 	// secretInText finds secrets in any text of the report, answers included (cat .env, a
 	// credentials file, a header in a command): the value after a secret's name, a credential
 	// after its scheme, cloud keys, and private key blocks (security review 2026-11-25).
@@ -101,14 +111,17 @@ const maxChatCalls = 500
 // chatOf reads the account's trace for the chat the request came in on (FR-1441). The first
 // pass keeps no answers, only what joins sessions; the second reads the chat's lines in full, so
 // a report never holds the account's whole day in memory (security review 2026-11-25).
-func (s *Server) chatOf(userID, session, client string, now time.Time) chat {
+func (s *Server) chatOf(userID, session, client string, claimed []string, now time.Time) chat {
 	c := chat{from: now, to: now, how: "session"}
+	if strings.HasPrefix(session, namedChatPrefix) {
+		c.how = "named: the chat Claude's app named in its calls (" + anthropicChatKey + "), and earlier chats that used its pages"
+	}
 	if s.opts.Traces == nil {
 		return c
 	}
 	at := func(l trace.Line) time.Time { t, _ := time.Parse(time.RFC3339Nano, l.Time); return t }
 	if session == "" {
-		return s.appCalls(userID, client, now, at)
+		return s.appCalls(userID, client, claimed, now, at)
 	}
 	from := now.Add(-chatLookBack).UTC().Format(trace.DayFormat)
 	to := now.UTC().Format(trace.DayFormat)
@@ -173,11 +186,11 @@ const appLookBack = 2 * time.Hour
 // reports of 2026-11-26/27 came with under a minute of log).
 const minSpan = 15 * time.Minute
 
-// appCalls is the chat of a client without sessions (the protocol of 2026-07-28, which claude.ai
-// and Claude Code use): the calls of the same Claude app, also without a session, in the last
-// appLookBack, and the pages they used (FR-1441). Other chats of that app may be among them,
-// which the report says.
-func (s *Server) appCalls(userID, client string, now time.Time, at func(trace.Line) time.Time) chat {
+// appCalls is the chat of a client that names no chat (FR-1441): the calls of the same Claude
+// app, also without one, in the last appLookBack, and the pages they used. Other chats of that
+// app may be among them, which the report says. When Claude names the pages its chat used
+// (claimed), a call that worked only in other pages is another chat's and is left out (FR-1441b).
+func (s *Server) appCalls(userID, client string, claimed []string, now time.Time, at func(trace.Line) time.Time) chat {
 	name := client
 	if name == "" {
 		name = "a Claude app that gives no name"
@@ -185,8 +198,17 @@ func (s *Server) appCalls(userID, client string, now time.Time, at func(trace.Li
 	c := chat{from: now, to: now, how: fmt.Sprintf("app: this Claude app (%s) gives no session, so these are its calls of the last %d hours; other chats of the same app may be among them", name, int(appLookBack.Hours()))}
 	since := now.Add(-appLookBack)
 	pages := map[string]bool{}
+	mine := map[string]bool{}
+	for _, p := range claimed {
+		mine[p] = true
+	}
+	otherPages := 0
 	_, err := s.opts.Traces.Each(userID, since.UTC().Format(trace.DayFormat), now.UTC().Format(trace.DayFormat), func(l trace.Line) error {
 		if l.Kind != trace.KindAction || l.Session != "" || l.Client != client || at(l).Before(since) {
+			return nil
+		}
+		if len(mine) > 0 && !inPages(l, mine) {
+			otherPages++
 			return nil
 		}
 		c.calls = append(c.calls, l)
@@ -206,8 +228,51 @@ func (s *Server) appCalls(userID, client string, now time.Time, at func(trace.Li
 			pages[p] = true
 		}
 	}
+	if len(mine) > 0 {
+		c.how += fmt.Sprintf("; narrowed to the pages Claude named (%s): %d calls that worked only in other pages left out as other chats'",
+			strings.Join(claimed, ", "), otherPages)
+	}
 	s.finishChat(&c, userID, pages, now, at)
 	return c
+}
+
+// inPages says whether a call may be of the chat that used pages: it names no page, or one of
+// them (in its arguments or in the first line of its answer).
+func inPages(l trace.Line, pages map[string]bool) bool {
+	named := answerPages(l.Result)
+	if p := argPage(l.Arguments); p != "" {
+		named = append(named, p)
+	}
+	if len(named) == 0 {
+		return true
+	}
+	for _, p := range named {
+		if pages[p] {
+			return true
+		}
+	}
+	return false
+}
+
+// claimedPages are the pages Claude says its chat used (the feedback tool's "pages"), as page
+// names; any other text is dropped, so they can only narrow what the report takes.
+func claimedPages(req *mcp.CallToolRequest) []string {
+	if req == nil || req.Params == nil {
+		return nil
+	}
+	var args struct {
+		Pages []any `json:"pages"`
+	}
+	_ = json.Unmarshal(req.Params.Arguments, &args)
+	var out []string
+	for _, v := range args.Pages {
+		p, _ := v.(string)
+		p = strings.ToLower(strings.TrimSpace(p))
+		if pageName.MatchString(p) && !slices.Contains(out, p) && len(out) < 32 {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // finishChat orders the chat's calls, sets the span its logs cover (from its first call, and at
@@ -368,7 +433,7 @@ func firstText(content json.RawMessage) string {
 func (s *Server) fullReport(ctx context.Context, userID string, req *mcp.CallToolRequest,
 	ms []machine, named []string, r reports.Report, now time.Time,
 ) (full, small []byte, err error) {
-	c := s.chatOf(userID, sessionOf(req), surface(req), now)
+	c := s.chatOf(userID, sessionOf(req), surface(req), claimedPages(req), now)
 	inv, wasNamed := involved(ms, named, c)
 	r.Format = 3
 	r.Machines = nil
@@ -491,36 +556,45 @@ func trimJSONString(raw json.RawMessage) string {
 func secretsIn(calls []reports.Call) []string {
 	seen := map[string]bool{}
 	var out []string
-	var walk func(key string, v any)
-	walk = func(key string, v any) {
+	add := func(t string) {
+		if !seen[t] {
+			seen[t] = true
+			out = append(out, t)
+		}
+	}
+	var walk func(tool, key string, v any)
+	walk = func(tool, key string, v any) {
 		switch x := v.(type) {
 		case map[string]any:
 			for k, vv := range x {
-				walk(strings.ToLower(k), vv)
+				walk(tool, strings.ToLower(k), vv)
 			}
 		case []any:
 			for _, vv := range x {
-				walk(key, vv)
+				walk(tool, key, vv)
 			}
 		case bool, float64, nil:
 		case string:
 			for _, m := range bearerLike.FindAllString(x, -1) {
-				if !seen[m] {
-					seen[m] = true
-					out = append(out, m)
-				}
+				add(m)
 			}
 			t := strings.TrimSpace(x)
-			if len(t) >= 4 && (secretKey(key) || (typedKeys[key] && codeLike.MatchString(t))) && !seen[t] {
-				seen[t] = true
-				out = append(out, t)
+			if key == "code" && scriptTools[tool] {
+				// JavaScript, kept: a code it types is a literal of a code's shape.
+				for _, m := range codeLiteral.FindAllStringSubmatch(x, -1) {
+					add(m[1])
+				}
+				return
+			}
+			if len(t) >= 4 && (secretKey(key) || (typedKeys[key] && codeLike.MatchString(t))) {
+				add(t)
 			}
 		}
 	}
 	for _, c := range calls {
 		var args any
 		if json.Unmarshal(c.Arguments, &args) == nil {
-			walk("", args)
+			walk(c.Tool, "", args)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return len(out[i]) > len(out[j]) })

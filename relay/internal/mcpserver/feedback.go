@@ -71,6 +71,10 @@ var feedbackTool = &mcp.Tool{
 				"type": "array", "items": map[string]any{"type": "string"},
 				"description": "Every machine the problem involved, by name as the machines tool lists them; empty only when none was",
 			},
+			"pages": map[string]any{
+				"type": "array", "items": map[string]any{"type": "string"},
+				"description": "The names of the pages this chat used (like \"pk4m2\"), so the report leaves out other chats' pages; empty when it used none",
+			},
 			// Chats that started before 2026-11-24 still send the single name.
 			"machine": map[string]any{"type": "string", "description": "One machine it was about; use machines instead"},
 		},

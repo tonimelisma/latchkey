@@ -79,7 +79,7 @@ func sharingMac(t *testing.T, e *env, wait time.Duration, part string) {
 	share := true
 	e.agent.State.ShareReports = &share
 	e.agent.Features = []string{agentproto.FeatureReportPart}
-	e.agent.Tools = append(e.agent.Tools, objectTool("browser_look"), objectTool("logins_fill"))
+	e.agent.Tools = append(e.agent.Tools, objectTool("browser_look"), objectTool("logins_fill"), objectTool("browser_act"))
 	e.agent.Handler = func(ctx context.Context, call *agentproto.Call) *agentproto.Result {
 		text := "ok"
 		switch call.Tool {
@@ -224,15 +224,15 @@ func TestOldIntakeGetsTheSmallVersion(t *testing.T) {
 	}(), " "), "only small reports")
 }
 
-// namedClient is a client of the given protocol version that calls itself name (the Claude app).
-func (e *env) namedClient(version, name string) *mcp.ClientSession {
+// namedClient is a client of the protocol without sessions that calls itself name (the Claude app).
+func (e *env) namedClient(name string) *mcp.ClientSession {
 	e.t.Helper()
 	c := mcp.NewClient(&mcp.Implementation{Name: name, Version: "1"}, nil)
 	cs, err := c.Connect(ctx(e.t), &mcp.StreamableClientTransport{
 		Endpoint:   e.srv.URL + "/mcp",
 		HTTPClient: &http.Client{Transport: bearer{"token-" + e.user.ID}},
 		MaxRetries: -1,
-	}, &mcp.ClientSessionOptions{ProtocolVersion: version})
+	}, &mcp.ClientSessionOptions{ProtocolVersion: stateless})
 	require.NoError(e.t, err)
 	e.t.Cleanup(func() { _ = cs.Close() })
 	return cs
@@ -248,8 +248,8 @@ func TestReportWithoutASessionCarriesTheAppsCalls(t *testing.T) {
 	e, intake, ring, priv := fullEnv(t, 5*time.Second, 0)
 	go e.ms.SendReports(ctx(t))
 	sharingMac(t, e, 0, partAnswer)
-	app := e.namedClient(stateless, "Anthropic/ClaudeAI")
-	other := e.namedClient(stateless, "another-app")
+	app := e.namedClient("Anthropic/ClaudeAI")
+	other := e.namedClient("another-app")
 	call := func(cs *mcp.ClientSession, name string, args map[string]any) {
 		res, err := cs.CallTool(ctx(t), &mcp.CallToolParams{Name: name, Arguments: args})
 		require.NoError(t, err)
