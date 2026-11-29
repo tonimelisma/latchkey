@@ -29,7 +29,14 @@ const (
 type Line struct {
 	Time time.Time
 	Text string // "LEVEL message key=value …", without the account
+	// Event marks a line of an event (the attribute EventKey), which the account's trace also
+	// holds, so a report can keep one of the two.
+	Event bool
 }
+
+// EventKey is the attribute that names an event's kind in the relay's log lines
+// (events.Recorder).
+const EventKey = "event"
 
 // Ring holds the lines. The zero value isn't usable; use New.
 type Ring struct {
@@ -130,7 +137,7 @@ func (h *handler) Enabled(ctx context.Context, l slog.Level) bool {
 
 func (h *handler) Handle(ctx context.Context, rec slog.Record) error {
 	account := ""
-	relayWide := false
+	relayWide, event := false, false
 	var b strings.Builder
 	b.WriteString(rec.Level.String())
 	b.WriteString(" ")
@@ -143,6 +150,8 @@ func (h *handler) Handle(ctx context.Context, rec slog.Record) error {
 		case a.Key == RelayWide && h.group == "":
 			relayWide = a.Value.Kind() == slog.KindBool && a.Value.Bool()
 			return
+		case a.Key == EventKey && h.group == "":
+			event = true
 		}
 		fmt.Fprintf(&b, " %s=%s", a.Key, a.Value.String())
 	}
@@ -154,7 +163,7 @@ func (h *handler) Handle(ctx context.Context, rec slog.Record) error {
 	if len(text) > maxLine {
 		text = text[:maxLine]
 	}
-	line := Line{Time: h.ring.now().UTC(), Text: text} // the ring's clock, as Lines reads it
+	line := Line{Time: h.ring.now().UTC(), Text: text, Event: event} // the ring's clock, as Lines reads it
 	switch {
 	case account != "" && rec.Level >= slog.LevelInfo:
 		h.ring.keep(account, line)

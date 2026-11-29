@@ -40,10 +40,17 @@ Decision record: [ADR 0163](../adr/0163-tests.md).
 
 Decision record: [ADR 0164](../adr/0164-everything-for-that-chat.md).
 
+## D8. Fast reports that show what happened (FR-1457 to FR-1460; 2026-11-29)
+
+Decision record: [ADR 0203](../adr/0203-problem-reports-build-fast-answer-in-bounded-time-and-keep-late-answers.md):
+secrets found where a match can start, one read of the trace, size before scrubbing, the call
+bounded at the part deadline plus 10 s, late answers and each answer's size and transfer time in
+the trace, one log line per report with each phase's time.
+
 ## Constitution check
 
 - I (no inbound to the Mac): unchanged; the Mac takes no part in delivery.
-- II (fail fast): `feedback` answers within 10 s at most (machines' parts, D7); delivery runs in the background with limits.
+- II (fail fast): `feedback` answers within the machines' part deadline (10 s, D7) and 10 s more (D8), however slow building the report is; delivery runs in the background with limits.
 - III (off is gone): FR-1401.
 - IV (never disturb): nothing on the Mac's screen except the setting itself.
 - V (self-hostable): relays and the intake are both self-hostable; operators choose where

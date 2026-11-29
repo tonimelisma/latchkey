@@ -49,9 +49,12 @@ func TestTheStatsLineSaysWhatTheRelayUses(t *testing.T) {
 		diag.LogStats(ctx, slog.New(slog.NewTextHandler(log, nil)), 200*time.Millisecond, func() int { return 2 })
 		close(done)
 	}()
-	// 150 ms of CPU, counted by the process's own clock (a busy machine gives it less per second).
+	// 200 ms of CPU, counted by the process's own clock (a busy machine gives it less per second).
+	// At least 150 ms of it is in the lines: each line's milliseconds are whole ones, and the
+	// logger's own start comes a moment after this one's (149 ms with 150 ms of work, on a Mac at
+	// a load average of 200, 2026-11-29).
 	start := processCPU(t)
-	for processCPU(t)-start < 150*time.Millisecond {
+	for processCPU(t)-start < 200*time.Millisecond {
 	}
 	// Then one more line, so every millisecond of it has been logged.
 	after := strings.Count(log.String(), "relay stats")

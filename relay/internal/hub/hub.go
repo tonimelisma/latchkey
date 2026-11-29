@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/maphash"
+	"io"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -173,20 +174,56 @@ func (h *Hub) conn(deviceID string) *conn {
 func (h *Hub) Call(ctx context.Context, deviceID, tool string, args json.RawMessage, deadline time.Duration,
 	progress func(*agentproto.Progress),
 ) (*agentproto.Result, error) {
-	return h.CallWithID(ctx, deviceID, agentproto.NewCallID(), "", tool, args, deadline, progress)
+	res, _, err := h.CallWithID(ctx, deviceID, agentproto.NewCallID(), tool, args, deadline, CallOptions{Progress: progress})
+	return res, err
 }
 
+// CallOptions are the optional parts of a call.
+type CallOptions struct {
+	// Client is the name of the Claude app that made the call, as the audit records it (FR-637;
+	// "" when unknown).
+	Client string
+	// Progress, if not nil, receives progress messages.
+	Progress func(*agentproto.Progress)
+	// Late, if not nil, receives the machine's answer when it comes after the deadline, within
+	// LateKeep (FR-1458), on a goroutine of its own.
+	Late func(LateAnswer)
+}
+
+// Delivery is how a machine's answer arrived (FR-1459): the size of its frame, and how long the
+// frame took from its first bytes to its last at the relay, so a slow link shows as one (eight
+// image reads of about 400 KB took 10 to 411 ms on a Mac and 3 to 5.8 s at the relay,
+// 2026-11-29).
+type Delivery struct {
+	Bytes      int
+	TransferMS int64
+}
+
+// LateAnswer is a machine's answer that came after the relay stopped waiting (FR-1458).
+type LateAnswer struct {
+	Result   *agentproto.Result
+	Delivery Delivery
+	// Late is how long after the deadline it came.
+	Late time.Duration
+}
+
+// LateKeep is how long after its deadline a call's answer is still taken as a late answer;
+// later ones are ignored, as unknown ones are.
+const LateKeep = 10 * time.Minute
+
+// maxLate bounds how many timed-out calls one connection remembers.
+const maxLate = 256
+
 // CallWithID is Call with the call's id made by the caller (agentproto.NewCallID), which also
-// stores it in the audit (FR-632), and the name of the Claude app that made it, as the audit
-// records it (FR-637; "" when unknown).
-func (h *Hub) CallWithID(ctx context.Context, deviceID, callID, client, tool string, args json.RawMessage,
-	deadline time.Duration, progress func(*agentproto.Progress),
-) (*agentproto.Result, error) {
+// stores it in the audit (FR-632), and the call's options; it also says how the answer arrived.
+func (h *Hub) CallWithID(ctx context.Context, deviceID, callID, tool string, args json.RawMessage,
+	deadline time.Duration, o CallOptions,
+) (*agentproto.Result, Delivery, error) {
 	c := h.conn(deviceID)
 	if c == nil {
-		return nil, ErrOffline
+		return nil, Delivery{}, ErrOffline
 	}
-	return c.call(ctx, callID, client, tool, args, deadline, progress)
+	return c.call(ctx, callID, tool, args, deadline, o)
 }
 
 // Revoke closes the device's connection with 4002; in-flight calls fail with ErrRevoked.
@@ -249,8 +286,37 @@ func (h *Hub) Close() {
 	h.running.Wait()
 }
 
+// steps times one connection's handshake for its log line (FR-220): on 2026-11-29 the Mac gave
+// up on handshakes after about 12 s while the relay registered those connections 25 to 35 s
+// after they started, and nothing said where the time went. The request's arrival is when the
+// relay got it (TLS ends at the proxy in front of it).
+type steps struct {
+	arrived time.Time
+	attrs   []any
+	user    string
+	device  string
+}
+
+func (st *steps) mark(name string) {
+	st.attrs = append(st.attrs, name+"_ms", time.Since(st.arrived).Milliseconds())
+}
+
+// log writes the connection's line; failed says how a handshake that didn't finish ended.
+func (st *steps) log(l *slog.Logger, failed string) {
+	attrs := []any{"arrived", st.arrived.UTC().Format("15:04:05.000")}
+	if st.user != "" {
+		attrs = append(attrs, "user", st.user, "device", st.device)
+	}
+	attrs = append(attrs, st.attrs...)
+	if failed != "" {
+		attrs = append(attrs, "failed", failed)
+	}
+	l.Info("machine connection", attrs...)
+}
+
 // ServeHTTP accepts an agent WebSocket.
 func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	st := &steps{arrived: time.Now()}
 	h.mu.Lock()
 	if h.closed {
 		h.mu.Unlock()
@@ -264,6 +330,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return // Accept already wrote the HTTP error
 	}
+	st.mark("upgraded")
 	ws.SetReadLimit(agentproto.MaxFrameBytes)
 	if ws.Subprotocol() != agentproto.Subprotocol {
 		h.refused(r.Context(), store.Device{}, "close 4004: no "+agentproto.Subprotocol+" subprotocol")
@@ -271,18 +338,21 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	device, hello, err := h.handshake(ctx, ws)
+	device, hello, err := h.handshake(ctx, ws, st)
 	if err != nil {
 		var ce closeError
 		switch {
 		case errors.As(err, &ce):
 			h.refused(ctx, ce.device, fmt.Sprintf("close %d: %s", ce.code, ce.what()))
 			_ = ws.Close(ce.code, ce.reason)
+			st.log(h.cfg.Logger, fmt.Sprintf("close %d: %s", ce.code, ce.what()))
 		case errors.Is(err, errHandshakeTimedOut):
 			h.refused(ctx, store.Device{}, fmt.Sprintf("close %d: no hello in time", agentproto.CloseHandshakeTimeout))
+			st.log(h.cfg.Logger, "no hello in time")
 		default:
 			h.refused(ctx, store.Device{}, "connection lost during the handshake")
 			_ = ws.CloseNow()
+			st.log(h.cfg.Logger, "connection lost during the handshake")
 		}
 		return
 	}
@@ -297,9 +367,11 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		close(c.done)
 		h.finish(c)
 	}()
-	if !h.start(ctx, c, hello) {
+	if !h.start(ctx, c, hello, st) {
+		st.log(h.cfg.Logger, "ended before it was registered")
 		return
 	}
+	st.log(h.cfg.Logger, "")
 	c.run(ctx)
 }
 
@@ -341,7 +413,7 @@ func truncate(s string) string {
 	return s
 }
 
-func (h *Hub) handshake(ctx context.Context, ws *websocket.Conn) (store.Device, *agentproto.Hello, error) {
+func (h *Hub) handshake(ctx context.Context, ws *websocket.Conn, st *steps) (store.Device, *agentproto.Hello, error) {
 	nonce, err := agentproto.NewNonce()
 	if err != nil {
 		return store.Device{}, nil, err
@@ -353,10 +425,12 @@ func (h *Hub) handshake(ctx context.Context, ws *websocket.Conn) (store.Device, 
 	timer := time.AfterFunc(h.cfg.HandshakeTimeout, func() {
 		_ = ws.Close(agentproto.CloseHandshakeTimeout, "no hello in time")
 	})
+	st.mark("challenge")
 	typ, data, err := ws.Read(ctx)
 	if !timer.Stop() {
 		return store.Device{}, nil, errHandshakeTimedOut
 	}
+	st.mark("hello")
 	switch {
 	case err != nil:
 		return store.Device{}, nil, err
@@ -377,6 +451,7 @@ func (h *Hub) handshake(ctx context.Context, ws *websocket.Conn) (store.Device, 
 	if err != nil || device.PublicKey == nil {
 		return store.Device{}, nil, unknown
 	}
+	st.user, st.device = device.UserID, device.ID
 	if h.suspended(ctx, device.UserID) { // FR-196: refused, with the pairing left alone
 		return store.Device{}, nil, closeError{code: agentproto.CloseAuthFailed, reason: suspendedReason, device: device}
 	}
@@ -401,11 +476,12 @@ func (h *Hub) handshake(ctx context.Context, ws *websocket.Conn) (store.Device, 
 		ce.device = device
 		return store.Device{}, nil, ce
 	}
+	st.mark("verified")
 	return device, hello, nil
 }
 
 // start registers the connection, replacing an older one, and sends welcome and notices.
-func (h *Hub) start(ctx context.Context, c *conn, hello *agentproto.Hello) bool {
+func (h *Hub) start(ctx context.Context, c *conn, hello *agentproto.Hello, st *steps) bool {
 	previous, err := h.store.DeviceState(ctx, c.device.ID)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		h.cfg.Logger.Error("read device state", "device", c.device.ID, "err", err)
@@ -442,11 +518,13 @@ func (h *Hub) start(ctx context.Context, c *conn, hello *agentproto.Hello) bool 
 	c.reportPart = hello.Has(agentproto.FeatureReportPart)
 	c.keepAwake = hello.State.KeepAwake
 
+	st.mark("stored")
 	err = write(ctx, c.ws, welcome)
 	if err != nil {
 		_ = c.ws.CloseNow()
 		return false
 	}
+	st.mark("welcome")
 
 	if h.beforeRegister != nil {
 		h.beforeRegister()
@@ -462,6 +540,7 @@ func (h *Hub) start(ctx context.Context, c *conn, hello *agentproto.Hello) bool 
 	h.mu.Unlock()
 	if old != nil {
 		old.closeWith(ErrDisconnected, agentproto.CloseReplaced, "replaced by a newer connection")
+		st.attrs = append(st.attrs, "replaced", true)
 	}
 	// The device may have been revoked between the signature check and the registration above;
 	// Revoke found no connection to close then, so look again now that there is one (FR-052a).
@@ -478,6 +557,7 @@ func (h *Hub) start(ctx context.Context, c *conn, hello *agentproto.Hello) bool 
 	c.mu.Lock()
 	c.registered = true
 	c.mu.Unlock()
+	st.mark("registered")
 	c.persist(ctx)
 	// Likewise an account suspended in that gap: the relay's watcher found no connection to close.
 	if h.suspended(ctx, c.device.UserID) {
@@ -549,8 +629,21 @@ func write(ctx context.Context, ws *websocket.Conn, m agentproto.Message) error 
 }
 
 type pendingCall struct {
-	result   chan *agentproto.Result
+	result   chan answer
 	progress func(*agentproto.Progress)
+}
+
+// answer is a result as it arrived.
+type answer struct {
+	res *agentproto.Result
+	d   Delivery
+}
+
+// lateCall is a call the relay stopped waiting for, whose answer is still taken (FR-1458).
+type lateCall struct {
+	tool     string
+	deadline time.Time // when the relay stopped waiting
+	late     func(LateAnswer)
 }
 
 type conn struct {
@@ -574,6 +667,7 @@ type conn struct {
 
 	mu          sync.Mutex
 	pending     map[string]*pendingCall
+	late        map[string]*lateCall // timed-out calls, by id, for LateKeep
 	state       store.DeviceState
 	toolsStored bool  // the store's row holds state.ToolsJSON
 	closeErr    error // why calls fail once closed
@@ -592,7 +686,7 @@ type conn struct {
 
 func (h *Hub) newConn(ws *websocket.Conn, d store.Device) *conn {
 	return &conn{
-		hub: h, ws: ws, device: d, done: make(chan struct{}), pending: map[string]*pendingCall{},
+		hub: h, ws: ws, device: d, done: make(chan struct{}), pending: map[string]*pendingCall{}, late: map[string]*lateCall{},
 		frames: rate.NewLimiter(rate.Every(h.cfg.FrameInterval), h.cfg.FrameBurst),
 	}
 }
@@ -714,7 +808,7 @@ func (c *conn) run(ctx context.Context) {
 	go c.ping(pingCtx)
 	for {
 		rctx, cancel := context.WithTimeout(ctx, c.hub.cfg.OfflineAfter)
-		typ, data, err := c.ws.Read(rctx)
+		typ, data, d, err := read(rctx, c.ws)
 		timedOut := rctx.Err() != nil && ctx.Err() == nil
 		cancel()
 		if err != nil { // closed, timed out (the library closes the socket), or too big (1009)
@@ -738,13 +832,24 @@ func (c *conn) run(ctx context.Context) {
 			c.closeWith(ErrDisconnected, agentproto.CloseProtocolViolation, "too many messages")
 			return
 		}
-		if !c.handle(ctx, msg) {
+		if !c.handle(ctx, msg, d) {
 			return
 		}
 	}
 }
 
-func (c *conn) handle(ctx context.Context, msg agentproto.Message) bool {
+// read reads one frame, timing it from its first bytes (the frame's header) to its last.
+func read(ctx context.Context, ws *websocket.Conn) (websocket.MessageType, []byte, Delivery, error) {
+	typ, r, err := ws.Reader(ctx)
+	if err != nil {
+		return 0, nil, Delivery{}, err
+	}
+	began := time.Now()
+	data, err := io.ReadAll(r)
+	return typ, data, Delivery{Bytes: len(data), TransferMS: time.Since(began).Milliseconds()}, err
+}
+
+func (c *conn) handle(ctx context.Context, msg agentproto.Message, d Delivery) bool {
 	switch m := msg.(type) {
 	case *agentproto.StateUpdate:
 		if c.setState(m.State) {
@@ -768,10 +873,15 @@ func (c *conn) handle(ctx context.Context, msg agentproto.Message) bool {
 		c.mu.Lock()
 		p := c.pending[m.ID]
 		delete(c.pending, m.ID)
+		late := c.late[m.ID]
+		delete(c.late, m.ID)
 		c.mu.Unlock()
-		if p != nil {
-			p.result <- m // buffered; unknown or cancelled IDs are ignored
-		}
+		switch {
+		case p != nil:
+			p.result <- answer{res: m, d: d} // buffered
+		case late != nil:
+			c.lateAnswer(m, d, late)
+		} // unknown or cancelled IDs are ignored
 	case *agentproto.Goodbye:
 		c.setState(m.State)
 		c.mu.Lock()
@@ -843,20 +953,21 @@ func (c *conn) failPending() {
 		c.closeErr = ErrDisconnected
 	}
 	c.pending = map[string]*pendingCall{}
+	c.late = map[string]*lateCall{}
 	c.mu.Unlock()
 }
 
-func (c *conn) call(ctx context.Context, id, client, tool string, args json.RawMessage, deadline time.Duration,
-	progress func(*agentproto.Progress),
-) (*agentproto.Result, error) {
+func (c *conn) call(ctx context.Context, id, tool string, args json.RawMessage, deadline time.Duration,
+	o CallOptions,
+) (*agentproto.Result, Delivery, error) {
 	if args == nil {
 		args = json.RawMessage(`{}`)
 	}
-	p := &pendingCall{result: make(chan *agentproto.Result, 1), progress: progress}
+	p := &pendingCall{result: make(chan answer, 1), progress: o.Progress}
 	c.mu.Lock()
 	if c.finished {
 		c.mu.Unlock()
-		return nil, ErrDisconnected
+		return nil, Delivery{}, ErrDisconnected
 	}
 	c.pending[id] = p
 	c.mu.Unlock()
@@ -868,21 +979,72 @@ func (c *conn) call(ctx context.Context, id, client, tool string, args json.RawM
 
 	timer := time.NewTimer(deadline)
 	defer timer.Stop()
-	err := c.send(ctx, &agentproto.Call{ID: id, Tool: tool, Arguments: args, DeadlineMS: deadline.Milliseconds(), Client: client})
+	err := c.send(ctx, &agentproto.Call{ID: id, Tool: tool, Arguments: args, DeadlineMS: deadline.Milliseconds(), Client: o.Client})
 	if err != nil {
-		return nil, c.failure()
+		return nil, Delivery{}, c.failure()
 	}
 	select {
-	case res := <-p.result:
-		return res, nil
+	case a := <-p.result:
+		if a.d.TransferMS >= slowTransfer.Milliseconds() {
+			c.hub.cfg.Logger.Info("answer arrived slowly", "user", c.device.UserID, "device", c.device.ID, "call", id,
+				"tool", tool, "bytes", a.d.Bytes, "transfer_ms", a.d.TransferMS)
+		}
+		return a.res, a.d, nil
 	case <-timer.C:
+		c.rememberLate(id, tool, p, o.Late)
 		c.cancel(id, agentproto.CancelDeadline)
-		return nil, ErrTimeout
+		return nil, Delivery{}, ErrTimeout
 	case <-ctx.Done():
 		c.cancel(id, agentproto.CancelClientCancelled)
-		return nil, ctx.Err()
+		return nil, Delivery{}, ctx.Err()
 	case <-c.done:
-		return nil, c.failure()
+		return nil, Delivery{}, c.failure()
+	}
+}
+
+// slowTransfer is how long an answer's frame takes to arrive before it is logged.
+const slowTransfer = time.Second
+
+// rememberLate keeps a timed-out call's id for LateKeep, so its answer, if it still comes, is
+// logged and passed on (FR-1458): in real use a click Claude was told had timed out had
+// happened, and a page opened after the deadline was never closed (2026-11-29).
+func (c *conn) rememberLate(id, tool string, p *pendingCall, late func(LateAnswer)) {
+	now := c.hub.now()
+	l := &lateCall{tool: tool, deadline: now, late: late}
+	c.mu.Lock()
+	delete(c.pending, id) // from here on, its answer is a late one
+	select {
+	case a := <-p.result: // it came as the deadline passed
+		c.mu.Unlock()
+		c.lateAnswer(a.res, a.d, l)
+		return
+	default:
+	}
+	defer c.mu.Unlock()
+	if c.finished {
+		return
+	}
+	for k, old := range c.late {
+		if now.Sub(old.deadline) > LateKeep {
+			delete(c.late, k)
+		}
+	}
+	if len(c.late) < maxLate {
+		c.late[id] = l
+	}
+}
+
+// lateAnswer logs an answer that came after its call's deadline and passes it on.
+func (c *conn) lateAnswer(m *agentproto.Result, d Delivery, l *lateCall) {
+	after := c.hub.now().Sub(l.deadline)
+	if after > LateKeep {
+		return
+	}
+	c.hub.cfg.Logger.Warn("late answer: the machine answered after the deadline", "user", c.device.UserID,
+		"device", c.device.ID, "call", m.ID, "tool", l.tool, "late_ms", after.Milliseconds(), "bytes", d.Bytes,
+		"transfer_ms", d.TransferMS, "is_error", m.IsError)
+	if l.late != nil {
+		go l.late(LateAnswer{Result: m, Delivery: d, Late: after})
 	}
 }
 

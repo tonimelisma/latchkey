@@ -211,3 +211,4 @@ saying so. New decisions get the next number.
 | [0200](0200-decision-log-how-the-repository-is-worked-on.md) | decisions.md, DL rows | Decision log: how the repository is worked on (64 rows, 2026-10-19 to 2026-11-26) |
 | [0201](0201-the-running-relay-logs-its-use-and-serves-profiles-on-a-private-socket.md) | plan 001 D30 | The running relay logs its use hourly and serves profiles on a private socket |
 | [0202](0202-a-press-on-a-row-of-finders-sidebar-also-opens-it.md) | issue #5 | A press on a row of Finder's sidebar also opens it (supersedes DL-357 there) |
+| [0203](0203-problem-reports-build-fast-answer-in-bounded-time-and-keep-late-answers.md) | plan 014 D8 | Problem reports build fast, answer in bounded time, and keep late answers (amends 0164) |
