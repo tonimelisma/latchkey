@@ -183,3 +183,28 @@ func TestAnAnswerAtTheDeadlineIsNeverLost(t *testing.T) {
 		}
 	}
 }
+
+// Security review of this change (2026-11-29): only a timed-out call's one answer is free of
+// the frame allowance; its progress, which nothing waits for any more, counts, so a machine
+// can't send frames without limit under a late call's id.
+// Validates: FR-1458
+func TestALateCallsProgressCountsAgainstTheAllowance(t *testing.T) {
+	e := setup(t, func(c *hub.Config) { c.FrameBurst, c.FrameInterval = 5, time.Hour })
+	e.agent.NoHeartbeat = true
+	release := make(chan struct{})
+	e.agent.Handler = func(_ context.Context, call *agentproto.Call) *agentproto.Result {
+		<-release
+		return &agentproto.Result{ID: call.ID, Content: []byte(`[]`)}
+	}
+	c := e.dial()
+	id := agentproto.NewCallID()
+	_, _, err := e.hub.CallWithID(ctxT(t), e.device.ID, id, "slow", nil, 50*time.Millisecond, hub.CallOptions{})
+	require.ErrorIs(t, err, hub.ErrTimeout)
+	for i := range 10 {
+		_ = c.Send(ctxT(t), &agentproto.Progress{ID: id, Progress: float64(i)})
+	}
+	code, err := c.Wait(ctxT(t))
+	require.NoError(t, err)
+	assert.Equal(t, agentproto.CloseProtocolViolation, code, "too many messages")
+	close(release)
+}

@@ -778,24 +778,28 @@ func (c *conn) save(ctx context.Context) {
 }
 
 // allow counts a frame against the connection's allowance. A result or progress for a call the
-// relay is waiting on, or stopped waiting on within LateKeep, is free: the relay asked for it,
-// /mcp's own limits and maxLate bound how many there are, and the app may answer all its running
-// calls at once (when the Owner turns a capability down). What is counted is what the Mac sends
+// relay is waiting on is free, and so is the result of one it stopped waiting on within
+// LateKeep: the relay asked for it, /mcp's own limits and maxLate bound how many there are, and
+// the app may answer all its running calls at once (when the Owner turns a capability down). What is counted is what the Mac sends
 // unasked: state, tools, goodbye, and results or progress for calls the relay never made.
 func (c *conn) allow(msg agentproto.Message) bool {
 	var id string
+	result := false
 	switch m := msg.(type) {
 	case *agentproto.Result:
-		id = m.ID
+		id, result = m.ID, true
 	case *agentproto.Progress:
 		id = m.ID
 	}
 	if id != "" {
 		c.mu.Lock()
 		_, asked := c.pending[id]
-		_, late := c.late[id] // asked too: counted, many timeouts closed the connection (2026-11-29)
+		// A late call's one answer was asked for too (counted, many timeouts closed the
+		// connection, 2026-11-29); its progress, which nothing waits for, counts (security review
+		// 2026-11-29: else a machine could send frames without limit under a late call's id).
+		_, late := c.late[id]
 		c.mu.Unlock()
-		if asked || late {
+		if asked || (late && result) {
 			return true
 		}
 	}
