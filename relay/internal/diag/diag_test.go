@@ -49,36 +49,27 @@ func TestTheStatsLineSaysWhatTheRelayUses(t *testing.T) {
 		diag.LogStats(ctx, slog.New(slog.NewTextHandler(log, nil)), 200*time.Millisecond, func() int { return 2 })
 		close(done)
 	}()
-	// The first line first, so the busy work below is all inside the lines that follow it (the
-	// loop could start before LogStats read the clock, 2026-11-29: 149 ms logged of 150).
-	lines := func() int { return strings.Count(log.String(), "relay stats") }
-	require.Eventually(t, func() bool { return lines() >= 1 }, 5*time.Second, 10*time.Millisecond)
-	first := lines()
-	// 150 ms of CPU, counted by the process's own clock (a busy machine gives it less per second).
+	// 200 ms of CPU, counted by the process's own clock (a busy machine gives it less per second).
+	// At least 150 ms of it is in the lines: each line's milliseconds are whole ones, and the
+	// logger's own start comes a moment after this one's (149 ms with 150 ms of work, on a Mac at
+	// a load average of 200, 2026-11-29).
 	start := processCPU(t)
-	for processCPU(t)-start < 150*time.Millisecond {
+	for processCPU(t)-start < 200*time.Millisecond {
 	}
 	// Then one more line, so every millisecond of it has been logged.
-	after := lines()
-	require.Eventually(t, func() bool { return lines() > after }, 5*time.Second, 10*time.Millisecond)
+	after := strings.Count(log.String(), "relay stats")
+	require.Eventually(t, func() bool { return strings.Count(log.String(), "relay stats") > after }, 5*time.Second, 10*time.Millisecond)
 	cancel()
 	<-done
 	lineRE := regexp.MustCompile(`^time=\S+ level=INFO msg="relay stats" cpu_ms=(\d+) cpu_pct=\d+ cpu_total_s=\d+ goroutines=\d+ heap_bytes=\d+ go_bytes=\d+ machines=2$`)
 	var logged time.Duration
-	n := 0
 	for line := range strings.Lines(strings.TrimSpace(log.String())) {
 		m := lineRE.FindStringSubmatch(strings.TrimSpace(line))
 		require.NotNil(t, m, line)
-		n++
-		if n <= first {
-			continue
-		}
 		ms, _ := strconv.Atoi(m[1])
 		logged += time.Duration(ms) * time.Millisecond
 	}
-	// Each line gives whole milliseconds, so each may drop up to one.
-	assert.GreaterOrEqual(t, logged, 150*time.Millisecond-time.Duration(n-first)*time.Millisecond,
-		"the busy work is in the lines")
+	assert.GreaterOrEqual(t, logged, 150*time.Millisecond, "the busy work is in the lines")
 }
 
 func processCPU(t *testing.T) time.Duration {

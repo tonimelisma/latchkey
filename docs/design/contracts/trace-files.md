@@ -121,8 +121,11 @@ relay's line and the machine's line of one call carry the same id).
 | `durationMS` | the call's duration in milliseconds; `0` for an event |
 | `call_id` | the relay's call id, or `null` |
 | `client` | the Claude app's name, or `null` |
-| `outcome` | relay only: `ok`, `error`, `timeout`, or `offline` |
+| `outcome` | relay only: `ok`, `error`, `timeout`, `offline`, or `late`: the machine's answer that came after the relay stopped waiting, in a line of its own under the call's `call_id` and `time` (2026-11-29, spec 014 FR-1458) |
 | `session` | relay only, left out when empty: the connector session the call came in on (2026-11-25, spec 014 FR-1441; lines before then have none), or, without one, `chat:` and 24 hex digits of the SHA-256 of the chat Claude's app named in `_meta["com.anthropic/session"]` (2026-11-29, FR-1441a) |
+| `answerBytes` | relay only, left out when 0: the size of the machine's answer as it arrived (2026-11-29, FR-1459) |
+| `transferMS` | relay only, left out when 0: how long the answer's frame took at the relay from its first bytes to its last (FR-1459) |
+| `lateMS` | relay only, on a `late` line: how long after the deadline the answer came (FR-1458) |
 | `account` | relay only: the account's email address at the time of export |
 
 The Mac's export has had `time` to `client` since 2026-10-27 (FR-615); `v`, `source`, and

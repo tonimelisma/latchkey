@@ -152,33 +152,84 @@ func (s *Server) fileFeedback(userID string) mcp.ToolHandler {
 				text("details", agentproto.MaxFeedbackDetails), truncate(client, agentproto.MaxFeedbackName), start)
 			id := agentproto.NewFeedbackID()
 			r.ID = id
-			// Everything for the chat (FR-1440 to FR-1451), and the small version for an older
-			// intake (FR-1451); both sealed, the relay keeps neither readable.
-			full, small, err := s.fullReport(ctx, userID, req, ms, named, r, start)
-			var sealed, sealedSmall []byte
-			if err == nil {
-				sealed, err = reports.SealRaw(s.opts.Reports.DeveloperKey, full)
-			}
-			if err == nil {
-				sealedSmall, err = reports.SealRaw(s.opts.Reports.DeveloperKey, small)
-			}
-			if err == nil {
-				err = s.store.AddReport(ctx, store.OutboxReport{ID: id, UserID: userID, Created: start.UTC(), Sealed: sealed, Small: sealedSmall})
-			}
-			if err != nil {
-				s.opts.Logger.Error("queue report", "user", userID, "err", err)
-				result, outcome = errorResult("The report couldn't be queued; tell the user what went wrong instead."), store.OutcomeError
-			} else {
-				s.kickReports()
+			// The report is built apart from the call, which answers within its deadline whatever
+			// is slow (FR-1457, Constitution II); a report that takes longer is queued when it is
+			// built. The build outlives the request, so it doesn't take the request's cancellation.
+			built := make(chan error, 1)
+			session, claimed := sessionOf(req), claimedPages(req)
+			go func() {
+				// Its own goroutine, out of net/http's recovery: a panic is logged, not the relay's end.
+				defer func() {
+					if p := recover(); p != nil {
+						s.opts.Logger.Error("queue report: building it failed", "user", userID, "report", id, "panic", p)
+						built <- fmt.Errorf("building the report failed: %v", p)
+					}
+				}()
+				built <- s.queueReport(context.WithoutCancel(ctx), userID, session, client, claimed, ms, named, r, start)
+			}()
+			timer := time.NewTimer(s.reportDeadline())
+			defer timer.Stop()
+			select {
+			case err := <-built:
+				if err != nil {
+					result, outcome = errorResult("The report couldn't be queued; tell the user what went wrong instead."), store.OutcomeError
+				} else {
+					result = &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{
+						Text: "Thank you: the report is encrypted and queued for Latchkey's developer (" + id + "). Carry on with the user's task.",
+					}}}
+				}
+			case <-timer.C:
+				s.opts.Logger.Warn("report not built within its deadline: answered, still building", "user", userID, "report", id,
+					"deadline_ms", s.reportDeadline().Milliseconds())
 				result = &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{
-					Text: "Thank you: the report is encrypted and queued for Latchkey's developer (" + id + "). Carry on with the user's task.",
+					Text: "Thank you: the report is being encrypted and queued for Latchkey's developer (" + id + "). Carry on with the user's task.",
 				}}}
 			}
 		}
 		// The trace keeps the call's arguments as the Owner's own record, as for every call (FR-683).
-		s.trace(userID, start, agentproto.NewCallID(), client, agentproto.RelayToolFeedback, "", req, result, outcome)
+		s.trace(userID, start, agentproto.NewCallID(), client, agentproto.RelayToolFeedback, req, result, outcome)
 		return result, nil
 	}
+}
+
+// reportDeadline is how long the feedback tool takes at most to answer (FR-1457): the machines'
+// parts' deadline and DefaultReportBuild.
+func (s *Server) reportDeadline() time.Duration {
+	if s.opts.ReportDeadline > 0 {
+		return s.opts.ReportDeadline
+	}
+	return s.partDeadline() + DefaultReportBuild
+}
+
+// queueReport builds, seals and queues one report, and logs what each phase took.
+func (s *Server) queueReport(ctx context.Context, userID, session, client string, claimed []string, ms []machine, named []string,
+	r reports.Report, start time.Time,
+) error {
+	ph := newPhases()
+	// Everything for the chat (FR-1440 to FR-1451), and the small version for an older intake
+	// (FR-1451); both sealed, the relay keeps neither readable.
+	full, small, err := s.fullReport(ctx, userID, session, client, claimed, ms, named, r, start, ph)
+	var sealed, sealedSmall []byte
+	if err == nil {
+		sealed, err = reports.SealRaw(s.opts.Reports.DeveloperKey, full)
+	}
+	if err == nil {
+		sealedSmall, err = reports.SealRaw(s.opts.Reports.DeveloperKey, small)
+	}
+	ph.done("seal")
+	if err == nil {
+		err = s.store.AddReport(ctx, store.OutboxReport{ID: r.ID, UserID: userID, Created: start.UTC(), Sealed: sealed, Small: sealedSmall})
+	}
+	ph.done("queue")
+	// One line per report with each phase's time and size (the instrumentation flywheel).
+	attrs := append([]any{"user", userID, "report", r.ID, "total_ms", time.Since(ph.first).Milliseconds()}, ph.attrs...)
+	if err != nil {
+		s.opts.Logger.Error("queue report", append(attrs, "err", err)...)
+		return err
+	}
+	s.opts.Logger.Info("report built", attrs...)
+	s.kickReports()
+	return nil
 }
 
 // report builds what a shared report holds (FR-1412): no account, email address, machine name,
