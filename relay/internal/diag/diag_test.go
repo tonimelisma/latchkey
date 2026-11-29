@@ -49,6 +49,8 @@ func TestTheStatsLineSaysWhatTheRelayUses(t *testing.T) {
 		diag.LogStats(ctx, slog.New(slog.NewTextHandler(log, nil)), 200*time.Millisecond, func() int { return 2 })
 		close(done)
 	}()
+	// A first line, so the stats have taken their first reading before the busy work starts.
+	require.Eventually(t, func() bool { return strings.Contains(log.String(), "relay stats") }, 5*time.Second, 10*time.Millisecond)
 	// 150 ms of CPU, counted by the process's own clock (a busy machine gives it less per second).
 	start := processCPU(t)
 	for processCPU(t)-start < 150*time.Millisecond {
@@ -66,7 +68,9 @@ func TestTheStatsLineSaysWhatTheRelayUses(t *testing.T) {
 		ms, _ := strconv.Atoi(m[1])
 		logged += time.Duration(ms) * time.Millisecond
 	}
-	assert.GreaterOrEqual(t, logged, 150*time.Millisecond, "the busy work is in the lines")
+	// The lines add up to the CPU used, short of at most the millisecond the first reading's whole
+	// milliseconds leave out.
+	assert.GreaterOrEqual(t, logged, 149*time.Millisecond, "the busy work is in the lines")
 }
 
 func processCPU(t *testing.T) time.Duration {

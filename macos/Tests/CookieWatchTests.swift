@@ -78,6 +78,69 @@ import Testing
         #expect(again.count == 1 && again[0].contains("replaced refreshToken") && !again[0].contains("Safari's"))
     }
 
+    /// 2026-11-29: one site changed its sign-in cookies about 30 times in a minute, and its lines
+    /// crowded every other line out of a report's log and of latchkey_log. Repeats of one site
+    /// are one line: how many, the first and last time, every name.
+    // Validates: FR-454
+    @Test func aBurstOfChangesIsOneLine() throws {
+        var b = CookieWatch.Bursts()
+        let start = Date(timeIntervalSince1970: 1_800_000_000)  // 2027-01-15 08:00:00 UTC
+        for i in 0..<30 {
+            var t = CookieWatch.Seen.Told()
+            t.replaced = [i == 29 ? "_px3token" : "sessionToken"]
+            b.add(["shop.example": t], at: start.addingTimeInterval(Double(i) * 2))
+            #expect(b.due(now: start.addingTimeInterval(Double(i) * 2 + 1)).isEmpty, "still changing")
+        }
+        var other = CookieWatch.Seen.Told()
+        other.new = ["sid"]
+        b.add(["other.example": other], at: start.addingTimeInterval(58))
+        let lines = b.due(now: start.addingTimeInterval(58 + CookieWatch.Bursts.quiet))
+        #expect(lines.count == 2, "one line per site: \(lines)")
+        let shop = try #require(lines.first { $0.hasPrefix("shop.example") })
+        #expect(shop.contains("30 times") && shop.contains("08:00:00") && shop.contains("08:00:58 UTC"), "\(shop)")
+        #expect(shop.contains("replaced _px3token, sessionToken"), "\(shop)")
+        let single = try #require(lines.first { $0.hasPrefix("other.example") })
+        #expect(
+            single == "other.example changed sign-in cookies in Claude's pages: new: sid", "one change reads as before")
+        #expect(b.due(now: start.addingTimeInterval(1000)).isEmpty && b.next() == nil, "nothing left")
+    }
+
+    /// A site that never stops changing is still told, once per `longest`.
+    // Validates: FR-454
+    @Test func aSiteThatNeverStopsIsToldOncePerMinute() {
+        var b = CookieWatch.Bursts()
+        let start = Date()
+        var t = CookieWatch.Seen.Told()
+        t.replaced = ["sessionToken"]
+        var told: [String] = []
+        for i in 0..<130 {
+            let at = start.addingTimeInterval(Double(i))
+            b.add(["shop.example": t], at: at)
+            told += b.due(now: at)
+        }
+        #expect(told.count == 2, "\(told)")
+        #expect(b.write().count == 1, "the rest when asked")
+    }
+
+    /// A real page renewing its token over and over: one line, written when Latchkey is asked for
+    /// its log (a report, latchkey_log) without waiting for the site to go quiet.
+    // Validates: FR-454
+    @Test func aPageChurningItsTokenLogsOneLine() async throws {
+        let told = Told()
+        let pages = OwnPages(cookies: { [] }, isLocked: { false }, record: { told.add($0) })
+        defer { pages.closeAll() }
+        let name = try await pages.open(html: "<p>Hi</p>", base: URL(string: "https://test.example/")!)
+        _ = try await pages.page(name).run(
+            "for (let i = 0; i < 20; i++) setTimeout(() => { document.cookie = 'accessToken=v' + i + '; path=/' }, i * 100); 1"
+        )
+        try await Task.sleep(for: .seconds(3))
+        pages.writeLog()
+        let lines = told.lines.filter { $0.contains("test.example changed sign-in cookies") }
+        #expect(lines.count == 1, "\(told.lines)")
+        #expect(lines.first?.contains("times") == true, "\(lines)")
+        #expect(!told.lines.joined().contains("=v"), "never a value")
+    }
+
     /// In a real WebKit page: Safari's token is copied (told), then the page replaces it (told).
     // Validates: FR-454
     @Test func aPageReplacingSafarisTokenIsLogged() async throws {
@@ -99,6 +162,7 @@ import Testing
             ContinuousClock.now < deadline
         {
             try await Task.sleep(for: .milliseconds(50))
+            pages.writeLog()  // without waiting for the site to go quiet
         }
         let jarNow = (try? await pages.page(name).run("document.cookie.replace(/=[^;]*/g, '=…')")) ?? "?"
         #expect(

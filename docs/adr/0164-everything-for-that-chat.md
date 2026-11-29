@@ -1,6 +1,7 @@
 # 0164. Everything for that chat (FR-1440 to FR-1456; 2026-11-25)
 
-- Status: accepted
+- Status: accepted; amended by [ADR 0203](0203-a-closed-page-stays-in-reports-for-30-minutes-and-a-sites-cookie-changes-in-a-row-are-one-line.md)
+  (a closed page's record stays for 30 minutes; essential log lines are trimmed last)
 - Date: 2026-11-25
 - Alias: plan 014 D7 (`specs/014-feedback-intake/plan.md`, "D7. Everything for that chat (FR-1440 to FR-1456; 2026-11-25)")
 

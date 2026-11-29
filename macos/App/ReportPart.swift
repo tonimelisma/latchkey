@@ -157,8 +157,16 @@ enum ReportPart {
         return .text(text)
     }
 
+    /// Log lines that always fit, as long as anything does: errors, and the connection's, power's,
+    /// permissions' and the app's own events (2026-11-29: one site's cookie lines filled a part's
+    /// log).
+    static func essential(_ l: LogLine) -> Bool {
+        l.error == true || ["app", "connection", "power", "permissions", "keepawake", "helper"].contains(l.category)
+    }
+
     /// The part as JSON text of at most `maxBytes`: the oldest calls' copies go first, then the
-    /// oldest log lines, then the pages' screenshots, then page sources.
+    /// oldest log lines other than essential ones, then the pages' screenshots, then page sources,
+    /// then the oldest essential lines.
     static func fit(_ part: Part, maxBytes: Int) -> String? {
         var part = part
         let note = "some of the oldest was left out (size)"
@@ -168,10 +176,12 @@ enum ReportPart {
             guard let data = try? enc.encode(part) else { return nil }
             if data.count <= maxBytes { return String(decoding: data, as: UTF8.self) }
             if !part.notes.contains(note) { part.notes.append(note) }
+            let spare = part.log.indices.filter { !essential(part.log[$0]) }
             if let i = part.calls.firstIndex(where: { $0.result != nil }) {
                 part.calls[i].result = nil
-            } else if !part.log.isEmpty {
-                part.log.removeFirst((part.log.count + 1) / 2)
+            } else if !spare.isEmpty {
+                let gone = Set(spare.prefix((spare.count + 1) / 2))
+                part.log = part.log.indices.filter { !gone.contains($0) }.map { part.log[$0] }
             } else if let i = part.pages.firstIndex(where: { $0["screenshot"] != nil }),
                 case .object(var p) = part.pages[i]
             {
@@ -183,6 +193,8 @@ enum ReportPart {
                 p["source"] = nil
                 p["source_cut"] = .bool(true)
                 part.pages[i] = .object(p)
+            } else if !part.log.isEmpty {
+                part.log.removeFirst((part.log.count + 1) / 2)
             } else if !part.pages.isEmpty {
                 part.pages.removeFirst()
             } else if !part.calls.isEmpty {

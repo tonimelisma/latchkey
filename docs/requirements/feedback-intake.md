@@ -190,14 +190,19 @@ plainly"; "Always record, memory only"; "5 MB, screenshots included"; "Hidden wo
   and refuse a machine that offers a tool of its name; a machine shall answer it only when the
   relay asks, and record that it did in its log, not as one of Claude's calls. [verified]
 - **FR-1446** Latchkey's own browser shall keep, for each open page, a running record in memory
-  only, never written to disk, dropped when the page closes, sent only inside a report: the last
+  only, never written to disk, sent only inside a report, and kept with the page's description
+  (FR-1447) for 30 minutes after Claude closes the page or leaves it unused, then dropped (at
+  once when every page closes together: a pause, a level change, the browser turned off; at most
+  10 closed pages, the oldest closed going first; [ADR 0203](../adr/0203-a-closed-page-stays-in-reports-for-30-minutes-and-a-sites-cookie-changes-in-a-row-are-one-line.md)): the last
   300 events of page loads (address, method where known, status), requests (address, kind,
   status where WebKit gives it, timing, size), uncaught errors, blocked content (security
   policy), and changes of the page's visibility. (Failed promises are not told to a world other
   than the page's own, so the record can't hold them; seen on GitHub's macOS runner, 2026-11-25.) It shall record from a script
   world the page can't see or notice, never by changing the page's own functions (the maintainer:
   "Hidden world"), so recording never changes how a site behaves. [verified]
-- **FR-1447** At the report, each page of the chat's shall be described as it is: its address
+- **FR-1447** At the report, each page of the chat's shall be described as it is, and a page
+  of Latchkey's own browser closed in the last 30 minutes (FR-1446) as it was when it closed,
+  saying when it closed: its address
   and title, its page source (the DOM, with every field's value and every hidden field's value
   blanked), its record (FR-1446), the names of its site's cookies (never a value), whether it is
   drawing (visibility state, focus, animation frames in half a second), its window and screen,

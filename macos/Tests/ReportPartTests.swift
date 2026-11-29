@@ -153,6 +153,105 @@ import WebKit
         #expect(own.listing() == "Claude has no page of its own open.")
     }
 
+    /// 2026-11-29: Claude closes its pages before it files a report, so every report said "0 pages"
+    /// and a site signing out on reload couldn't be looked into. A closed page's record and the
+    /// page as it was when it closed (fields blanked as for an open page) stay in memory for
+    /// `keptFor`, and a part asked for after the close still carries them.
+    // Validates: FR-1446, FR-1447
+    @MainActor @Test func aClosedPagesRecordIsStillInTheReport() async throws {
+        let own = OwnPages(cookies: { [] }, isLocked: { false })
+        defer { own.closeAll() }
+        let name = try await own.open(
+            html: """
+                <input id="u" value="kept-field-31"><p>Signed out</p>
+                <script>setTimeout(() => { throw new Error('session check failed') }, 10)</script>
+                """, base: base)
+        _ = try await waitFor(["error"], in: own.page(name))
+        #expect(own.close(name))
+        let args = JSONValue.object([
+            "since": .number(0), "until": .number(Date().timeIntervalSince1970 * 1000),
+            "pages": .array([.string(name)]),
+        ])
+        let result = await ReportPart.answer(args, entries: nil) { names in
+            let found = await own.describe(names, displayAsleep: false)
+            return ReportPart.Described(pages: found.pages, notes: found.notes)
+        }
+        guard case .array(let items) = result.content, case .string(let text)? = items.first?["text"] else {
+            Issue.record("no text")
+            return
+        }
+        let part = try JSONDecoder().decode(ReportPart.Part.self, from: Data(text.utf8))
+        #expect(part.pages.count == 1, "\(part.notes)")
+        #expect(!part.notes.contains { $0.contains("isn't open any more") }, "\(part.notes)")
+        let page = try #require(part.pages.first)
+        #expect(page["name"] == .string(name))
+        #expect(page["closed"] != nil, "says when it closed")
+        #expect(page.jsonText.contains("session check failed"), "the record: \(page.jsonText.prefix(600))")
+        #expect(page.jsonText.contains("Signed out"), "the page as it was when it closed")
+        #expect(!page.jsonText.contains("kept-field-31"), "its fields blanked as for an open page")
+        #expect(own.listing() == "Claude has no page of its own open.", "closed for Claude")
+    }
+
+    /// The kept copy is memory only and forgotten `keptFor` after the close; pausing or turning the
+    /// browser off (closeAll) forgets it at once.
+    // Validates: FR-1446
+    @MainActor @Test func aClosedPageIsForgottenAfterItsTime() async throws {
+        let own = OwnPages(cookies: { [] }, isLocked: { false }, keptFor: 0.5)
+        defer { own.closeAll() }
+        let name = try await own.open(html: "<p>a</p>", base: base)
+        own.close(name)
+        #expect(await own.describe([name], displayAsleep: false).pages.count == 1)
+        try await Task.sleep(for: .seconds(1))
+        let later = await own.describe([name], displayAsleep: false)
+        #expect(later.pages.isEmpty && later.notes == ["page \(name) isn't open any more"], "\(later)")
+
+        let other = try await own.open(html: "<p>b</p>", base: base)
+        let view = try own.page(other)
+        own.close(other)
+        own.closeAll()
+        #expect(await own.describe([other], displayAsleep: false).pages.isEmpty, "closeAll forgets it")
+        #expect(
+            await view.describe(name: other, macLocked: false, displayAsleep: false)["note"] != nil,
+            "closeAll discards a page still being described (security review 2026-11-29)")
+    }
+
+    /// Security review 2026-11-29: at most `keptLimit` closed pages are being described (their
+    /// views alive) at once; a page closed beyond that is discarded at once and not kept.
+    // Validates: FR-1446
+    @MainActor @Test func atMostTenClosingPagesLiveAtOnce() async throws {
+        let own = OwnPages(cookies: { [] }, limit: OwnPages.keptLimit + 2, isLocked: { false })
+        defer { own.closeAll() }
+        var names: [String] = []
+        for i in 0...OwnPages.keptLimit { names.append(try await own.open(html: "<p>\(i)</p>", base: base)) }
+        let last = try own.page(names.last!)
+        for n in names { own.close(n) }
+        #expect(
+            await last.describe(name: "x", macLocked: false, displayAsleep: false)["note"] != nil,
+            "the page closed beyond the limit has no view any more")
+        let kept = await own.describe(Array(names.dropLast()), displayAsleep: false)
+        #expect(kept.pages.count == OwnPages.keptLimit && kept.notes.isEmpty, "\(kept.notes)")
+        let beyond = await own.describe([names.last!], displayAsleep: false)
+        #expect(beyond.pages.isEmpty && beyond.notes == ["page \(names.last!) isn't open any more"], "\(beyond)")
+    }
+
+    /// 2026-11-29: a part's log held 83 to 131 lines, nearly all of one site's cookie changes.
+    /// Trimmed for size, such lines go before errors and connection, power and permission lines.
+    // Validates: FR-1444
+    @Test func errorsAndConnectionLinesOutlastBrowserLines() throws {
+        var part = ReportPart.Part()
+        for i in 0..<200 {
+            part.log.append(.init(time: "t\(i)", category: "browser", text: String(repeating: "x", count: 200)))
+        }
+        part.log.insert(.init(time: "t0", category: "connection", text: "Connected to the relay"), at: 0)
+        part.log.insert(.init(time: "t1", category: "power", text: "The Mac woke"), at: 1)
+        part.log.insert(.init(time: "t2", category: "permissions", text: "Automation of Safari: allowed"), at: 2)
+        part.log.insert(.init(time: "t3", category: "browser", error: true, text: "A page crashed"), at: 3)
+        let text = try #require(ReportPart.fit(part, maxBytes: 4000))
+        for kept in ["Connected to the relay", "The Mac woke", "Automation of Safari", "A page crashed"] {
+            #expect(text.contains(kept), "\(kept) fits")
+        }
+    }
+
     /// The record keeps the newest events only.
     // Validates: FR-1446
     @Test func theRecordIsBounded() {

@@ -46,10 +46,14 @@ func LogStats(ctx context.Context, logger *slog.Logger, every time.Duration, mac
 		}
 		cpu, at := cpuTime(), time.Now()
 		used, wall := cpu-lastCPU, at.Sub(lastAt)
+		// The difference of the whole milliseconds used so far, not the interval's own rounded
+		// down: the lines then add up to the CPU used, short of at most one millisecond in all
+		// (rounding each line down lost up to one per line; a test summing them saw 147 of 150).
+		ms := cpu.Milliseconds() - lastCPU.Milliseconds()
 		lastCPU, lastAt = cpu, at
 		metrics.Read(samples)
 		logger.Info("relay stats",
-			"cpu_ms", used.Milliseconds(),
+			"cpu_ms", ms,
 			"cpu_pct", int64(100*used/max(wall, time.Nanosecond)),
 			"cpu_total_s", int64(cpu.Seconds()),
 			"goroutines", runtime.NumGoroutine(),

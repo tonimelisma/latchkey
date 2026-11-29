@@ -26,8 +26,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// crashed on macOS 26 when a browser was let go off the main thread (a failed page load in
     /// browser_open; seen in CI on GitHub's macOS 26 runner).
     private let leftovers = Leftovers()
-    /// The page's running record for problem reports, memory only, gone with the page (spec 014
-    /// FR-1446).
+    /// The page's running record for problem reports, memory only; `OwnPages` keeps it for a while
+    /// after the close (spec 014 FR-1446).
     let record = PageRecord()
 
     private final class Leftovers: @unchecked Sendable {
