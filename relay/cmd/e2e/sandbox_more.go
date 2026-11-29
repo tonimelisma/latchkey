@@ -95,8 +95,8 @@ end run`, p.site(), p.other())
 
 // safariBusyTab: an owner's tab whose page keeps Safari's script for it busy (the former case
 // browser_busy_tab_not_called_dialog: real Safari answered a tab's first script 12 s late, and
-// Latchkey called it a dialog) is said to be busy first, a dialog only maybe, within the tab
-// check's 10 s, and Claude's call still answers in time.
+// Latchkey called it a dialog) is said to be busy first, a dialog only maybe, with how long
+// Latchkey waited, and Claude's call still answers in time.
 func (s *sandbox) safariBusyTab() error {
 	p, err := startWebPages(s.ctx, s.m.marker)
 	if err != nil {
@@ -137,14 +137,17 @@ func (s *sandbox) safariBusyTab() error {
 	switch {
 	case !res.IsError:
 		return fmt.Errorf("the busy tab was read as if it answered (in %s): %q", took.Round(time.Second), short(t))
-	case !strings.Contains(t, "didn't answer within 10 seconds"):
-		return fmt.Errorf("the busy tab's answer doesn't say it didn't answer within 10 seconds: %q", short(t))
-	case busy < 0 || (dialog >= 0 && dialog < busy):
-		return fmt.Errorf("the busy tab isn't said to be busy before a dialog is named: %q", short(t))
 	case took >= 30*time.Second:
 		return fmt.Errorf("the answer about the busy tab took %s, past the relay's 30 s (Constitution II)", took.Round(time.Second))
+	case strings.Contains(t, "Latchkey stopped this call after") && strings.Contains(t, "still running"):
+		// The page answered the pick late (its script spins 20 s at a time), so the call ended at
+		// its own limit, naming the step still running (FR-491): true, and within the 30 s.
+	case !strings.Contains(t, "didn't answer Latchkey's check (Latchkey waited"):
+		return fmt.Errorf("the busy tab's answer doesn't say it didn't answer and how long Latchkey waited: %q", short(t))
+	case busy < 0 || (dialog >= 0 && dialog < busy):
+		return fmt.Errorf("the busy tab isn't said to be busy before a dialog is named: %q", short(t))
 	}
-	step("safari: a tab whose script stayed busy was said busy first, a dialog only maybe, in %s", took.Round(100*time.Millisecond))
+	step("safari: a tab whose script stayed busy was answered in %s: %q", took.Round(100*time.Millisecond), short(t))
 	return nil
 }
 

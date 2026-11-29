@@ -68,6 +68,21 @@ Decision record: [ADR 0073](../adr/0073-the-background-browser-by-default-safari
 
 Decision record: [ADR 0074](../adr/0074-real-mouse-and-keyboard-in-latchkeys-own-browser.md).
 
+## D16. Each call's own limit and steps (FR-490 to FR-492, 2026-11-29)
+
+browser_look and browser_act run inside `BrowserCapability.bounded` (`Browser/BrowserCall.swift`):
+27 s from the call's arrival (its `CallSteps` clock, started in `RunningCalls.start`) on
+`CallLimit.clock`, then the call is cancelled and answered with the step chain still
+running and whether a step marked `acts` had begun. Steps come from `CallSteps`
+(`App/CallSteps.swift`), a task-local list `AppModel.handle` sets around every call: Safari's
+scripts are named in `SafariBrowser.call` (`Script.stepName`: tab survey, do JavaScript, tab pick,
+…) inside the named page script (click script, typing script, reading the page, page stamp),
+each `osascript` run has its "Automation check" and "osascript" steps (`OSAScriptRunner`), and
+Latchkey's own browser names its view, kept sign-ins, Safari's cookies, loading, the real input
+and the page's saves. A wait that polls (a load, a script's result, a download, the page's own
+work) is one folded step. `ScriptError.timedOut(Unanswered)` says which step of a script didn't
+answer and after how long. Decision record: [ADR 0209](../adr/0209-browser-calls-answer-by-their-own-limit-and-keep-their-steps.md).
+
 ## Testing
 
 A stand-in script runner answers like Safari: open, read (page JSON), click, type, missing

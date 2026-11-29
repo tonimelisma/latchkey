@@ -1264,7 +1264,16 @@ final class AppModel {
                 client: client))
         let registry = capabilities
         let wasPaused = paused
-        var result = wasPaused ? Pause.refused : await registry.call(tool: call.tool, arguments: call.arguments)
+        // FR-492: the steps the call takes, kept with its entry; its clock started as it arrived
+        // (RunningCalls), and this notes when it reached the app's main thread.
+        let steps = CallSteps.current ?? CallSteps()
+        steps.note("reached the app")
+        var result =
+            wasPaused
+            ? Pause.refused
+            : await CallSteps.$current.withValue(steps) {
+                await registry.call(tool: call.tool, arguments: call.arguments)
+            }
         if let line = await ShellCapability.jobs.statusLine() { result.appendText(line) }  // spec 004 FR-322
         // A call the Owner stopped by pausing or lowering the level is logged with what Claude was told.
         let told =
@@ -1273,11 +1282,13 @@ final class AppModel {
             : LevelChange.recorded(result, tool: call.tool, before: registry, now: capabilities)
         // The quit recorded it as cut off already (FR-666): the app is going, nothing more to do.
         guard inFlight.end(call.id) else { return result }
-        let entry = Activity(
+        var entry = Activity(
             at: started, tool: tool, arguments: call.arguments.jsonText,
             result: told.content.jsonText, isError: told.isError,
             durationMS: Int(Date().timeIntervalSince(started) * 1000), callID: call.id,
             device: device, client: client)
+        let taken = steps.list
+        if !taken.isEmpty { entry.steps = taken }
         try? trace?.record(entry)
         inFlight.recorded(call.id)
         loadRecentActivity()

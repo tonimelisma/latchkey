@@ -577,8 +577,10 @@ enum MessagesCapability {
         switch f {
         case .notAllowed:
             "Latchkey isn't allowed to control Messages. The Mac's owner can allow it in Latchkey's Settings → Permissions."
-        case .timedOut:
-            "Messages didn't answer within 25 seconds. The message may or may not have been sent; check with messages_read."
+        case .timedOut(let u) where !u.scriptRan:
+            "macOS's Automation check for Messages didn't answer within \(u.waited), so nothing was sent."
+        case .timedOut(let u):
+            "Messages didn't answer within \(u.waited). The message may or may not have been sent; check with messages_read."
         case .failed(let message): "Messages reported an error: \(message)"
         }
     }

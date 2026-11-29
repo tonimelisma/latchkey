@@ -332,6 +332,11 @@ final class FakeScripts: ScriptRunner, @unchecked Sendable {
 
     @Test func endsAScriptPastItsDeadline() async throws {
         let runner = OSAScriptRunner(timeout: .milliseconds(500))
-        await #expect(throws: ScriptError.timedOut) { try await runner.run("delay 5", []) }
+        await #expect {
+            try await runner.run("delay 5", [])
+        } throws: { error in
+            guard case ScriptError.timedOut(let u) = error else { return false }
+            return u.step == .script && u.after >= .milliseconds(500)
+        }
     }
 }

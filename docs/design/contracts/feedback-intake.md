@@ -109,7 +109,8 @@ The `result` has one text content whose text is the part's JSON, at most `max_by
 ```json
 {
   "log": [{"time": "…", "category": "browser", "error": false, "text": "…"}],
-  "calls": [{"call_id": "call_…", "time": "…", "tool": "…", "result": […], "is_error": false, "duration_ms": 0}],
+  "calls": [{"call_id": "call_…", "time": "…", "tool": "…", "result": […], "is_error": false, "duration_ms": 0,
+             "steps": [{"name": "click script", "at": 310, "ms": 420, "depth": 0, "acts": true, "outcome": "timed out"}]}],
   "pages": [{
     "name": "p4k2", "where": "own" | "safari", "address": "…", "title": "…",
     "source": "<html>…</html>", "source_cut": false,
@@ -124,6 +125,12 @@ The `result` has one text content whose text is the part's JSON, at most `max_by
   "notes": ["page p9zz isn't open any more"]
 }
 ```
+
+A call's `steps` (spec 005 FR-492, Mac only, optional) are the steps it took, in start order:
+Latchkey's own fixed name, `at` (ms from the call's arrival), `ms` (absent while it still ran
+when answered), `depth` (0 for a step of the call, 1 inside one), `acts` (present and true when
+the step may carry out Claude's action) and `outcome` (absent when it ended normally; `error`,
+`timed out` or `cancelled`). The relay keeps the part as the machine gave it.
 
 A machine that can't give a part answers an error result with the reason; the relay lists it
 with that note. Fields a machine doesn't have are left out (a Linux server has no `pages`).

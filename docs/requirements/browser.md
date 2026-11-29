@@ -486,6 +486,24 @@ the sign-in came back unchanged without a word.
 - **FR-488** No action shall use code for one site, or reach into a page's framework (React's
   value tracker or its handlers): pages get what a person's mouse and keyboard give them (decided
   2026-11-25). unverified: a rule about how actions are built (no code for one site, nothing reaching into a page's framework), checked in review of each change; no test can show the absence of such code
+- **FR-490** When a step of a browser call doesn't answer in time, the answer to Claude shall
+  name that step (macOS's Automation check, Latchkey's script, one of the script's Apple Events,
+  or the owner's tab's own check) and the time Latchkey really waited, and say that nothing was
+  done when the step came before Claude's action (problem reports 2026-11-28/29, 0.8.266: the
+  Automation check hung and Claude was told Safari "answered the quick check first, so the page
+  was busy"; owner-tab calls said "within 10 seconds" and took 20 s). [verified]
+- **FR-491** Every browser_look and browser_act call shall be answered within 27 seconds of its
+  arrival at the Mac, before the relay's 30 (Constitution II, ADR 0004): at that limit the call is stopped, and the answer
+  names the step that was still running and for how long, and says whether Claude's action may
+  already have happened (from the call's own steps, never from what a page said), or names the
+  page of Claude's that browser_look opened, which stays open. A call stopped by its limit or
+  cancelled is never answered as Safari's problem (a click cut off by the relay was kept as
+  "Safari reported a problem: …CancellationError" though it had happened, 2026-11-28). [verified]
+- **FR-492** Each call shall keep the steps it took, each with its start, its time, whether it may
+  carry out Claude's action, and how it ended, under Latchkey's own fixed names (never a page's
+  text or an address): in the call's activity entry, sent with the call in a problem report's
+  machine part; and for a browser call that took over 5 seconds, reached its limit, or ended after
+  it, as one line of Latchkey's log (category browser), which latchkey_log shows. [verified]
 
 Amends FR-402, FR-433, FR-434 and FR-440 for Latchkey's own browser, and the edge case of sites
 that ignore script-driven clicks; and FR-464 there: an element in a closed menu stays listed and

@@ -125,7 +125,9 @@ enum BrowserCapability {
                         if let opened = Asked.opened { opened.name = await l.name }
                         let opened: PageScripts.Page
                         do { opened = try await l.open(url) } catch {
-                            if named == nil { _ = await own.close(l.name) }
+                            // Cut off at the call's limit, the page stays: the answer names it
+                            // (FR-491), so it is never left open unheard of.
+                            if named == nil, !Task.isCancelled { _ = await own.close(l.name) }
                             throw error
                         }
                         // With an offset too, the page Claude opened is read on from there.
@@ -246,7 +248,7 @@ enum BrowserCapability {
                     await run {
                         // Claude's own page: Latchkey's own browser draws it, no screen needed.
                         if let l = try await route(browser, own) {
-                            let image = try await l.screenshot()
+                            let image = try await CallSteps.step("screenshot") { try await l.screenshot() }
                             var r = ToolResult.image(image.data, mimeType: image.mimeType)
                             // FR-443
                             r.appendText(
@@ -279,7 +281,9 @@ enum BrowserCapability {
                             )
                         }
                         let image = try await here(browser).showing { title in
-                            try await ScreenCapture.window(app: Permissions.safariApp, title: title)
+                            try await CallSteps.step("screenshot") {
+                                try await ScreenCapture.window(app: Permissions.safariApp, title: title)
+                            }
                         }
                         var r = ToolResult.image(image.data, mimeType: image.mimeType)
                         if let tab = await here(browser).working() { r.appendText(named(tab)) }
@@ -301,7 +305,7 @@ enum BrowserCapability {
         do {
             let copy = try await here(browser).pictureCopy()
             guard copy.html.count > 200 else { throw Failure.failed("empty") }
-            image = try await LockedBrowser.draw(copy)
+            image = try await CallSteps.step("drawing the page") { try await LockedBrowser.draw(copy) }
         } catch let f as Failure {
             if case .failed = f {
                 let address = try await here(browser).read(offset: 0).url
@@ -600,7 +604,7 @@ enum BrowserCapability {
         // FR-477: what the page saved during Claude's action, once those saves ended (bounded);
         // taken only once the answer has text to carry it.
         if let l {
-            await l.savesEnded()
+            await CallSteps.step("waiting for the page's saves") { await l.savesEnded() }
             let notes = await l.takeSaved()
             if !notes.isEmpty {
                 from +=
@@ -649,7 +653,11 @@ enum BrowserCapability {
 
     static func host(_ url: String) -> String { URL(string: url)?.host() ?? url }
 
-    static func explain(_ f: Failure) -> String {
+    /// `waited`: how long the call had run when it failed (FR-490), said where the answer is about
+    /// time.
+    static func explain(_ f: Failure) -> String { explain(f, waited: nil) }
+
+    static func explain(_ f: Failure, waited: Duration?) -> String {
         switch f {
         case .noWindow:
             "That page isn't open (it may have been closed). Open one with browser_look and a url, or name one of the owner's tabs with tab."
@@ -667,7 +675,7 @@ enum BrowserCapability {
             "There's no \(ref) on the page now (it may have changed). Read it again with browser_look."
         case .noOption(let text): "That list has no option \"\(text)\"."
         case .dialogWaiting:
-            "The owner's Safari tab didn't answer within 10 seconds, so nothing was done to it. Most often Safari is busy with the page or has paused the tab in the background, and it answers again in a moment: try again shortly. If it keeps not answering, the page may be waiting on a dialog of its own (an alert, a confirm, or a prompt), which Latchkey can't see or answer in a background tab: it shows when the tab is in front, and with computer control, while nobody is using the Mac, Claude can bring Safari forward and answer it."
+            "The owner's Safari tab didn't answer Latchkey's check\(waited.map { " (Latchkey waited \(CallSteps.secondsWords($0)) in all)" } ?? ""), so nothing was done to it. Most often Safari is busy with the page or has paused the tab in the background, and it answers again in a moment: try again shortly. If it keeps not answering, the page may be waiting on a dialog of its own (an alert, a confirm, or a prompt), which Latchkey can't see or answer in a background tab: it shows when the tab is in front, and with computer control, while nobody is using the Mac, Claude can bring Safari forward and answer it."
         case .dialogHeld(let page, let kind, let message):
             heldDialog(page: page, kind: kind, message: message)
         case .failed(let message): message
@@ -686,10 +694,11 @@ enum BrowserCapability {
     }
 
     static func run(_ body: () async throws -> ToolResult) async -> ToolResult {
+        let start = ContinuousClock.now
         do { return try await body() } catch let f as Failure {
             // FR-448: a dialog waiting for Claude's answer is news, not a failure.
             if case .dialogHeld = f { return .text(explain(f)) }
-            return .text(explain(f), isError: true)
+            return .text(explain(f, waited: ContinuousClock.now - start), isError: true)
         } catch let p as OwnPages.Problem {
             return .text(p.message, isError: true)
         } catch let a as ArgumentError {
@@ -698,12 +707,34 @@ enum BrowserCapability {
             return .text(
                 "Latchkey isn't allowed to control Safari. The Mac's owner can allow it in Latchkey's Settings → Permissions.",
                 isError: true)
-        } catch ScriptError.timedOut {
+        } catch ScriptError.timedOut(let u) {
+            return .text(unanswered(u), isError: true)
+        } catch  where error is CancellationError || Task.isCancelled {
+            // Latchkey's own stop (the call's limit, the relay giving up, the connection ending),
+            // never Safari's problem (2026-11-28: "Safari reported a problem: …CancellationError").
             return .text(
-                "Safari didn't answer within 25 seconds (it answered the quick check first, so the page was busy).",
+                "Latchkey stopped this call before it finished (it was cancelled), so what it did is unknown: read the page with browser_look before doing it again.",
                 isError: true)
         } catch {
             return .text(problem(error), isError: true)
+        }
+    }
+
+    /// FR-490: which step didn't answer, after how long, and whether Claude's action may have run
+    /// (from the call's own steps, never from what a page answered).
+    static func unanswered(_ u: Unanswered) -> String {
+        let acted = CallSteps.current?.actionStarted ?? true
+        let then =
+            acted
+            ? "Claude's action may already have happened: read the page with browser_look before doing it again."
+            : "It was only reading, so nothing was done to the page."
+        return switch u.step {
+        case .automationCheck:
+            "macOS's Automation check for Safari didn't answer within \(u.waited), so Latchkey didn't send its script and nothing was done in Safari. Try again in a moment."
+        case .script:
+            "Safari didn't finish Latchkey's script within \(u.waited), so Latchkey stopped it. \(then)"
+        case .appleEvent:
+            "Safari didn't answer one of Latchkey's Apple Events within \(u.waited) (AppleScript error -1712), so the script stopped. \(then)"
         }
     }
 
