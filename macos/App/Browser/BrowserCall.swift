@@ -53,13 +53,15 @@ extension BrowserCapability {
             return result
         }
         ended.markLate()
+        // Closed to acting steps before the answer is made: what it says stays true.
+        let acted = steps.closeActing()
         let running = steps.running()
         let cancelled = Task.isCancelled
         EventLog.shared.record(
             .browser,
             "\(kind.label) \(cancelled ? "was cancelled" : "reached its limit") after \(CallSteps.seconds(steps.elapsed)). Steps: \(steps.summary())",
             error: true)
-        return .text(late(kind, running: running, acted: steps.actionStarted, cancelled: cancelled), isError: true)
+        return .text(late(kind, running: running, acted: acted, cancelled: cancelled), isError: true)
     }
 
     /// FR-491: what Claude is told when a call didn't finish by its limit.

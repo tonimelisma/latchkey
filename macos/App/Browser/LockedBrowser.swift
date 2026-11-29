@@ -502,7 +502,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         let before = web?.url?.absoluteString
         held = nil
         // FR-491: answering the dialog lets the page go on: Claude's action from here.
-        await CallSteps.step("answering the dialog", acts: true) {
+        try await CallSteps.step("answering the dialog", acts: true) {
             h.reply(ok, h.kind == "prompt" ? (text ?? h.defaultText) : nil)
         }
         await settle(from: before, atMost: .seconds(2))
@@ -1259,7 +1259,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         } else {
             // WebKit's own list may not have an entry the page made (history.pushState): the
             // page's history goes back then.
-            _ = await CallSteps.step("back script", acts: true) { try? await w.evaluateJavaScript("history.back(); 1") }
+            _ = try await CallSteps.step("back script", acts: true) {
+                try? await w.evaluateJavaScript("history.back(); 1")
+            }
             await settle(from: before?.absoluteString)
             guard w.url != before else { throw SafariBrowser.Failure.failed("There's no page to go back to.") }
         }

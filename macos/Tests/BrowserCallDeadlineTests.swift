@@ -249,17 +249,19 @@ final class StallingSafari: ScriptRunner, @unchecked Sendable {
 /// call cut off at its limit says "nothing was done" after the action ran (FR-491).
 @MainActor @Suite struct ActingStepsTests {
     // Validates: FR-491
-    @Test func anActingStepCountsWhenTheListIsFullOrInsideAFoldedWait() async {
+    @Test func anActingStepCountsWhenTheListIsFullOrInsideAFoldedWait() async throws {
         let full = CallSteps()
-        await CallSteps.$current.withValue(full) {
+        try await CallSteps.$current.withValue(full) {
             for _ in 0..<CallSteps.maxSteps { await CallSteps.step("reading") {} }
-            await CallSteps.step("click script", acts: true) {}
+            try await CallSteps.step("click script", acts: true) {}
         }
         #expect(full.leftOut == 1)
         #expect(full.actionStarted, "the 61st step acted")
         let folded = CallSteps()
-        await CallSteps.$current.withValue(folded) {
-            await CallSteps.step("waiting", folded: true) { await CallSteps.step("click script", acts: true) {} }
+        try await CallSteps.$current.withValue(folded) {
+            try await CallSteps.step("waiting", folded: true) {
+                try await CallSteps.step("click script", acts: true) {}
+            }
         }
         #expect(folded.actionStarted, "an acting step inside a folded wait")
     }
@@ -278,5 +280,61 @@ final class StallingSafari: ScriptRunner, @unchecked Sendable {
         let steps = CallSteps()
         _ = try await CallSteps.$current.withValue(steps) { try await b.answerDialog(ok: true, text: nil) }
         #expect(steps.actionStarted, "\(steps.list.map(\.name))")
+    }
+}
+
+/// Commit review 2026-11-29: once a call is answered at its limit with "nothing was done", no
+/// acting step of its cancelled work may start after (a real click doesn't check cancellation).
+struct ActingAfterTheLimitTests {
+    // Validates: FR-491
+    @Test func noActingStepStartsAfterTheCallWasAnsweredAtItsLimit() async throws {
+        let clock = ManualClock()
+        let gate = Gate()
+        let ran = Gate()
+        let call = Task {
+            await BrowserCapability.CallLimit.$clock.withValue(clock) {
+                await BrowserCapability.bounded(.init(tool: "browser_act", action: "click")) {
+                    await gate.wait()  // work that ignores cancellation, like WebKit's
+                    _ = try? await CallSteps.step("real mouse and keys", acts: true) { ran.open() }
+                    return .text("clicked")
+                }
+            }
+        }
+        #expect(await clock.waitForSleepers(1))
+        clock.advance(by: BrowserCapability.CallLimit.limit)
+        let r = await call.value
+        #expect(r.plainText.contains("hadn't started, so nothing was done"), "\(r.plainText)")
+        gate.open()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(!ran.isOpen, "the click ran after Claude was told nothing was done")
+    }
+}
+
+/// Opens once; `wait` returns once it is open, whatever cancellation says.
+final class Gate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var opened = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    var isOpen: Bool { lock.withLock { opened } }
+
+    func wait() async {
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            let now: Bool = lock.withLock {
+                if opened { return true }
+                waiting.append(c)
+                return false
+            }
+            if now { c.resume() }
+        }
+    }
+
+    func open() {
+        let all = lock.withLock {
+            opened = true
+            defer { waiting = [] }
+            return waiting
+        }
+        for c in all { c.resume() }
     }
 }

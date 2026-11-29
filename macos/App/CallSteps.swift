@@ -37,6 +37,10 @@ final class CallSteps: @unchecked Sendable {
     /// Kept apart from the list, so an acting step still counts when the list is full or the step
     /// runs inside a folded one (security review 2026-11-29).
     private var acted = false
+    /// The call was answered at its limit: no acting step starts after (commit review
+    /// 2026-11-29: a real click doesn't check cancellation, so it could run after Claude was told
+    /// "nothing was done").
+    private var closed = false
 
     var list: [Step] { lock.withLock { steps } }
     /// Steps not kept because the list was full.
@@ -57,11 +61,28 @@ final class CallSteps: @unchecked Sendable {
     /// Whether a step that may carry out Claude's action has started.
     var actionStarted: Bool { lock.withLock { acted } }
 
-    private func noteActing() { lock.withLock { acted = true } }
-
-    private func begin(_ name: String, acts: Bool) -> Int? {
+    /// At the call's limit: from now no acting step starts; answers whether one had, in the same
+    /// step, so the answer and the refusal can't disagree.
+    func closeActing() -> Bool {
         lock.withLock {
-            if acts { acted = true }
+            closed = true
+            return acted
+        }
+    }
+
+    private func noteActing() throws {
+        try lock.withLock {
+            if closed { throw CancellationError() }
+            acted = true
+        }
+    }
+
+    private func begin(_ name: String, acts: Bool) throws -> Int? {
+        try lock.withLock {
+            if acts {
+                if closed { throw CancellationError() }
+                acted = true
+            }
             guard steps.count < Self.maxSteps else {
                 left += 1
                 return nil
@@ -102,11 +123,11 @@ final class CallSteps: @unchecked Sendable {
     ) async throws -> T {
         guard let steps = current else { return try await body() }
         if folded {
-            if acts { steps.noteActing() }
+            if acts { try steps.noteActing() }
             return try await body()
         }
         let began = ContinuousClock.now
-        let i = steps.begin(name, acts: acts)
+        let i = try steps.begin(name, acts: acts)
         do {
             let value = try await $depth.withValue(depth + 1) {
                 try await $folded.withValue(fold) { try await body() }
@@ -119,20 +140,16 @@ final class CallSteps: @unchecked Sendable {
         }
     }
 
-    /// The same, for work that can't fail.
+    /// The same, for work that can't fail and doesn't act (an acting step can be refused).
     static func step<T>(
-        _ name: String, acts: Bool = false, folded fold: Bool = false,
-        isolation: isolated (any Actor)? = #isolation, _ body: () async -> T
+        _ name: String, folded fold: Bool = false, isolation: isolated (any Actor)? = #isolation,
+        _ body: () async -> T
     ) async -> T {
-        guard let steps = current else { return await body() }
-        if folded {
-            if acts { steps.noteActing() }
-            return await body()
-        }
+        guard let steps = current, !folded else { return await body() }
         let began = ContinuousClock.now
-        let i = steps.begin(name, acts: acts)
+        let i = try? steps.begin(name, acts: false)
         let value = await $depth.withValue(depth + 1) { await $folded.withValue(fold) { await body() } }
-        steps.end(i, began: began, outcome: Task.isCancelled ? "cancelled" : nil)
+        steps.end(i ?? nil, began: began, outcome: Task.isCancelled ? "cancelled" : nil)
         return value
     }
 

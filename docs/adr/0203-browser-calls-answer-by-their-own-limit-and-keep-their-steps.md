@@ -71,7 +71,10 @@ Constitution II; [ADR 0004](0004-deadlines.md).
   running and for how long, and either that the action may already have happened (a step marked
   `acts` had started: the `do JavaScript` of a click, typing, keys, a script; a tab opened or
   loaded; a page loading in Latchkey's own browser) or that nothing was done; for browser_look
-  url, the page's name, which stays open (FR-491). A cancellation is answered as Latchkey's stop,
+  url, the page's name, which stays open (FR-491). Whether an acting step had started is read in
+  the same locked step that closes the call to acting steps (`CallSteps.closeActing`): the
+  cancelled work can't start one after Claude was told nothing was done, as Latchkey's own
+  browser's real input doesn't check cancellation. A cancellation is answered as Latchkey's stop,
   never as Safari's problem; `osascript` ended by a cancellation is a `CancellationError`, not a
   failure.
 - `CallSteps` (a task-local list, set by `AppModel.handle` around every call) records each step's
