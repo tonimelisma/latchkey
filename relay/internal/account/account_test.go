@@ -1219,4 +1219,4 @@ func TestAccountPageAddToClaude(t *testing.T) {
 }
 
 // The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-082, FR-1602
+// Validates: FR-082

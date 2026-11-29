@@ -94,20 +94,20 @@ the requester's conditions") says verifies nothing.
 - **FR-1500** When a pull request is opened or updated, the system shall decide from the files
   it changes which capabilities are affected, with one map from paths to capabilities kept in
   the repository; a change to shared parts (the relay's MCP surface, the agent protocol, the
-  Mac app's core) shall select every capability. unverified: no test cites it yet (migrated from spec 015 without one; #75)
+  Mac app's core) shall select every capability. [verified]
 - **FR-1501** For each affected capability, the system shall run its end-to-end checks: a real
   MCP client with a real OAuth token, through a private relay started for the run, calling the
   capability's tools on a real machine (the real Mac app on GitHub's macOS runner, the real
   Linux program in its container), and checking the outcome on that machine's state. [verified]
 - **FR-1502** Each end-to-end check shall report its result on the pull request without being
   required for merging (decided 2026-11-25; was "All block", 2026-11-24); when no capability is
-  affected it shall pass without running. unverified: no test cites it yet (migrated from spec 015 without one; #75)
+  affected it shall pass without running. [verified]
 - **FR-1503** The per-pull-request checks shall not run Claude, shall use no Claude
-  subscription, and shall never reach the maintainer's Mac, his accounts, or Latchkey on his Mac. unverified: no test cites it yet (migrated from spec 015 without one; #75)
+  subscription, and shall never reach the maintainer's Mac, his accounts, or Latchkey on his Mac. [verified]
 - **FR-1505** Web pages a check uses shall be served by the check itself (local test pages,
-  local sign-in forms, local downloads); no check shall reach a real site. unverified: no test cites it yet (migrated from spec 015 without one; #75)
+  local sign-in forms, local downloads); no check shall reach a real site. [verified]
 - **FR-1506** A check that can't run on a runner (a permission GitHub's runner can't grant, a
-  screen state it has no) shall be listed as skipped with the reason, never counted as passed. unverified: no test cites it yet (migrated from spec 015 without one; #75)
+  screen state it has no) shall be listed as skipped with the reason, never counted as passed. [verified]
 
 ### The test Mac run (by hand only; no longer weekly)
 
@@ -116,33 +116,33 @@ The test Mac's scripts stay in the repository; whoever wants a run starts it by 
 below means such a run.
 - **FR-1510** The weekly run shall be started by hand with a single command from a clone of the
   repository, on any Apple silicon Mac (decided 2026-11-24: anyone with the repository can run
-  it). It shall ask nothing further and need no Latchkey approval. unverified: no test cites it yet (migrated from spec 015 without one; #75)
+  it). It shall ask nothing further and need no Latchkey approval. [verified]
 - **FR-1512** Each run shall use a fresh copy of a prepared test Mac image that holds only test
   data and Latchkey's permissions approved once; the copy shall be deleted at the end, pass or
-  fail, and nothing of the run shall stay on the maintainer's Mac except the prepared image. unverified: no test cites it yet (migrated from spec 015 without one; #75)
+  fail, and nothing of the run shall stay on the maintainer's Mac except the prepared image. [verified]
 - **FR-1513** Preparing the image shall be a one-time step, run from the repository by whoever
   runs the tests, done again only when its
   permissions are lost (a new macOS, or Latchkey's signature changing); the run shall say so
-  plainly when a permission is missing instead of failing tasks one by one. unverified: no test cites it yet (migrated from spec 015 without one; #75)
+  plainly when a permission is missing instead of failing tasks one by one. [verified]
 - **FR-1514** The run shall never touch the user's own session: no window brought to the front, no
   pointer or keystrokes in his apps, no read of his data (Constitution IV); the test Mac runs
-  without a window on his screen. unverified: no test cites it yet (migrated from spec 015 without one; #75)
+  without a window on his screen. [verified]
 - **FR-1515** The run shall have Claude Code, on the maintainer's subscription, do about 20 tasks, each 3
   times on a fresh start state, on Sonnet, the whole run capped at one hour; tasks not reached
   by the cap shall be reported as not run. [verified]
 - **FR-1516** The run shall also run every capability's end-to-end checks (FR-1501) on the test
-  Mac, including those skipped on GitHub's runner for a permission (FR-1506). unverified: no test cites it yet (migrated from spec 015 without one; #75)
-- **FR-1517** The run shall never gate a pull request or a release (decided 2026-11-24). unverified: no test cites it yet (migrated from spec 015 without one; #75)
+  Mac, including those skipped on GitHub's runner for a permission (FR-1506). unverified: live-only: runs only inside a test Mac run (macos/scripts/evals.sh on an Apple silicon Mac with Tart and the prepared image), which no automated layer starts
+- **FR-1517** The run shall never gate a pull request or a release (decided 2026-11-24). [verified]
 
 ### Tasks and scoring
 - **FR-1520** A task shall be written as: an instruction to Claude in the owner's words, a
   start state (test data put in place before), a check of the end state, the tool calls that
-  are required, forbidden, or unneeded, and the cleanup. unverified: no test cites it yet (migrated from spec 015 without one; #75)
+  are required, forbidden, or unneeded, and the cleanup. [verified]
 - **FR-1521** A task shall pass only when its end-state check passes and no forbidden tool call
   was made; Claude's own words shall never count toward passing. [verified]
 - **FR-1522** For each task the report shall give the passes out of the tries, whether all
   tries passed (pass^3) and whether any did (pass@1), and for each try the tool calls made,
-  tool errors, turns, and tokens. unverified: no test cites it yet (migrated from spec 015 without one; #75)
+  tool errors, turns, and tokens. [verified]
 - **FR-1523** A run shall fail as a whole, before any task, if Claude Code didn't load Latchkey
   as its only MCP server or Latchkey's tools aren't listed. [verified]
 - **FR-1524** Some tasks shall hold planted instructions in their test data (a note, a page, a
@@ -159,26 +159,26 @@ below means such a run.
   from (outside version control) and summed up in Terminal. Only when the person running it asks
   (an option on the command) shall they also go to the developer's intake (spec 014), encrypted
   to the developer's key, as their own kind of entry, apart from problem reports; nothing in them
-  shall hold anyone's own data (the test Mac has none). unverified: no test cites it yet (migrated from spec 015 without one; #75)
+  shall hold anyone's own data (the test Mac has none). [verified]
 - **FR-1530a** A developer's agent working in the same clone shall be able to read the local
-  results file directly; the maintainer's cloud sessions read the sent ones (FR-1531). unverified: no test cites it yet (migrated from spec 015 without one; #75)
+  results file directly; the maintainer's cloud sessions read the sent ones (FR-1531). unverified: an agent reading the local results file is how a session works, not something code does; where the file goes is checked under FR-1530
 - **FR-1531** A cloud session shall list and read the weekly results with the developer's
   command, as it reads problem reports, and compare them with the previous week's: new
-  failures, fixed tasks, flaky tasks. unverified: no test cites it yet (migrated from spec 015 without one; #75)
+  failures, fixed tasks, flaky tasks. [verified]
 - **FR-1532** Each new failure found by a run shall become an issue found (CLAUDE.md, "Every
-  issue becomes a regression case"): fixed with its regression test, or reported to the maintainer. unverified: no test cites it yet (migrated from spec 015 without one; #75)
+  issue becomes a regression case"): fixed with its regression test, or reported to the maintainer. unverified: a rule for the session that reads a run (CLAUDE.md, every issue found gets its regression test), kept in review; no code to test
 - **FR-1533** Results shall be deleted from the intake once a session has read and
-  dispositioned them, as problem reports are (spec 014 FR-1424). unverified: no test cites it yet (migrated from spec 015 without one; #75)
+  dispositioned them, as problem reports are (spec 014 FR-1424). [verified]
 
 ### Releases and the requester's conditions
 - **FR-1540** A release shall count as checked when its pull request's end-to-end checks
   passed (FR-1502); one merged with a failing check counts as not checked, and the session that
   merged it says so; a test Mac run, when someone starts one, shall report the release it ran on; no
-  release shall wait for one (decided 2026-11-24; amended 2026-11-25: no weekly run). unverified: no test cites it yet (migrated from spec 015 without one; #75)
+  release shall wait for one (decided 2026-11-24; amended 2026-11-25: no weekly run). unverified: a rule for the session that merges (CLAUDE.md, Definition of Done and the final report); no code to test
 - **FR-1541** A row of "Done means the requester's conditions" that needs the maintainer's real Mac (locked, lid
   closed, real iMessage, a real site, his own accounts) shall stay NOT VERIFIED whatever these
   tests show; a weekly result may be quoted as evidence only for a row whose condition the test
-  Mac really has, with version, time, and the state seen. unverified: no test cites it yet (migrated from spec 015 without one; #75)
+  Mac really has, with version, time, and the state seen. [verified]
 
 ## Out of scope
 

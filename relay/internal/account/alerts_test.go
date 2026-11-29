@@ -362,7 +362,7 @@ func TestReservedEmailsHaveARelayWideCeiling(t *testing.T) {
 // can't hold them all while the mail server is slow (FR-699a). On synctest's fake clock: the
 // waits pass in no real time.
 //
-// Validates: FR-699a
+// Validates: FR-699a, FR-1602
 func TestSlotsAreKeptForReserveCoveredEmails(t *testing.T) {
 	synctest.Test(t, slotsAreKeptForReserveCoveredEmails)
 }
@@ -404,7 +404,7 @@ func slotsAreKeptForReserveCoveredEmails(t *testing.T) {
 // Waiting for a slot and sending have deadlines of their own: an email that waited still gets its
 // whole send time once it holds a slot (FR-699a). On synctest's fake clock.
 //
-// Validates: FR-699a
+// Validates: FR-699a, FR-1602
 func TestTheSendDeadlineStartsOnceASlotIsHeld(t *testing.T) {
 	synctest.Test(t, theSendDeadlineStartsOnceASlotIsHeld)
 }

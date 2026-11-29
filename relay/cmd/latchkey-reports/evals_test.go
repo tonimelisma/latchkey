@@ -22,6 +22,7 @@ func evalEntry(t *testing.T, id string, r evals.Result) entry {
 	return entry{ID: id, Plain: b}
 }
 
+// Validates: FR-1531
 func TestJoinRuns(t *testing.T) {
 	week1 := time.Date(2026, 11, 16, 21, 0, 0, 0, time.UTC)
 	week2 := week1.AddDate(0, 0, 7)

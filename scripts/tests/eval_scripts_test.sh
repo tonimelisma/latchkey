@@ -41,13 +41,16 @@ run() { PATH="$bin:/usr/bin:/bin" "$@" 2>&1; }
 weekly=$root/macos/scripts/evals.sh
 image=$root/macos/scripts/eval-image.sh
 
+# Validates: FR-1510, FR-1530
 has "evals --help says what it does" "$(run "$weekly" --help)" "stay in this clone"
 has "evals --help names --send" "$(run "$weekly" --help)" "--send"
 has "evals --help names --release" "$(run "$weekly" --help)" "--release"
 has "an unknown option is refused" "$(run "$weekly" --sned)" "unknown option --sned"
 has "eval-image takes no options" "$(run "$image" --force)" "takes none"
+# Validates: FR-1510
 has "not a Mac: says so" "$(FAKE_UNAME_S=Linux run "$weekly")" "runs on a Mac"
 has "an Intel Mac: says Apple silicon" "$(FAKE_UNAME_M=x86_64 run "$weekly")" "Apple silicon"
+# Validates: FR-1513
 has "no image yet: says to run eval-image.sh" "$(run "$weekly")" "run macos/scripts/eval-image.sh once first"
 has "no token, no terminal: says to run evals.sh in Terminal once" "$(FAKE_IMAGES=latchkey-eval run "$weekly" </dev/null)" "run macos/scripts/evals.sh once in Terminal"
 # Regression (the first eval run, 2026-11-26): a 30-character piece of a token, with a space, was
@@ -61,10 +64,12 @@ if grep -qE '^(clone|run)' "$TART_LOG"; then bad "nothing copied or started with
 # evals use. It now checks the permissions again until they are approved.
 if grep -qE '(^|[^a-z_])read -r' "$image"; then bad "eval-image.sh never waits for a key press"; else ok "eval-image.sh never waits for a key press"; fi
 if grep -v '^#' "$image" | grep -q 'TOKEN_SERVICE\|claude_token'; then bad "eval-image.sh needs no Claude token"; else ok "eval-image.sh needs no Claude token"; fi
+# Validates: FR-1513
 grep -q 'until_ready "the permissions" .*e2e-bin sandbox -checks tools' "$image" && ok "eval-image.sh checks the permissions" || bad "permission check loop"
 # Regression (first local run, 2026-11-26): the test Mac's window opened on the owner's screen
 # with about twenty approvals for a person, and the release installed first left keychain items
 # the sandbox build was then asked about.
+# Validates: FR-1514
 if grep -v '^#' "$image" | grep -E '"\$TART" run ' | grep -qv -- '--no-graphics'; then bad "the test Mac never gets a window"; else ok "the test Mac never gets a window"; fi
 if grep -v '^#' "$image" | grep -qE '^\s*install_latchkey "'; then bad "eval-image.sh installs no release"; else ok "eval-image.sh installs no release"; fi
 g=$(grep -n '^vm_grant_permissions' "$image" | cut -d: -f1)
@@ -75,6 +80,7 @@ grep -q 'for h in relay.latchkey.test site-one.test site-two.test' "$image" && o
 grep -q 'mdutil -i on' "$image" && ok "eval-image.sh turns Spotlight on (files_find searches with it)" || bad "Spotlight on"
 grep -q 'prepare -confirm' "$image" && ok "the pairing's Connect is answered inside the test Mac" || bad "prepare -confirm"
 grep -q 'csrutil status' "$root/macos/scripts/vm-permissions.zsh" && ok "the grant script refuses a Mac with System Integrity Protection on" || bad "SIP guard"
+# Validates: FR-1608
 # The local build needs Xcode; --release doesn't.
 noxcode=$work/noxcode
 mkdir -p "$noxcode"
@@ -106,7 +112,20 @@ if grep -q -- '--bare' "$root/relay/cmd/e2e/weekly.go"; then
 else
 	ok "Claude Code runs without --bare"
 fi
+# Validates: FR-1530
 if git -C "$root" check-ignore -q e2e-results/x.json; then ok "e2e-results/ is ignored by git"; else bad "e2e-results/ must be ignored by git"; fi
+
+# Validates: FR-1514
+# The run's copy of the test Mac starts without a window too: nothing appears on this Mac's screen.
+if grep -v '^#' "$weekly" | grep -E '"\$TART" run ' | grep -qv -- '--no-graphics'; then bad "the run's test Mac never gets a window"; else ok "the run's test Mac never gets a window"; fi
+# Validates: FR-1512
+# Each run uses a fresh copy of the prepared image and deletes it at the end, pass or fail.
+grep -q '"$TART" clone "$EVAL_IMAGE" "$RUN"' "$weekly" && ok "each run copies the prepared image" || bad "evals.sh must run on a fresh copy of the image"
+if grep -q 'trap cleanup EXIT' "$weekly" && awk '/^cleanup\(\) \{/ { c = 1 } c && /"\$TART" delete "\$RUN"/ { found = 1 } c && /^\}/ { c = 0 } END { exit !found }' "$weekly"; then
+	ok "the copy is deleted when the run ends, whatever happened"
+else
+	bad "evals.sh must delete its copy on exit"
+fi
 
 [ "$fails" -eq 0 ] || { echo "$fails failed"; exit 1; }
 echo "all passed"

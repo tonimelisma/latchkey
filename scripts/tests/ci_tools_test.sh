@@ -67,4 +67,49 @@ for f in linux-release.yml mac-tag.yml; do
   fi
 done
 
+# Validates: FR-1601
+# `CI gate` needs every other job of ci.yml and passes only when each passed or was skipped, so a
+# failure in any layer CI runs blocks the merge.
+ci=$root/.github/workflows/ci.yml
+jobs=$(awk '/^jobs:/ { on = 1; next } on && /^  [a-z][a-z0-9_-]*:$/ { sub(/:$/, "", $1); print $1 }' "$ci" | grep -vx gate | sort)
+needs=$(awk '$0 == "  gate:" { g = 1 } g && /^    needs: / { sub(/^    needs: \[/, ""); sub(/\]$/, ""); gsub(/, */, "\n"); print; exit }' "$ci" | sort)
+if [ -n "$jobs" ] && [ "$jobs" = "$needs" ]; then ok "CI gate needs every job"; else bad "CI gate needs [$needs], the jobs are [$jobs]"; fi
+if grep -q "jq -e 'all(.\[\]; .result == \"success\" or .result == \"skipped\")'" "$ci"; then
+  ok "CI gate fails when a job it needs didn't pass"
+else
+  bad "CI gate must fail unless every job it needs passed or was skipped"
+fi
+
+# Validates: FR-1502
+# The end-to-end checks are reported on a pull request, never required: e2e.yml is its own
+# workflow (CI gate can't need it), the Mac's step goes on when it fails, and with nothing
+# selected the Linux job passes without running.
+e2e=$root/.github/workflows/e2e.yml
+if grep -A3 'name: End to end, the Mac app' "$ci" | grep -q 'continue-on-error: true'; then
+  ok "the Mac app's end-to-end step is reported, not required"
+else
+  bad "ci.yml's Mac end-to-end step must have continue-on-error: true"
+fi
+grep -q 'name: Nothing selected' "$e2e" && ok "e2e-linux passes at once when nothing it covers changed" || bad "e2e.yml needs its Nothing selected step"
+
+# Validates: FR-1503
+# The per-pull-request checks run no Claude, use no secret (no Claude subscription), and run on
+# GitHub's own runners, never on anyone's Mac.
+if grep -qE 'secrets\.|self-hosted' "$e2e"; then bad "e2e.yml uses a secret or a self-hosted runner"; else ok "e2e.yml uses no secret and no self-hosted runner"; fi
+if grep -q 'self-hosted' "$ci"; then bad "ci.yml runs on a self-hosted runner"; else ok "ci.yml runs only on GitHub's runners"; fi
+if grep -E 'go run \./cmd/(e2e|linuxcheck)' "$e2e" "$ci" | grep -qE -- '-claude|evals'; then
+  bad "a per-pull-request check runs Claude"
+else
+  ok "no per-pull-request check runs Claude"
+fi
+
+# Validates: FR-1517, FR-1608
+# The eval run (real Claude on the test Mac) is started by hand only: no workflow runs it, so it
+# never gates a pull request or a release.
+if grep -lE 'evals\.sh|cmd/e2e evals|e2e-bin evals|make -C macos evals' "$root"/.github/workflows/*.yml >/dev/null 2>&1; then
+  bad "a workflow runs the evals"
+else
+  ok "no workflow runs the evals"
+fi
+
 [ "$fails" -eq 0 ] || { printf '%s failed\n' "$fails"; exit 1; }

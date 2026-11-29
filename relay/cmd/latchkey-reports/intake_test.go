@@ -42,7 +42,7 @@ func stdout(t *testing.T, f func() error) string {
 // Spec 014 SC-1404, spec 015 FR-1531, FR-1533: the developer's command lists, opens and
 // deletes reports and test Mac results against a real intake, with no user's machine or relay
 // involved; nothing is kept once deleted.
-// Validates: SC-1404
+// Validates: SC-1404, FR-1531, FR-1533
 func TestTheDevelopersCommandListsOpensAndDeletes(t *testing.T) {
 	pub, priv, err := reports.GenerateKey()
 	if err != nil {

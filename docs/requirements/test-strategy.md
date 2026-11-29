@@ -57,15 +57,15 @@ if you're local and thus have access to the mac."
 ### Requirements (EARS; IDs stable)
 
 - **FR-1601** When a change is pushed, CI shall run the fast and integration layers for the
-  changed areas, and a failure in either shall block the merge. unverified: no test cites it yet (migrated from spec 016 without one; #75)
+  changed areas, and a failure in either shall block the merge. [verified]
 - **FR-1602** Tests shall not assert on wall-clock time; time-dependent logic shall run on a
   fake clock, so the fast layer passes on GitHub's runners as on the Mac. [verified]
 - **FR-1603** One end-to-end harness (`relay/cmd/e2e`) shall build the private relay, sign-up
   and pairing used by every end-to-end check; the other harnesses are folded into it or removed
-  (`docs/research/2026-11-25-test-strategy.md` §1, finding 4). unverified: no test cites it yet (migrated from spec 016 without one; #75)
+  (`docs/research/2026-11-25-test-strategy.md` §1, finding 4). unverified: not met: relay/cmd/linuxcheck still builds its own private relay (#88)
 - **FR-1604** Each behavior shall be pinned in one layer: a capability turned off in the
   integration layer only. Tool descriptions are not pinned by any test (2026-11-26: the
-  snapshots were removed, decided: "That's a stupid check. Remove it"). unverified: no test cites it yet (migrated from spec 016 without one; #75)
+  snapshots were removed, decided: "That's a stupid check. Remove it"). unverified: a rule for where a test goes, judged in review; no code to test
 - **FR-1605** When a local session has built the Mac app, it shall run the sandbox Mac layer on
   that build before calling the change done, and quote the result with the build, the time and
   what was seen. [verified]
@@ -77,16 +77,16 @@ if you're local and thus have access to the mac."
   move shall never replace an app with another bundle identifier (the installed
   `/Applications/Latchkey.app` included) (bug found 2026-11-26, `docs/research/2026-11-25-test-strategy.md` §3). [verified]
 - **FR-1608** Evals shall run in the sandbox Mac against the local build or the newest release,
-  be scored on the end state, and be reported as pass rates; they never block a merge. unverified: no test cites it yet (migrated from spec 016 without one; #75)
+  be scored on the end state, and be reported as pass rates; they never block a merge. [verified]
 - **FR-1609** A fixed bug's regression test shall live in the lowest layer that reproduces it
   (fast, integration, or sandbox Mac), and run automatically in that layer. The screen-state
   kit (macos/scripts/state-check/) and the other hand-run kits are retired; their cases move
-  into the sandbox Mac checks and the eval tasks (decided 2026-11-26). unverified: no test cites it yet (migrated from spec 016 without one; #75)
+  into the sandbox Mac checks and the eval tasks (decided 2026-11-26). unverified: a rule for where a regression test goes, judged in review (docs/regression-coverage.md); no code to test
 - **FR-1610** The same command shall run a layer in a cloud session, a local session, and CI
-  (`make test`, `make e2e`, `make sandbox`). unverified: no test cites it yet (migrated from spec 016 without one; #75)
+  (`make test`, `make e2e`, `make sandbox`). unverified: not met: there is no make e2e, and CI runs the end-to-end layer with go run commands (#89)
 - **FR-1611** A row in the requester's conditions (locked, lid closed, his accounts) shall stay NOT
   VERIFIED until it was seen in that condition on his Mac (CLAUDE.md, "Done means the maintainer's
-  conditions"); sandbox results are evidence only for the conditions the sandbox really has. unverified: no test cites it yet (migrated from spec 016 without one; #75)
+  conditions"); sandbox results are evidence only for the conditions the sandbox really has. unverified: a rule for how a session reports the requester's conditions (CLAUDE.md, Done means the requester's conditions); no code to test
 
 - **FR-1612** All testing of a commit, local and CI together, shall finish within 5 minutes of
   the moment the developer's work is ready (the push, or the local run's start); where a layer
@@ -95,7 +95,7 @@ if you're local and thus have access to the mac."
   Measured and reported 2026-11-26 (research §5): a Mac change ~5.5 min when a macOS machine is
   free; the maintainer kept four Mac jobs ("Keep 4 jobs, ~5.5 min") over five jobs or paid runners.
   The sandbox's full run takes about 7 minutes (research §7); the maintainer chose the full run after every
-  Mac build over a quick subset ("Always the full run", 2026-11-27). unverified: no test cites it yet (migrated from spec 016 without one; #75)
+  Mac build over a quick subset ("Always the full run", 2026-11-27). unverified: a time measured by hand and reported (research section 5); no test asserts CI's duration
 
 ## Success criteria
 

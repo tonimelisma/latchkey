@@ -41,6 +41,7 @@ func TestSelectChecks(t *testing.T) {
 }
 
 // Every check is either run or skipped with its reason, never both, never neither.
+// Validates: FR-1506
 func TestEveryCheckRunsOrIsSkipped(t *testing.T) {
 	funcs := (&sandbox{}).checkFuncs()
 	for _, n := range sandboxOrder {
@@ -71,6 +72,7 @@ func TestEveryCheckRunsOrIsSkipped(t *testing.T) {
 	}
 }
 
+// Validates: FR-1506
 func TestSummaryLine(t *testing.T) {
 	for _, c := range []struct {
 		in   sandboxCheck

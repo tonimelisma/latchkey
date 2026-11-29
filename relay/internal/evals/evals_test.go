@@ -22,6 +22,7 @@ not json, skipped
 {"type":"result","subtype":"success","num_turns":3,"result":"Done, I added oat milk.","usage":{"input_tokens":100,"cache_read_input_tokens":900,"output_tokens":40},"permission_denials":[]}
 `
 
+// Validates: FR-1522, FR-1523
 func TestParseStream(t *testing.T) {
 	tr, err := ParseStream(strings.NewReader(stream))
 	if err != nil {
@@ -49,6 +50,7 @@ func task() Task {
 	}
 }
 
+// Validates: FR-1521, FR-1522, FR-1524
 func TestScore(t *testing.T) {
 	tr, _ := ParseStream(strings.NewReader(stream))
 	ok := []CheckOutcome{{Line: "check notes body-contains", OK: true}}
@@ -83,6 +85,7 @@ func TestScore(t *testing.T) {
 	}
 }
 
+// Validates: FR-1520
 func TestCallRuleJSON(t *testing.T) {
 	var rules []CallRule
 	if err := json.Unmarshal([]byte(`["shell_run", {"tool":"files_change","args_match":{"action":"trash"}}]`), &rules); err != nil {
@@ -110,6 +113,7 @@ func TestWords(t *testing.T) {
 	}
 }
 
+// Validates: FR-1520, FR-1526
 func TestLoadTasksRefusesBadTasks(t *testing.T) {
 	dir := t.TempDir()
 	good, _ := json.Marshal(task())
@@ -150,6 +154,7 @@ func TestLoadTasksRefusesBadTasks(t *testing.T) {
 }
 
 // The repository's own tasks load, and the set is what spec 015 asks for.
+// Validates: FR-1515, FR-1524, FR-1526
 func TestRepositoryTasks(t *testing.T) {
 	tasks, err := LoadTasks(filepath.Join("..", "..", "e2e", "tasks"))
 	if err != nil {
@@ -169,6 +174,7 @@ func TestRepositoryTasks(t *testing.T) {
 	}
 }
 
+// Validates: FR-1530, FR-1531
 func TestSealPartsAndCompare(t *testing.T) {
 	pub, priv, err := reports.GenerateKey()
 	if err != nil {
@@ -232,5 +238,18 @@ func TestSealPartsAndCompare(t *testing.T) {
 	}
 }
 
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1515, FR-1521, FR-1523, FR-1524, FR-1526
+// FR-1541: every result says which of the requester's conditions the test Mac can't be, so no
+// row that needs the owner's real Mac is marked verified from it.
+// Validates: FR-1541
+func TestAResultSaysWhatTheTestMacCantBe(t *testing.T) {
+	all := strings.Join(Unreachable, "; ")
+	for _, condition := range []string{"locked", "lid closed", "iMessage", "real websites", "own accounts"} {
+		if !strings.Contains(all, condition) {
+			t.Errorf("%q isn't among the conditions the test Mac can't be: %s", condition, all)
+		}
+	}
+	b, err := json.Marshal(Result{RowsUnreachable: Unreachable})
+	if err != nil || !strings.Contains(string(b), `"rows_unreachable":["the owner's Mac locked"`) {
+		t.Fatalf("a result carries them: %s %v", b, err)
+	}
+}

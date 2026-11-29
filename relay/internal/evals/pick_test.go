@@ -42,6 +42,7 @@ func TestGlob(t *testing.T) {
 	}
 }
 
+// Validates: FR-1500, FR-1506
 func TestSelect(t *testing.T) {
 	m := repoMap(t)
 
@@ -77,6 +78,7 @@ func TestSelect(t *testing.T) {
 }
 
 // Every source file must fall under the map, so new code can't escape the per-PR checks.
+// Validates: FR-1500
 func TestEverySourceFileIsMapped(t *testing.T) {
 	m := repoMap(t)
 	out, err := exec.CommandContext(t.Context(), "git", "-C", filepath.Join("..", "..", ".."), "ls-files", "macos/App", "macos/Shared", "linux", "relay/internal").Output()
