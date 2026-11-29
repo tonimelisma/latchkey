@@ -4,12 +4,14 @@ import Testing
 @testable import Latchkey
 
 @Suite struct TerminalTextTests {
+    // Validates: FR-304
     @Test func removesControlCodes() {
         #expect(TerminalText.clean("\u{1B}[1;32mgreen\u{1B}[0m plain\r\n") == "green plain\n")
         #expect(TerminalText.clean("\u{1B}]0;title\u{07}text") == "text")
         #expect(TerminalText.clean("10%\r50%\r100%\ndone") == "100%\ndone", "progress redraws keep the last")
     }
 
+    // Validates: FR-305
     @Test func keepsTheEndOfLongOutput() {
         let (text, dropped) = TerminalText.tail(String(repeating: "x", count: 60_000) + "END", limit: 50_000)
         #expect(text.hasSuffix("END"))
@@ -21,6 +23,7 @@ import Testing
 @Suite(.serialized) struct ShellJobTests {
     let jobs = ShellJobs()
 
+    // Validates: FR-301
     @Test func runsACommand() async throws {
         let r = try await jobs.run("echo hello; echo oops >&2", folder: nil, wait: .seconds(10))
         #expect(r.finished)
@@ -49,11 +52,24 @@ import Testing
         #expect(again.output.isEmpty, "nothing new")
     }
 
+    /// The command runs in a terminal, so programs that ask questions behave as in Terminal, and
+    /// as the user Latchkey runs as, never as administrator.
+    // Validates: FR-301, FR-304, FR-306
+    @Test func runsAsTheOwnerInATerminal() async throws {
+        #expect(getuid() != 0, "the tests themselves run as an ordinary user")
+        let r = try await jobs.run(
+            "[ -t 0 ] && [ -t 1 ] && echo TTY-YES; echo UID:$(id -u)", folder: nil, wait: .seconds(10))
+        #expect(r.output.contains("TTY-YES"), "\(r.output)")
+        #expect(r.output.split(separator: "\n").contains("UID:\(getuid())"), "\(r.output)")
+    }
+
+    // Validates: FR-301
     @Test func reportsFailure() async throws {
         let r = try await jobs.run("exit 3", folder: nil, wait: .seconds(10))
         #expect(r.exitCode == 3)
     }
 
+    // Validates: FR-301
     @Test func usesTheFolderAndLoginPath() async throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "shell-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -63,6 +79,7 @@ import Testing
         #expect(r.output.contains("dumb"))
     }
 
+    // Validates: FR-302, FR-303
     @Test func longCommandsBecomeJobs() async throws {
         let r = try await jobs.run("sleep 1.5; echo done", folder: nil, wait: .milliseconds(300))
         #expect(!r.finished)
@@ -70,8 +87,10 @@ import Testing
         #expect(later.finished)
         #expect(later.output.contains("done"))
         #expect(later.exitCode == 0)
+        #expect(ShellJobs.maxWait == .seconds(30), "Claude waits 30 seconds at most")
     }
 
+    // Validates: FR-302, FR-303, FR-304
     @Test func answersPrompts() async throws {
         let r = try await jobs.run(
             "printf 'Name? '; read -r name; echo \"got $name\"", folder: nil, wait: .milliseconds(800))
@@ -83,6 +102,7 @@ import Testing
         #expect(after.finished)
     }
 
+    // Validates: FR-303
     @Test func stopsAStuckCommand() async throws {
         let r = try await jobs.run("sleep 100", folder: nil, wait: .milliseconds(300))
         let start = Date()
@@ -124,6 +144,7 @@ import Testing
     /// terminate, and then waits: only stopping the whole terminal session ends it.
     static let stubborn = LeftoversTests.leaver + "; sleep 300"
 
+    // Validates: FR-311
     @Test func stoppingAJobStopsEverythingItStarted() async throws {
         let (job, child) = try await Self.startStubborn(jobs)
         defer { kill(child, SIGKILL) }
@@ -135,6 +156,7 @@ import Testing
 
     /// FR-309, FR-310: quitting, or turning Shell off, stops every running command with all it
     /// started.
+    // Validates: FR-309, FR-310, FR-311
     @Test func stopAllStopsJobsAndEverythingTheyStarted() async throws {
         let (job, child) = try await Self.startStubborn(jobs)
         let other = try await jobs.run("sleep 300", folder: nil, wait: .milliseconds(100))
@@ -149,6 +171,7 @@ import Testing
     }
 
     /// Finding 6: running commands are capped, so Claude can't pile them up without end.
+    // Validates: FR-312
     @Test func runningJobsAreCapped() async throws {
         let few = ShellJobs(maxRunning: 2)
         let a = try await few.run("sleep 300", folder: nil, wait: .milliseconds(100))
@@ -183,6 +206,7 @@ import Testing
         #expect(t["shell_jobs"]?.annotations?.readOnlyHint == true)
     }
 
+    // Validates: FR-301, FR-307
     @Test func runToolReportsAndNotifies() async {
         let run = ShellCapability.operations(jobs: ShellJobs()).first { $0.tool.name == "shell_run" }!
         let r = await run.handler(.object(["command": .string("echo hi")]))
@@ -192,6 +216,17 @@ import Testing
         #expect(r.activity == "Claude ran: echo hi")
     }
 
+    /// Past Claude's result size the answer keeps the end of the output and says how much it left out.
+    // Validates: FR-305
+    @Test func longOutputKeepsTheEndAndSaysSo() async {
+        let run = ShellCapability.operations(jobs: ShellJobs()).first { $0.tool.name == "shell_run" }!
+        let r = await run.handler(.object(["command": .string("head -c 60000 /dev/zero | tr '\\0' a; echo; echo END")]))
+        let text = r.content.jsonText
+        #expect(text.contains("earlier characters left out"), "\(text.prefix(200))")
+        #expect(text.contains("END"))
+    }
+
+    // Validates: FR-308
     @Test func shellIsOnOrOff() {
         let cap = ShellCapability.make()
         #expect(cap.levels == [.off, .readWrite])
@@ -256,6 +291,7 @@ import Testing
         return (output, r.exitCode, refused)
     }
 
+    // Validates: FR-333
     @Test func swiftBuildsAPackageInsideTheFence() async throws {
         let dir = try package()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -265,6 +301,7 @@ import Testing
         #expect(!r.refusedWrite, "\(r.output)")
     }
 
+    // Validates: FR-333
     @Test func swiftPackageCommandsReadTheManifest() async throws {
         let dir = try package()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -275,6 +312,7 @@ import Testing
 
     /// Xcode tells a package folder by macOS's file types (LaunchServices), so a package needs
     /// `open` declared; a project (`.xcodeproj`) doesn't (live check of Latchkey's own build).
+    // Validates: FR-333
     @Test func xcodebuildBuildsAPackageInsideTheFence() async throws {
         let dir = try package()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -287,6 +325,7 @@ import Testing
 
     /// `make`, scripts, and other shells find the same `xcodebuild` and `swift`, and Xcode's own
     /// build settings come from the environment, so builds a project's own scripts start work too.
+    // Validates: FR-333
     @Test func buildToolsAreFoundFromScriptsToo() async throws {
         let r = try await jobs.run(
             "sh -c 'command -v xcodebuild; command -v swift'; cat \"$XCODE_XCCONFIG_FILE\"; xcodebuild -version | head -1",
@@ -307,6 +346,7 @@ import Testing
     /// Each job has Xcode's asset-catalog daemon (ibtoold) to itself (FR-333, 2026-11-21): the
     /// daemon outlives the build, keeps the fence of the job that started it, and every later
     /// asset-catalog build that found it, in any job or outside Latchkey, failed to write.
+    // Validates: FR-333
     @Test func eachJobHasItsOwnAssetCatalogDaemon() async throws {
         let a = try await jobs.run("echo \"[$IBCLIServerForcedRegistryName]\"", folder: nil, wait: .seconds(10))
         let b = try await jobs.run("echo \"[$IBCLIServerForcedRegistryName]\"", folder: nil, wait: .seconds(10))
@@ -319,6 +359,7 @@ import Testing
     /// LaunchServices opens for a sandboxed xcodebuild gets none of Xcode's test settings, so it
     /// never connects ("The test runner hung before establishing connection"). Only Latchkey's
     /// own launcher leaves the fence, only with open, and the command can't replace it.
+    // Validates: FR-335
     @Test func onlyTheTestLauncherLeavesTheFenceAndOnlyWithOpen() {
         let setup = ShellSetup.testing()
         let launcher = URL(filePath: "/Applications/Latchkey.app/Contents/MacOS/LatchkeyXcodeTests")
@@ -357,6 +398,7 @@ import Testing
     /// The job's `xcodebuild`: `test` builds inside the fence (`build-for-testing`), then hands
     /// the test step (`test-without-building`) to the launcher; without open, tests are refused
     /// with how to declare it; everything else goes to the real tool as before.
+    // Validates: FR-335
     @Test func xcodebuildTestBuildsInsideAndTestsThroughTheLauncher() throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "xcodebuild-test-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -406,6 +448,7 @@ import Testing
 
     /// The launcher runs `xcodebuild test-without-building` and nothing else, with Apple's own
     /// xcodebuild whatever the command's environment says (it runs outside the fence).
+    // Validates: FR-335
     @Test func theLauncherRunsOnlyTheTestStep() throws {
         let launcher = try #require(Fence.Builds.testLauncher, "the launcher is in the app")
         func run(_ args: [String], env: [String: String] = [:]) throws -> (out: String, status: Int32) {
@@ -437,6 +480,7 @@ import Testing
     }
 
     /// A program that still tries a sandbox of its own is told as such, not as a refused write.
+    // Validates: FR-334
     @Test func aNestedSandboxIsToldApart() {
         let refused = Fence.refusals(in: "sandbox-exec: sandbox_apply: Operation not permitted\n")
         #expect(!refused.write)
@@ -455,6 +499,7 @@ import Testing
         #expect(Fence.handoffHint.contains("Icon Composer"))
     }
 
+    // Validates: FR-334
     @Test func theAnswerExplainsANestedSandbox() async throws {
         let run = try #require(ShellCapability.operations(jobs: jobs).first { $0.tool.name == "shell_run" })
         let r = await run.handler(
@@ -464,6 +509,3 @@ import Testing
         #expect(!text.contains("A write was refused"), "\(text)")
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-309, FR-310, FR-333, FR-334, FR-335

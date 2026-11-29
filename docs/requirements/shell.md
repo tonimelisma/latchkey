@@ -29,19 +29,19 @@ video) needs a terminal. From a phone, there is none.
 ## Requirements
 
 - **FR-301** While Shell is On, Claude shall be able to run a command in the Owner's login
-  shell, as the Owner, in a chosen folder, and get its output and exit status. unverified: no test cites it yet (migrated from spec 004 without one; #75)
+  shell, as the Owner, in a chosen folder, and get its output and exit status. [verified]
 - **FR-302** When a command runs longer than the wait Claude asked for (at most 30 seconds),
-  the answer shall give the output so far and a job id, and the command shall keep running. unverified: no test cites it yet (migrated from spec 004 without one; #75)
+  the answer shall give the output so far and a job id, and the command shall keep running. [verified]
 - **FR-303** Claude shall be able to check a job's new output and status, type input into it,
-  stop it, and list jobs. unverified: no test cites it yet (migrated from spec 004 without one; #75)
+  stop it, and list jobs. [verified]
 - **FR-304** Commands shall run in a terminal, so programs that ask questions behave as in
-  Terminal; terminal control codes shall be removed from what Claude sees. unverified: no test cites it yet (migrated from spec 004 without one; #75)
+  Terminal; terminal control codes shall be removed from what Claude sees. [verified]
 - **FR-305** Output shall stay within Claude's result size, keeping the most recent part and
-  saying so. unverified: no test cites it yet (migrated from spec 004 without one; #75)
-- **FR-306** Commands shall never run as administrator; Latchkey's keep-awake helper is not used. unverified: no test cites it yet (migrated from spec 004 without one; #75)
+  saying so. [verified]
+- **FR-306** Commands shall never run as administrator; Latchkey's keep-awake helper is not used. [verified]
 - **FR-307** Each command Claude runs shall show a notification and appear in the menu's
-  activity. unverified: no test cites it yet (migrated from spec 004 without one; #75)
-- **FR-308** Shell shall have the levels Off and On, and start On (decided 2026-10-22). unverified: no test cites it yet (migrated from spec 004 without one; #75)
+  activity. [verified]
+- **FR-308** Shell shall have the levels Off and On, and start On (decided 2026-10-22). [verified]
 - **FR-309** When Latchkey quits, its running commands shall be stopped. [verified]
 - **FR-310** When the Owner turns Shell off, the Mac shall at once stop every running command,
   including those that kept running after their answer was given, and answer a command Claude
@@ -49,10 +49,10 @@ video) needs a terminal. From a phone, there is none.
   2026-10-25). [verified]
 - **FR-311** When a command is stopped (by Claude, by turning Shell off, or by quitting
   Latchkey), everything it started that is still running in its terminal shall be stopped with
-  it (security review, 2026-10-25). unverified: no test cites it yet (migrated from spec 004 without one; #75)
+  it (security review, 2026-10-25). [verified]
 - **FR-312** The Mac shall run at most 32 commands at once; a further one shall be refused with
   an error telling Claude to wait for one to finish or to stop one (security review,
-  2026-10-25). unverified: no test cites it yet (migrated from spec 004 without one; #75)
+  2026-10-25). [verified]
 
 ### Nothing left behind (decided 2026-10-27)
 
@@ -69,32 +69,32 @@ what is left is on one list.
   and its scratch folder for a number of minutes after it finishes (its lease). Checking the job
   shall start that time again. A lease shall never reach past 24 hours after the command
   finished. When the lease ends, the leftovers shall be stopped and removed as in FR-313 and
-  FR-316. unverified: no test cites it yet (migrated from spec 004 without one; #75)
+  FR-316. [verified]
 - **FR-315** Each command shall have its own scratch folder, used by programs for their
-  temporary files, and Claude shall be told where it is. unverified: no test cites it yet (migrated from spec 004 without one; #75)
+  temporary files, and Claude shall be told where it is. [verified]
 - **FR-316** When a command's leftovers are removed, its scratch folder shall be moved to the
   Trash (an empty one is deleted); one of 100 MB or more is deleted outright, and the answer says
   so (decided 2026-11-21: "Delete big ones outright", after build folders in the Trash, 9.8 GB,
-  filled the Mac's disk). unverified: no test cites it yet (migrated from spec 004 without one; #75)
+  filled the Mac's disk). [verified]
 - **FR-317** A command, and everything it starts, shall be able to write only to its scratch
   folder, the folder Claude ran it in (unless that is the home folder or a folder above it),
   Downloads, the caches package tools use, and what Claude declared when starting it (FR-318).
-  Any other write shall fail. unverified: no test cites it yet (migrated from spec 004 without one; #75)
+  Any other write shall fail. [verified]
 - **FR-318** When starting a command, Claude shall be able to declare the folders or files it
   will write and why. Declaring the home folder, a folder above it, or the whole Library folder
-  shall be refused with an error asking for the specific folder. unverified: no test cites it yet (migrated from spec 004 without one; #75)
+  shall be refused with an error asking for the specific folder. [verified]
 - **FR-319** Shell startup files, launch agents, login items, `~/.ssh`, and git hooks shall be
-  writable only when declared (`~/.ssh` and git hooks added on 2026-10-28), even inside an allowed folder; Latchkey's own files never. unverified: no test cites it yet (migrated from spec 004 without one; #75)
+  writable only when declared (`~/.ssh` and git hooks added on 2026-10-28), even inside an allowed folder; Latchkey's own files never. [verified]
 - **FR-320** When a command's output shows a write refused under FR-317, the answer shall tell
-  Claude how to write there: use the scratch folder, or declare the folder and run it again. unverified: no test cites it yet (migrated from spec 004 without one; #75)
+  Claude how to write there: use the scratch folder, or declare the folder and run it again. [verified]
 - **FR-321** When a command finishes, its answer shall say what it left: the processes stopped,
   the scratch folder removed or kept until when, and the new files in what it declared and in
-  Downloads. unverified: no test cites it yet (migrated from spec 004 without one; #75)
+  Downloads. [verified]
 - **FR-322** While any command is running or its leftovers are kept, every tool answer shall end
-  with a line naming those commands and when each lease ends. unverified: no test cites it yet (migrated from spec 004 without one; #75)
+  with a line naming those commands and when each lease ends. unverified: the line's wording is tested (LeftoversTests `runningCommandsShowInEveryAnswer`, `keptLeftoversLastUntilTheLeaseEnds`), but its addition to every tool answer happens in `AppModel.handle`, which no test drives
 - **FR-323** What a command left shall be recorded in the activity log as Left Behind entries
   (spec 001 FR-640): processes stopped, scratch removed, results kept, and declared permanent
-  changes (FR-319) marked as such. unverified: no test cites it yet (migrated from spec 004 without one; #75)
+  changes (FR-319) marked as such. [verified]
 - **FR-324** When Latchkey starts, it shall stop the processes and remove the scratch folders
   that an earlier run of Latchkey left (after a crash), and record them. [verified]
 - **FR-325** When a launch agent, a login item, or a shell startup file changes while a command
@@ -115,7 +115,7 @@ what is left is on one list.
   refused, and the answer shall point to Latchkey's own tools (decided 2026-10-29: a script must
   run outside the fence to reach an app and could then run anything; `app_scripts` withdrawn). Starting
   background services through launchd (`launchctl`, `brew services`) shall be refused (decided
-  2026-10-28). unverified: no test cites it yet (migrated from spec 004 without one; #75)
+  2026-10-28). [verified]
 - **FR-329** When a command changes settings through macOS's settings service (`defaults
   write`), it shall be refused unless Claude declared that domain's file in
   `~/Library/Preferences` in writes, and Latchkey's own settings never; reading settings shall
@@ -143,18 +143,18 @@ what is left is on one list.
   runs nothing else and which the command can't change; without `open`, the tests shall be
   refused at once with how to declare it (decided 2026-11-21: "Test step outside fence"; found
   2026-11-21: an app LaunchServices opens for a fenced program gets none of Xcode's test
-  settings, so no app's unit tests could run through Shell).
+  settings, so no app's unit tests could run through Shell). [verified]
 - A scratch shell in a throwaway Linux container was considered and left out (decided
-  2026-10-27). [verified]
+  2026-10-27).
 
 ## Success criteria
 
-- **SC-301** From the phone, "how much disk space is free?" is answered from `df`. unverified: no test cites it yet (migrated from spec 004 without one; #75)
-- **SC-302** A 2-minute command started from the phone finishes and its result is reported. unverified: no test cites it yet (migrated from spec 004 without one; #75)
-- **SC-303** With Shell Off, no shell tool appears (test suite). unverified: no test cites it yet (migrated from spec 004 without one; #75)
+- **SC-301** From the phone, "how much disk space is free?" is answered from `df`. unverified: success criterion of a live check from the phone through Claude; the command and its answer are covered by FR-301's tests
+- **SC-302** A 2-minute command started from the phone finishes and its result is reported. unverified: success criterion of a live check from the phone through Claude; jobs that outlast the wait are covered by FR-302 and FR-303's tests
+- **SC-303** With Shell Off, no shell tool appears (test suite). [verified]
 - **SC-304** A command that starts headless Chrome in the background and writes to `/tmp`
   leaves nothing running and nothing in `/tmp` once it finishes; a file it saves to Downloads
-  stays and is listed (test suite and live check). unverified: no test cites it yet (migrated from spec 004 without one; #75)
+  stays and is listed (test suite and live check). unverified: live-only: needs headless Chrome started from Shell on a real Mac; the suite covers each part with a stand-in process (FR-313, FR-317 and FR-321's tests in LeftoversTests)
 
 ## Edge cases
 

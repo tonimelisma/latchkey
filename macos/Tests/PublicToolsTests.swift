@@ -18,6 +18,18 @@ import Testing
         #expect(Set(registry.tools.map(\.name)) == looking.subtracting(["shell_check"]))
     }
 
+    /// Shell starts On; turned Off, none of its tools is listed.
+    // Validates: FR-308, SC-303
+    @MainActor @Test func shellOffListsNoShellTool() {
+        #expect(CapabilityRegistry.defaultLevels[CapabilityRegistry.shell] == .readWrite)
+        let on = CapabilityRegistry(capabilities: AppModel.makeCapabilities(), levels: CapabilityRegistry.defaultLevels)
+        #expect(on.tools.contains { $0.name.hasPrefix("shell_") })
+        var levels = CapabilityRegistry.defaultLevels
+        levels[CapabilityRegistry.shell] = .off
+        let off = CapabilityRegistry(capabilities: AppModel.makeCapabilities(), levels: levels)
+        #expect(!off.tools.contains { $0.name.hasPrefix("shell_") }, "\(off.tools.map(\.name))")
+    }
+
     @Test func notesFindListsFoldersWhenAskedForNothing() async throws {
         let store = try NotesStore(url: NotesFixture.make())
         let find = try #require(NotesCapability.readTools(store: { store }).first { $0.tool.name == "notes_find" })

@@ -39,7 +39,7 @@ final class Reports: @unchecked Sendable {
     static let leaver =
         #"perl -e '$SIG{$_} = "IGNORE" for qw(HUP INT TERM); my $p = fork; if (!$p) { exec "sleep", "300" } $| = 1; print "PID:$p\n"'"#
 
-    // Validates: FR-643
+    // Validates: FR-643, FR-313, FR-321, FR-323
     @Test func aFinishedCommandLeavesNothingRunning() async throws {
         let r = try await jobs.run(Self.leaver, folder: nil, wait: .seconds(10))
         let child = try ShellJobTests.pid(in: r.output)
@@ -50,6 +50,7 @@ final class Reports: @unchecked Sendable {
         #expect(reports.all.contains { $0.0.contains("stopped what it left running") && !$0.1 })
     }
 
+    // Validates: FR-313, FR-327
     @Test func aProcessThatLeftTheTerminalIsStoppedToo() async throws {
         // A new session of its own, as setsid does: the terminal sweep alone misses it. The
         // command ends only once the program has left and said so (a fixed half-second wait
@@ -66,6 +67,7 @@ final class Reports: @unchecked Sendable {
         #expect(await ShellJobTests.gone(child), "a process that left the session survived")
     }
 
+    // Validates: FR-313, FR-327
     @Test func aProgramWithFilesInScratchIsStopped() async throws {
         // Left the session and its family at once (no time to be followed), but keeps a file
         // open in the scratch folder, as a browser does with its profile there.
@@ -79,6 +81,7 @@ final class Reports: @unchecked Sendable {
 
     /// A daemon's double fork: out of the session and the family within a moment, and nothing in
     /// the scratch folder. Found by the mark its fence carries (FR-327).
+    // Validates: FR-327
     @Test func aQuickDoubleForkIsStoppedToo() async throws {
         let cmd =
             "perl -MPOSIX -e 'exit if fork; POSIX::setsid(); exit if fork; chdir \"/\"; $|=1; print \"PID:$$\\n\"; close STDOUT; close STDERR; close STDIN; sleep 300'; sleep 0.3"
@@ -91,6 +94,7 @@ final class Reports: @unchecked Sendable {
 
     /// Another sandboxed program (an App Store app's sandbox refuses reading the jobs folder too)
     /// is never taken for a command's (FR-327).
+    // Validates: FR-327
     @Test func otherSandboxedProgramsAreLeftAlone() async throws {
         try FileManager.default.createDirectory(at: setup.scratchRoot, withIntermediateDirectories: true)
         let other = Process()
@@ -109,6 +113,7 @@ final class Reports: @unchecked Sendable {
     /// Live check 2026-10-29: macOS's font service runs in a sandbox that refuses reading files
     /// but not folders, and was stopped after every command while the mark was compared with
     /// the scratch folder.
+    // Validates: FR-327
     @Test func aSandboxThatRefusesFilesButNotFoldersIsLeftAlone() async throws {
         try FileManager.default.createDirectory(at: setup.scratchRoot, withIntermediateDirectories: true)
         let other = Process()
@@ -127,6 +132,7 @@ final class Reports: @unchecked Sendable {
 
     /// FR-328: opening apps, files, or links through macOS, and scripting other apps, need
     /// declaring in uses.
+    // Validates: FR-328, FR-331
     @Test func openingAndScriptingAppsNeedDeclaring() async throws {
         let tool = ShellCapability.operations(jobs: jobs).first { $0.tool.name == "shell_run" }!
         let answer = await tool.handler(.object(["command": .string("open -g -j -a Calculator")]))
@@ -140,6 +146,8 @@ final class Reports: @unchecked Sendable {
         let declared = try await jobs.run(
             "osascript -e 'return 41 + 1'", folder: nil, wait: .seconds(15), uses: [.open])
         #expect(!declared.output.contains("42"), "\(declared.output)")
+        let scripted = await tool.handler(.object(["command": .string("osascript -e 'return 41 + 1'")]))
+        #expect(scripted.content.jsonText.contains("use Latchkey's own tools"), "\(scripted.content.jsonText)")
         // decided 2026-11-02: open goes behind the Owner's app unless /usr/bin/open is asked for.
         let opener = try await jobs.run("whence -f open", folder: nil, wait: .seconds(15), uses: [.open])
         #expect(opener.output.contains("/usr/bin/open -g"), "\(opener.output)")
@@ -151,6 +159,7 @@ final class Reports: @unchecked Sendable {
     }
 
     /// FR-330: at start, the fence and the mark are checked on this Mac; both work here.
+    // Validates: FR-330
     @Test func theSelfCheckPassesOnThisMac() async throws {
         #expect(await jobs.selfCheck() == nil)
         #expect(await jobs.fenceWarning == nil)
@@ -174,6 +183,7 @@ final class Reports: @unchecked Sendable {
 
     /// FR-330: when a macOS update breaks the mark, Shell keeps running, Claude is told in
     /// every answer, and the Owner is notified once.
+    // Validates: FR-330
     @Test func aBrokenSelfCheckWarnsButShellKeepsRunning() async throws {
         let warning = try #require(await jobs.selfCheck(marked: { _, _ in [] }))
         #expect(warning.contains("may not all be stopped"), "\(warning)")
@@ -187,6 +197,7 @@ final class Reports: @unchecked Sendable {
     }
 
     /// FR-328: launchd refuses jobs from inside the fence, so nothing can be handed to it.
+    // Validates: FR-328, FR-331
     @Test func nothingCanBeHandedToLaunchd() async throws {
         let label = "net.melisma.latchkey.test-\(UUID().uuidString)"
         defer { _ = try? Process.run(URL(filePath: "/bin/launchctl"), arguments: ["remove", label]) }
@@ -205,6 +216,7 @@ final class Reports: @unchecked Sendable {
     }
 
     /// FR-329: settings are read as usual; changing them needs the domain's file declared.
+    // Validates: FR-329
     @Test func changingSettingsNeedsDeclaring() async throws {
         let domain = "net.melisma.latchkey.test-\(UUID().uuidString)"
         defer { _ = try? Process.run(URL(filePath: "/usr/bin/defaults"), arguments: ["delete", domain]) }
@@ -225,6 +237,7 @@ final class Reports: @unchecked Sendable {
         #expect(read.terminationStatus != 0, "the setting was written")
     }
 
+    // Validates: FR-328, FR-329
     @Test func declaringOpensOnlyWhatWasDeclared() {
         let scratch = setup.scratchRoot.appending(path: "x-job1")
         func profile(_ declared: [URL], _ uses: Set<Fence.Use>) -> String {
@@ -251,6 +264,7 @@ final class Reports: @unchecked Sendable {
         #expect(settings.contains(file.path))
     }
 
+    // Validates: FR-314, FR-321
     @Test func keptLeftoversLastUntilTheLeaseEnds() async throws {
         let r = try await jobs.run(Self.leaver, folder: nil, wait: .seconds(10), keepMinutes: 5)
         let child = try ShellJobTests.pid(in: r.output)
@@ -271,6 +285,7 @@ final class Reports: @unchecked Sendable {
         #expect(await jobs.statusLine() == nil)
     }
 
+    // Validates: FR-314
     @Test func checkingKeepsThemLongerButNotPastADay() async throws {
         let r = try await jobs.run(Self.leaver, folder: nil, wait: .seconds(10), keepMinutes: 1440)
         let child = try ShellJobTests.pid(in: r.output)
@@ -293,6 +308,7 @@ final class Reports: @unchecked Sendable {
         #expect(await jobs.statusLine() == nil)
     }
 
+    // Validates: FR-315, FR-316, FR-321, FR-323
     @Test func scratchFolderIsGivenAndRemoved() async throws {
         let r = try await jobs.run(
             "echo $LATCHKEY_SCRATCH; echo junk > \"$TMPDIR/junk.txt\"; mktemp; echo ok", folder: nil,
@@ -302,10 +318,12 @@ final class Reports: @unchecked Sendable {
         #expect(r.output.contains(scratch), "\(r.output)")
         #expect(!FileManager.default.fileExists(atPath: scratch), "scratch is removed when it finishes")
         #expect(r.left?.contains("moved its scratch folder to the Trash") == true)
+        #expect(reports.all.contains { $0.0.contains("moved its scratch folder to the Trash") && !$0.1 })
     }
 
     /// decided 2026-11-21: build folders moved to the Trash filled the disk; a big scratch folder is
     /// deleted outright, a small one still goes to the Trash.
+    // Validates: FR-316
     @Test func aBigScratchFolderIsDeletedNotTrashed() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "scratch-\(UUID().uuidString)")
         final class Trashed: @unchecked Sendable { var urls: [URL] = [] }
@@ -327,18 +345,22 @@ final class Reports: @unchecked Sendable {
         #expect(words.answer.contains("deleted its scratch folder"))
     }
 
+    // Validates: FR-317, FR-320
     @Test func writesOutsideTheFenceFailWithAHint() async throws {
         let outside = root.appending(path: "outside.txt")
         let tool = ShellCapability.operations(jobs: jobs).first { $0.tool.name == "shell_run" }!
         let answer = await tool.handler(.object(["command": .string("echo x > '\(outside.path)'")]))
         #expect(!FileManager.default.fileExists(atPath: outside.path), "a write outside the fence happened")
         #expect(answer.content.jsonText.contains("A write was refused"), "\(answer.content.jsonText)")
+        #expect(answer.content.jsonText.contains("its scratch folder"), "says where it can write")
+        #expect(answer.content.jsonText.contains("run it again with writes"), "says how to declare it")
         let tmp = "/tmp/latchkey-fence-\(UUID().uuidString)"
         let r = try await jobs.run("echo x > \(tmp)", folder: nil, wait: .seconds(10))
         #expect(r.refusedWrite)
         #expect(!FileManager.default.fileExists(atPath: tmp), "/tmp must be fenced")
     }
 
+    // Validates: FR-317
     @Test func aBackgroundProcessStaysFenced() async throws {
         let outside = root.appending(path: "later.txt")
         let r = try await jobs.run(
@@ -349,7 +371,7 @@ final class Reports: @unchecked Sendable {
         _ = try await jobs.stop(r.job)
     }
 
-    // Validates: FR-643
+    // Validates: FR-643, FR-317, FR-318, FR-321, FR-323
     @Test func declaredWritesWorkAndAreListed() async throws {
         let place = root.appending(path: "receipts")
         let r = try await jobs.run(
@@ -364,6 +386,7 @@ final class Reports: @unchecked Sendable {
         #expect(!entry.1, "results are never notified")
     }
 
+    // Validates: FR-317, FR-321
     @Test func downloadsAndTheChosenFolderAreWritable() async throws {
         let work = root.appending(path: "project")
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
@@ -374,20 +397,28 @@ final class Reports: @unchecked Sendable {
         #expect(r.left?.contains("~/Downloads/file.pdf") == true, "\(r.left ?? "nil")")
     }
 
+    // Validates: FR-317
     @Test func theHomeFolderItselfIsNotWritable() async throws {
         let r = try await jobs.run("echo a > '\(home.path)/stray.txt'", folder: home.path, wait: .seconds(30))
         #expect(r.refusedWrite)
         #expect(!FileManager.default.fileExists(atPath: home.appending(path: "stray.txt").path))
     }
 
+    // Validates: FR-318
     @Test func tooBroadDeclarationsAreRefused() async {
         for broad in ["~", "/", home.path, "~/Library", home.deletingLastPathComponent().path] {
-            await #expect(throws: ShellJobs.Failure.self, "\(broad)") {
+            do {
                 _ = try await jobs.run("true", folder: nil, wait: .seconds(5), writes: [broad])
+                Issue.record("\(broad) was accepted")
+            } catch let f as ShellJobs.Failure {
+                #expect(f.message.contains("Declare the specific folders or files"), "\(broad): \(f.message)")
+            } catch {
+                Issue.record("\(broad): \(error)")
             }
         }
     }
 
+    // Validates: FR-319, FR-323
     @Test func permanentPlacesNeedDeclaring() async throws {
         let library = home.appending(path: "Library")
         try FileManager.default.createDirectory(
@@ -410,6 +441,7 @@ final class Reports: @unchecked Sendable {
             why: "add X")
         #expect(d.output.contains("ok"), "\(d.output)")
         #expect(d.left?.contains("permanent change") == true, "\(d.left ?? "nil")")
+        #expect(reports.all.contains { $0.0.contains("permanent change, as declared") }, "\(reports.all)")
     }
 
     /// Waits up to a minute for a job to end, gathering its output and what it showed: on a busy
@@ -427,6 +459,7 @@ final class Reports: @unchecked Sendable {
         return all
     }
 
+    // Validates: FR-319
     @Test func newProjectsGetGitsSampleHooks() async throws {
         let projects = home.appending(path: "Downloads")
         try FileManager.default.createDirectory(at: projects, withIntermediateDirectories: true)
@@ -451,6 +484,7 @@ final class Reports: @unchecked Sendable {
         #expect(gone.output.contains("gone"), "a new project can be deleted again: \(gone.output)")
     }
 
+    // Validates: FR-319
     @Test func sshAndGitHooksNeedDeclaring() async throws {
         let ssh = home.appending(path: ".ssh")
         let repo = home.appending(path: "project")
@@ -475,6 +509,7 @@ final class Reports: @unchecked Sendable {
         #expect(d.left?.contains("permanent change") == true, "\(d.left ?? "nil")")
     }
 
+    // Validates: FR-319
     @Test func latchkeysOwnFilesAreNeverWritable() async throws {
         let own = root.appending(path: "own")
         try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
@@ -487,6 +522,7 @@ final class Reports: @unchecked Sendable {
         #expect(!FileManager.default.fileExists(atPath: own.appending(path: "log").path))
     }
 
+    // Validates: FR-324
     @Test func leftoversOfAnEarlierRunAreRemovedAtStart() async throws {
         let earlier = "0ddba111"
         let p = Process()
@@ -516,6 +552,7 @@ final class Reports: @unchecked Sendable {
     }
 
     /// FR-324, FR-327: a process of an earlier run that its record missed is found by its mark.
+    // Validates: FR-324, FR-327
     @Test func anEarlierRunsMarkedProcessIsStoppedAtStart() async throws {
         let earlier = setup.scratchRoot.appending(path: "0ddba112-job1", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: earlier, withIntermediateDirectories: true)
@@ -536,6 +573,7 @@ final class Reports: @unchecked Sendable {
     }
 
     /// Live check 2026-10-27: stopping a kept job says what was removed.
+    // Validates: FR-321
     @Test func stoppingAKeptJobSaysWhatItRemoved() async throws {
         let r = try await jobs.run(Self.leaver, folder: nil, wait: .seconds(10), keepMinutes: 5)
         let child = try ShellJobTests.pid(in: r.output)
@@ -560,6 +598,7 @@ final class Reports: @unchecked Sendable {
         #expect(strays.isEmpty, "\(strays.map(Processes.name(of:)))")
     }
 
+    // Validates: FR-326
     @Test func stopAllRemovesKeptLeftoversToo() async throws {
         let r = try await jobs.run(Self.leaver, folder: nil, wait: .seconds(10), keepMinutes: 60)
         let child = try ShellJobTests.pid(in: r.output)
@@ -568,7 +607,7 @@ final class Reports: @unchecked Sendable {
         #expect(await ShellJobTests.gone(child))
     }
 
-    // Validates: FR-643
+    // Validates: FR-643, FR-325
     @Test func unexplainedChangesOnlyWhileACommandIsLive() async throws {
         let agent = home.appending(path: "Library/LaunchAgents/x.plist")
         #expect(await !jobs.unexplained(agent), "no command live: it was the owner")
@@ -583,6 +622,7 @@ final class Reports: @unchecked Sendable {
 
     /// Security review 2026-10-27: a command can't write into the folder of other jobs' scratch
     /// folders and process records, which Latchkey acts on at start.
+    // Validates: FR-317
     @Test func theJobsFolderIsOffLimitsButOwnScratchIsNot() async throws {
         let fake = setup.scratchRoot.appending(path: "deadbeef-job1.pids")
         let r = try await jobs.run(
@@ -606,6 +646,7 @@ final class Reports: @unchecked Sendable {
         #expect(FileManager.default.fileExists(atPath: odd.path), "only names Latchkey gives")
     }
 
+    // Validates: FR-317
     @Test func theLibraryFolderAsTheCommandsFolderIsNotWritable() async throws {
         let library = home.appending(path: "Library")
         try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
@@ -639,6 +680,7 @@ final class Reports: @unchecked Sendable {
 
     /// FR-332: a crash report for a program the job started reaches Claude once, even when it is
     /// written after the job's answer (the next answer carries it).
+    // Validates: FR-332
     @Test func aProgramStoppedByMacOSIsToldOnce() async throws {
         let first = try await jobs.run("sleep 1", folder: nil, wait: .seconds(0))
         let folder = setup.crashReports
@@ -658,6 +700,7 @@ final class Reports: @unchecked Sendable {
         #expect(again.stopped.isEmpty)
     }
 
+    // Validates: FR-314
     @Test func leaseOutOfRangeIsRefused() async {
         await #expect(throws: ShellJobs.Failure.self) {
             _ = try await jobs.run("true", folder: nil, wait: .seconds(5), keepMinutes: 1441)
@@ -685,7 +728,7 @@ final class Reports: @unchecked Sendable {
         #expect(found.more == 5)
     }
 
-    // Validates: FR-640
+    // Validates: FR-640, FR-323
     @Test func showBindsLeftBehindToItsCategory() {
         var q = ActivityQuery()
         q.show = .leftBehind
@@ -710,6 +753,7 @@ final class Reports: @unchecked Sendable {
 
 @Suite struct PermanentWatchTests {
     /// FR-325: a new launch agent and a changed shell startup file are noticed.
+    // Validates: FR-325
     @Test func noticesLaunchAgentsAndStartupFiles() async throws {
         let home = FileManager.default.temporaryDirectory.appending(path: "watch-\(UUID().uuidString)")
         let agents = home.appending(path: "Library/LaunchAgents")
@@ -729,6 +773,3 @@ final class Reports: @unchecked Sendable {
         _ = watch
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-313, FR-324, FR-325, FR-326, FR-327, FR-328, FR-329, FR-330, FR-332
