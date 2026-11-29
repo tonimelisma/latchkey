@@ -103,6 +103,15 @@ enum PageScripts {
         isolation: isolated (any Actor)? = #isolation, atMost: Duration = .seconds(3),
         _ run: () async throws -> String
     ) async {
+        // FR-492: one step, however many times the page is asked.
+        await CallSteps.step("waiting for the page's own work", folded: true, isolation: isolation) {
+            await quieting(isolation: isolation, atMost: atMost, run)
+        }
+    }
+
+    private static func quieting(
+        isolation: isolated (any Actor)?, atMost: Duration, _ run: () async throws -> String
+    ) async {
         let deadline = ContinuousClock.now + atMost
         var last: String?
         var same = 0

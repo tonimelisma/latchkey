@@ -41,8 +41,10 @@ enum ReportPart {
         var result: JSONValue?
         var isError: Bool?
         var durationMS: Int
+        /// The call's steps with their times (spec 005 FR-492): Latchkey's own step names only.
+        var steps: [CallSteps.Step]?
         enum CodingKeys: String, CodingKey {
-            case callID = "call_id", time, tool, result, isError = "is_error", durationMS = "duration_ms"
+            case callID = "call_id", time, tool, result, isError = "is_error", durationMS = "duration_ms", steps
         }
     }
 
@@ -131,7 +133,7 @@ enum ReportPart {
                         part.calls.append(
                             CallCopy(
                                 callID: id, time: time, tool: a.tool, result: result ?? .string(a.result),
-                                isError: a.isError ? true : nil, durationMS: a.durationMS))
+                                isError: a.isError ? true : nil, durationMS: a.durationMS, steps: a.steps))
                     }
                 }
             } catch let f as ReadFailure {

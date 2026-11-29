@@ -7,10 +7,32 @@ protocol ScriptRunner: Sendable {
 }
 
 enum ScriptError: Error, Equatable {
-    case timedOut
+    /// A step didn't answer in time (spec 005 FR-490): which one, and how long Latchkey waited.
+    case timedOut(Unanswered)
     /// The Owner hasn't allowed Latchkey to control the app (Automation, error -1743).
     case notAllowed
     case failed(String)
+}
+
+/// The step of a script that didn't answer in time, and how long Latchkey had waited for it.
+struct Unanswered: Equatable, Sendable {
+    enum Step: Sendable, Equatable {
+        /// macOS's Automation check (AEDeterminePermissionToAutomateTarget): the script never ran.
+        case automationCheck
+        /// The script ran past its limit and was stopped.
+        case script
+        /// The app didn't answer one of the script's Apple Events in time (AppleScript error -1712).
+        case appleEvent
+    }
+
+    var step: Step
+    var after: Duration
+
+    /// Whether any of the script reached the app.
+    var scriptRan: Bool { step != .automationCheck }
+
+    /// "25.0 seconds".
+    var waited: String { CallSteps.secondsWords(after) }
 }
 
 /// Runs scripts in `osascript`, so a stuck app can be abandoned at the deadline (an in-process
@@ -34,34 +56,50 @@ struct OSAScriptRunner: ScriptRunner {
             // locked a napping Safari held it past the relay's 30 s before the script's own limit
             // began (2026-11-17). So it shares the script's limit.
             // An unknown answer (nil) still runs the script, as before; only no answer stops it.
-            guard
+            let answer = try await CallSteps.step("Automation check") {
                 let answer = await Deadline.first(
                     within: timeout,
                     { [automation] () async -> Permissions.Automation?? in .some(await automation(app)) })
-            else {
+                // Cancelled (the call's own limit, the relay): Latchkey stopped waiting, not macOS.
+                if Task.isCancelled { throw CancellationError() }
+                return answer
+            }
+            guard let answer else {
+                let spent = clock.now - start
                 EventLog.shared.record(
                     .permissions,
-                    "The Automation check for \(app) didn't answer within \(timeout); the script didn't run",
+                    "The Automation check for \(app) didn't answer within \(CallSteps.seconds(spent)); the script didn't run",
                     error: true)
-                throw ScriptError.timedOut
+                throw ScriptError.timedOut(Unanswered(step: .automationCheck, after: spent))
             }
             if answer == .notAsked { throw ScriptError.notAllowed }
             let spent = clock.now - start
             if spent > .seconds(3) {
-                EventLog.shared.record(.permissions, "The Automation check for \(app) took \(spent)")
+                EventLog.shared.record(.permissions, "The Automation check for \(app) took \(CallSteps.seconds(spent))")
             }
             left = max(timeout - spent, .seconds(2))
         }
         let lines = script.split(separator: "\n", omittingEmptySubsequences: false).flatMap { ["-e", String($0)] }
         let r: ProcessResult
-        do { r = try await ProcessCommands.launch("/usr/bin/osascript", lines + ["--"] + args, timeout: left) } catch {
+        do {
+            r = try await CallSteps.step("osascript") {
+                try await ProcessCommands.launch("/usr/bin/osascript", lines + ["--"] + args, timeout: left)
+            }
+        } catch {
             throw ScriptError.failed(error.localizedDescription)
         }
-        if r.timedOut { throw ScriptError.timedOut }
+        // Ended because the call was cancelled: Latchkey's own stop, never the app's error (a
+        // click cut off by the relay was kept as "Safari reported a problem: …CancellationError",
+        // 2026-11-28).
+        if Task.isCancelled { throw CancellationError() }
+        if r.timedOut { throw ScriptError.timedOut(Unanswered(step: .script, after: clock.now - start)) }
         guard r.status == 0 else {
             let message = r.errorText
-            throw message.contains("-1743")
-                ? ScriptError.notAllowed : message.contains("-1712") ? .timedOut : .failed(message)
+            if message.contains("-1743") { throw ScriptError.notAllowed }
+            if message.contains("-1712") {
+                throw ScriptError.timedOut(Unanswered(step: .appleEvent, after: clock.now - start))
+            }
+            throw ScriptError.failed(message)
         }
         return r.outputText
     }
@@ -80,14 +118,47 @@ enum Deadline {
         within limit: Duration, clock: any Clock<Duration>, _ work: @escaping @Sendable () async -> T?
     ) async -> T? {
         let once = Once<T>()
-        return await withCheckedContinuation { (done: CheckedContinuation<T?, Never>) in
-            once.set(done)
-            let worker = Task { once.finish(await work()) }
-            Task {
-                try? await clock.sleep(for: limit)
-                once.finish(nil)
-                worker.cancel()
+        let worker = Worker()
+        // A cancelled caller stops waiting at once, and the work is cancelled too (a call the
+        // relay gave up on held Safari's turn for the Automation check's whole limit).
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (done: CheckedContinuation<T?, Never>) in
+                once.set(done)
+                worker.add(Task { once.finish(await work()) })
+                worker.add(
+                    Task {
+                        try? await clock.sleep(for: limit)
+                        once.finish(nil)
+                        worker.cancel()
+                    })
             }
+        } onCancel: {
+            once.finish(nil)
+            worker.cancel()
+        }
+    }
+
+    /// The work's task and the limit's, cancelled together, whether the cancellation comes
+    /// before or after they start.
+    private final class Worker: @unchecked Sendable {
+        private let lock = NSLock()
+        private var tasks: [Task<Void, Never>] = []
+        private var cancelled = false
+
+        func add(_ t: Task<Void, Never>) {
+            let now = lock.withLock {
+                tasks.append(t)
+                return cancelled
+            }
+            if now { t.cancel() }
+        }
+
+        func cancel() {
+            let all = lock.withLock {
+                cancelled = true
+                return tasks
+            }
+            for t in all { t.cancel() }
         }
     }
 

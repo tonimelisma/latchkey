@@ -24,8 +24,10 @@ import WebKit
     }
 
     @Test func aTabThatDidntAnswerIsSaidBusyFirstADialogOnlyMaybe() throws {
-        let said = BrowserCapability.explain(.dialogWaiting)
-        #expect(said.contains("within 10 seconds"), "\(said)")
+        // FR-490: how long Latchkey really waited, not a fixed "within 10 seconds" (owner-tab calls
+        // said that and took 20 s, 2026-11-28).
+        let said = BrowserCapability.explain(.dialogWaiting, waited: .milliseconds(20_300))
+        #expect(said.contains("didn't answer Latchkey's check (Latchkey waited 20.3 seconds in all)"), "\(said)")
         let busy = try #require(said.range(of: "busy"))
         let dialog = try #require(said.range(of: "dialog"))
         #expect(busy.lowerBound < dialog.lowerBound, "busy or paused comes first: \(said)")

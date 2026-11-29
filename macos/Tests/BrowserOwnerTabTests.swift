@@ -402,5 +402,7 @@ struct StalledSafari: ScriptRunner {
 
 /// A Safari that answers no script, as seen while the Mac is locked on 2026-11-01.
 struct SilentSafari: ScriptRunner {
-    func run(_ script: String, _ args: [String]) async throws -> String { throw ScriptError.timedOut }
+    func run(_ script: String, _ args: [String]) async throws -> String {
+        throw ScriptError.timedOut(Unanswered(step: .script, after: .seconds(12)))
+    }
 }

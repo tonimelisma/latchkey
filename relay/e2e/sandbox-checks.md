@@ -20,6 +20,7 @@ with the reason.
 | `sweep` | `sweep` |
 | `turned-off`, `offline`, `relay-restart`, `network-cut`, `suspended`, `battery` | `tool-off-disappears`, the offline answer, `silent-network-cut`, `reconnect`, `suspended-account` with `unsuspended-reconnects`, `battery-vs-pmset` (a Mac without a battery was said to have 100%; fixed 2026-11-27, spec 001 FR-065a; the check now wants "no battery" there, and passes) |
 | `safari-script-navigation`, `safari-busy-tab` | the same (2026-11-27; each found a Latchkey bug, fixed: a lost Safari tab of Claude's stayed listed as Claude's page; a tab busy right after the pick was called gone) |
+| `safari-claudes-tab-while-browsing`, `safari-relaunch` | the same (2026-11-29, `sandbox_safari_load.go`: the two problem reports of 2026-11-28 played in the copy, printing each slow call's steps) |
 | `computer-sidebar-row`, `computer-window-buttons` | the same (the selection read with System Events, which the image lets the test Mac's osascript use) |
 | `headless-chrome-profile` | the same (Chrome is in the image) |
 | `setup-names-what-is-off` | the same: Mail's control turned off in the copy's permission database, setup's Ask Now pressed with Return, the log line and setup's note read. Passed on the image of 2026-11-26; fails on the image that starts each app once (macOS still answers Mail's control allowed): open, `docs/research/2026-11-25-test-strategy.md` §7 |
@@ -83,6 +84,8 @@ tabs), local pages served from 127.0.0.1 (`actions.html` and `files/`, in git hi
 | `safari-actions` | keys, hover, scrolling, lists, files in and out, the picture copy, in a background tab (FR-433 to FR-440) | keys and Enter send the form, Escape reaches the page, Tab moves focus, cmd+a and Backspace clear; select one, several, a list the page builds, and a missing option refused naming those there are; hover opens the menu; scroll 500 px, a box to its bottom, back to top; a file and a 3 MB file uploaded, one dropped; a link's file, a file the page made, a 3 MB file and the tab's PDF saved; the copy for a picture holds the page with `<base>` |
 | `safari-leaves-nothing` | the check's own clean-up | the app in front and every front tab stay; no window and no file in Downloads of the check's left |
 | `safari-busy-tab` | a tab that answers its first script late is called busy, not a dialog (case `browser_busy_tab_not_called_dialog`) | a tab whose script waits 12 s is said busy first, a dialog only maybe |
+| `safari-claudes-tab-while-browsing` | a Safari tab of Claude's (after `sign_in_again`) read and scrolled every 3 s for 90 s while the copy's "owner" loads a page in Safari's front tab every 2 s, one of them busy (problem report 2026-11-28; case `browser_call_steps_unknown`) | every answer within 30 s and no stop called Safari's problem; prints each slow call's steps from Latchkey's log (FR-492) |
+| `safari-relaunch` | Safari quit and opened again, then the tabs listed and an owner's tab read every 3 s for 90 s (problem report 2026-11-28: scripting wedged within a minute of a relaunch) | the same |
 | `composed-text` | text reaches Safari and the shell composed (case `browser_safari_text_composed`) | a script `'é'.length + ' ' + 'é'.charCodeAt(0)` in a Safari tab of Claude's answers `1 233`; `printf '%s' 'é' \| od -An -tx1` shows `c3 a9` |
 
 ## From `state-check` (each capability against the real apps)

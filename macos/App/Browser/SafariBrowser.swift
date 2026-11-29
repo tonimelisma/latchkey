@@ -320,7 +320,8 @@ actor SafariBrowser {
         // Safari answers no script while locked: waiting would only add a timeout (FR-430).
         if offset == 0, !isLocked() { await PageScripts.quiet { try await javaScript(PageScripts.changes) } }
         do {
-            return try PageScripts.decode(try await javaScript(PageScripts.read(offset: offset)))
+            return try PageScripts.decode(
+                try await javaScript(PageScripts.read(offset: offset), step: "reading the page"))
         } catch is DecodingError {
             throw Failure.failed("Safari reported a problem: the page didn't answer as expected.")
         }
@@ -334,7 +335,9 @@ actor SafariBrowser {
         beginAction(mayNavigate: true)
         let before = try? await stamp()
         try check(
-            try await javaScript(PageScripts.click(ref, sameTab: claudesTab), acting: true, answer: answer), ref: ref)
+            try await javaScript(
+                PageScripts.click(ref, sameTab: claudesTab), acting: true, answer: answer, step: "click script",
+                acts: true), ref: ref)
         return try await afterAction {
             _ = try await settle(after: before, expectNavigation: false)
             return try await readPage(offset: 0)
@@ -359,7 +362,9 @@ actor SafariBrowser {
             if typedSecrets.count > 50 { typedSecrets.removeFirst(typedSecrets.count - 50) }
         }
         try check(
-            try await javaScript(PageScripts.type(ref, text: text, submit: submit), acting: true, answer: answer),
+            try await javaScript(
+                PageScripts.type(ref, text: text, submit: submit), acting: true, answer: answer, step: "typing script",
+                acts: true),
             ref: ref, option: text)
         return try await afterAction {
             if submit { _ = try await settle(after: before, expectNavigation: false) }
@@ -370,7 +375,7 @@ actor SafariBrowser {
     func back() async throws -> PageScripts.Page {
         beginAction(mayNavigate: true)
         let before = try? await stamp()
-        _ = try await javaScript(PageScripts.back, acting: true)
+        _ = try await javaScript(PageScripts.back, acting: true, step: "back script", acts: true)
         return try await afterAction {
             _ = try await settle(after: before, expectNavigation: true)
             return try await readPage(offset: 0)
@@ -430,10 +435,22 @@ actor SafariBrowser {
         // Claude's code run again (security review 2026-11-23: a page that breaks the start
         // script after Claude's code ran would have run it twice).
         for body in PageScripts.asyncBodies(code).prefix(1) {
-            let started = try await javaScript(PageScripts.startAsync(id: id, body: body), answer: answer)
+            let started = try await javaScript(
+                PageScripts.startAsync(id: id, body: body), answer: answer, step: "Claude's script", acts: true)
             guard started == "started" else {
                 return "Error: the script didn't start in the page" + (started.isEmpty ? "." : ": \(started)")
             }
+            return try await CallSteps.step("waiting for Claude's script's result", folded: true) {
+                try await asyncResult(id: id, answer: answer)
+            }
+        }
+        return
+            "Error: SyntaxError: the script isn't valid JavaScript. With await, give one expression, or statements that end with return."
+    }
+
+    /// The result of Claude's script started as `id`, asked for until it comes or `asyncLimit`.
+    private func asyncResult(id: String, answer: DialogAnswer) async throws -> String {
+        do {
             let deadline = ContinuousClock.now + asyncLimit
             while ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(100))
@@ -458,8 +475,6 @@ actor SafariBrowser {
             }
             return "The script was still running after \(asyncLimit.components.seconds) seconds; its result is lost."
         }
-        return
-            "Error: SyntaxError: the script isn't valid JavaScript. With await, give one expression, or statements that end with return."
     }
 
     /// Runs one of the action scripts of 2026-11-04 (`PageActions.swift`) in the page Claude
@@ -467,13 +482,15 @@ actor SafariBrowser {
     /// action may send the page elsewhere (a key that sends a form, a choice that loads a page),
     /// so it counts as Claude's own navigation, as a click does, and the answer waits for the page.
     private func act(
-        _ script: String, ref: String, mayNavigate: Bool, answer: DialogAnswer, privately: Bool = false
+        _ script: String, ref: String, mayNavigate: Bool, answer: DialogAnswer, privately: Bool = false,
+        step: String = "action script"
     )
         async throws -> (detail: String, page: PageScripts.Page)
     {
         beginAction(mayNavigate: mayNavigate)
         let before = mayNavigate ? try? await stamp() : nil
-        let out = try await javaScript(script, acting: mayNavigate, answer: answer, privately: privately)
+        let out = try await javaScript(
+            script, acting: mayNavigate, answer: answer, privately: privately, step: step, acts: true)
         let detail = try Self.detail(out, ref: ref)
         return try await afterAction {
             if mayNavigate { _ = try await settle(after: before, expectNavigation: false) }
@@ -519,12 +536,14 @@ actor SafariBrowser {
     func press(_ keys: [PageScripts.Key], ref: String?, answer: DialogAnswer = DialogAnswer()) async throws
         -> (detail: String, page: PageScripts.Page)
     {
-        try await act(PageScripts.keys(keys, ref: ref), ref: ref ?? "", mayNavigate: true, answer: answer)
+        try await act(
+            PageScripts.keys(keys, ref: ref), ref: ref ?? "", mayNavigate: true, answer: answer, step: "key script")
     }
 
     /// Moves a pretend pointer onto an element (FR-434).
     func hover(_ ref: String) async throws -> (detail: String, page: PageScripts.Page) {
-        try await act(PageScripts.hover(ref), ref: ref, mayNavigate: false, answer: DialogAnswer())
+        try await act(
+            PageScripts.hover(ref), ref: ref, mayNavigate: false, answer: DialogAnswer(), step: "hover script")
     }
 
     /// Scrolls the page or a part of it (FR-435).
@@ -533,21 +552,24 @@ actor SafariBrowser {
     {
         try await act(
             PageScripts.scroll(ref, direction: direction, amount: amount), ref: ref ?? "", mayNavigate: false,
-            answer: DialogAnswer())
+            answer: DialogAnswer(), step: "scroll script")
     }
 
     /// Chooses options in a list (FR-436).
     func choose(_ ref: String, options: [String], answer: DialogAnswer = DialogAnswer()) async throws
         -> (detail: String, page: PageScripts.Page)
     {
-        try await act(PageScripts.choose(ref, options: options), ref: ref, mayNavigate: true, answer: answer)
+        try await act(
+            PageScripts.choose(ref, options: options), ref: ref, mayNavigate: true, answer: answer,
+            step: "select script")
     }
 
     /// Attaches files to a file field, or drops them on the element (FR-437).
     func attach(_ ref: String, files: [PageScripts.Attachment], answer: DialogAnswer = DialogAnswer()) async throws
         -> (detail: String, page: PageScripts.Page)
     {
-        try await act(PageScripts.attach(ref, files: files), ref: ref, mayNavigate: true, answer: answer)
+        try await act(
+            PageScripts.attach(ref, files: files), ref: ref, mayNavigate: true, answer: answer, step: "upload script")
     }
 
     /// Fetches a file in the page, with the page's cookies and session (FR-438): the link `ref`
@@ -557,22 +579,29 @@ actor SafariBrowser {
     {
         beginAction()
         let started = try Self.detail(
-            try await javaScript(PageScripts.startDownload(ref: ref, url: url, limit: maxBytes)), ref: ref ?? "")
+            try await javaScript(
+                PageScripts.startDownload(ref: ref, url: url, limit: maxBytes), step: "download script", acts: true),
+            ref: ref ?? "")
         let start = try PageScripts.DownloadStart.decode(started)
-        let deadline = ContinuousClock.now + wait
-        while ContinuousClock.now < deadline {
-            let f = try PageScripts.Fetched.decode(try await javaScript(PageScripts.takeDownload))
-            if f.state != "running" { return (start.address, start.suggested, f) }
-            try await Task.sleep(for: .milliseconds(150))
+        return try await CallSteps.step("waiting for the download", folded: true) {
+            let deadline = ContinuousClock.now + wait
+            while ContinuousClock.now < deadline {
+                let f = try PageScripts.Fetched.decode(try await javaScript(PageScripts.takeDownload))
+                if f.state != "running" { return (start.address, start.suggested, f) }
+                try await Task.sleep(for: .milliseconds(150))
+            }
+            return (
+                start.address, start.suggested, PageScripts.Fetched(state: "failed", error: BrowserDownloads.tooLong)
+            )
         }
-        return (start.address, start.suggested, PageScripts.Fetched(state: "failed", error: BrowserDownloads.tooLong))
     }
 
     /// The page as it is now, for a picture Latchkey draws itself (FR-439).
     func pictureCopy() async throws -> PageScripts.PictureCopy {
         beginAction()
         return try PageScripts.PictureCopy.decode(
-            try await javaScript(PageScripts.pictureCopy(limit: PageScripts.pictureCopyLimit)))
+            try await javaScript(PageScripts.pictureCopy(limit: PageScripts.pictureCopyLimit), step: "copying the page")
+        )
     }
 
     /// Every tab of every Safari window, front to back (FR-424), with the tab Claude works in.
@@ -680,7 +709,7 @@ actor SafariBrowser {
     func openTab(_ url: String) async throws -> PageScripts.Page? {
         beginAction()
         let address = try Self.normalize(url)
-        let out = try await call(Script.tabNew, [address]).trimmingCharacters(in: .whitespacesAndNewlines)
+        let out = try await call(Script.tabNew, [address], acts: true).trimmingCharacters(in: .whitespacesAndNewlines)
         if out == "none" { return nil }
         var lines = out.split(separator: "\n", omittingEmptySubsequences: false)
         let f = lines.removeFirst().split(separator: "\t").map { $0.trimmingCharacters(in: .whitespaces) }
@@ -721,7 +750,7 @@ actor SafariBrowser {
         let address = try Self.normalize(url)
         let before = try? await stamp()
         let found = try await locate()
-        _ = try await call(Script.tabLoad, replacingArguments(found) + [address])
+        _ = try await call(Script.tabLoad, replacingArguments(found) + [address], acts: true)
         picked?.tab.address = address
         navigated(to: address)
         guard try await settle(after: before, expectNavigation: true) else {
@@ -751,7 +780,7 @@ actor SafariBrowser {
         for attempt in 1...2 {
             let found = try await locate(navigating: false)
             do {
-                _ = try await call(Script.tabClose, replacingArguments(found))
+                _ = try await call(Script.tabClose, replacingArguments(found), acts: true)
                 forget()
                 return found.tab.address
             } catch Failure.moved where attempt == 1 {
@@ -812,7 +841,19 @@ actor SafariBrowser {
     /// a secret (spec 013: a sign-in), so it always goes through the private file, never as an
     /// `osascript` argument, which other programs can see.
     private func javaScript(
-        _ code: String, acting: Bool = false, answer: DialogAnswer = DialogAnswer(), privately: Bool = false
+        _ code: String, acting: Bool = false, answer: DialogAnswer = DialogAnswer(), privately: Bool = false,
+        step: String = "page script", acts: Bool = false
+    )
+        async throws -> String
+    {
+        try await CallSteps.step(step) {
+            try await javaScriptInTab(code, acting: acting, answer: answer, privately: privately, acts: acts)
+        }
+    }
+
+    /// `javaScript`'s work. `acts`: the script may carry out Claude's action (FR-491).
+    private func javaScriptInTab(
+        _ code: String, acting: Bool, answer: DialogAnswer, privately: Bool, acts: Bool
     )
         async throws -> String
     {
@@ -831,7 +872,10 @@ actor SafariBrowser {
                 defer { file.remove() }
                 let out = try await call(
                     Script.tabJavaScript,
-                    guardArguments(found) + [file.argument, PageScripts.takeDestination, acting ? "yes" : "no", taking])
+                    guardArguments(found) + [
+                        file.argument, PageScripts.takeDestination, acting ? "yes" : "no", taking,
+                    ],
+                    acts: acts)
                 var parts = out.split(separator: "\n", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
                 if parts.count > 2 { heard(parts.remove(at: 2)) }
                 // The site to compare a note with is the one the tab showed before the script.
@@ -1052,7 +1096,7 @@ actor SafariBrowser {
     }
 
     private func stamp() async throws -> PageScripts.Stamp {
-        PageScripts.Stamp(try await javaScript(PageScripts.stamp))
+        PageScripts.Stamp(try await javaScript(PageScripts.stamp, step: "page stamp"))
     }
 
     /// Waits until a new page has finished loading, at most `settleLimit` (plan D3). The old page
@@ -1060,6 +1104,12 @@ actor SafariBrowser {
     /// document. An action that may not navigate (a click that only changes the page) counts as
     /// finished when no new page has started after 1.5 s. False when the time ran out.
     private func settle(after before: PageScripts.Stamp?, expectNavigation: Bool) async throws -> Bool {
+        try await CallSteps.step("waiting for the page to load", folded: true) {
+            try await settling(after: before, expectNavigation: expectNavigation)
+        }
+    }
+
+    private func settling(after before: PageScripts.Stamp?, expectNavigation: Bool) async throws -> Bool {
         let start = ContinuousClock.now
         while ContinuousClock.now < start + settleLimit {
             try await Task.sleep(for: .milliseconds(250))
@@ -1093,11 +1143,13 @@ actor SafariBrowser {
         return true
     }
 
-    private func call(_ script: String, _ args: [String]) async throws -> String {
+    private func call(_ script: String, _ args: [String], acts: Bool = false) async throws -> String {
         lastUse = Date()
         let locked = isLocked()
         let runner = locked ? (lockedScripts ?? scripts) : scripts
-        do { return try await runner.run(script, args) } catch ScriptError.failed(let message) {
+        do {
+            return try await CallSteps.step(Script.stepName(script), acts: acts) { try await runner.run(script, args) }
+        } catch ScriptError.failed(let message) {
             if message.contains("LATCHKEY_NO_WINDOW") {
                 // The window of the tab Claude works in is gone.
                 let had = picked != nil
@@ -1117,6 +1169,20 @@ actor SafariBrowser {
     }
 
     enum Script {
+        /// What a script does, as a step of a call (FR-492).
+        static func stepName(_ script: String) -> String {
+            switch script {
+            case tabSurvey: "tab survey"
+            case tabJavaScript: "do JavaScript"
+            case tabPick: "tab pick"
+            case allTabs: "tab list"
+            case tabNew: "opening a Safari tab"
+            case tabLoad: "loading an address"
+            case tabClose: "closing the tab"
+            default: "Safari script"
+            }
+        }
+
         /// argv: window id, Claude's tab index, Claude's last address, the yes/no mark check.
         /// Answers the tab count, then per tab "index, same address, marked" (TabSurvey). The
         /// check runs only in the tab at Claude's position and tabs at Claude's address, and only

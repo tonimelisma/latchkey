@@ -112,50 +112,60 @@ extension BrowserCapability {
                         "offset": .integerParam("Read the page from this character"),
                     ], readOnly: true, openWorld: true, deadlineMS: 30_000),
                 handler: { args in
-                    // With a url, Claude's own page opens: a tab named with it isn't used.
-                    if args.hasAny("url") {
-                        let rest: JSONValue
-                        if case .object(var o) = args {
-                            o["tab"] = nil
-                            rest = .object(o)
-                        } else {
-                            rest = args
-                        }
-                        return await asked(rest, ops, browser: browser, own: own, opening: true) {
-                            let named = BrowserCapability.OpenedName()
-                            let opened = await BrowserCapability.Asked.$opened.withValue(named) {
-                                await ops.call("browser_open", rest)
-                            }
-                            // screenshot with url: the new page's picture too (2026-11-22: only
-                            // its text came back).
-                            guard args["screenshot"] == .bool(true), !opened.isError, let name = named.name
-                            else { return opened }
-                            var forShot = rest
-                            if case .object(var o) = forShot {
-                                o["page"] = .string(name)
-                                o["url"] = nil
-                                forShot = .object(o)
-                            }
-                            let shot = forShot
-                            let picture = await asked(shot, ops, browser: browser, own: own) {
-                                await ops.call("browser_screenshot", shot)
-                            }
-                            return picture.isError ? opened : picture
-                        }
-                    }
-                    if args["tabs"] == .bool(true), args["tab"]?.isPresent != true {
-                        return await ops.call("browser_tabs", .object([:]))
-                    }
-                    return await asked(args, ops, browser: browser, own: own) {
-                        if args["back"] == .bool(true) { return await ops.call("browser_back", args) }
-                        if args["screenshot"] == .bool(true) { return await ops.call("browser_screenshot", args) }
-                        if args["sign_in_again"] == .bool(true) {
-                            return await ops.call("browser_sign_in_again", args)
-                        }
-                        return await ops.call("browser_read", args)
+                    // FR-491: answered within the call's limit; a page it opens is named then.
+                    let named = BrowserCapability.OpenedName()
+                    return await bounded(CallKind(tool: "browser_look", opened: named)) {
+                        await look(args, ops, browser: browser, own: own, named: named)
                     }
                 })
         ]
+    }
+
+    /// browser_look's work (FR-444 to FR-455).
+    static func look(
+        _ args: JSONValue, _ ops: Operations, browser: SafariBrowser, own: OwnPages, named: OpenedName
+    ) async -> ToolResult {
+        // With a url, Claude's own page opens: a tab named with it isn't used.
+        if args.hasAny("url") {
+            let rest: JSONValue
+            if case .object(var o) = args {
+                o["tab"] = nil
+                rest = .object(o)
+            } else {
+                rest = args
+            }
+            return await asked(rest, ops, browser: browser, own: own, opening: true) {
+                let opened = await BrowserCapability.Asked.$opened.withValue(named) {
+                    await ops.call("browser_open", rest)
+                }
+                // screenshot with url: the new page's picture too (2026-11-22: only
+                // its text came back).
+                guard args["screenshot"] == .bool(true), !opened.isError, let name = named.name
+                else { return opened }
+                var forShot = rest
+                if case .object(var o) = forShot {
+                    o["page"] = .string(name)
+                    o["url"] = nil
+                    forShot = .object(o)
+                }
+                let shot = forShot
+                let picture = await asked(shot, ops, browser: browser, own: own) {
+                    await ops.call("browser_screenshot", shot)
+                }
+                return picture.isError ? opened : picture
+            }
+        }
+        if args["tabs"] == .bool(true), args["tab"]?.isPresent != true {
+            return await ops.call("browser_tabs", .object([:]))
+        }
+        return await asked(args, ops, browser: browser, own: own) {
+            if args["back"] == .bool(true) { return await ops.call("browser_back", args) }
+            if args["screenshot"] == .bool(true) { return await ops.call("browser_screenshot", args) }
+            if args["sign_in_again"] == .bool(true) {
+                return await ops.call("browser_sign_in_again", args)
+            }
+            return await ops.call("browser_read", args)
+        }
     }
 
     static let actions = [
@@ -223,20 +233,23 @@ extension BrowserCapability {
                 handler: { args in
                     let action = args["action"]?.stringValue
                     guard actions.contains(action ?? "") else { return .unknown("action", action, allowed: actions) }
-                    return await asked(args, ops, browser: browser, own: own) {
-                        switch action {
-                        case "click": return await ops.call("browser_click", args)
-                        case "type": return await ops.call("browser_type", args)
-                        case "script": return await ops.call("browser_script", args)
-                        case "select": return await ops.call("browser_select", args)
-                        case "key": return await ops.call("browser_key", args)
-                        case "hover": return await ops.call("browser_hover", args)
-                        case "scroll": return await ops.call("browser_scroll", args)
-                        case "upload": return await ops.call("browser_upload", args)
-                        case "download": return await ops.call("browser_download", args)
-                        case "dialog": return await ops.call("browser_dialog", args)
-                        case "close": return await ops.call("browser_close", args)
-                        default: return .unknown("action", action, allowed: actions)
+                    // FR-491: answered within the call's limit, saying whether the action may have run.
+                    return await bounded(CallKind(tool: "browser_act", action: action)) {
+                        await asked(args, ops, browser: browser, own: own) {
+                            switch action {
+                            case "click": return await ops.call("browser_click", args)
+                            case "type": return await ops.call("browser_type", args)
+                            case "script": return await ops.call("browser_script", args)
+                            case "select": return await ops.call("browser_select", args)
+                            case "key": return await ops.call("browser_key", args)
+                            case "hover": return await ops.call("browser_hover", args)
+                            case "scroll": return await ops.call("browser_scroll", args)
+                            case "upload": return await ops.call("browser_upload", args)
+                            case "download": return await ops.call("browser_download", args)
+                            case "dialog": return await ops.call("browser_dialog", args)
+                            case "close": return await ops.call("browser_close", args)
+                            default: return .unknown("action", action, allowed: actions)
+                            }
                         }
                     }
                 })

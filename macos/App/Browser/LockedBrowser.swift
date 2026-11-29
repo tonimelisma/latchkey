@@ -501,7 +501,10 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         }
         let before = web?.url?.absoluteString
         held = nil
-        h.reply(ok, h.kind == "prompt" ? (text ?? h.defaultText) : nil)
+        // FR-491: answering the dialog lets the page go on: Claude's action from here.
+        await CallSteps.step("answering the dialog", acts: true) {
+            h.reply(ok, h.kind == "prompt" ? (text ?? h.defaultText) : nil)
+        }
         await settle(from: before, atMost: .seconds(2))
         return try await page(offset: 0)
     }
@@ -995,6 +998,10 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
 
     /// Runs `start`, then waits for the page it loads to finish, at most `loadLimit`.
     private func navigate(_ start: (WKWebView) -> WKNavigation?) async throws {
+        try await CallSteps.step("loading the page", acts: true) { try await loading(start) }
+    }
+
+    private func loading(_ start: (WKWebView) -> WKNavigation?) async throws {
         let w = await view()
         cancelHeld(why: "before the page was replaced")  // FR-449
         failure = nil
@@ -1028,6 +1035,12 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// After a click or a form: waits up to 5 s for the address to change and the page to
     /// finish, or for a dialog the page holds for Claude (FR-448).
     private func settle(from address: String?, atMost: Duration = .seconds(5)) async {
+        await CallSteps.step("waiting for the page to load", folded: true) {
+            await settling(from: address, atMost: atMost)
+        }
+    }
+
+    private func settling(from address: String?, atMost: Duration) async {
         let deadline = ContinuousClock.now + atMost
         while ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(100))
@@ -1129,8 +1142,10 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             return PageScripts.Page(title: name, url: file.address, total: 0, text: "", elements: [])
         }
         if offset == 0 { await PageScripts.quiet { try await script(PageScripts.changes) } }
-        do { return try PageScripts.decode(try await script(PageScripts.read(offset: offset))) } catch is DecodingError
-        {
+        do {
+            return try PageScripts.decode(
+                try await CallSteps.step("reading the page") { try await script(PageScripts.read(offset: offset)) })
+        } catch is DecodingError {
             throw SafariBrowser.Failure.failed("The page didn't answer as expected.")
         }
     }
@@ -1141,9 +1156,10 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         let address = try SafariBrowser.normalize(url)
         guard let u = URL(string: address) else { throw SafariBrowser.Failure.failed("That address isn't valid.") }
         actedUntil = nil  // FR-476: a page opened isn't Claude's action on the last one
-        _ = await view()
-        await ready()  // FR-1353: Latchkey's kept sign-ins are in the store first
-        await takeSafarisCookies(for: u.host())  // FR-441: Safari's copy wins
+        _ = await CallSteps.step("making the page's view") { await view() }
+        await CallSteps.step("kept sign-ins") { await ready() }  // FR-1353: Latchkey's kept sign-ins first
+        // FR-441: Safari's copy wins
+        _ = await CallSteps.step("Safari's cookies") { await takeSafarisCookies(for: u.host()) }
         try await navigate { $0.load(URLRequest(url: u)) }
         var p = try await page(offset: 0)
         // A slow site still loading after the limit answered with an empty page and no word of
@@ -1206,8 +1222,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             // FR-484: a list takes the option as its menu's choice gives it, a colour or date
             // field the value as its panel or calendar gives it (input, change).
             try check(
-                (try await script(PageScripts.type(ref, text: text, submit: false))).split(separator: "\n").first.map(
-                    String.init) ?? "", ref: ref, option: text)
+                (try await CallSteps.step("typing script", acts: true) {
+                    try await script(PageScripts.type(ref, text: text, submit: false))
+                }).split(separator: "\n").first.map(String.init) ?? "", ref: ref, option: text)
             return try await page(offset: 0)
         }
         // FR-480: click the field, Select All when it holds something, then a key per character;
@@ -1242,7 +1259,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         } else {
             // WebKit's own list may not have an entry the page made (history.pushState): the
             // page's history goes back then.
-            _ = try? await w.evaluateJavaScript("history.back(); 1")
+            _ = await CallSteps.step("back script", acts: true) { try? await w.evaluateJavaScript("history.back(); 1") }
             await settle(from: before?.absoluteString)
             guard w.url != before else { throw SafariBrowser.Failure.failed("There's no page to go back to.") }
         }
@@ -1267,12 +1284,14 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             if !PageScripts.usesAwait(code), !PageScripts.returnsOutsideFunction(code) {
                 // Given to WebKit as it is: a page's Content Security Policy forbids the eval that
                 // Safari's wrapper uses (seen live on GitHub), but not a script the app itself runs.
-                return try await evaluate(code, text: shown)
+                return try await CallSteps.step("Claude's script", acts: true) { try await evaluate(code, text: shown) }
             }
             // One body, chosen by the syntax check, run once (security review 2026-11-23: a page
             // could throw a SyntaxError from its own code and have Claude's run again).
             let body = PageScripts.asyncBodies(code).first ?? code
-            return try await evaluate(PageScripts.asyncFunction(body), async: true, text: shown)
+            return try await CallSteps.step("Claude's script", acts: true) {
+                try await evaluate(PageScripts.asyncFunction(body), async: true, text: shown)
+            }
         } catch let f as SafariBrowser.Failure {
             throw f
         } catch {
@@ -1295,7 +1314,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         defer { end() }
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
         let before = w.url?.absoluteString
-        let detail = try SafariBrowser.detail(try await script(code, world: world), ref: ref)
+        let detail = try SafariBrowser.detail(
+            try await CallSteps.step("action script", acts: true) { try await script(code, world: world) }, ref: ref)
         if mayNavigate { await settle(from: before) }
         return (detail, try await page(offset: 0))
     }
@@ -1599,7 +1619,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
 
     /// Runs `work` with the page counted as the focused front window (FR-483), and after it, as a
     /// window behind another app's again, whatever happened.
-    private func active<T>(_ work: () async throws -> T) async rethrows -> T {
+    /// FR-492: the focus lead and the real input are steps of the call; the input may carry out
+    /// Claude's action (a click, keys, typing, a pointer move).
+    private func active<T>(_ work: () async throws -> T) async throws -> T {
         let window = holderWindow as? HolderWindow
         let clipboard = NSPasteboard.general.changeCount
         // Focused first, and for at least focusLead before Claude's first event (FR-483a): a
@@ -1616,7 +1638,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         }
         await pauseMedia()
         let lead = Self.focusLead - (clock.now - focused)
-        if lead > .zero { try? await Task.sleep(for: lead) }
+        if lead > .zero { await CallSteps.step("focus lead") { try? await Task.sleep(for: lead) } }
         // After the lead: media a page started when it got the focus is paused again, and this
         // action's keys are counted from here (security review 2026-11-27).
         await pauseMedia()
@@ -1635,7 +1657,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             // that failed.
             Task { @MainActor [weak self] in await self?.pauseMedia() }
         }
-        return try await work()
+        return try await CallSteps.step("real mouse and keys", acts: true) { try await work() }
     }
 
     /// Pauses the page's media, at most 1 s (suspending all media held the page's scripts up
@@ -1777,7 +1799,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         }
         let start = try PageScripts.DownloadStart.decode(
             try SafariBrowser.detail(
-                try await script(PageScripts.startDownload(ref: ref, url: url, limit: maxBytes)), ref: ref ?? ""))
+                try await CallSteps.step("download script", acts: true) {
+                    try await script(PageScripts.startDownload(ref: ref, url: url, limit: maxBytes))
+                }, ref: ref ?? ""))
         let deadline = ContinuousClock.now + wait
         while ContinuousClock.now < deadline {
             let f = try PageScripts.Fetched.decode(try await script(PageScripts.takeDownload))
@@ -1820,7 +1844,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// The page as a picture.
     func screenshot() async throws -> PreparedImage {
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
-        let image = try await w.takeSnapshot(configuration: WKSnapshotConfiguration())
+        let image = try await CallSteps.step("WebKit's snapshot") {
+            try await w.takeSnapshot(configuration: WKSnapshotConfiguration())
+        }
         guard let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
             let png = rep.representation(using: .png, properties: [:])
         else { throw SafariBrowser.Failure.failed("The page couldn't be drawn.") }

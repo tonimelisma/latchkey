@@ -37,13 +37,16 @@ struct Activity: Identifiable, Sendable, Codable {
     /// ever shown to Claude (FR-663). Sealed with the content; nil for actions and for events
     /// recorded before 2026-11-03, which are never shown to Claude.
     var inSystemLog: Bool?
+    /// For an action, the steps it took with their times (spec 005 FR-492); nil when it recorded
+    /// none, and for entries from before. Sealed with the content.
+    var steps: [CallSteps.Step]?
 
     var beforeCheck: Bool { seq == 0 }
 
-    /// The sealed content: everything but the fields kept beside it. `client` and `inSystemLog`
-    /// are optional, so content sealed before they existed opens as before.
+    /// The sealed content: everything but the fields kept beside it. `client`, `inSystemLog` and
+    /// `steps` are optional, so content sealed before they existed opens as before.
     enum CodingKeys: String, CodingKey {
-        case id, at, tool, arguments, result, isError, durationMS, client, inSystemLog
+        case id, at, tool, arguments, result, isError, durationMS, client, inSystemLog, steps
     }
 
     /// One of the app's own events (FR-633); `systemLog` as given to `EventLog.record`.
