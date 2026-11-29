@@ -54,6 +54,7 @@ func (e *env) do(tool tools.Tool, args tools.Args) string {
 
 var jobRE = regexp.MustCompile(`job (j[a-z2-7]+)`)
 
+// Validates: FR-1030, FR-1033
 func TestRunAndFinish(t *testing.T) {
 	e := setup(t)
 	out := e.do(e.run, tools.Args{"command": `printf '\033[31mred\033[0m\n'; echo "tmp=$TMPDIR"; echo "scratch=$LATCHKEY_SCRATCH"; pwd; exit 3`})
@@ -76,6 +77,7 @@ func TestRunAndFinish(t *testing.T) {
 	assert.Contains(t, out, "Give a command.")
 }
 
+// Validates: FR-1030
 func TestJobsKeepRunningAndTakeInput(t *testing.T) {
 	e := setup(t)
 	out := e.do(e.run, tools.Args{"command": `echo started; read -r answer; echo "you said $answer"; sleep 30`, "wait": 1})
@@ -101,6 +103,7 @@ func TestJobsKeepRunningAndTakeInput(t *testing.T) {
 	assert.Contains(t, out, `No job "jnope"`)
 }
 
+// Validates: FR-1030
 func TestCheckWaitsForTheEnd(t *testing.T) {
 	e := setup(t)
 	out := e.do(e.run, tools.Args{"command": "sleep 2; echo done", "wait": 1})
@@ -112,6 +115,7 @@ func TestCheckWaitsForTheEnd(t *testing.T) {
 	assert.Contains(t, out, "(Exit status 0.")
 }
 
+// Validates: FR-1032
 func TestKeptLeftoversHaveALease(t *testing.T) {
 	e := setup(t)
 	out := e.do(e.run, tools.Args{"command": "echo hi", "keep_minutes": 5})
@@ -122,8 +126,43 @@ func TestKeptLeftoversHaveALease(t *testing.T) {
 	assert.Empty(t, e.sh.Footer(), "turning Shell off removes kept leftovers too")
 }
 
+// A command runs in bash as a login shell, in a terminal, so programs that ask questions behave
+// as in a terminal (spec 004 FR-304's rule on the server).
+// Validates: FR-1030
+func TestCommandsRunInALoginShellInATerminal(t *testing.T) {
+	e := setup(t)
+	out := e.do(e.run, tools.Args{"command": `shopt -q login_shell && echo login; [ -t 0 ] && [ -t 1 ] && echo terminal`})
+	assert.Contains(t, out, "login\n")
+	assert.Contains(t, out, "terminal\n")
+}
+
+// At most 32 commands run at once, however many calls arrive together; the next is refused with
+// what to do (spec 004 FR-312's rule on the server).
+// Validates: FR-1030
+func TestAtMost32CommandsRunAtOnce(t *testing.T) {
+	e := setup(t)
+	// Each call returns as soon as its command has started: its context ends at once.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	results := make(chan string, 40)
+	for range 40 {
+		go func() { results <- text(e.run.Run(ctx, tools.Args{"command": "sleep 60"})) }()
+	}
+	refused := 0
+	for range 40 {
+		if strings.Contains(<-results, "32 commands are running, the most at once; wait for one to finish or stop one") {
+			refused++
+		}
+	}
+	assert.Equal(t, 8, refused, "32 started, the other 8 refused")
+	e.sh.StopAll("test")
+	out := e.do(e.run, tools.Args{"command": "echo room again"})
+	assert.Contains(t, out, "room again\n")
+}
+
 // With Shell switched off, no command starts, whatever a call read before (security review,
 // 2026-10-31).
+// Validates: FR-1034
 func TestSwitchedOffRefusesCommands(t *testing.T) {
 	e := setup(t)
 	e.sh.SetEnabled(false, "the server's owner turned Shell off")
@@ -138,6 +177,7 @@ func TestSwitchedOffRefusesCommands(t *testing.T) {
 // sudo never waits for a password: the wrapper runs it with -n, and the answer says how the
 // owner can allow it (FR-1031). -k makes sudo ignore cached credentials, so a password is always
 // needed here; nothing runs as root.
+// Validates: FR-1031
 func TestSudoAnswersAtOnce(t *testing.T) {
 	if _, err := os.Stat("/usr/bin/sudo"); err != nil {
 		t.Skip("no sudo here")
@@ -155,6 +195,3 @@ func TestSudoAnswersAtOnce(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(wrapper), "-n \"$@\"")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1031

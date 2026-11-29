@@ -92,6 +92,7 @@ func (c *check) asOwner(command string) (string, error) {
 	return docker(c.ctx, "exec", "-u", "sam", "-e", "HOME=/home/sam", "-w", "/home/sam", c.container, "bash", "-lc", command) // a login shell, as an SSH session
 }
 
+// Validates: FR-1021, FR-1026, FR-1028, SC-1003
 func (c *check) run() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	c.defer_(cancel)
@@ -467,6 +468,7 @@ func (c *check) checkTools() error {
 
 func indent(s string) string { return "    " + strings.ReplaceAll(s, "\n", "\n    ") }
 
+// Validates: SC-1005, SC-1006
 func (c *check) checkShellAndFiles() error {
 	step("shell on the server: as the owner, sudo where allowed, the state line")
 	text, isErr, err := c.call("shell_run", map[string]any{"machine": "homeserver", "command": "id -un; sudo id -u; uname -s"})
@@ -528,6 +530,7 @@ func (c *check) checkShellAndFiles() error {
 	return nil
 }
 
+// Validates: FR-1025, FR-1050
 func (c *check) checkSettings() error {
 	step("turning Shell off on the server: Claude no longer sees it there")
 	if out, err := c.asOwner("latchkey shell off"); err != nil {

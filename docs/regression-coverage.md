@@ -344,3 +344,9 @@ Issues in the sandbox's own scripts and checks are listed in `docs/research/2026
 | `browser_focus_lead` | test + the requester's conditions | macos/Tests/RegressionRealInputTests.swift › aClickComesAfterThePageHasHadTheFocusForAWhile | A sign-in page refused every real click as "too soon": the page had been focused only tens of milliseconds (spec 005 FR-483a); the real page while locked is the maintainer's to run |
 | `own_sign_in_names_safari_way` | test | macos/Tests/OwnSessionsTests.swift › theAnswerSaysLatchkeySignsInItself | A page on a site Latchkey signs in to itself opened signed out while unlocked, and the first answer named only logins_fill, not sign_in_again into Safari (spec 013 FR-1355) |
 | `keyvault_no_built_in_ids` | test | relay/internal/keyvault/keyvault_test.go › TestCredentialNamesTheMissingVariable, TestGetNamesTheMissingVault, TestGetSignsInWithTheEnvironment | The Key Vault tenant, apps and vault names were built into the code; they come from the environment now, and a missing one must stop with its name, not fall back to one installation's values (issue #78) |
+
+## Found while tracing requirements to tests (issue #75, 2026-11-28)
+
+| Case | Covered by | Test | Why |
+|---|---|---|---|
+| `linux_shell_limit_raced` | test | linux/internal/shell/shell_test.go › TestAtMost32CommandsRunAtOnce | Forty shell_run calls arriving together all started on a server (spec 010 FR-1030, spec 004 FR-312's limit of 32): the running count was read under the lock, and the new job added under it again only after the command started. A start now reserves its place under the same lock |

@@ -25,6 +25,7 @@ func TestPathsFollowXDG(t *testing.T) {
 	assert.Contains(t, p.Own(), config.ServiceFile)
 }
 
+// Validates: FR-1024
 func TestSettingsRoundTrip(t *testing.T) {
 	home := t.TempDir()
 	p := config.PathsFor(home, "", "", "")
@@ -55,6 +56,3 @@ func TestSettingsRoundTrip(t *testing.T) {
 	entries, _ := os.ReadDir(filepath.Dir(p.Settings))
 	assert.Len(t, entries, 1, "no temporary files left")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1024

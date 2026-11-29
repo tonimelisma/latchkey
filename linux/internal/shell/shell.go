@@ -47,6 +47,7 @@ type Shell struct {
 	jobs     map[string]*job
 	quit     chan struct{}
 	disabled string // why commands are refused (Shell off or paused); "" while they may start
+	starting int    // commands past the limit check and not yet in jobs: they count toward it
 }
 
 // SetEnabled lets commands start, or refuses them from now on with the reason, under the same
@@ -219,16 +220,28 @@ func (s *Shell) start(command, folder string, keep time.Duration) (*job, error) 
 		s.mu.Unlock()
 		return nil, errors.New(why)
 	}
-	running := 0
+	// Counted and reserved under one lock: calls arriving together all saw room and started 40
+	// commands (a test, 2026-11-28).
+	running := s.starting
 	for _, j := range s.jobs {
 		if j.finished.IsZero() {
 			running++
 		}
 	}
-	s.mu.Unlock()
 	if running >= maxRunning {
+		s.mu.Unlock()
 		return nil, fmt.Errorf("%d commands are running, the most at once; wait for one to finish or stop one", maxRunning)
 	}
+	s.starting++
+	s.mu.Unlock()
+	added := false
+	defer func() {
+		if !added {
+			s.mu.Lock()
+			s.starting--
+			s.mu.Unlock()
+		}
+	}()
 	dir := s.paths.Home
 	if f := strings.TrimSpace(folder); f != "" {
 		switch {
@@ -278,6 +291,8 @@ func (s *Shell) start(command, folder string, keep time.Duration) (*job, error) 
 	j.cmd, j.pty = cmd, f
 	s.mu.Lock()
 	s.jobs[id] = j
+	s.starting--
+	added = true
 	turnedOff := s.disabled // turned off while it was starting: StopAll may have missed it
 	s.mu.Unlock()
 	go s.follow(j)

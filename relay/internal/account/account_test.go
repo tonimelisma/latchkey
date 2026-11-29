@@ -328,7 +328,7 @@ func (b *browser) pairCode(name string) string {
 	return loc.Query().Get("code")
 }
 
-// Validates: FR-050
+// Validates: FR-050, FR-1001, FR-1012
 func TestPairing(t *testing.T) {
 	e := setup(t)
 	b := e.browser()
@@ -1219,4 +1219,4 @@ func TestAccountPageAddToClaude(t *testing.T) {
 }
 
 // The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-082, FR-1001, FR-1012, FR-1602
+// Validates: FR-082, FR-1602

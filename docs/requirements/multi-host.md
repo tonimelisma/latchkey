@@ -63,26 +63,26 @@ and pairing a second Mac replaces the first (spec 001 FR-053).
   server's hostname), which the Owner can change on that machine (decided 2026-10-31). Two
   machines on one account shall never share a name. [verified]
 - **FR-1003** One connector address shall reach every machine on the account (decided
-  2026-10-31). unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  2026-10-31). [verified]
 - **FR-1004** A tool shall appear to Claude while at least one paired machine offers it. A tool
   that works on more than one kind of machine (Shell, Files) shall appear once, not once per
-  machine, and Claude shall say which machine a call is for. unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  machine, and Claude shall say which machine a call is for. [verified]
 - **FR-1005** When Claude calls a tool without naming a machine and exactly one online machine
   offers it, that machine shall run it. Otherwise the relay shall answer at once with the
-  machines that offer the tool, each with whether it is online (decided 2026-10-31). unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  machines that offer the tool, each with whether it is online (decided 2026-10-31). [verified]
 - **FR-1006** Claude shall be able to list the Owner's machines: name, kind (Mac or Linux),
   the Latchkey and operating system versions it last reported (decided 2026-11-04), online or
-  last seen, and the tools each offers. unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  last seen, and the tools each offers. [verified]
 - **FR-1007** When Claude names a machine that has the tool turned off, or that doesn't offer it,
   the answer shall be as if the tool didn't exist on that machine; the machine shall not be named
-  among those offering it (Constitution III, per machine). unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  among those offering it (Constitution III, per machine). [verified]
 - **FR-1008** When a named machine is offline, the answer shall come at once, name the machine,
   and say since when and why if known (as spec 001's offline answers). The other machines shall
-  be unaffected. unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  be unaffected. [verified]
 - **FR-1009** The state line added to every answer (spec 001 FR-065) shall name the machine that
-  answered. unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  answered. [verified]
 - **FR-1010** Every audit record and activity entry shall name the machine (spec 001 FR-630 to
-  FR-637). unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  FR-637). [verified]
 - **FR-1011** The Owner shall be able to see their paired machines and remove one, on the machine
   itself and on the relay's account page, for a lost, stolen, or wiped machine (decided
   2026-10-31); removing only takes access away. [verified]
@@ -92,9 +92,9 @@ and pairing a second Mac replaces the first (spec 001 FR-053).
 ### Linux server: running and pairing
 
 - **FR-1020** Latchkey shall run on 64-bit Linux with systemd, Intel and Arm, with no screen or
-  desktop; it shall be tested on Ubuntu and Debian (decided 2026-10-31). unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  desktop; it shall be tested on Ubuntu and Debian (decided 2026-10-31). unverified: live-only: needs the tests run on an Arm (arm64) Linux server; CI runs them on Ubuntu (amd64, the linux job) and on Debian (amd64, linuxcheck); the arm64 program is built for each release but never run by a test
 - **FR-1021** Latchkey shall run as the Owner's own account on the server, start when the server
-  starts, and keep running with nobody logged in (decided 2026-10-31). unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  starts, and keep running with nobody logged in (decided 2026-10-31). [verified]
 - **FR-1022** When the Owner runs setup on the server, it shall show a link and a short code; the
   Owner approves it in a browser on any device, signed in to the relay, on a page that names the
   server; the code shall expire after a short time and work once (decided 2026-10-31). The code
@@ -102,29 +102,29 @@ and pairing a second Mac replaces the first (spec 001 FR-053).
   asked and that the machine chose its name, so a code someone else sent can't be approved with
   one click (security review, 2026-10-31). [verified]
 - **FR-1023** The server shall only connect out to the relay, never accept connections
-  (Constitution I). unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  (Constitution I). [verified]
 - **FR-1024** The Owner shall turn Shell and Files on and off on the server itself, with a command
   and its settings file; the relay shall never be able to turn anything on (decided 2026-10-31).
   Shell has Off and On; Files has Off, Read only, and Read & write. A newly paired server starts
   with Shell On and Files Read & write, as the Mac (spec 003 FR-209, spec 004 FR-308), with no
   question at setup (decided 2026-10-31). [verified]
 - **FR-1025** The Owner shall be able to pause all of Claude's access on the server with a command,
-  as the Mac's Pause (spec 001 FR-602 to FR-604). unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  as the Mac's Pause (spec 001 FR-602 to FR-604). [verified]
 - **FR-1026** Latchkey shall be installed on a server with one command that downloads a signed
   release. It shall check for a new release daily, check its signature, update itself, and go
-  back to the previous version when the new one doesn't connect to the relay (decided 2026-10-31). unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  back to the previous version when the new one doesn't connect to the relay (decided 2026-10-31). [verified]
 - **FR-1027** The Owner shall be able to uninstall Latchkey from a server with one command that
   removes its service, program, settings, and data, and unpairs the server (Constitution IV). [verified]
 - **FR-1028** After installing, the `latchkey` command shall be on the Owner's path in a new login
-  shell (found missing by the end-to-end check, 2026-11-01). unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  shell (found missing by the end-to-end check, 2026-11-01). [verified]
 - **FR-1029** A release's signature shall cover its version and processor type as well as its
-  contents, so an older release can't be offered as a newer one (security review, 2026-10-31). unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  contents, so an older release can't be offered as a newer one (security review, 2026-10-31). [verified]
 
 ### Linux server: Shell
 
 - **FR-1030** While Shell is On, Claude shall run commands on the server as in spec 004 FR-301 to
   FR-305 and FR-309 to FR-312: in the Owner's login shell, in a chosen folder, in a terminal, with
-  jobs that keep running, input, stop, and a limit of 32 at once. unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  jobs that keep running, input, stop, and a limit of 32 at once. [verified]
 - **FR-1031** Commands may use sudo (decided 2026-10-31; spec 004 FR-306 stays for the Mac). When
   sudo would ask for a password, the command shall not wait: Claude gets at once an answer saying
   sudo needs a password on this server and that the Owner can allow it without one (decided
@@ -135,25 +135,25 @@ and pairing a second Mac replaces the first (spec 001 FR-053).
   them for a time. This includes what a command started with sudo. There is no write fence on a
   server (decided 2026-10-31: a fence blocks sudo); spec 004 FR-317 to FR-320, FR-325, FR-328 to
   FR-330 are for the Mac only. [verified]
-- **FR-1033** A removed scratch folder shall be deleted, not kept in a trash (as FR-1042). unverified: no test cites it yet (migrated from spec 010 without one; #75)
+- **FR-1033** A removed scratch folder shall be deleted, not kept in a trash (as FR-1042). [verified]
 - **FR-1034** When Shell is turned off or access paused, no command shall start afterwards, even
-  one whose call arrived just before (security review, 2026-10-31). unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  one whose call arrived just before (security review, 2026-10-31). [verified]
 
 ### Linux server: Files
 
 - **FR-1040** While Files is Read only or Read & write, Claude shall search files by name and
   content, list a folder, see a file's details, and read a file: text, the text of PDFs and
-  documents, and images as images (as spec 003 FR-211). unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  documents, and images as images (as spec 003 FR-211). [verified]
 - **FR-1041** While Files is Read & write, Claude shall create and change text files, edit a
   passage, create folders, and move, rename, copy, and delete files and folders (as spec 003
-  FR-202, FR-204). unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  FR-202, FR-204). [verified]
 - **FR-1042** Deleting on a server shall delete for good (decided 2026-10-31; spec 003 FR-213 stays
   for the Mac). The tool's description and answer shall say so. [verified]
 - **FR-1043** Files shall reach every file the Owner's account can open; Files itself never uses
   sudo. Latchkey's own files can be read but never changed, moved, or deleted (as spec 003 FR-215,
   FR-210). [verified]
 - **FR-1044** File contents shall be marked as content, not instructions, and results shall stay
-  within Claude's result size (as spec 003 FR-216, FR-217). unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  within Claude's result size (as spec 003 FR-216, FR-217). [verified]
 
 ### Linux server: activity
 
@@ -161,7 +161,7 @@ and pairing a second Mac replaces the first (spec 001 FR-053).
   the server, readable by the Owner with a command, and in the relay's audit trail; there are no
   notifications (decided 2026-10-31). The server's log shall be compared with the relay's as the
   Mac's is (spec 001 FR-630 to FR-637). Since 2026-11-15 the log is in daily files with
-  arguments and results in full (FR-1057). unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  arguments and results in full (FR-1057). [verified]
 - **FR-1051** The activity log shall be readable only by the Owner's account. [verified]
 
 ### Linux server: full traces in daily files (decided 2026-11-15; spec 001 FR-680 to FR-686)
@@ -193,7 +193,7 @@ working (spec 001 FR-662 to FR-665); a server Claude can't diagnose is the same 
   newest lines, newest last, 200 unless Claude asks for another number up to 1000, optionally of
   one kind of event only; each line with the time in the server's time zone, the kind, whether it
   was an error, and the text; the version that answered; and the oldest lines left out, saying
-  how many, when they wouldn't fit in one answer. unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  how many, when they wouldn't fit in one answer. [verified]
 - **FR-1055** When the activity log can't be read, the tool shall return this run's lines from
   memory instead and say so (as spec 001 FR-665). [verified]
 - **FR-1056** The server shall record, as such events, its start and stop, each connection and
@@ -210,12 +210,12 @@ working (spec 001 FR-662 to FR-665); a server Claude can't diagnose is the same 
 - **SC-1002** With the server off, a call for it answers "offline" within a second, and a call
   for the Mac still works (test suite). [verified]
 - **SC-1003** A server paired over SSH with no browser on it; after a reboot it is online again
-  with nobody logged in. unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  with nobody logged in. [verified]
 - **SC-1004** With Shell off on the server, Claude's machine list doesn't show Shell for it, and a
   call naming it is answered as if the tool didn't exist there (test suite). [verified]
 - **SC-1005** A command that starts a background process with sudo leaves nothing running once
-  it finishes (test suite). unverified: no test cites it yet (migrated from spec 010 without one; #75)
-- **SC-1006** Claude looks at a photo stored on the server. unverified: no test cites it yet (migrated from spec 010 without one; #75)
+  it finishes (test suite). [verified]
+- **SC-1006** Claude looks at a photo stored on the server. [verified]
 
 ## Edge cases
 

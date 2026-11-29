@@ -31,7 +31,7 @@ func linux(name string) store.Device {
 	return store.Device{ID: "dev_" + name, Name: name, Kind: store.KindLinux}
 }
 
-// Validates: FR-010, FR-065a
+// Validates: FR-010, FR-065a, FR-1008
 func TestOfflineText(t *testing.T) {
 	threeHoursAgo := now.Add(-3 * time.Hour)
 	m := mac("Sam's MacBook Pro")

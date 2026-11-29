@@ -82,6 +82,7 @@ func TestNewer(t *testing.T) {
 	assert.False(t, update.Newer("0.1.1", "0.1.2"))
 }
 
+// Validates: FR-1026
 func TestUpdateInstallsASignedNewerRelease(t *testing.T) {
 	u, g, priv, program := setup(t, "0.1.0")
 	g.release("server-v0.1.1", []byte("new program"), priv)
@@ -133,6 +134,7 @@ func TestUpdateReadsBothTagNames(t *testing.T) {
 	assert.Equal(t, "0.1.6", v)
 }
 
+// Validates: FR-1026
 func TestUpdateRefusesABadSignature(t *testing.T) {
 	u, g, _, program := setup(t, "0.1.0")
 	_, otherKey, _ := ed25519.GenerateKey(rand.Reader)
@@ -145,6 +147,7 @@ func TestUpdateRefusesABadSignature(t *testing.T) {
 
 // An old signed program relabeled with a newer release's tag is refused: the signature covers the
 // version (security review, 2026-10-31).
+// Validates: FR-1029
 func TestUpdateRefusesARelabeledOldRelease(t *testing.T) {
 	u, g, priv, program := setup(t, "0.1.5")
 	g.releaseSignedAs("server-v0.2.0", "0.1.0", []byte("old vulnerable program"), priv)
@@ -154,6 +157,22 @@ func TestUpdateRefusesARelabeledOldRelease(t *testing.T) {
 	assert.Equal(t, "old program", string(data))
 }
 
+// The signature covers the processor type as well: a release signed for the other architecture
+// doesn't verify as this one's, even with the same version and contents (security review,
+// 2026-10-31).
+// Validates: FR-1029
+func TestASignatureCoversTheProcessorType(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	body := []byte("a program")
+	sig := []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(priv, update.Signed("arm64", "0.2.0", body))))
+	require.NoError(t, update.Verify(pub, "arm64", "0.2.0", body, sig))
+	require.Error(t, update.Verify(pub, "amd64", "0.2.0", body, sig), "another processor's release")
+	require.Error(t, update.Verify(pub, "arm64", "0.2.1", body, sig), "another version")
+	require.Error(t, update.Verify(pub, "arm64", "0.2.0", []byte("another program"), sig), "other contents")
+}
+
+// Validates: FR-1026
 func TestRollBackAfterThreeUnconfirmedStarts(t *testing.T) {
 	u, g, priv, program := setup(t, "0.1.0")
 	g.release("server-v0.1.1", []byte("broken program"), priv)

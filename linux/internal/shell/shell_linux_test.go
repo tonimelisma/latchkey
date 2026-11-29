@@ -35,6 +35,7 @@ func running(marker string) bool {
 
 // A command's leftovers are stopped when it finishes, however they left: in the background, a
 // new session, a double fork, nohup (FR-1032).
+// Validates: FR-1032
 func TestLeftoversAreStopped(t *testing.T) {
 	needGroups(t)
 	e := setup(t)
@@ -51,6 +52,7 @@ func TestLeftoversAreStopped(t *testing.T) {
 
 // Even what a command started with sudo, running as root, is stopped (FR-1032; the test user has
 // passwordless sudo in the container).
+// Validates: FR-1032, SC-1005
 func TestSudoLeftoversAreStopped(t *testing.T) {
 	needGroups(t)
 	if u, _ := user.Current(); u == nil || u.Uid == "0" {
@@ -64,6 +66,7 @@ func TestSudoLeftoversAreStopped(t *testing.T) {
 }
 
 // A command keeping its leftovers keeps them until the lease ends or Shell stops them.
+// Validates: FR-1032
 func TestKeptLeftoversRunUntilStopped(t *testing.T) {
 	needGroups(t)
 	e := setup(t)
@@ -77,6 +80,7 @@ func TestKeptLeftoversRunUntilStopped(t *testing.T) {
 
 // A sudo reached by its full path, which asks for a password at the terminal, is stopped at once
 // with the hint (FR-1031). The container's second user needs a password for sudo.
+// Validates: FR-1031
 func TestSudoPromptIsStopped(t *testing.T) {
 	if os.Getenv("LATCHKEY_TEST_SUDO_PROMPT") != "1" {
 		t.Skip("needs a user whose sudo asks for a password: run with make test-linux")
@@ -88,6 +92,3 @@ func TestSudoPromptIsStopped(t *testing.T) {
 	assert.Contains(t, out, shell.SudoHint)
 	assert.Contains(t, out, "Stopped (sudo asked for a password)")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1031, FR-1032

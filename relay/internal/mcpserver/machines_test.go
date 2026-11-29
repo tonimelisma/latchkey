@@ -37,6 +37,7 @@ func props(t *testing.T, tool *mcp.Tool) map[string]any {
 	return p
 }
 
+// Validates: FR-1004
 func TestMergedToolsOneKind(t *testing.T) {
 	macShell := shellTool("Runs a command on the Mac (zsh).", map[string]any{
 		"command": map[string]any{"type": "string", "description": "The command line"},
@@ -65,6 +66,7 @@ func TestMergedToolsOneKind(t *testing.T) {
 
 // decided 2026-10-31: one tool, with a part per kind of machine and the options only one kind has
 // marked as such (plan D2).
+// Validates: FR-1004
 func TestMergedToolsPerKindNotes(t *testing.T) {
 	macShell := shellTool("Runs a command in zsh, never as administrator.", map[string]any{
 		"command": map[string]any{"type": "string", "description": "The command line"},
@@ -134,6 +136,7 @@ func TestTakeMachine(t *testing.T) {
 	assert.Nil(t, rest)
 }
 
+// Validates: FR-1005, FR-1007
 func TestChooseMachine(t *testing.T) {
 	shell := &mcp.Tool{Name: "shell_run"}
 	notes := &mcp.Tool{Name: "notes_find"}
@@ -180,6 +183,7 @@ func TestChooseMachine(t *testing.T) {
 	assert.Equal(t, "No machine offers shell_run.", refusal)
 }
 
+// Validates: FR-1006
 func TestMachinesResult(t *testing.T) {
 	up := int64(3 * 24 * 3600)
 	ms := []machine{

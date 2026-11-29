@@ -65,6 +65,7 @@ func (e *env) write(rel, content string) string {
 	return p
 }
 
+// Validates: FR-1040, FR-1041
 func TestLevels(t *testing.T) {
 	names := func(level string) []string {
 		var out []string
@@ -78,6 +79,7 @@ func TestLevels(t *testing.T) {
 	assert.ElementsMatch(t, []string{"files_find", "files_read", "files_change"}, names(config.FilesWrite))
 }
 
+// Validates: FR-1040
 func TestFindListsAndSearches(t *testing.T) {
 	e := setup(t, config.FilesRead)
 	e.write("notes/backup.log", "backup finished OK")
@@ -111,6 +113,7 @@ func TestFindListsAndSearches(t *testing.T) {
 	assert.Contains(t, text, "doesn't exist")
 }
 
+// Validates: FR-1040, FR-1044
 func TestReadText(t *testing.T) {
 	e := setup(t, config.FilesRead)
 	e.write("a.txt", "hello\nworld")
@@ -136,6 +139,7 @@ func TestReadText(t *testing.T) {
 	assert.Contains(t, text, "binary file")
 }
 
+// Validates: FR-1040
 func TestReadDocuments(t *testing.T) {
 	e := setup(t, config.FilesRead)
 	var buf bytes.Buffer
@@ -182,6 +186,7 @@ func minimalPDF(text string) []byte {
 	return b.Bytes()
 }
 
+// Validates: FR-1040, SC-1006
 func TestReadImageScalesLargePictures(t *testing.T) {
 	e := setup(t, config.FilesRead)
 	write := func(name string, w, h int) {
@@ -215,6 +220,7 @@ func TestReadImageScalesLargePictures(t *testing.T) {
 	assert.InDelta(t, 4.0/3.0, float64(cfg.Width)/float64(cfg.Height), 0.01, "proportions kept")
 }
 
+// Validates: FR-1041, FR-1042
 func TestChange(t *testing.T) {
 	e := setup(t, config.FilesWrite)
 	text, isErr := e.call("files_change", tools.Args{"action": "write", "path": "drafts/a.txt", "text": "one"})
@@ -251,6 +257,7 @@ func TestChange(t *testing.T) {
 }
 
 // Latchkey's own files are readable but never changed, however they're spelled (FR-1043).
+// Validates: FR-1043
 func TestOwnFilesAreNotChanged(t *testing.T) {
 	e := setup(t, config.FilesWrite)
 	require.NoError(t, config.Save(e.paths, config.Defaults()))
@@ -285,6 +292,3 @@ func TestOwnFilesAreNotChanged(t *testing.T) {
 	assert.True(t, isErr)
 	assert.Contains(t, text, "Latchkey's own files")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1042, FR-1043

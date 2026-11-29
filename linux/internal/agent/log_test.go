@@ -27,6 +27,7 @@ import (
 
 // The public words name the kind of failure, never the relay's address, its IP, or a file
 // (FR-1053, FR-1056); they are never built from an error's message.
+// Validates: FR-1053, FR-1056
 func TestDescribeKeepsPrivateDetailsOut(t *testing.T) {
 	cases := map[string]error{
 		"the relay closed the connection (4002)":  closeError{4002, "replaced by relay.example.net"},
@@ -53,6 +54,7 @@ func (oddError) Error() string {
 
 // An unrecognized error yields only a fixed phrase naming its type, never its message
 // (security review 2026-11-04).
+// Validates: FR-1053, FR-1056
 func TestUnrecognizedErrorsNameOnlyTheirType(t *testing.T) {
 	err := fmt.Errorf("failed to WebSocket dial: %w", oddError{})
 	assert.Equal(t, "an unexpected error (agent.oddError)", describe(err))
@@ -62,6 +64,7 @@ func TestUnrecognizedErrorsNameOnlyTheirType(t *testing.T) {
 	assert.Equal(t, "an unexpected error (*errors.errorString)", DescribeUpdate(fmt.Errorf("couldn't keep the current version: %w", plain)))
 }
 
+// Validates: FR-1056
 func TestDescribeUpdate(t *testing.T) {
 	assert.Equal(t, "GitHub didn't answer in time", DescribeUpdate(fmt.Errorf("get: %w", context.DeadlineExceeded)))
 	assert.Equal(t, "GitHub's name couldn't be looked up", DescribeUpdate(&net.OpError{Op: "dial", Err: &net.DNSError{Name: "api.github.com"}}))
@@ -70,6 +73,7 @@ func TestDescribeUpdate(t *testing.T) {
 	assert.Equal(t, "the disk is full", DescribeUpdate(&os.PathError{Op: "write", Path: "/x", Err: syscall.ENOSPC}))
 }
 
+// Validates: FR-1056
 func TestNotConnectingNamesTheStep(t *testing.T) {
 	assert.Equal(t, "Not connecting: this server isn't paired yet (latchkey install pairs it)", notConnecting(stepSettings, ErrNotPaired))
 	assert.Equal(t, "Not connecting: the settings couldn't be read", notConnecting(stepSettings, errors.New("open /home/sam/.config/latchkey/settings.json: denied")))
@@ -77,6 +81,7 @@ func TestNotConnectingNamesTheStep(t *testing.T) {
 }
 
 // latchkey_log is offered whatever Shell and Files are (FR-1052).
+// Validates: FR-1052
 func TestTheLogToolIsAlwaysOffered(t *testing.T) {
 	home := t.TempDir()
 	p := config.PathsFor(home, "", "", "")
@@ -92,6 +97,7 @@ func TestTheLogToolIsAlwaysOffered(t *testing.T) {
 
 // A call's line keeps the arguments as they came and the content exactly as sent to the relay,
 // images and all (FR-1057): nothing cut, nothing summarized.
+// Validates: FR-1057
 func TestACallIsLoggedWhole(t *testing.T) {
 	big := strings.Repeat("z", 1<<20)
 	res := tools.Result{Content: []tools.Content{
@@ -112,6 +118,3 @@ func TestACallIsLoggedWhole(t *testing.T) {
 	assert.True(t, e.IsError)
 	assert.Equal(t, int64(1500), e.DurationMS)
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1052, FR-1053, FR-1056, FR-1057

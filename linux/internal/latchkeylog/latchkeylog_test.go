@@ -36,6 +36,7 @@ func setup(t *testing.T) (*activity.Log, activity.Files) {
 	return log, files
 }
 
+// Validates: FR-1053, FR-1054
 func TestAnswer(t *testing.T) {
 	log, files := setup(t)
 	at := time.Date(2026, 11, 3, 22, 2, 9, 0, time.UTC)
@@ -66,6 +67,7 @@ func TestAnswer(t *testing.T) {
 }
 
 // The single file of earlier versions is still read, before the daily files (FR-1058).
+// Validates: FR-1058
 func TestReadsTheOldFileToo(t *testing.T) {
 	log, files := setup(t)
 	require.NoError(t, os.WriteFile(files.Old, []byte(
@@ -85,6 +87,7 @@ func TestEmpty(t *testing.T) {
 	assert.Equal(t, "Latchkey's log on this server has no lines yet.", text(t, r))
 }
 
+// Validates: FR-1054
 func TestBadArguments(t *testing.T) {
 	log, files := setup(t)
 	tool := latchkeylog.New(log, files, "0.1.1", zone)
@@ -101,6 +104,7 @@ func TestBadArguments(t *testing.T) {
 	assert.Equal(t, "category must be one of: app, connection, pairing, settings, pause, update, audit.", text(t, r))
 }
 
+// Validates: FR-1053, FR-1055
 func TestFromMemoryWhenTheLogCantBeRead(t *testing.T) {
 	log, files := setup(t)
 	log.Event("app", "Latchkey %s started", "0.1.1")
@@ -116,6 +120,7 @@ func TestFromMemoryWhenTheLogCantBeRead(t *testing.T) {
 	assert.NotContains(t, got, files.Dir, "the reason names no file (FR-1053)")
 }
 
+// Validates: FR-1054
 func TestLongAnswersLeaveOutTheOldest(t *testing.T) {
 	log, files := setup(t)
 	for i := range 1000 {
@@ -134,6 +139,20 @@ func TestLongAnswersLeaveOutTheOldest(t *testing.T) {
 	assert.NotContains(t, got, "line 0000 ")
 }
 
+// Without lines, the answer is the newest 200 (FR-1054).
+// Validates: FR-1054
+func TestTwoHundredLinesByDefault(t *testing.T) {
+	log, files := setup(t)
+	for i := range 250 {
+		log.Event("app", "line %03d", i)
+	}
+	got := text(t, latchkeylog.New(log, files, "0.1.1", zone).Run(context.Background(), tools.Args{}))
+	assert.Contains(t, got, "the newest 200 lines, newest last")
+	assert.Contains(t, got, "line 050")
+	assert.NotContains(t, got, "line 049")
+	assert.True(t, strings.HasSuffix(got, "app: line 249"), "newest last")
+}
+
 func TestZoneName(t *testing.T) {
 	la := time.FixedZone("America/Los_Angeles", -7*3600)
 	assert.Equal(t, "America/Los_Angeles", latchkeylog.ZoneName(la, "", ""))
@@ -141,6 +160,3 @@ func TestZoneName(t *testing.T) {
 	assert.Equal(t, "Etc/UTC", latchkeylog.ZoneName(time.Local, "", "/usr/share/zoneinfo/Etc/UTC"), "then /etc/localtime's target")
 	assert.NotEmpty(t, latchkeylog.ZoneName(time.Local, "", ""), "else the abbreviation")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1053, FR-1058

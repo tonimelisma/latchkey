@@ -71,6 +71,7 @@ func TestUsers(t *testing.T) {
 	require.ErrorIs(t, err, store.ErrNotFound)
 }
 
+// Validates: FR-1001
 func TestDevices(t *testing.T) {
 	ctx := context.Background()
 	s := open(t)
@@ -134,6 +135,7 @@ func TestRevokeDeletesPublicKey(t *testing.T) {
 
 // Names are unique among an account's paired machines, without regard to case; a revoked
 // machine's name is free again, and another account's names don't count (spec 010 FR-1002).
+// Validates: FR-1002
 func TestMachineNamesStayUnique(t *testing.T) {
 	ctx := context.Background()
 	s := open(t)
@@ -307,6 +309,3 @@ func TestAuditLog(t *testing.T) {
 	assert.Equal(t, store.OutcomeOffline, entries[0].Outcome)
 	assert.Equal(t, old.Duration, entries[1].Duration)
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1001, FR-1002

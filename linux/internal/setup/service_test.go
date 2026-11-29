@@ -14,6 +14,7 @@ import (
 
 // Uninstalling removes the activity log, the daily files and the old single file alike (FR-1027;
 // trace-files.md: uninstalling is one of the only removals).
+// Validates: FR-1027
 func TestUninstallRemovesTheActivityLog(t *testing.T) {
 	home := t.TempDir()
 	p := config.PathsFor(home, "", "", "")
@@ -26,6 +27,3 @@ func TestUninstallRemovesTheActivityLog(t *testing.T) {
 	_, err := os.Stat(p.Data)
 	assert.ErrorIs(t, err, os.ErrNotExist)
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1027

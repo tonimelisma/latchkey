@@ -58,7 +58,7 @@ func export(t *testing.T, f activity.Files, from, to string) ([]string, int) {
 
 // The export line every side writes (FR-1059, spec 001 FR-686; trace-files.md "The export line").
 //
-// Validates: FR-686
+// Validates: FR-686, FR-1010, FR-1059
 func TestExportWritesTheSharedLine(t *testing.T) {
 	f := exportFixture(t)
 	got, skipped := export(t, f, "", "")
@@ -95,6 +95,7 @@ func TestExportWritesTheSharedLine(t *testing.T) {
 }
 
 // Both days are included, in UTC; the old file's lines are filtered by their day too.
+// Validates: FR-1059
 func TestExportFromAndTo(t *testing.T) {
 	f := exportFixture(t)
 	ids := func(from, to string) []string {
@@ -126,6 +127,3 @@ func TestExportFromAndTo(t *testing.T) {
 	_, _, err = f.Export(&out, "x", "2026-11-16", "2026-11-15")
 	require.Error(t, err, "from after to")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1059

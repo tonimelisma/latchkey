@@ -44,6 +44,7 @@ func lines(t *testing.T, path string) []map[string]json.RawMessage {
 }
 
 // One file a day, private, every call whole (FR-1057; trace-files.md "Linux server").
+// Validates: FR-1050, FR-1051, FR-1057
 func TestDailyFilesArePrivateAndKeepEverythingWhole(t *testing.T) {
 	f := files(t)
 	log := open(t, f)
@@ -103,6 +104,7 @@ func TestDailyFilesArePrivateAndKeepEverythingWhole(t *testing.T) {
 }
 
 // An entry is filed under the UTC day of its time, whatever the server's zone.
+// Validates: FR-1057
 func TestTheDayIsTheUTCDay(t *testing.T) {
 	f := files(t)
 	log := open(t, f)
@@ -127,6 +129,7 @@ func TestTheDayIsTheUTCDay(t *testing.T) {
 
 // The log of earlier versions: read as version 0, never changed; lines that can't be read are
 // skipped and counted, in either kind of file (FR-1058; trace-files.md "Rules on every side").
+// Validates: FR-1058
 func TestOldFileAndBadLines(t *testing.T) {
 	f := files(t)
 	require.NoError(t, os.MkdirAll(filepath.Dir(f.Old), 0o700))
@@ -180,6 +183,7 @@ func TestOldFileAndBadLines(t *testing.T) {
 
 // A line cut short by a crash costs only that line: the next entry starts on a line of its own
 // (a "\n" first), and nothing before it changes (trace-files.md "Rules on every side").
+// Validates: FR-1057
 func TestACutShortLineNeverRunsIntoTheNext(t *testing.T) {
 	f := files(t)
 	log := open(t, f)
@@ -252,6 +256,7 @@ func TestAFailedWriteIsOnlyAnError(t *testing.T) {
 	assert.Len(t, log.Recent("", 10), 1)
 }
 
+// Validates: FR-1050
 func TestCompareWithTheRelay(t *testing.T) {
 	log := []activity.Entry{{Kind: "call", CallID: "a"}, {Kind: "call", CallID: "b"}, {Kind: "call", CallID: "local-only"}, {Kind: "event"}}
 	relay := []activity.RelayEntry{{CallID: "a", Outcome: "ok"}, {CallID: "b", Outcome: "error"}, {CallID: "never-reached", Outcome: "offline"}, {CallID: "lost", Outcome: "ok"}, {CallID: "running", Outcome: "ok"}, {CallID: ""}}
@@ -260,6 +265,7 @@ func TestCompareWithTheRelay(t *testing.T) {
 	assert.Equal(t, []string{"local-only"}, missingThere)
 }
 
+// Validates: FR-1053, FR-1055
 func TestPublicEventsForClaude(t *testing.T) {
 	f := files(t)
 	require.NoError(t, os.MkdirAll(filepath.Dir(f.Old), 0o700))
@@ -320,6 +326,7 @@ func TestMemoryKeepsTheNewest1000(t *testing.T) {
 // server's first logged call exactly, the relay left that call out, and every audit check named
 // it missing (a Linux server, 2026-11-01 to 2026-11-04). Entries from before the log began count only
 // when the log has them.
+// Validates: FR-1050
 func TestTheLogsFirstCallIsComparedToo(t *testing.T) {
 	start := time.Date(2026, 11, 1, 17, 1, 22, 786_000_000, time.UTC)
 	log := []activity.Entry{{Kind: "call", CallID: "first", At: start}, {Kind: "call", CallID: "later", At: start.Add(time.Hour)}}
@@ -333,6 +340,3 @@ func TestTheLogsFirstCallIsComparedToo(t *testing.T) {
 	assert.Empty(t, missingThere)
 	assert.Empty(t, missingHere, "a call from before the log began isn't this log's to have")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1051, FR-1053, FR-1055, FR-1057, FR-1058

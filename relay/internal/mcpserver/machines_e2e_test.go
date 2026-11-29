@@ -70,6 +70,7 @@ func callWith(t *testing.T, cs *mcp.ClientSession, name string, args map[string]
 
 // A Mac and a Linux server behind one connector, through a real MCP client (spec 010 SC-1001,
 // SC-1002, SC-1004).
+// Validates: FR-1003, FR-1004, FR-1005, FR-1006, FR-1007, FR-1008, FR-1009, SC-1001, SC-1002, SC-1004
 func TestTwoMachinesBehindOneConnector(t *testing.T) {
 	e := setup(t)
 	e.pair()
@@ -144,8 +145,53 @@ func TestTwoMachinesBehindOneConnector(t *testing.T) {
 	assert.True(t, strings.HasPrefix(text, `No machine is called "pi". Your machines: Sam's MacBook Pro (Mac, online), homeserver (Linux, offline`), text)
 }
 
+// Every audit record names the machine the call was for, including one that never reached it
+// (spec 010 FR-1010).
+// Validates: FR-1010, FR-1050
+func TestAuditNamesTheMachine(t *testing.T) {
+	e := setup(t)
+	e.pair()
+	e.agent.Tools = []*mcp.Tool{runTool("Runs a command on the Mac (zsh).")}
+	e.agent.Handler = echo("the Mac")
+	dialAgent(t, e, e.agent)
+	server, serverDevice := e.pairLinux("homeserver")
+	server.Tools = []*mcp.Tool{runTool("Runs a command on the server (bash).")}
+	server.Handler = echo("the server")
+	serverConn := dialAgent(t, e, server)
+	cs := e.client(stateful, nil)
+	require.Eventually(t, func() bool {
+		_, text := callWith(t, cs, "machines", map[string]any{})
+		// The server's own line, once its tools have arrived (they may come a moment after it connects).
+		for _, line := range strings.Split(text, "\n") {
+			if strings.HasPrefix(line, "- homeserver ") && strings.Contains(line, "offers: shell_run") {
+				return true
+			}
+		}
+		return false
+	}, 5*time.Second, 20*time.Millisecond)
+
+	callWith(t, cs, "shell_run", map[string]any{"command": "uptime", "machine": "homeserver"})
+	callWith(t, cs, "shell_run", map[string]any{"command": "uptime", "machine": "Sam's MacBook Pro"})
+	require.NoError(t, serverConn.Close())
+	require.Eventually(t, func() bool { return !e.hub.Online(serverDevice.ID) }, 5*time.Second, 10*time.Millisecond)
+	callWith(t, cs, "shell_run", map[string]any{"command": "uptime", "machine": "homeserver"})
+
+	entries, err := e.store.AuditForUser(context.Background(), e.user.ID, 20)
+	require.NoError(t, err)
+	var got []string
+	for _, a := range entries {
+		if a.Tool == "shell_run" {
+			got = append(got, a.DeviceID+" "+a.Outcome)
+		}
+	}
+	assert.Equal(t, []string{
+		serverDevice.ID + " " + store.OutcomeOffline, e.device.ID + " " + store.OutcomeOK, serverDevice.ID + " " + store.OutcomeOK,
+	}, got, "newest first, each naming its machine")
+}
+
 // The machine's own name for itself, sent in hello, is kept unique and returned in welcome (spec
 // 010 FR-1002); a hello of the wrong kind for the pairing is refused.
+// Validates: FR-1002
 func TestMachineNameAndKindFromHello(t *testing.T) {
 	e := setup(t)
 	e.pair()
@@ -179,6 +225,3 @@ func TestMachineNameAndKindFromHello(t *testing.T) {
 	}
 	assert.False(t, e.hub.Online(e.device.ID))
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1002, SC-1001, SC-1002, SC-1004
