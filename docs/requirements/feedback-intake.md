@@ -214,7 +214,10 @@ plainly"; "Always record, memory only"; "5 MB, screenshots included"; "Hidden wo
   of Latchkey's own browser closed in the last 30 minutes (FR-1446) as it was when it closed,
   saying when it closed: its address
   and title, its page source (the DOM, with every field's value and every hidden field's value
-  blanked), its record (FR-1446), the names of its site's cookies (never a value), whether it is
+  blanked), its record (FR-1446), the names of its site's cookies, also those of the site's other hosts,
+  each with its domain (never a value), for a page of Latchkey's own browser the keys of its
+  local and session storage with each value's length (never a value; a school site's problem
+  report of 2026-11-29 showed neither its sign-in host's cookie nor its stored sign-in), whether it is
   drawing (visibility state, focus, animation frames in half a second), its window and screen,
   and whether the Mac is locked and its display asleep; and a screenshot of a page in Latchkey's
   own browser. A page in the owner's Safari tabs shall be described only by reading it (address,

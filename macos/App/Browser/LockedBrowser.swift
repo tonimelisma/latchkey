@@ -597,6 +597,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                     o["source_cut"] = .bool(src.count > PageRecord.maxSource)
                 }
                 if let t = page["title"] { o["title"] = t }
+                if let s = page["storage"] { o["storage"] = s }
             } else {
                 notes.append("the page's source couldn't be read within \(step)")
             }
@@ -614,10 +615,18 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         d["display_asleep"] = .bool(displayAsleep)
         d["window_on_screen"] = .bool(false)  // Latchkey's own window never comes on screen (FR-467)
         o["drawing"] = .object(d)
+        // The site's cookies, also those of its other hosts (a sign-in host sets its own: the
+        // a school site's problem report of 2026-11-29), each with its domain; never a value.
         if let host = w.url?.host()?.lowercased() {
             let all = await Self.holding(w.configuration.websiteDataStore.httpCookieStore) ?? []
-            let names = Set(all.filter { Self.covers($0.domain, host) }.map(\.name)).sorted()
-            o["cookies"] = .array(names.map { .string($0) })
+            let site = PublicSuffix.registrable(host)
+            let named = Set(
+                all.compactMap { c -> [String]? in
+                    let bare = c.domain.hasPrefix(".") ? String(c.domain.dropFirst()) : c.domain
+                    return PublicSuffix.registrable(bare.lowercased()) == site ? [c.name, c.domain] : nil
+                }
+            ).sorted { ($0[0], $0[1]) < ($1[0], $1[1]) }
+            o["cookies"] = .array(named.map { .object(["name": .string($0[0]), "domain": .string($0[1])]) })
         }
         o["record"] = .array(
             record.events.map { e in
