@@ -20,8 +20,17 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# Only a run that may release joins the group: GitHub keeps one pending run per group and cancels
+# the one before it, so a no-op run (CI finishing on a pull request) must not replace a pending
+# release. The condition is the changes job's.
 concurrency:
-  group: release-linux
+  group: >-
+    ${{ (github.event_name != 'workflow_run' ||
+    (github.event.workflow_run.conclusion == 'success' &&
+    github.event.workflow_run.event == 'push' &&
+    github.event.workflow_run.head_branch == 'main' &&
+    github.event.workflow_run.head_repository.full_name == github.repository))
+    && 'release-linux' || format('release-linux-skip-{0}', github.run_id) }}
   cancel-in-progress: false
 jobs:
   # Which commit, and whether linux/ changed since the last linux-<x.y.z> tag on its history.

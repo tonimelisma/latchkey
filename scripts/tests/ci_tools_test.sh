@@ -130,4 +130,15 @@ case $relay in
 *) bad "relay-image.yml's relay build must tag ghcr.io/tonimelisma/latchkey-relay:latest" ;;
 esac
 
+# A release workflow's concurrency group holds only runs that may release: GitHub cancels a pending
+# run when another joins its group, and no-op runs (CI finishing on a pull request) replaced
+# pending releases on 2026-11-28 (run 46214562390), so a merge went unreleased until the next one.
+for wf in mac-tag.yml linux-release.yml relay-image.yml; do
+  group=$(awk '/^concurrency:/ { on = 1; next } on && /^[^ #]/ { exit } on' "$root/.github/workflows/$wf")
+  case "$group" in
+  *"github.event.workflow_run.event == 'push'"*"github.run_id"*) ok "$wf: only a run that may release joins the release group" ;;
+  *) bad "$wf: its concurrency group must put runs that can't release (pull-request CI) in a group of their own (github.run_id)" ;;
+  esac
+done
+
 [ "$fails" -eq 0 ] || { printf '%s failed\n' "$fails"; exit 1; }

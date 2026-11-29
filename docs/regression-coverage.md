@@ -352,3 +352,4 @@ Issues in the sandbox's own scripts and checks are listed in `docs/research/2026
 | Case | Covered by | Test | Why |
 |---|---|---|---|
 | `linux_shell_limit_raced` | test | linux/internal/shell/shell_test.go › TestAtMost32CommandsRunAtOnce | Forty shell_run calls arriving together all started on a server (spec 010 FR-1030, spec 004 FR-312's limit of 32): the running count was read under the lock, and the new job added under it again only after the command started. A start now reserves its place under the same lock |
+| `release_run_cancelled_by_noop` | test | scripts/tests/ci_tools_test.sh › only a run that may release joins the release group | A pull request's CI finishing queued a no-op release run in the release workflows' one concurrency group, and GitHub cancelled the pending release of a merge for it (issue #100). Only runs that may release join the group now |
