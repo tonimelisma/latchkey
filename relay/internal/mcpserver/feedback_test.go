@@ -230,5 +230,43 @@ func TestTheSenderChecksSharingAgain(t *testing.T) {
 	assert.Empty(t, intake.received(), "never sent")
 }
 
+// FR-690, FR-695: the feedback tool takes a summary, the details and the machines involved, and
+// its description tells Claude that it exists and when to file a report.
+//
+// Validates: FR-690, FR-695
+func TestFeedbackToolSaysWhenToFileOne(t *testing.T) {
+	e, _, _ := sharingEnv(t, false)
+	e.pair()
+	share := true
+	e.agent.State.ShareReports = &share
+	e.connectMac()
+	cs := e.client(stateful, nil)
+	var tool *mcp.Tool
+	require.Eventually(t, func() bool {
+		res, err := cs.ListTools(ctx(t), nil)
+		require.NoError(t, err)
+		for _, x := range res.Tools {
+			if x.Name == "feedback" {
+				tool = x
+			}
+		}
+		return tool != nil
+	}, 5*time.Second, 20*time.Millisecond, "sharing: the tool is listed")
+	for _, when := range []string{
+		"didn't fully work", "gave an error", "didn't respond", "wrong, unclear", "workaround", "gave up",
+	} {
+		assert.Contains(t, tool.Description, when)
+	}
+	schema, err := json.Marshal(tool.InputSchema)
+	require.NoError(t, err)
+	var s struct {
+		Properties map[string]any `json:"properties"`
+		Required   []string       `json:"required"`
+	}
+	require.NoError(t, json.Unmarshal(schema, &s))
+	assert.ElementsMatch(t, []string{"summary", "details"}, s.Required, "the machines are optional")
+	assert.Contains(t, s.Properties, "machines")
+}
+
 // The requirements this file's tests cite (docs/requirements/; script/process-check).
 // Validates: FR-1401, FR-1403, FR-1406, FR-1410, FR-1412, FR-1414, FR-1415a, FR-1416

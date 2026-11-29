@@ -47,6 +47,7 @@ func TestLoadConfigSetupCode(t *testing.T) {
 	assert.Contains(t, err.Error(), "SMTP_FROM")
 }
 
+// Validates: FR-080
 func TestLoadConfig(t *testing.T) {
 	c, err := loadConfig(env(map[string]string{"SMTP_USER": "u", "SMTP_PASSWORD": "p", "ACME_EMAIL": "a@example.com"}))
 	require.NoError(t, err)
@@ -80,6 +81,8 @@ func TestLoadConfig(t *testing.T) {
 
 // The operator's details for the terms and the privacy policy (FR-193): all optional, but the
 // name and the contact come together, and the contact is an email address.
+//
+// Validates: FR-193
 func TestLoadConfigOperator(t *testing.T) {
 	c, err := loadConfig(env(nil))
 	require.NoError(t, err)
@@ -98,6 +101,9 @@ func TestLoadConfigOperator(t *testing.T) {
 	assert.Equal(t, 14, c.Operator.BackupDays)
 }
 
+// The relay refuses to start on any of these, and says which setting is wrong.
+//
+// Validates: FR-185
 func TestLoadConfigRejects(t *testing.T) {
 	cases := map[string]map[string]string{
 		"operator name without contact": {"OPERATOR_NAME": "A Person"},
@@ -126,6 +132,9 @@ func TestLoadConfigRejects(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			_, err := loadConfig(env(o))
 			require.Error(t, err)
+			if _, ok := o["ALLOWED_CLIENT_HOSTS"]; ok {
+				assert.Contains(t, err.Error(), "ALLOWED_CLIENT_HOSTS", "it says why")
+			}
 		})
 	}
 }
@@ -176,4 +185,4 @@ func TestSMTPPasswordFromTheVault(t *testing.T) {
 }
 
 // The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-193, FR-907, FR-908
+// Validates: FR-907, FR-908

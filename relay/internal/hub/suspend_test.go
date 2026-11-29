@@ -15,6 +15,8 @@ import (
 // A suspended account's Mac is disconnected with 4001 and refused with 4001 while the
 // suspension lasts: never 4002, on which the app would delete its key. Its pairing stays on the
 // relay, so the same key connects again afterwards (FR-196).
+//
+// Validates: FR-196
 func TestSuspendedAccountsMacIsRefusedWithoutUnpairing(t *testing.T) {
 	e := setup(t, nil)
 	c := e.dial()
@@ -65,6 +67,8 @@ func TestSuspensionDuringTheHandshakeIsCaught(t *testing.T) {
 // handshake with 4001 and the reason "account suspended", which is how the app tells it from a
 // failed sign-in, and nothing about the pairing changes; once the suspension is lifted the very
 // next attempt connects.
+//
+// Validates: FR-204
 func TestSuspendedMacRetryingIsRefusedEachTimeThenConnects(t *testing.T) {
 	e := setup(t, nil)
 	ctx := context.Background()
@@ -100,6 +104,3 @@ func TestFailedAuthenticationIsNotCalledASuspension(t *testing.T) {
 	assert.Equal(t, agentproto.CloseAuthFailed, testagent.CloseCode(err))
 	assert.Equal(t, "authentication failed", testagent.CloseReason(err))
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-196, FR-204

@@ -112,37 +112,37 @@ Format: EARS ("When <trigger>, the <system> shall <response>"). IDs are stable; 
 
 ### Reachability
 - **FR-001** The system shall let Claude on the web, Desktop, and the iOS and Android apps call
-  tools on the Owner's Mac through one connector URL added once to the Owner's Claude account. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  tools on the Owner's Mac through one connector URL added once to the Owner's Claude account. unverified: live-only: needs the real Claude web, Desktop, iOS and Android apps signed in to a Claude account with the connector added (the OAuth and MCP flows themselves are FR-040)
 - **FR-002** The Mac app shall reach the relay using only outbound connections. unverified: no test cites it yet (migrated from spec 001 without one; #75)
 - **FR-003** The relay shall be reachable at a stable public HTTPS URL that does not change when
-  the Mac goes offline or changes networks. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  the Mac goes offline or changes networks. unverified: a property of the deployment (the operator's DNS name and TLS certificate), not of the code; the relay only refuses a PUBLIC_URL that is not HTTPS
 - **FR-004** When the network changes, the Mac wakes, or the relay restarts, the Mac app shall
   reconnect automatically, without user action. unverified: no test cites it yet (migrated from spec 001 without one; #75)
 
 ### Offline and timeouts
 - **FR-010** When Claude calls a Mac tool and the Mac is not connected, the relay shall return an
   error result that states the Mac is offline, since when, the last known battery and power state,
-  and the reason it went offline if known. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  and the reason it went offline if known. [verified]
 - **FR-011** The relay shall bound every forwarded tool call with a deadline; when the deadline
-  passes, the relay shall return a timeout error to Claude and send a cancel to the Mac. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  passes, the relay shall return a timeout error to Claude and send a cancel to the Mac. [verified]
 - **FR-012** When the Mac stops responding without closing its connection, the relay shall mark it
-  offline within a bounded detection window. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  offline within a bounded detection window. [verified]
 - **FR-013** While the Mac is offline, the relay shall still answer the MCP handshake and the tool
   list (last list the Mac reported); calling a Mac tool returns the offline answer (FR-010). [verified]
 - **FR-014** While the Mac is offline, the relay shall keep the Owner's Claude connection signed
-  in, including refreshing tokens. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  in, including refreshing tokens. [verified]
 - **FR-014a** When the relay is told to stop (a restart for an update or new settings), it shall
   stop taking new requests at once, let the calls already running on the machines be answered
   (within 8 seconds), and only then disconnect the machines. Why: a hosted relay restart on
   2026-11-27 dropped its Macs first, and a running shell_run failed with "lost its connection
   while the request was running" (problem report; `TestShutdownLetsRunningCallsFinish`). The
   proxy in front of a hosted relay keeps a request that arrives during the restart until the next
-  relay answers, instead of "Bad Gateway" (the hosted server's own repository). unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  relay answers, instead of "Bad Gateway" (the hosted server's own repository). [verified]
 
 ### State the relay remembers
 - **FR-020** The relay shall record, per Mac: connected or not, last seen time, last known battery
   percentage, power source, charging state, thermal state, keep-awake state, and the reason for the
-  last disconnect if the Mac reported one. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  last disconnect if the Mac reported one. [verified]
 - **FR-065** Every tool result that comes from the Mac shall end with a short line of the Mac's
   state (online, battery, power source, keep-awake, and a warning when the Mac may soon sleep),
   and every answer for a Mac that is away shall say since when and why, so Claude knows the
@@ -157,15 +157,15 @@ Format: EARS ("When <trigger>, the <system> shall <response>"). IDs are stable; 
 - **FR-022** The relay shall record an audit entry for every tool call: time, tool name, Claude
   surface if known, outcome (ok, error, timeout, offline), and duration. The audit itself holds
   no tool arguments; since 2026-11-15 the arguments and results are in the relay's trace files
-  (FR-683). unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  (FR-683). [verified]
 - **FR-022a** The relay shall store a Claude surface's name only after removing control and
   formatting characters from it and cutting it to 64 characters, since the client chooses it
   (2026-10-25, security review). [verified]
 - **FR-023** *Amended 2026-11-15:* the relay shall store tool arguments and results only
-  in its trace files (FR-683), never in its database. Was: the relay shall not store tool results. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  in its trace files (FR-683), never in its database. Was: the relay shall not store tool results. [verified]
 - **FR-024** *Amended 2026-10-27:* the relay shall keep audit entries until the account
   is deleted; nothing is deleted by age (FR-630). Was: deleted after 30 days. [verified]
-- **FR-025** The relay shall not queue tool calls for later delivery. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+- **FR-025** The relay shall not queue tool calls for later delivery. [verified]
 - **FR-026** The Mac app shall keep a full local trace of every tool call it executes, including
   arguments, results, and errors, viewable in the app, stored only on the Mac.
   The app shall keep every entry, images in results included, until the app is uninstalled;
@@ -469,10 +469,10 @@ Why: on 2026-10-25 commands left processes and files on the Mac that nobody list
 
 ### Accounts and sign-in
 - **FR-040** The relay shall authenticate Claude using OAuth as required by Claude's connector
-  platform, so that the connector works on every Claude surface (see contracts/mcp-surface.md). unverified: no test cites it yet (migrated from spec 001 without one; #75)
-- **FR-041** The relay shall authenticate Owners with passkeys only. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  platform, so that the connector works on every Claude surface (see contracts/mcp-surface.md). [verified]
+- **FR-041** The relay shall authenticate Owners with passkeys only. [verified]
 - **FR-042** The relay shall offer account recovery by a single-use, expiring code sent by email
-  that allows registering a new passkey; a code stops working after 5 wrong attempts. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  that allows registering a new passkey; a code stops working after 5 wrong attempts. [verified]
 - **FR-042a** When 20 wrong codes have been entered for one email address within a day, the
   relay shall refuse every emailed code for that address until the day is over; passkey sign-in
   keeps working (decided 2026-10-24, security scan). [verified]
@@ -482,19 +482,19 @@ Why: on 2026-10-25 commands left processes and files on the Mac that nobody list
 - **FR-043** The relay shall verify the Owner's email address at sign-up with a code sent by email. [verified]
 - **FR-043a** The relay shall offer one sign-in page for every journey: the Owner enters an email
   address and continues with a passkey for a known account, or an emailed code and a new passkey
-  for a new account or a recovery, without leaving the page. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  for a new account or a recovery, without leaving the page. [verified]
 - **FR-044** An Owner shall be able to revoke Claude's access and revoke a paired Mac from a web
   account page. [verified]
 - **FR-045** An Owner shall be able to delete their account and all data the relay holds about it. [verified]
 - **FR-046** Where the relay operator has configured a list of allowed email addresses, the relay
-  shall refuse sign-up for any other address; otherwise sign-up is open. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  shall refuse sign-up for any other address; otherwise sign-up is open. [verified]
 - **FR-047** When an Owner completes account recovery, the relay shall remove all of the Owner's
   previous passkeys. [verified]
 - **FR-047a** When an Owner completes account recovery, the relay shall also remove every Claude
   client's access, so each must be approved again (decided 2026-10-24, security scan). [verified]
 - **FR-047b** When an Owner creates a passkey with an emailed code (sign-up or recovery), the
   relay shall accept that code's confirmation for one passkey only, and shall end every other
-  sign-up or recovery in progress for the account (2026-10-25, security review). unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  sign-up or recovery in progress for the account (2026-10-25, security review). [verified]
 - **FR-048** The relay shall keep an Owner signed in to its web pages for 30 days, and shall ask
   for the passkey again before deleting the account. [verified]
 - **FR-049a** When a Claude client asks for access to the Owner's Mac, the relay shall show the
@@ -506,7 +506,7 @@ Why: on 2026-10-25 commands left processes and files on the Mac that nobody list
 - **FR-050** The Mac app shall pair with an account through a browser sign-in started from the app,
   without the Owner copying codes or tokens by hand. unverified: no test cites it yet (migrated from spec 001 without one; #75)
 - **FR-051** The Mac app shall store its credential in the macOS Keychain. unverified: no test cites it yet (migrated from spec 001 without one; #75)
-- **FR-052** When a Mac is revoked, the relay shall close its connection and reject its credential. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+- **FR-052** When a Mac is revoked, the relay shall close its connection and reject its credential. [verified]
 - **FR-052a** When a Mac is revoked while it is connecting, the relay shall close that connection
   as revoked as soon as it is established (2026-10-25, security review). [verified]
 - **FR-054** When a pairing link reaches the Mac app other than through the app's own sign-in
@@ -533,7 +533,7 @@ So that a stolen account or a rogue connector shows up in the Owner's inbox at o
   the consent page showed them. Refusing an app, redeeming its code, and refreshing its access
   shall send none. [verified]
 - **FR-698** When an account recovery completes, the relay shall email the Owner, saying what
-  the recovery removed. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  the recovery removed. [verified]
 - **FR-699** Each of these security emails shall say what happened, when (in UTC), and the IP
   address the request came from (as FR-082 determines it, when known), and what to do if it
   wasn't the Owner, with links to the relay's account page (where a machine or an app is
@@ -677,7 +677,7 @@ So that a stolen account or a rogue connector shows up in the Owner's inbox at o
 
 ### Self-hosting
 - **FR-080** The relay shall run as one container with one data file, configured by environment
-  variables, with no other required services except an SMTP server for email. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  variables, with no other required services except an SMTP server for email. [verified]
 - **FR-081** The Mac app shall let the Owner choose a custom relay URL. unverified: no test cites it yet (migrated from spec 001 without one; #75)
 - **FR-082** The relay shall take a client's address from a proxy's forwarded-for header only when
   the proxy is on the same machine, or at an address the operator has listed as a trusted proxy
@@ -694,7 +694,7 @@ So that a stolen account or a rogue connector shows up in the Owner's inbox at o
 - **FR-092** When a Mac connects, the relay shall verify its signature before it processes
   anything else the Mac sent. [verified]
 - **FR-093** When a request from Claude is cancelled or its client goes away, the Mac's
-  connection shall stay up. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  connection shall stay up. [verified]
 - **FR-094** When a client takes longer than 30 seconds to send a request's body (2 minutes for
   a request to the connector URL, which may carry a file), the relay shall stop waiting for it.
   Answers that take long, and the Mac's connection, are not affected. [verified]
@@ -737,7 +737,7 @@ So that a stolen account or a rogue connector shows up in the Owner's inbox at o
   any use of them. [verified]
 - **FR-185** If the list of allowed client hosts is not valid (an entry that is not a host name,
   `*` mixed with other entries, or only separators), then the relay shall refuse to start and
-  say why. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  say why. [verified]
 - **FR-186** The relay shall keep its own signing keys in its database only in encrypted and
   tamper-evident form, under a key kept in a separate file (the key file) that is not part of
   the database. The stored form shall carry a version, so the method can change later. [verified]
@@ -843,7 +843,7 @@ field misdrawn after pairing a server (2026-11-01); these requirements give the 
 - **FR-657** The pages shall show times in the viewer's own time zone when the browser runs the
   page's script, and in UTC otherwise. [verified]
 - **FR-658** Pages that apply to every kind of machine (home, Claude's consent) shall speak of
-  machines, not only of a Mac. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  machines, not only of a Mac. [verified]
 - **FR-659** The Claude part of the account page shall offer an Add to Claude button that opens
   Claude's add-connector dialog (claude.ai's documented install link) with the name Latchkey and
   this relay's connector address filled in, written steps for what to click there (Add, sign in
@@ -867,12 +867,12 @@ investigate". Every issue found this way also becomes a regression case (CLAUDE.
   `feedback`, which takes a short summary and the details of what was tried (tools, arguments,
   answers) and, optionally, the machine it was about. Its description shall ask Claude to file
   one whenever anything done with Latchkey didn't fully work: a tool error, a page that didn't
-  respond, an answer that was wrong or unclear, a workaround that was needed, or giving up. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  respond, an answer that was wrong or unclear, a workaround that was needed, or giving up. [verified]
 - **FR-694** No one shall be notified of a report (decided 2026-11-16: "No notification"); reports
-  are read when someone investigates. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  are read when someone investigates. [verified]
 - **FR-695** (amended 2026-11-23 by spec 014 FR-1405: the `feedback` tool's description says it
   instead, and only while the Owner shares reports.) The relay's server instructions to Claude shall say that `feedback` exists and when
-  to use it. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  to use it. [verified]
 
 ## Success criteria
 
@@ -885,7 +885,7 @@ Measurable, technology-free. Each one has a test.
 - **SC-03** With the Mac shut down, any tool call returns the offline answer in under 1 second at
   the relay, 99% of the time. [verified]
 - **SC-04** With the Mac frozen or its network silently cut, the relay reports it offline within
-  45 seconds. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  45 seconds. [verified]
 - **SC-05** After network loss and recovery, the Mac is reachable again within 10 seconds of the
   network returning. unverified: no test cites it yet (migrated from spec 001 without one; #75)
 - **SC-06** (Checked in normal use, no dedicated test run; decided 2026-10-20.) With the lid closed on battery, the Mac stays reachable for 8 hours, including 3

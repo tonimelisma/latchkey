@@ -54,6 +54,8 @@ func TestHSTSWhenPublicURLIsHTTPS(t *testing.T) {
 
 // FR-082: a private-network peer that isn't a listed proxy can't pick its own rate-limit key by
 // sending X-Forwarded-For; a listed one can pass the client's address on.
+//
+// Validates: FR-082
 func TestForwardedForTrustedOnlyFromListedProxies(t *testing.T) {
 	burst := func(h http.Handler, peer string) int {
 		limited := 0
@@ -144,6 +146,8 @@ func shortBodyTimeouts(t *testing.T, d time.Duration) {
 // A client that sends its headers and then trickles (or never sends) the body is cut off after
 // the body deadline instead of holding a connection and a goroutine for as long as it likes
 // (FR-094).
+//
+// Validates: FR-094
 func TestSlowBodiesAreCutOff(t *testing.T) {
 	shortBodyTimeouts(t, 300*time.Millisecond)
 	read := make(chan error, 4)
@@ -213,6 +217,8 @@ func TestBodyDeadlineEndsWithTheBody(t *testing.T) {
 // (FR-204). Even with a network that changes every 10 seconds for a day, its attempts stay far
 // below the per-address limit on Mac connections: none is ever refused by it, and the limit is
 // still there for a flood.
+//
+// Validates: FR-204
 func TestASuspendedMacRetryingNeverReachesTheConnectionLimit(t *testing.T) {
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/agent/v1", nil)
 	var per *limit.Keyed
@@ -236,6 +242,3 @@ func TestASuspendedMacRetryingNeverReachesTheConnectionLimit(t *testing.T) {
 	}
 	assert.Positive(t, refused, "a flood from the same address is still limited")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-082, FR-094, FR-204

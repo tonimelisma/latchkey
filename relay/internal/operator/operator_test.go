@@ -124,6 +124,8 @@ func TestAccountDelete(t *testing.T) {
 }
 
 // FR-687: the operator's delete removes the account's traces too, and only that account's.
+//
+// Validates: FR-687
 func TestAccountDeleteRemovesTraces(t *testing.T) {
 	e := setup(t)
 	u := e.user("owner@example.com")
@@ -142,6 +144,8 @@ func TestAccountDeleteRemovesTraces(t *testing.T) {
 
 // FR-685, FR-686: the operator exports an account's trace to standard output, oldest first, one
 // export line each with the account's current address, from and to a day (both included).
+//
+// Validates: FR-685, FR-686
 func TestTraceExport(t *testing.T) {
 	e := setup(t)
 	u := e.user("owner@example.com")
@@ -332,4 +336,4 @@ func TestFailures(t *testing.T) {
 }
 
 // The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-685, FR-686, FR-687, FR-914
+// Validates: FR-914

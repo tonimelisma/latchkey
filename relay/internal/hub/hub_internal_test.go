@@ -19,6 +19,8 @@ import (
 // A Mac revoked after its signature was checked but before its connection was registered must
 // not stay connected: Revoke found nothing to close at that moment, so the hub looks again once
 // the connection is registered (FR-052a).
+//
+// Validates: FR-052a
 func TestRevokedDuringHandshakeIsClosed(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -54,5 +56,18 @@ func TestRevokedDuringHandshakeIsClosed(t *testing.T) {
 		"a revoked Mac is not left registered")
 }
 
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-052a
+// SC-04: with the relay's default settings (cmd/relay sets none), a Mac that goes silent is
+// offline once OfflineAfter passes with no frame (TestSilentMacGoesOffline), and that is within
+// the 45 seconds the success criterion allows.
+//
+// Validates: SC-04
+func TestDefaultOfflineDetectionIsWithin45Seconds(t *testing.T) {
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "relay.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = st.Close() })
+	h := New(st, Config{})
+	t.Cleanup(h.Close)
+	assert.Equal(t, 15*time.Second, h.cfg.HeartbeatInterval)
+	assert.LessOrEqual(t, h.cfg.OfflineAfter, 45*time.Second)
+	assert.Greater(t, h.cfg.OfflineAfter, h.cfg.HeartbeatInterval, "one late heartbeat is not offline")
+}

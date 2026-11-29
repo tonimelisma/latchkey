@@ -258,6 +258,7 @@ func TestNewerConnectionReplacesOlder(t *testing.T) {
 	_ = second
 }
 
+// Validates: FR-012, FR-020, SC-04
 func TestSilentMacGoesOffline(t *testing.T) {
 	e := setup(t, func(c *hub.Config) { c.OfflineAfter = 500 * time.Millisecond })
 	e.agent.NoHeartbeat = true
@@ -286,6 +287,7 @@ func TestHeartbeatsKeepItOnline(t *testing.T) {
 	assert.True(t, e.hub.Online(e.device.ID))
 }
 
+// Validates: FR-020
 func TestStateUpdatesAreStored(t *testing.T) {
 	e := setup(t, nil)
 	c := e.dial()
@@ -313,6 +315,7 @@ func TestToolsUpdate(t *testing.T) {
 	}, 5*time.Second, 10*time.Millisecond)
 }
 
+// Validates: FR-020
 func TestGoodbyeRecordsReason(t *testing.T) {
 	e := setup(t, nil)
 	c := e.dial()
@@ -340,6 +343,7 @@ func TestReconnectClearsOfflineReason(t *testing.T) {
 	require.Eventually(t, func() bool { st := e.state(); return st.Online && st.OfflineReason == "" }, 5*time.Second, 10*time.Millisecond)
 }
 
+// Validates: FR-052
 func TestGoodbyeUserDisconnectedRevokes(t *testing.T) {
 	e := setup(t, nil)
 	c := e.dial()
@@ -363,14 +367,28 @@ func TestCalls(t *testing.T) {
 	assert.JSONEq(t, `[{"type":"text","text":"{\"battery_percent\":82,\"charging\":false,\"power_source\":\"battery\",\"time_remaining_min\":312}"}]`, string(res.Content))
 }
 
+// A call to an offline Mac fails at once and is not kept for later: the Mac connecting
+// afterwards is never handed it.
+//
+// Validates: FR-025
 func TestCallOffline(t *testing.T) {
 	e := setup(t, nil)
+	var delivered atomic.Int32
+	e.agent.Handler = func(_ context.Context, call *agentproto.Call) *agentproto.Result {
+		delivered.Add(1)
+		return &agentproto.Result{ID: call.ID, Content: []byte(`[]`)}
+	}
 	start := time.Now()
 	_, err := e.hub.Call(ctxT(t), e.device.ID, "battery_status", nil, time.Second, nil)
 	require.ErrorIs(t, err, hub.ErrOffline)
 	assert.Less(t, time.Since(start), 100*time.Millisecond)
+
+	e.dial()
+	time.Sleep(300 * time.Millisecond)
+	assert.Zero(t, delivered.Load(), "the call made while offline is not delivered when the Mac connects")
 }
 
+// Validates: FR-011
 func TestCallDeadlineCancelsAndDropsLateResult(t *testing.T) {
 	e := setup(t, nil)
 	release := make(chan struct{})
@@ -468,6 +486,7 @@ func TestProgressIsForwarded(t *testing.T) {
 	assert.Equal(t, "half", got[0].Message)
 }
 
+// Validates: FR-052
 func TestRevokeDuringCall(t *testing.T) {
 	e := setup(t, nil)
 	e.agent.Handler = func(context.Context, *agentproto.Call) *agentproto.Result { return nil }
@@ -482,6 +501,7 @@ func TestRevokeDuringCall(t *testing.T) {
 	code, err := c.Wait(ctxT(t))
 	require.NoError(t, err)
 	assert.Equal(t, agentproto.CloseRevoked, code)
+	assert.Equal(t, agentproto.CloseAuthFailed, e.dialRejected(e.agent), "the revoked credential is refused")
 }
 
 func TestDisconnectDuringCall(t *testing.T) {
@@ -573,6 +593,8 @@ func TestShutdownMarksDevicesOffline(t *testing.T) {
 
 // The signature is checked before anything else in hello is read: a stranger's hello gets 4001
 // whatever its tool list holds, and the relay never builds or validates that list (FR-092).
+//
+// Validates: FR-092
 func TestSignatureIsCheckedBeforeTheRestOfHello(t *testing.T) {
 	e := setup(t, nil)
 	collision := []*mcp.Tool{{Name: agentproto.RelayToolLaptopStatus, InputSchema: map[string]any{"type": "object"}}}
@@ -599,6 +621,8 @@ func TestSignatureIsCheckedBeforeTheRestOfHello(t *testing.T) {
 
 // A connected Mac may send a burst of frames and then a steady few per second; more closes the
 // connection (FR-091). Results the relay asked for don't count.
+//
+// Validates: FR-091
 func TestFrameFloodClosesTheConnection(t *testing.T) {
 	e := setup(t, func(c *hub.Config) { c.FrameBurst, c.FrameInterval = 5, time.Hour })
 	e.agent.NoHeartbeat = true
@@ -740,6 +764,8 @@ func TestSlowStoreDoesNotBlockTheHub(t *testing.T) {
 // A Claude request that is cancelled must not take the Mac's connection with it: the WebSocket
 // library closes a connection whose write is cancelled, so writes ignore the request's
 // cancellation and keep only their own timeout.
+//
+// Validates: FR-093
 func TestCancelledRequestsKeepTheMacConnected(t *testing.T) {
 	e := setup(t, nil)
 	e.agent.Handler = func(_ context.Context, call *agentproto.Call) *agentproto.Result {
@@ -762,6 +788,3 @@ func TestCancelledRequestsKeepTheMacConnected(t *testing.T) {
 	require.NoError(t, err, "the same connection still answers")
 	assert.Len(t, c.Notices, 40, "every notice was delivered")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-091, FR-092

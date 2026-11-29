@@ -33,6 +33,8 @@ func body(t *testing.T, resp *http.Response) string {
 
 // A client whose metadata document is on a listed host is accepted, and may send the browser
 // back to the Owner's own computer, as Claude Code does (FR-180, FR-181).
+//
+// Validates: FR-180, FR-181
 func TestAllowedClientHostAccepted(t *testing.T) {
 	e := setupAllowing(t, hosts(t, "127.0.0.1")) // the test's document host
 	p := newPKCE()
@@ -43,6 +45,8 @@ func TestAllowedClientHostAccepted(t *testing.T) {
 
 // A client on any other host is refused in words, with no redirect, and the relay never asks
 // that host for anything (FR-183).
+//
+// Validates: FR-183
 func TestOtherClientHostRefusedWithoutFetch(t *testing.T) {
 	e := setupAllowing(t, oauth.AllowedHosts{}) // the default: Claude's apps
 	doc := newCIMDServer(t)
@@ -64,6 +68,8 @@ func TestOtherClientHostRefusedWithoutFetch(t *testing.T) {
 }
 
 // A document on a listed host that sends codes to another host is refused (FR-181).
+//
+// Validates: FR-181
 func TestRedirectOnOtherHostRefused(t *testing.T) {
 	e := setupAllowing(t, hosts(t, "127.0.0.1"))
 	doc := newCIMDServer(t) // its redirect URI is on claude.ai
@@ -78,6 +84,8 @@ func TestRedirectOnOtherHostRefused(t *testing.T) {
 }
 
 // Registration on request is off unless every host is allowed (FR-182).
+//
+// Validates: FR-182
 func TestRegistrationOffByDefault(t *testing.T) {
 	e := setupAllowing(t, oauth.AllowedHosts{})
 	reg := `{"client_name":"Claude","redirect_uris":["https://claude.ai/api/mcp/auth_callback"],"token_endpoint_auth_method":"none"}`
@@ -94,6 +102,8 @@ func TestRegistrationOffByDefault(t *testing.T) {
 
 // Without registration the metadata names no registration address, and keeps the two signals
 // that make Claude identify itself with a metadata document (FR-182).
+//
+// Validates: FR-182
 func TestMetadataWithoutRegistrationByDefault(t *testing.T) {
 	e := setupAllowing(t, oauth.AllowedHosts{})
 	m := decode(t, e.do(http.MethodGet, "/.well-known/oauth-authorization-server", nil, "", false))
@@ -105,6 +115,8 @@ func TestMetadataWithoutRegistrationByDefault(t *testing.T) {
 
 // Clients stored while the list was wider stop working and are deleted with their codes and
 // tokens, at start and at each purge (FR-184).
+//
+// Validates: FR-184
 func TestStoredClientsOutsideTheListArePurged(t *testing.T) {
 	e := setup(t) // any host
 	ctx := ctxT(t)
@@ -154,6 +166,7 @@ func TestNothingPurgedWhenEveryHostIsAllowed(t *testing.T) {
 	assert.NoError(t, err)
 }
 
+// Validates: FR-185
 func TestParseAllowedHosts(t *testing.T) {
 	for _, c := range []struct {
 		in   string
@@ -179,6 +192,3 @@ func TestParseAllowedHosts(t *testing.T) {
 		assert.Error(t, err, "%q", bad)
 	}
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-180, FR-181, FR-182, FR-183, FR-184

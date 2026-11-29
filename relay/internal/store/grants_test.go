@@ -31,6 +31,8 @@ func addGrant(t *testing.T, s *store.Store, requestID, userID, name string, at t
 
 // The apps with access are the approvals that still hold a live token, newest first; two
 // approvals of one client are two entries (FR-190).
+//
+// Validates: FR-190
 func TestLiveGrants(t *testing.T) {
 	ctx := context.Background()
 	s := open(t)
@@ -77,6 +79,8 @@ func TestLiveGrants(t *testing.T) {
 
 // Removing one grant deletes its codes and tokens and nothing else; the ID of another
 // account's grant, or an unknown one, changes nothing (FR-191).
+//
+// Validates: FR-191
 func TestDeleteGrantRemovesExactlyOne(t *testing.T) {
 	ctx := context.Background()
 	s := open(t)
@@ -157,6 +161,3 @@ func TestTouchGrantAndCleanup(t *testing.T) {
 	assert.Regexp(t, `^[A-Za-z0-9_-]{1,64}$`, g.ID)
 	assert.NotContains(t, g.ID, "req-a")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-190, FR-191

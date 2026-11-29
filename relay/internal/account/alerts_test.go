@@ -136,6 +136,7 @@ func authorizeQuery(clientID, redirect string) url.Values {
 	}
 }
 
+// Validates: FR-697
 func TestAllowingAnAppIsEmailed(t *testing.T) {
 	e := setup(t)
 	b := e.browser()
@@ -180,6 +181,7 @@ func TestAllowingAnAppIsEmailed(t *testing.T) {
 	assert.Empty(t, e.newMail(before))
 }
 
+// Validates: FR-698, FR-699
 func TestCompletedRecoveryIsEmailed(t *testing.T) {
 	e := setup(t)
 	e.browser().signUp()
@@ -210,11 +212,15 @@ func TestCompletedRecoveryIsEmailed(t *testing.T) {
 	require.Len(t, sent, 1)
 	assert.Equal(t, "Your Latchkey account was recovered", sent[0].Subject)
 	assert.Contains(t, sent[0].Body, "Your Latchkey account was recovered on ")
+	assert.Contains(t, sent[0].Body, "your old passkeys were removed, every browser was signed out, and Claude's access was removed",
+		"it says what the recovery removed")
 	e.assertSecurityEmail(sent[0], code)
 }
 
 // A pairing answers at once while the mail server hangs, and works when it fails; the failure is
 // logged (FR-699).
+//
+// Validates: FR-699
 func TestSecurityEmailsNeverHoldUpOrFailTheChange(t *testing.T) {
 	out := &logBuffer{}
 	e := setupWith(t, func(c *account.Config) { c.Logger = slog.New(slog.NewTextHandler(out, nil)) })
@@ -265,6 +271,8 @@ func (e *env) userID(email string) string {
 // email: each account's first 3 in 6 hours go out whatever the relay-wide limit says, and a send
 // the relay-wide limit refuses costs the account none of its own allowance (FR-699; security
 // review, 2026-11-21).
+//
+// Validates: FR-699
 func TestOtherAccountsCantSilenceAnOwnersSecurityEmail(t *testing.T) {
 	out := &logBuffer{}
 	e := setupWith(t, func(c *account.Config) { c.Logger = slog.New(slog.NewTextHandler(out, nil)) })
@@ -338,6 +346,8 @@ func (e *env) spendReserves(ids []string) {
 // Reserve-covered emails have a relay-wide ceiling of their own, 300 at once, so many accounts'
 // reserves together stay bounded; past it they fall back to the ordinary relay-wide allowance,
 // and past that nothing goes (FR-699a).
+//
+// Validates: FR-699a
 func TestReservedEmailsHaveARelayWideCeiling(t *testing.T) {
 	out := &logBuffer{}
 	e := setupWith(t, func(c *account.Config) { c.Logger = slog.New(slog.NewTextHandler(out, nil)) })
@@ -351,6 +361,8 @@ func TestReservedEmailsHaveARelayWideCeiling(t *testing.T) {
 // 4 of the 16 sending slots are kept for reserve-covered emails: other accounts' ordinary ones
 // can't hold them all while the mail server is slow (FR-699a). On synctest's fake clock: the
 // waits pass in no real time.
+//
+// Validates: FR-699a
 func TestSlotsAreKeptForReserveCoveredEmails(t *testing.T) {
 	synctest.Test(t, slotsAreKeptForReserveCoveredEmails)
 }
@@ -391,6 +403,8 @@ func slotsAreKeptForReserveCoveredEmails(t *testing.T) {
 
 // Waiting for a slot and sending have deadlines of their own: an email that waited still gets its
 // whole send time once it holds a slot (FR-699a). On synctest's fake clock.
+//
+// Validates: FR-699a
 func TestTheSendDeadlineStartsOnceASlotIsHeld(t *testing.T) {
 	synctest.Test(t, theSendDeadlineStartsOnceASlotIsHeld)
 }
@@ -418,6 +432,8 @@ func theSendDeadlineStartsOnceASlotIsHeld(t *testing.T) {
 
 // At most so many emails of each kind wait for a slot; one more is dropped and logged at Error
 // (FR-699a).
+//
+// Validates: FR-699a
 func TestWaitingEmailsAreCapped(t *testing.T) {
 	out := &logBuffer{}
 	e := setupWith(t, func(c *account.Config) { c.Logger = slog.New(slog.NewTextHandler(out, nil)) })
@@ -442,6 +458,8 @@ func TestWaitingEmailsAreCapped(t *testing.T) {
 
 // While the mail server is slow, every sending slot can be busy with other accounts' emails; the
 // Owner's waits for a free one instead of being dropped (FR-699).
+//
+// Validates: FR-699
 func TestBusySendingSlotsDontDropAnEmail(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
@@ -460,6 +478,8 @@ func TestBusySendingSlotsDontDropAnEmail(t *testing.T) {
 
 // At most 10 security emails per account at once, then one every 6 minutes; another account
 // has its own allowance (FR-699).
+//
+// Validates: FR-699
 func TestSecurityEmailsAreCappedPerAccount(t *testing.T) {
 	out := &logBuffer{}
 	e := setupWith(t, func(c *account.Config) { c.Logger = slog.New(slog.NewTextHandler(out, nil)) })
@@ -494,4 +514,4 @@ func TestSecurityEmailsAreCappedPerAccount(t *testing.T) {
 }
 
 // The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-696, FR-697, FR-699, FR-699a
+// Validates: FR-696

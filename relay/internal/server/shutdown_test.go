@@ -18,7 +18,9 @@ import (
 // shell_run was running on the Mac, and the call failed with "lost its connection while the
 // request was running", because the relay dropped its Macs before it stopped taking requests.
 // A restart stops taking new requests first, lets the running calls be answered, and only then
-// disconnects the Macs (spec 001 FR-095a).
+// disconnects the Macs (spec 001 FR-014a).
+//
+// Validates: FR-014a
 func TestShutdownLetsRunningCallsFinish(t *testing.T) {
 	h := newHarness(t, nil)
 	o := h.owner("owner@example.com")
@@ -52,7 +54,19 @@ func TestShutdownLetsRunningCallsFinish(t *testing.T) {
 	<-started
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	require.NoError(t, h.relay.Shutdown(ctx, h.srv.Config))
+	stopped := make(chan error, 1)
+	go func() { stopped <- h.relay.Shutdown(ctx, h.srv.Config) }()
+	fresh := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}, Timeout: time.Second}
+	require.Eventually(t, func() bool {
+		req, err := http.NewRequestWithContext(tctx(t), http.MethodGet, h.base+"/healthz", http.NoBody)
+		require.NoError(t, err)
+		resp, err := fresh.Do(req)
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+		return err != nil
+	}, 300*time.Millisecond, 5*time.Millisecond, "new requests are refused at once, while the call still runs")
+	require.NoError(t, <-stopped)
 	ans := <-got
 	require.NoError(t, ans.err)
 	assert.False(t, ans.res.IsError, "the running call got the Mac's answer: %v", ans.res.Content)

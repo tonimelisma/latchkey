@@ -318,6 +318,8 @@ func TestJSONOrString(t *testing.T) {
 
 // FR-684: below 2 GiB free nothing is written and the pause is reported once; with 2 GiB or more
 // again writing resumes and that is reported once. Free space is checked at most every 10 s.
+//
+// Validates: FR-684
 func TestLowDiskPausesAndResumes(t *testing.T) {
 	disk := &fakeDisk{free: 1 << 30}
 	clk := &clock{now: t0}
@@ -369,6 +371,8 @@ func TestLowDiskPausesAndResumes(t *testing.T) {
 
 // FR-687: Delete removes the account's folder and nothing else; a line for an account that no
 // longer exists doesn't make its folder again.
+//
+// Validates: FR-687
 func TestDeleteAndNoFolderForAGoneAccount(t *testing.T) {
 	exists := map[string]bool{"usr_a": true, "usr_b": true}
 	var mu sync.Mutex
@@ -462,6 +466,8 @@ func BenchmarkAppendScreenshot(b *testing.B) {
 // FR-687, regression (CI on pull request #64, 2026-11-26: the test below failed in round 28 under
 // the race detector, "directory not empty" after the delete's 5 s): a deleted account whose folder
 // is still there gets no new day file, so a writer can't keep the delete from finishing.
+//
+// Validates: FR-687
 func TestADeletedAccountsFolderGetsNoNewDayFile(t *testing.T) {
 	var gone sync.Map
 	s, dir := open(t, func(o *Options) {
@@ -482,6 +488,8 @@ func TestADeletedAccountsFolderGetsNoNewDayFile(t *testing.T) {
 // Store, so the per-account lock doesn't keep the relay's writer out. A writer that saw the
 // folder before the account was deleted adds day files while RemoveAll empties it. The delete
 // still succeeds, and the folder ends gone.
+//
+// Validates: FR-687
 func TestDeleteSucceedsWhileAnotherProcessWritesTheAccount(t *testing.T) {
 	var gone sync.Map // accounts deleted in the database
 	exists := func(id string) bool { _, deleted := gone.Load(id); return !deleted }
@@ -520,6 +528,3 @@ func TestDeleteSucceedsWhileAnotherProcessWritesTheAccount(t *testing.T) {
 		assert.NoDirExists(t, filepath.Join(dir, id), "round %d", round)
 	}
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-684, FR-687

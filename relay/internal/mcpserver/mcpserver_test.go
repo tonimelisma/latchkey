@@ -200,6 +200,7 @@ func TestNeverPaired(t *testing.T) {
 	assert.Empty(t, toolNames(t, cs), "the connector has no tools until a Mac reports some")
 }
 
+// Validates: FR-065, FR-200
 func TestOnline(t *testing.T) {
 	for _, v := range []string{stateful, stateless} {
 		t.Run(v, func(t *testing.T) {
@@ -240,6 +241,7 @@ func TestBatteryToolMatchesContract(t *testing.T) {
 	t.Fatal("battery_status not listed")
 }
 
+// Validates: FR-010, FR-013, SC-03
 func TestOffline(t *testing.T) {
 	for _, v := range []string{stateful, stateless} {
 		t.Run(v, func(t *testing.T) {
@@ -265,6 +267,7 @@ func TestOffline(t *testing.T) {
 	}
 }
 
+// Validates: FR-011
 func TestDeadline(t *testing.T) {
 	e := setup(t)
 	e.pair()
@@ -316,6 +319,7 @@ func TestRevokedDuringCall(t *testing.T) {
 	}, 5*time.Second, 20*time.Millisecond, "a revoked Mac's tools disappear")
 }
 
+// Validates: FR-061, FR-062, SC-08
 func TestToolListChanged(t *testing.T) {
 	e := setup(t)
 	e.pair()
@@ -359,11 +363,17 @@ func TestToolListIsPerUser(t *testing.T) {
 	e.user = mine
 }
 
+// Validates: FR-022
 func TestAuditLog(t *testing.T) {
 	e := setup(t)
 	e.pair()
+	e.agent.Handler = func(c context.Context, call *agentproto.Call) *agentproto.Result {
+		time.Sleep(30 * time.Millisecond)
+		return testagent.BatteryHandler(82)(c, call)
+	}
 	c := e.connectMac()
 	cs := e.client(stateful, nil)
+	before := time.Now()
 	call(t, cs, "battery_status")
 	require.NoError(t, c.Close())
 	require.Eventually(t, func() bool { return !e.hub.Online(e.device.ID) }, 5*time.Second, 10*time.Millisecond)
@@ -377,6 +387,10 @@ func TestAuditLog(t *testing.T) {
 	assert.Equal(t, store.OutcomeOK, entries[1].Outcome)
 	assert.Equal(t, "test-client", entries[1].Surface)
 	assert.Equal(t, e.device.ID, entries[1].DeviceID)
+	for _, a := range entries {
+		assert.WithinDuration(t, before, a.At, 10*time.Second, "each entry has its time")
+	}
+	assert.GreaterOrEqual(t, entries[1].Duration, 30*time.Millisecond, "and how long the call took")
 }
 
 func TestMacErrorResultPassesThrough(t *testing.T) {
@@ -446,6 +460,8 @@ func (e *env) rawPost(session, body string) *http.Response {
 const pingBody = `{"jsonrpc":"2.0","id":2,"method":"ping"}`
 
 // A session nobody uses is closed after the idle timeout, so sessions can't pile up (FR-090).
+//
+// Validates: FR-090
 func TestIdleSessionsExpire(t *testing.T) {
 	e := setupWith(t, mcpserver.Options{SessionTimeout: 300 * time.Millisecond})
 	id := e.rawInit("idle")
@@ -461,6 +477,8 @@ func TestSessionTimeoutDefault(t *testing.T) {
 }
 
 // One Owner holds at most MaxSessionsPerUser sessions; a new one closes the oldest (FR-090).
+//
+// Validates: FR-090
 func TestSessionsPerUserAreCapped(t *testing.T) {
 	e := setup(t)
 	first := e.rawInit("first")
@@ -478,6 +496,8 @@ func TestSessionsPerUserAreCapped(t *testing.T) {
 
 // When an account is deleted or Claude's access removed, the Owner's in-memory server and its
 // sessions go too (FR-090).
+//
+// Validates: FR-090
 func TestForgetDropsTheUsersServerAndSessions(t *testing.T) {
 	e := setup(t)
 	id := e.rawInit("claude")
@@ -491,6 +511,8 @@ func TestForgetDropsTheUsersServerAndSessions(t *testing.T) {
 
 // The audit log's "surface" is the client's own claim: it is cut to 64 characters and loses
 // control characters before it is stored (FR-022a).
+//
+// Validates: FR-022a
 func TestAuditSurfaceIsBounded(t *testing.T) {
 	e := setup(t)
 	e.pair()
@@ -510,6 +532,8 @@ func TestAuditSurfaceIsBounded(t *testing.T) {
 }
 
 // Removing one app's access closes the sessions that app opened and no others (FR-191).
+//
+// Validates: FR-191
 func TestForgetGrantClosesOnlyThatGrantsSessions(t *testing.T) {
 	e := setup(t)
 	e.grant = "#grt_a"
@@ -532,6 +556,3 @@ func TestForgetGrantClosesOnlyThatGrantsSessions(t *testing.T) {
 	e.ms.ForgetGrant("usr_unknown", "grt_b")
 	assert.Equal(t, http.StatusOK, e.rawPost(b, pingBody).StatusCode)
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-013, FR-022a, FR-061, FR-062, FR-065, FR-090, FR-191, FR-200, SC-03, SC-08

@@ -36,6 +36,8 @@ func (l *lockedBuffer) String() string {
 }
 
 // FR-632: the id the Mac gets is the id in the audit, for every outcome, and never repeats.
+//
+// Validates: FR-632, FR-637
 func TestAuditCarriesTheCallID(t *testing.T) {
 	e := setup(t)
 	e.pair()
@@ -103,6 +105,8 @@ func TestCancelledCallIsAudited(t *testing.T) {
 }
 
 // FR-635: no line per request from the MCP SDK; its warnings and errors still come through.
+//
+// Validates: FR-635
 func TestNoLinePerRequest(t *testing.T) {
 	out := &lockedBuffer{}
 	e := setupWith(t, mcpserver.Options{Logger: slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{Level: slog.LevelDebug}))})
@@ -120,6 +124,3 @@ func TestNoLinePerRequest(t *testing.T) {
 	assert.NotContains(t, out.String(), "level=INFO", out.String())
 	assert.NotContains(t, out.String(), "level=DEBUG", out.String())
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-632, FR-635, FR-637

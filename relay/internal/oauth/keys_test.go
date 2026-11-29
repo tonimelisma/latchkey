@@ -20,6 +20,8 @@ import (
 // Access given to Claude before the relay's keys were encrypted keeps working after: tokens
 // issued by a relay whose database held the signing key as it is (an earlier version) are
 // accepted once that database has been converted (FR-188).
+//
+// Validates: FR-188
 func TestTokensIssuedBeforeKeysWereEncryptedStillWork(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -60,6 +62,3 @@ func TestTokensIssuedBeforeKeysWereEncryptedStillWork(t *testing.T) {
 	assert.Equal(t, http.StatusOK, resp.StatusCode, m)
 	assert.Equal(t, http.StatusUnauthorized, after.mcpStatus(access+"x"))
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-188

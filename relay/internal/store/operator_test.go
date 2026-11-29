@@ -32,6 +32,8 @@ func account(t *testing.T, s *store.Store, email string) (store.User, store.Devi
 
 // Suspending ends the account's browser sign-ins, emailed codes, and every Claude approval in
 // one step, records who did it, and deletes nothing else (FR-196).
+//
+// Validates: FR-196
 func TestSuspendUser(t *testing.T) {
 	ctx := context.Background()
 	s := open(t)
@@ -153,6 +155,8 @@ func TestDeleteUserByOperator(t *testing.T) {
 
 // Blocking an address suspends its account if there is one; unblocking removes only the block
 // (FR-197).
+//
+// Validates: FR-197
 func TestBlockAndUnblock(t *testing.T) {
 	ctx := context.Background()
 	s := open(t)
@@ -241,6 +245,3 @@ func TestOperatorLogIsPurged(t *testing.T) {
 	list, _ := s.BlockedEmails(ctx)
 	assert.Len(t, list, 2, "the blocks themselves stay")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-196, FR-197

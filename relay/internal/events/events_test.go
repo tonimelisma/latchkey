@@ -63,6 +63,8 @@ func TestRecordStoresAndLogs(t *testing.T) {
 
 // FR-683: the account's events also go to its trace; counted ones as often as they are logged
 // (the first of each hour), so nobody can grow a trace without bound.
+//
+// Validates: FR-683
 func TestEventsGoToTheTrace(t *testing.T) {
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "relay.db"))
@@ -93,6 +95,3 @@ func TestTraceEventKinds(t *testing.T) {
 	assert.Equal(t, "traces_paused", events.TracesPaused)
 	assert.Equal(t, "traces_resumed", events.TracesResumed)
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-683

@@ -288,6 +288,7 @@ func TestAuthorizationServerMetadata(t *testing.T) {
 	}
 }
 
+// Validates: FR-040
 func TestDCRFlowWithRealClient(t *testing.T) {
 	e := setup(t)
 	cs := e.connect(&auth.AuthorizationCodeHandlerConfig{
@@ -304,6 +305,7 @@ func TestDCRFlowWithRealClient(t *testing.T) {
 	assert.Equal(t, "Claude Code (localhost)", e.auth.consents[0].Label())
 }
 
+// Validates: FR-040
 func TestCIMDFlowWithRealClient(t *testing.T) {
 	e := setup(t)
 	cs := e.connect(&auth.AuthorizationCodeHandlerConfig{
@@ -553,6 +555,8 @@ func TestDenyAndCSRF(t *testing.T) {
 
 // Consent is asked every time, for every client (FR-049a, RFC 8252 §8.6): a GET to /authorize
 // never issues a code, however often the Owner approved that client before.
+//
+// Validates: FR-049a
 func TestConsentAskedEveryTime(t *testing.T) {
 	e := setup(t)
 	id := e.register("https://claude.ai/api/mcp/auth_callback")
@@ -577,6 +581,7 @@ func TestConsentAskedEveryTime(t *testing.T) {
 	}
 }
 
+// Validates: FR-697
 func TestEveryAuthorizationIsAnnounced(t *testing.T) {
 	e := setup(t)
 	id := e.register("https://claude.ai/api/mcp/auth_callback")
@@ -663,6 +668,7 @@ func TestRefreshRotationAndGrace(t *testing.T) {
 	assert.Equal(t, "invalid_grant", m["error"])
 }
 
+// Validates: FR-014, SC-07
 func TestRefreshLifetimeCoversAWeekOffline(t *testing.T) {
 	e := setup(t)
 	id := e.register("https://claude.ai/api/mcp/auth_callback")
@@ -860,6 +866,8 @@ func TestCIMDFetchRefusesPrivateAddresses(t *testing.T) {
 // RFC 9207: every redirect back to the client, with a code or with an error, names this relay
 // as the issuer, and the metadata says so, so a client talking to several servers can't be fed
 // another server's code (FR-097).
+//
+// Validates: FR-097
 func TestAuthorizationResponsesNameTheIssuer(t *testing.T) {
 	e := setup(t)
 	m := decode(t, e.do(http.MethodGet, "/.well-known/oauth-authorization-server", nil, "", false))
@@ -892,6 +900,8 @@ func TestAuthorizationResponsesNameTheIssuer(t *testing.T) {
 
 // One code, redeemed by several requests at the same moment: at most one gets tokens, the others
 // are told the code is used, and the grant ends as it does for a replay (FR-096).
+//
+// Validates: FR-096
 func TestCodeRedeemedConcurrently(t *testing.T) {
 	e := setup(t)
 	const redirect = "https://claude.ai/api/mcp/auth_callback"
@@ -948,6 +958,8 @@ func TestCodeRedeemedConcurrently(t *testing.T) {
 
 // A name can't carry a "(host)" of its own in any script: every kind of bracket is removed, not
 // only the ASCII parentheses (FR-098).
+//
+// Validates: FR-098
 func TestClientNameLosesEveryKindOfBracket(t *testing.T) {
 	e := setup(t)
 	for _, name := range []string{
@@ -1019,6 +1031,8 @@ func (e *env) authorizeStatus(clientID string) *http.Response {
 // A document is cached for at least five minutes whatever its host says, and when a refresh
 // fails the last good copy keeps working for a week, so the outage of a client's metadata host
 // doesn't cut its users off (FR-095).
+//
+// Validates: FR-095
 func TestCIMDMinimumCacheAndStaleCopy(t *testing.T) {
 	e := setup(t)
 	doc := newCIMDServer(t)
@@ -1056,6 +1070,8 @@ func TestCIMDMinimumCacheAndStaleCopy(t *testing.T) {
 
 // A document that can't be fetched is not fetched again for a few minutes, and the error the
 // client and browser see says nothing about the relay's network (FR-095).
+//
+// Validates: FR-095
 func TestCIMDFailuresAreCachedAndSayNothing(t *testing.T) {
 	e := setup(t)
 	doc := newCIMDServer(t)
@@ -1098,6 +1114,3 @@ func TestCIMDErrorHintIsFixed(t *testing.T) {
 	hint := e.oauth.ClientLookupHint(ctxT(t), gone.URL+"/client.json")
 	assert.Equal(t, "The client metadata document could not be fetched or is not valid.", hint)
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-049a, FR-095, FR-096, FR-097, FR-098, FR-697, SC-07

@@ -76,6 +76,8 @@ func noClients(t *testing.T, c *testagent.Conn) {
 }
 
 // An app that announced the feature gets the list right after welcome (FR-190).
+//
+// Validates: FR-190
 func TestClientsSentAfterWelcomeWhenAnnounced(t *testing.T) {
 	g := &grants{}
 	g.set(client("grt_a"), client("grt_b"))
@@ -148,6 +150,8 @@ func TestClientsSentAgainOnlyWhenTheListChanges(t *testing.T) {
 
 // revoke_client is handed to the OAuth side with this Mac's account, answered with the new list
 // whether or not it removed anything, and recorded as metadata (FR-191).
+//
+// Validates: FR-191
 func TestRevokeClientFromTheMac(t *testing.T) {
 	g := &grants{}
 	g.set(client("grt_a"), client("grt_b"))
@@ -186,6 +190,8 @@ func TestRevokeClientFromTheMac(t *testing.T) {
 }
 
 // revoke_client is counted by the connection's frame allowance, like state (FR-091).
+//
+// Validates: FR-091
 func TestRevokeClientCountsAgainstTheFrameAllowance(t *testing.T) {
 	g := &grants{}
 	e := setup(t, func(c *hub.Config) {
@@ -203,6 +209,3 @@ func TestRevokeClientCountsAgainstTheFrameAllowance(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, agentproto.CloseProtocolViolation, code)
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-091, FR-190, FR-191

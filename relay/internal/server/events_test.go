@@ -64,6 +64,8 @@ func (h *harness) event(userID, kind, detail string) store.Event {
 }
 
 // FR-630, FR-024, FR-636: the daily housekeeping deletes no audit entry and no event, however old.
+//
+// Validates: FR-024, FR-630, FR-636
 func TestNothingIsDeletedByAge(t *testing.T) {
 	h, _ := harnessWithLog(t)
 	o := h.owner("owner@example.com")
@@ -104,6 +106,8 @@ func TestNothingIsDeletedByAge(t *testing.T) {
 }
 
 // FR-631, FR-636: each Claude app approved, refused, or removed, whoever removed it.
+//
+// Validates: FR-631, FR-636
 func TestClaudeAppEventsAreRecorded(t *testing.T) {
 	h, out := harnessWithLog(t)
 	o := h.owner("owner@example.com")
@@ -164,6 +168,8 @@ func TestClaudeAppEventsAreRecorded(t *testing.T) {
 
 // FR-631, FR-636: refused requests are recorded with the reason, counted per hour, and a
 // stranger's flood makes one row and one line.
+//
+// Validates: FR-631, FR-636
 func TestRefusedRequestsAreCounted(t *testing.T) {
 	h, out := harnessWithLog(t)
 	for range 20 {
@@ -209,6 +215,8 @@ func TestRefusedRequestsAreCounted(t *testing.T) {
 }
 
 // FR-631: a request the relay failed is recorded as failed, with its route.
+//
+// Validates: FR-631
 func TestFailedRequestsAreCounted(t *testing.T) {
 	ctx := context.Background()
 	db, err := store.Open(ctx, t.TempDir()+"/relay.db")
@@ -232,6 +240,3 @@ func TestFailedRequestsAreCounted(t *testing.T) {
 	assert.Equal(t, "GET /broken: 500 internal error", got[0].Detail)
 	assert.Contains(t, out.String(), `msg="request failed"`)
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-024, FR-630, FR-631, FR-636

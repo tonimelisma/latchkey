@@ -15,6 +15,8 @@ import (
 
 // The assembled relay names the client's own address in a security email, as its trusted proxy
 // forwarded it (FR-082, FR-699), and sends nothing when an app only refreshes its access.
+//
+// Validates: FR-082, FR-699
 func TestSecurityEmailNamesTheForwardedAddress(t *testing.T) {
 	h := newHarness(t, nil)
 	o := h.owner("owner@example.com")
@@ -47,6 +49,3 @@ func TestSecurityEmailNamesTheForwardedAddress(t *testing.T) {
 	time.Sleep(200 * time.Millisecond) // anything the refresh would have sent
 	assert.Len(t, h.mail.Sent(), 2)
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-082, FR-699

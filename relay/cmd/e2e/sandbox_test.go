@@ -192,6 +192,7 @@ func TestASessionThatClosedIsToldFromAFailedCheck(t *testing.T) {
 	}
 }
 
+// Validates: FR-065a
 func TestBatteryMismatch(t *testing.T) {
 	line := func(p int) string {
 		return "hi\nTest Mac (Mac): online · " + strconv.Itoa(p) + "% battery, charging · keep-awake on"
@@ -319,6 +320,3 @@ func TestCutProxyPassesOnAClose(t *testing.T) {
 		t.Fatal("the far side's close never reached the near side")
 	}
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-065a

@@ -12,6 +12,7 @@ import (
 	"github.com/tonimelisma/latchkey/relay/internal/store"
 )
 
+// Validates: FR-630
 func TestEventsAreKeptWithTheirAccount(t *testing.T) {
 	ctx := context.Background()
 	s := open(t)
@@ -86,6 +87,8 @@ func TestCountedEventsMakeOneRowPerHour(t *testing.T) {
 
 // The audit of one Mac, page by page (FR-634): oldest first, from since on, never splitting the
 // calls of one millisecond between pages.
+//
+// Validates: FR-634
 func TestAuditForDevice(t *testing.T) {
 	ctx := context.Background()
 	s := open(t)
@@ -133,6 +136,3 @@ func TestAuditForDevice(t *testing.T) {
 	assert.Len(t, all, 4)
 	assert.Nil(t, next)
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-630, FR-634

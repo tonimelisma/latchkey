@@ -15,6 +15,8 @@ import (
 // exchange then runs to its end, and the second goes on to issue tokens. The second exchange's
 // storage calls are made here in zitadel's order (AuthRequestByCode in AuthorizeCodeClient,
 // then CreateAccessAndRefreshTokens in CreateAccessToken), around a real first exchange.
+//
+// Validates: FR-096
 func TestCodePresentedTwiceEndsTheGrantWhenTheSecondReadItFirst(t *testing.T) {
 	e := setup(t)
 	ctx := ctxT(t)
@@ -42,6 +44,3 @@ func TestCodePresentedTwiceEndsTheGrantWhenTheSecondReadItFirst(t *testing.T) {
 	_, err = e.oauth.ReadCode(ctx, code)
 	require.ErrorIs(t, err, oidc.ErrInvalidGrant(), "and the code stays used")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-096

@@ -259,6 +259,7 @@ func (e *env) service(t *testing.T) *account.Service {
 	return svc
 }
 
+// Validates: FR-045
 func TestDeleteAccountNeedsFreshPasskey(t *testing.T) {
 	e := setup(t)
 	b := e.browser()
@@ -296,6 +297,7 @@ func TestReauthExpires(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, b.form("/account/delete", url.Values{"csrf": {token}}).status)
 }
 
+// Validates: FR-048
 func TestSessionLasts30Days(t *testing.T) {
 	e := setup(t)
 	b := e.browser()
@@ -410,6 +412,8 @@ func TestPairingRules(t *testing.T) {
 }
 
 // The app looks up whose code a pairing link carries before it asks the Owner (FR-054).
+//
+// Validates: FR-054
 func TestPairingPreview(t *testing.T) {
 	e := setup(t)
 	b := e.browser()
@@ -507,6 +511,19 @@ func TestPasskeyFinishRefusesCrossSiteForms(t *testing.T) {
 	assert.Equal(t, http.StatusUnsupportedMediaType, r.status, r.body)
 }
 
+// FR-658: the pages for every kind of machine speak of machines: the home page names the Mac
+// and Linux servers, and Claude's consent page (TestConsentPageViaAuthorize) asks for "your
+// machines".
+//
+// Validates: FR-658
+func TestHomePageSpeaksOfEveryMachine(t *testing.T) {
+	e := setup(t)
+	home := e.browser().get("/")
+	require.Equal(t, http.StatusOK, home.status)
+	assert.Contains(t, home.body, "your Mac and your Linux servers")
+}
+
+// Validates: FR-049a, FR-658
 func TestConsentPageViaAuthorize(t *testing.T) {
 	e := setup(t)
 	b := e.browser()
@@ -596,6 +613,7 @@ func (b *browser) codeFlow(purpose string) {
 
 func (b *browser) signUp() { b.codeFlow(store.PurposeVerify) }
 
+// Validates: FR-042, FR-043, FR-043a, FR-046
 func TestSignUpWithEmailCode(t *testing.T) {
 	e := setup(t)
 	b := e.browser()
@@ -623,6 +641,7 @@ func TestSignUpWithEmailCode(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, status, "codes are single-use")
 }
 
+// Validates: FR-042
 func TestWrongCodesLock(t *testing.T) {
 	e := setup(t)
 	b := e.browser()
@@ -644,6 +663,8 @@ func TestWrongCodesLock(t *testing.T) {
 
 // FR-042a: 20 wrong codes within a day stop every emailed code for that address until the day
 // is over, whatever new codes are sent; the passkey still signs in.
+//
+// Validates: FR-042a
 func TestTwentyWrongCodesStopCodesForADay(t *testing.T) {
 	e := setup(t)
 	b := e.browser()
@@ -683,6 +704,7 @@ func TestTwentyWrongCodesStopCodesForADay(t *testing.T) {
 	lost.codeFlow(store.PurposeRecover) // a day later, codes work again
 }
 
+// Validates: FR-042
 func TestCodeExpires(t *testing.T) {
 	e := setup(t)
 	b := e.browser()
@@ -698,6 +720,7 @@ func TestTicketCannotBeGuessed(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, status)
 }
 
+// Validates: FR-041
 func TestNoPasswordAnywhere(t *testing.T) {
 	e := setup(t)
 	b := e.browser()
@@ -717,6 +740,7 @@ func TestOldAddressesLeadToSignIn(t *testing.T) {
 	assert.Contains(t, r.header.Get("Location"), "recover=1")
 }
 
+// Validates: FR-041, FR-043a
 func TestKnownAccountGoesToPasskey(t *testing.T) {
 	e := setup(t)
 	first := e.browser()
@@ -766,6 +790,7 @@ func TestEmailHourlyCap(t *testing.T) {
 	assert.Len(t, e.mail.Sent(), 7, "an hour later, codes flow again")
 }
 
+// Validates: FR-046
 func TestAllowedEmails(t *testing.T) {
 	e := setup(t, "Sam@example.com")
 	status, r := e.browser().startEmail("stranger@example.com", false)
@@ -784,6 +809,7 @@ func TestInvalidEmail(t *testing.T) {
 	assert.Contains(t, r["error"], "valid email")
 }
 
+// Validates: FR-042, FR-043a, FR-047, FR-047a, FR-699
 func TestRecovery(t *testing.T) {
 	e := setup(t)
 	b := e.browser()
@@ -959,6 +985,8 @@ func (g *gatedMailer) hold() (release func()) {
 // A recovery request answers at once, the same for an address with an account and one without:
 // the email is sent in the background, so how long the mail server takes tells a stranger
 // nothing about who has an account (FR-042b).
+//
+// Validates: FR-042b
 func TestRecoveryAnswersBeforeTheMailIsSent(t *testing.T) {
 	e := setup(t)
 	e.browser().signUp()
@@ -1002,6 +1030,7 @@ func TestRecoveryAnswersBeforeTheMailIsSent(t *testing.T) {
 
 // One ticket makes one passkey, even when two registrations started from it finish at the same
 // moment.
+// Validates: FR-047b
 func TestTicketIsTakenOnce(t *testing.T) {
 	e := setup(t)
 	for range 5 {
@@ -1079,6 +1108,8 @@ func TestTicketSurvivesAFailedAttempt(t *testing.T) {
 // When a recovery completes, every other pending recovery of the account ends: a ticket from an
 // earlier code (in someone else's hands, perhaps) can no longer add a passkey and throw the
 // Owner's new one out.
+//
+// Validates: FR-047b
 func TestCompletedRecoveryEndsOtherPendingOnes(t *testing.T) {
 	e := setup(t)
 	e.browser().signUp()
@@ -1116,6 +1147,8 @@ func TestCompletedRecoveryEndsOtherPendingOnes(t *testing.T) {
 
 // Passkey sign-ins in progress are kept in memory; their number is capped, and a full table
 // answers "try again" rather than growing (FR-099).
+//
+// Validates: FR-099
 func TestCeremoniesAreCapped(t *testing.T) {
 	account.SetPendingCap(t, 5)
 	e := setup(t)
@@ -1139,6 +1172,8 @@ func TestCeremoniesAreCapped(t *testing.T) {
 // address filled in, next to written steps and the way by hand. Until Claude on the web, desktop,
 // and phone has access, a page with a machine starts with it as the next step; a Claude Code
 // sign-in doesn't count.
+//
+// Validates: FR-659, FR-660
 func TestAccountPageAddToClaude(t *testing.T) {
 	e := setup(t)
 	b := e.browser()
@@ -1183,5 +1218,4 @@ func TestAccountPageAddToClaude(t *testing.T) {
 }
 
 // The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-042a, FR-042b, FR-043, FR-045, FR-047, FR-047a, FR-048, FR-049a, FR-054, FR-082
-// Validates: FR-099, FR-659, FR-660, FR-699, FR-1001, FR-1012, FR-1602
+// Validates: FR-082, FR-1001, FR-1012, FR-1602

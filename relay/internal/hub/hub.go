@@ -200,7 +200,7 @@ func (h *Hub) SendNotice(ctx context.Context, deviceID string, n *agentproto.Not
 }
 
 // WaitIdle returns once no device has a call running, or when ctx ends (a restart, spec 001
-// FR-095a: the running calls are answered before the devices are disconnected).
+// FR-014a: the running calls are answered before the devices are disconnected).
 func (h *Hub) WaitIdle(ctx context.Context) {
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()

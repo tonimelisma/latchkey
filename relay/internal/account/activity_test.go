@@ -21,6 +21,8 @@ func entries(body string) int { return strings.Count(body, `<li class="entry`) }
 
 // FR-651, FR-654, FR-655: the account page shows the last 10 entries, a link to the rest, how to
 // add a machine with this relay's install line, and the connector address.
+//
+// Validates: FR-651, FR-654, FR-655
 func TestAccountPageParts(t *testing.T) {
 	e := setup(t)
 	b := e.browser()
@@ -47,6 +49,8 @@ func TestAccountPageParts(t *testing.T) {
 
 // FR-652, FR-653, FR-657: tool calls and the Owner's account events in one list, newest first, 50
 // at a time, back to the first; operator-only events and other accounts stay out.
+//
+// Validates: FR-652, FR-653, FR-657
 func TestActivityPage(t *testing.T) {
 	e := setup(t)
 	b := e.browser()
@@ -101,6 +105,3 @@ func TestActivityPage(t *testing.T) {
 	assert.Less(t, strings.Index(joined, "Signed in with a passkey"), strings.Index(joined, "shell_check"), "newest first")
 	assert.Less(t, strings.Index(joined, "shell_check"), strings.Index(joined, "Machine connected"), "newest first")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-651, FR-652, FR-653, FR-654, FR-655, FR-657

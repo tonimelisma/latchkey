@@ -8,6 +8,8 @@ import (
 )
 
 // The host check is exact: no subdomains, no look-alikes, no user-info tricks (FR-180).
+//
+// Validates: FR-180
 func TestAllowsClientID(t *testing.T) {
 	a, err := ParseAllowedHosts("claude.ai")
 	require.NoError(t, err)
@@ -43,6 +45,3 @@ func TestAllowsRedirects(t *testing.T) {
 	assert.False(t, a.allowsRedirects([]string{"https://localhost.evil.example/cb"}))
 	assert.False(t, a.allowsRedirects([]string{"://"}))
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-180

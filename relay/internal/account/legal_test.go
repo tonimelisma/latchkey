@@ -101,6 +101,8 @@ func TestPrivacyPolicyNamesEveryStoredTable(t *testing.T) {
 
 // The policy says what the relay keeps of tool calls, how long things are kept, and the rest the
 // directory policy asks for: collection, use, retention, contact.
+//
+// Validates: FR-630, FR-685, FR-688
 func TestPrivacyPolicyCoversWhatItMust(t *testing.T) {
 	policy := legalPage(t, "/privacy")
 	for _, want := range []string{
@@ -144,6 +146,8 @@ func TestTermsCoverWhatTheyMust(t *testing.T) {
 
 // Nothing about any particular operator is written into the software: the documents' source
 // holds no address, name, place, or site of its own (FR-194).
+//
+// Validates: FR-194
 func TestLegalTemplatesHoldNoOperatorDetails(t *testing.T) {
 	email := regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}`)
 	link := regexp.MustCompile(`https?://[^\s"<]+`)
@@ -191,6 +195,3 @@ func TestOperatorSettingsAreChecked(t *testing.T) {
 	assert.False(t, ok[0].Published())
 	assert.False(t, ok[3].Published())
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-194, FR-630, FR-685, FR-688

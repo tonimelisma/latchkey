@@ -275,6 +275,8 @@ func TestCrossLanguageSignatures(t *testing.T) {
 
 // A tool list is capped in count and in bytes (FR-091); the byte cap is checked on the raw JSON,
 // before any tool is built.
+//
+// Validates: FR-091
 func TestToolListCaps(t *testing.T) {
 	obj := map[string]any{"type": "object"}
 	list := func(n int, description string) []*mcp.Tool {
@@ -321,6 +323,3 @@ func TestDecodeHelloAuth(t *testing.T) {
 		require.ErrorIs(t, err, agentproto.ErrProtocolViolation, name)
 	}
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-091

@@ -87,6 +87,8 @@ func setupFromFosite(t *testing.T) (*env, fositeFixture) {
 // Claude stays connected across the move from fosite to zitadel/oidc: the access token, the
 // refresh token, and the grant the fosite version issued keep working, and its rotated refresh
 // token is still caught when it comes back (FR-188, FR-190).
+//
+// Validates: FR-188, FR-190
 func TestFositeGrantCarriesOver(t *testing.T) {
 	e, f := setupFromFosite(t)
 	assert.Equal(t, http.StatusOK, e.mcpStatus(f.AccessToken), "the access token Claude holds")
@@ -113,6 +115,8 @@ func TestFositeGrantCarriesOver(t *testing.T) {
 }
 
 // A code the fosite version issued and saw redeemed, presented again, ends its grant (FR-096).
+//
+// Validates: FR-096
 func TestFositeCodeReplayEndsTheGrant(t *testing.T) {
 	e, f := setupFromFosite(t)
 	p := newPKCE()
@@ -134,6 +138,3 @@ func TestFositeTokenRevoked(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, e.mcpStatus(f.AccessToken))
 	assert.Empty(t, e.grants())
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-096, FR-188, FR-190

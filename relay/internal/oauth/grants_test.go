@@ -60,6 +60,8 @@ func (e *env) removed() []string {
 
 // Each Allow is one entry, also twice for one client, named as the consent page named it
 // (FR-190). An approval whose code was never redeemed has no access and is not listed.
+//
+// Validates: FR-190
 func TestGrantsListEachApproval(t *testing.T) {
 	e := setup(t)
 	id := e.registerNamed("Claude [Team]", claudeRedirect, "http://localhost:7777/callback")
@@ -108,6 +110,8 @@ func TestGrantOfAnUnnamedClient(t *testing.T) {
 // Removing one grant ends exactly that one: its access token and refresh token stop working,
 // the other approval of the same client keeps working, and an ID from another account or an
 // unknown one changes nothing (FR-191).
+//
+// Validates: FR-191
 func TestRevokeGrantEndsExactlyThatGrant(t *testing.T) {
 	e := setup(t)
 	id := e.register(claudeRedirect)
@@ -196,6 +200,8 @@ func TestRevokeUserReportsTheChange(t *testing.T) {
 }
 
 // When a grant was last used is written at most once a minute, not on every request (FR-192).
+//
+// Validates: FR-192
 func TestLastUsedIsWrittenAtMostOnceAMinute(t *testing.T) {
 	e := setup(t)
 	id := e.register(claudeRedirect)
@@ -247,6 +253,3 @@ func TestGrantWithoutAStoredLabelIsNamedFromItsClient(t *testing.T) {
 	assert.Equal(t, "claude.ai", got[0].Host)
 	assert.Equal(t, "claude.ai", got[0].Redirect)
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-190, FR-191, FR-192

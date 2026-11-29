@@ -96,6 +96,8 @@ func TestClaimAndRecoverInBrowser(t *testing.T) {
 
 // TestEndToEndInBrowser is the Owner's whole first-run path in real Chrome with a passkey:
 // sign up, connect Claude (a real MCP client doing OAuth), pair a Mac, call battery_status.
+//
+// Validates: FR-065, FR-650
 func TestEndToEndInBrowser(t *testing.T) {
 	if testing.Short() {
 		t.Skip("browser test")
@@ -185,6 +187,3 @@ func textOf(res *mcp.CallToolResult) string {
 	}
 	return strings.Join(parts, "\n")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-065, FR-650

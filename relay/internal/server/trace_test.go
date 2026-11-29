@@ -58,6 +58,8 @@ func tool(name string) func(trace.Line) bool {
 
 // FR-683, FR-685, FR-686: through the whole relay, with a real MCP client: the call and the
 // account's events go to its trace, and both exports give them back with the account's address.
+//
+// Validates: FR-683, FR-685, FR-686
 func TestTraceThroughTheWholeRelay(t *testing.T) {
 	h := newHarness(t, nil)
 	o := h.owner("owner@example.com")
@@ -102,6 +104,8 @@ func TestTraceThroughTheWholeRelay(t *testing.T) {
 
 // FR-684: below 2 GiB free the relay writes no trace and records traces_paused once, as an
 // operator event; with room again, traces_resumed, and writing goes on. Calls work throughout.
+//
+// Validates: FR-684
 func TestLowDiskPausesTraces(t *testing.T) {
 	h := newHarness(t, nil)
 	o := h.owner("owner@example.com")
@@ -130,6 +134,8 @@ func TestLowDiskPausesTraces(t *testing.T) {
 
 // FR-687: the operator's delete, while the relay runs, removes the account's traces, and the
 // events that follow (its machines disconnected) don't make them again.
+//
+// Validates: FR-687
 func TestOperatorDeleteRemovesTracesWhileTheRelayRuns(t *testing.T) {
 	h := newHarness(t, nil)
 	h.watch()
@@ -147,6 +153,8 @@ func TestOperatorDeleteRemovesTracesWhileTheRelayRuns(t *testing.T) {
 }
 
 // FR-687: a sign-up never finished is purged after a day, its traces with it.
+//
+// Validates: FR-687
 func TestDailyPurgeRemovesTracesOfUnfinishedSignUps(t *testing.T) {
 	h := newHarness(t, nil)
 	ctx := context.Background()
@@ -176,6 +184,3 @@ func TestTraceOptions(t *testing.T) {
 	assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
 	assert.True(t, strings.HasSuffix(h.traces.Dir(), "/traces"))
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-683, FR-684, FR-685, FR-686, FR-687

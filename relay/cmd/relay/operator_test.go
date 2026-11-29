@@ -22,6 +22,8 @@ import (
 // The operator's commands are subcommands of the relay binary itself (the image has no shell):
 // one line on standard output and exit 0 when done, a reason on standard error and a non-zero
 // exit otherwise (FR-195).
+//
+// Validates: FR-195, FR-685, FR-687
 func TestOperatorCommand(t *testing.T) {
 	dir := t.TempDir()
 	ctx := context.Background()
@@ -105,6 +107,8 @@ func TestOperatorActor(t *testing.T) {
 // The relay's stored keys are sealed under a key file (FR-186). A command run beside a live
 // relay opens the database with the same key file, from KEY_FILE; pointed at no key file, it
 // refuses, changes nothing, and never makes a new key file.
+//
+// Validates: FR-186
 func TestOperatorCommandBesideARelayWithSealedKeys(t *testing.T) {
 	dir, keyDir := t.TempDir(), t.TempDir()
 	keyFile := filepath.Join(keyDir, "elsewhere.key")
@@ -140,6 +144,3 @@ func TestOperatorCommandBesideARelayWithSealedKeys(t *testing.T) {
 	require.NoError(t, err, "the relay's keys still open with its key file")
 	require.NoError(t, again.Close())
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-186, FR-195, FR-685, FR-687

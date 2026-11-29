@@ -18,6 +18,8 @@ import (
 // move to zitadel/oidc): the bearer check looks the client up as every token read does, so a
 // token whose registered client is gone, or whose metadata document can no longer be used, is
 // refused on /mcp.
+//
+// Validates: FR-095, FR-180
 func TestAccessTokenOfAClientThatIsGoneIsRefused(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "relay.db")
 	e := setupAt(t, path, oauth.AnyClientHost())
@@ -42,6 +44,3 @@ func TestAccessTokenOfAClientThatIsGoneIsRefused(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, e.mcpStatus(dcrAccess), "the registered client is gone")
 	assert.Equal(t, http.StatusUnauthorized, e.mcpStatus(cimdAccess), "the metadata document can't be used")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-095, FR-180

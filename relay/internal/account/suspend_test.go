@@ -18,6 +18,8 @@ const suspendedText = "This account has been suspended by the person who runs th
 // A suspended account is signed out everywhere, and sign-in, recovery, and a passkey that
 // still verifies are all refused in plain words that name the operator's contact address; when
 // the suspension is lifted, sign-in works again (FR-196).
+//
+// Validates: FR-196
 func TestSuspendedAccountCannotSignIn(t *testing.T) {
 	e := setupWith(t, func(c *account.Config) { c.Operator = operator })
 	b := e.browser()
@@ -94,6 +96,8 @@ func TestSuspensionStopsARecoveryInProgress(t *testing.T) {
 }
 
 // A blocked address can't sign up, and an account with it can't sign in (FR-197).
+//
+// Validates: FR-197
 func TestBlockedAddress(t *testing.T) {
 	e := setupWith(t, func(c *account.Config) { c.Operator = operator })
 	ctx := context.Background()
@@ -125,6 +129,3 @@ func TestBlockedAddress(t *testing.T) {
 	status, r = e.browser().startEmail("someone@example.com", false)
 	assert.Equal(t, http.StatusOK, status, r)
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-196, FR-197

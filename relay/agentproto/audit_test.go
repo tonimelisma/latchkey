@@ -12,6 +12,8 @@ import (
 )
 
 // FR-632: call ids are "call_" and 26 characters of base32 (128 random bits), never repeated.
+//
+// Validates: FR-632
 func TestCallIDsAreUniqueForAllTime(t *testing.T) {
 	shape := regexp.MustCompile(`^call_[0-9A-HJKMNP-TV-Z]{26}$`)
 	seen := map[string]bool{}
@@ -62,6 +64,3 @@ func TestAuditMessages(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, agentproto.MaxAuditEntries, msg.(*agentproto.AuditRequest).PageSize())
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-632

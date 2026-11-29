@@ -31,6 +31,7 @@ func linux(name string) store.Device {
 	return store.Device{ID: "dev_" + name, Name: name, Kind: store.KindLinux}
 }
 
+// Validates: FR-010, FR-065a
 func TestOfflineText(t *testing.T) {
 	threeHoursAgo := now.Add(-3 * time.Hour)
 	m := mac("Sam's MacBook Pro")
@@ -160,6 +161,7 @@ func TestCallFailureTexts(t *testing.T) {
 	assert.Equal(t, "Old Mac sent a result the relay couldn't read.", unreadableText("Old Mac"))
 }
 
+// Validates: FR-065a, FR-671
 func TestStatusLine(t *testing.T) {
 	const n = "Sam's MacBook Pro"
 	s := lastState(64, "battery")
@@ -217,6 +219,8 @@ func TestOthersLine(t *testing.T) {
 
 // FR-200: whatever a result ends with, the state line starts on its own line, the result's own
 // blocks are untouched, and no blank line is added where the text already ends with a line break.
+//
+// Validates: FR-200
 func TestStatusLineStartsOnItsOwnLine(t *testing.T) {
 	const line = "Mac: online"
 	text := func(s string) mcp.Content { return &mcp.TextContent{Text: s} }
@@ -279,6 +283,3 @@ func withoutBattery(s *agentproto.State) *agentproto.State {
 	s.HasBattery = &no
 	return s
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-065a, FR-200, FR-671

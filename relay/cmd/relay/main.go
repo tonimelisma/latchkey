@@ -145,7 +145,7 @@ func run(ctx context.Context) error {
 	r.Logger.Info("relay shutting down", reportlog.RelayWide, true) // in every account's report (FR-1442a)
 	_ = notifySystemd(os.Getenv, "STOPPING=1")
 	// Within the 10 s a container manager gives before it kills: the running calls first
-	// (FR-095a), then a security email of the last moments.
+	// (FR-014a), then a security email of the last moments.
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	if err := r.Shutdown(shutdownCtx, srv); err != nil {

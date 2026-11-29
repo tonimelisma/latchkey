@@ -48,6 +48,7 @@ func closeCode(t *testing.T, c *testagent.Conn) int {
 	return code
 }
 
+// Validates: FR-198
 func TestOperatorPollFitsTheRequirement(t *testing.T) {
 	assert.LessOrEqual(t, OperatorPoll, 2*time.Second, "FR-198 allows open connections 5 seconds")
 }
@@ -56,6 +57,8 @@ func TestOperatorPollFitsTheRequirement(t *testing.T) {
 // is refused at once, the Mac's live connection and Claude's open session are closed within the
 // poll, the Mac keeps its pairing, and nothing is deleted. `account unsuspend` restores sign-in
 // and the Mac's connection; Claude must be approved again.
+//
+// Validates: FR-196, FR-198
 func TestSuspendingAnAccountWhileTheRelayRuns(t *testing.T) {
 	h := newHarness(t, withOperator(sampleOperator))
 	h.watch()
@@ -150,6 +153,8 @@ func TestBlockingAnAddressWhileTheRelayRuns(t *testing.T) {
 }
 
 // The daily housekeeping drops old operator records and re-sends the list of apps to Macs.
+//
+// Validates: FR-199
 func TestHousekeeping(t *testing.T) {
 	h := newHarness(t, nil)
 	ctx := context.Background()
@@ -163,6 +168,3 @@ func TestHousekeeping(t *testing.T) {
 	require.Len(t, log, 1, "records older than a year are deleted (FR-199)")
 	assert.Equal(t, "new@example.com", log[0].Email)
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-196, FR-198, FR-199

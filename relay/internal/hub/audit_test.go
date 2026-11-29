@@ -80,6 +80,8 @@ func (e *env) waitEvent(kind string, detail string) store.Event {
 }
 
 // FR-632: the call the Mac gets carries an id unique for all time.
+//
+// Validates: FR-632, FR-637
 func TestCallIDsAreGlobal(t *testing.T) {
 	e := setup(t, nil)
 	c := e.dial()
@@ -97,6 +99,8 @@ func TestCallIDsAreGlobal(t *testing.T) {
 }
 
 // FR-631: each connection and its end, with the close code, reason, and goodbye reason.
+//
+// Validates: FR-631
 func TestConnectionEventsAreRecorded(t *testing.T) {
 	e, out := setupWithEvents(t)
 	e.agent.Features = []string{agentproto.FeatureAudit}
@@ -123,6 +127,8 @@ func TestConnectionEventsAreRecorded(t *testing.T) {
 }
 
 // FR-631: a refused handshake is counted, without letting a stranger add a row per attempt.
+//
+// Validates: FR-631
 func TestRefusedHandshakesAreCounted(t *testing.T) {
 	e, out := setupWithEvents(t)
 	stranger := testagent.New(e.url, "dev_nobody")
@@ -146,6 +152,8 @@ func TestRefusedHandshakesAreCounted(t *testing.T) {
 }
 
 // FR-631: keep-awake changes, from state messages, only when the state changes.
+//
+// Validates: FR-631
 func TestKeepAwakeChangesAreRecorded(t *testing.T) {
 	e, out := setupWithEvents(t)
 	e.agent.NoHeartbeat = true
@@ -171,6 +179,8 @@ func TestKeepAwakeChangesAreRecorded(t *testing.T) {
 }
 
 // FR-631: Disconnect in the Mac app unpairs it.
+//
+// Validates: FR-631
 func TestUnpairingFromTheMacIsRecorded(t *testing.T) {
 	e, _ := setupWithEvents(t)
 	c := e.dial()
@@ -198,6 +208,8 @@ func nextAudit(t *testing.T, c *testagent.Conn) *agentproto.Audit {
 }
 
 // FR-634: the relay answers audit_request with this Mac's audit, page by page.
+//
+// Validates: FR-634
 func TestAuditRequestIsAnswered(t *testing.T) {
 	e := setup(t, nil)
 	t0 := time.Date(2026, 10, 27, 10, 0, 0, 0, time.UTC)
@@ -238,6 +250,3 @@ func TestAuditNeedsTheFeature(t *testing.T) {
 	code, _ := c.Wait(ctxT(t))
 	assert.Equal(t, agentproto.CloseProtocolViolation, code)
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-631, FR-632, FR-634, FR-637

@@ -66,6 +66,8 @@ func sealedDB(t *testing.T) (db, keyFile string) {
 }
 
 // A key is stored sealed, never as it is, and reads back the same after a restart (FR-186).
+//
+// Validates: FR-186
 func TestStoredKeyIsSealedAndReadsBack(t *testing.T) {
 	ctx := context.Background()
 	db, keyFile := sealedDB(t)
@@ -110,6 +112,8 @@ func TestSealingIsRandomizedAndBoundToTheName(t *testing.T) {
 }
 
 // The first start creates the key file: 32 bytes, for the relay's user only (FR-187).
+//
+// Validates: FR-187
 func TestFirstStartCreatesTheKeyFile(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -132,6 +136,8 @@ func TestFirstStartCreatesTheKeyFile(t *testing.T) {
 }
 
 // A key file others can read, or of the wrong size, is refused (FR-187).
+//
+// Validates: FR-187
 func TestKeyFileThatIsTooOpenOrTheWrongSizeIsRefused(t *testing.T) {
 	ctx := context.Background()
 	for _, mode := range []os.FileMode{0o640, 0o604, 0o660, 0o644} {
@@ -167,6 +173,8 @@ func assertSaysBothWaysOut(t *testing.T, err error, keyFile string) {
 
 // Sealed keys without their key file: the relay refuses to start, says why and the two ways
 // out, and neither makes a new key file nor touches the rows (FR-189).
+//
+// Validates: FR-189
 func TestMissingKeyFileWithSealedKeysRefusesToStart(t *testing.T) {
 	ctx := context.Background()
 	db, keyFile := sealedDB(t)
@@ -236,6 +244,8 @@ func unseal(t *testing.T, db, keyFile string) map[string][]byte {
 
 // A database from an earlier version is converted on the first start: every key sealed, the
 // same values read back (FR-188).
+//
+// Validates: FR-188
 func TestPlainKeysAreConvertedOnStart(t *testing.T) {
 	ctx := context.Background()
 	db, keyFile := sealedDB(t)
@@ -263,6 +273,8 @@ func TestPlainKeysAreConvertedOnStart(t *testing.T) {
 
 // A conversion that can't finish changes nothing: with plain and sealed rows mixed and the wrong
 // key file, the plain rows stay as they were (FR-188, FR-189).
+//
+// Validates: FR-188, FR-189
 func TestConversionIsAllOrNothing(t *testing.T) {
 	ctx := context.Background()
 	db, keyFile := sealedDB(t)
@@ -277,6 +289,8 @@ func TestConversionIsAllOrNothing(t *testing.T) {
 
 // The operator's way out when the key file is lost: the stored keys, every code and token, and
 // every browser session go; accounts, passkeys, and paired Macs stay (FR-189).
+//
+// Validates: FR-189
 func TestResetKeys(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -326,6 +340,8 @@ func TestResetKeys(t *testing.T) {
 
 // FR-683: the trace key is HKDF-SHA256 over the key file's bytes, one key per use, never the
 // key file's bytes themselves.
+//
+// Validates: FR-683
 func TestDeriveKeyFromTheKeyFile(t *testing.T) {
 	dir := t.TempDir()
 	keyFile := filepath.Join(dir, "relay.key")
@@ -344,6 +360,3 @@ func TestDeriveKeyFromTheKeyFile(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEqual(t, k, other)
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-186, FR-187, FR-188, FR-189, FR-683

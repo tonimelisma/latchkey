@@ -15,6 +15,8 @@ import (
 
 // `relay reset-keys` does nothing without --confirm, and with it lets a relay whose key file is
 // lost start again (FR-189).
+//
+// Validates: FR-189
 func TestResetKeysCommand(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -48,6 +50,3 @@ func TestResetKeysCommand(t *testing.T) {
 	require.NoError(t, err, "the relay starts again")
 	require.NoError(t, s.Close())
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-189

@@ -31,6 +31,8 @@ func setupTraces(t *testing.T) (*env, *trace.Store) {
 
 // FR-685: the signed-in account downloads its own whole trace from the account page; nobody
 // else's, and nothing without signing in.
+//
+// Validates: FR-685
 func TestDownloadFullActivity(t *testing.T) {
 	e, ts := setupTraces(t)
 	b := e.browser()
@@ -86,6 +88,8 @@ func TestNoDownloadWithoutTraces(t *testing.T) {
 }
 
 // FR-687: the account's own Delete account removes its traces.
+//
+// Validates: FR-687
 func TestDeleteAccountRemovesTraces(t *testing.T) {
 	e, ts := setupTraces(t)
 	b := e.browser()
@@ -104,6 +108,3 @@ func TestDeleteAccountRemovesTraces(t *testing.T) {
 	require.Equal(t, http.StatusOK, r.status, r.body)
 	assert.NoDirExists(t, dir)
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-685, FR-687

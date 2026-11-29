@@ -66,6 +66,8 @@ func contentJSON(t *testing.T, res *mcp.CallToolResult) string {
 // FR-683: a call that worked is traced with the arguments as Claude sent them (machine
 // included), the whole result as Claude got it (the status line and images included), the call
 // id the machine got, the Claude app, the machine, the outcome, and the duration.
+//
+// Validates: FR-683
 func TestTraceOfACallThatWorked(t *testing.T) {
 	e, ts := setupTraced(t)
 	e.pair()
@@ -263,6 +265,3 @@ func TestNoTraceStore(t *testing.T) {
 	res := call(t, cs, "battery_status")
 	assert.False(t, res.IsError)
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-683

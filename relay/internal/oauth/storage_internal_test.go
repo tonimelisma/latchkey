@@ -16,6 +16,8 @@ import (
 // Using a code is one step that only one exchange can take: the second one is told the code is
 // used (whatever it read before), and the grant's rows are marked revoked so that neither
 // exchange's tokens work, as for a replay (FR-096).
+//
+// Validates: FR-096
 func TestUsingACodeHappensOnce(t *testing.T) {
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "relay.db"))
@@ -52,6 +54,8 @@ func TestUsingACodeHappensOnce(t *testing.T) {
 // The token format is the one the relay has always issued (fosite's prefixed HMAC-SHA512/256),
 // so tokens from before the move to zitadel/oidc are read: this pins a token made by fosite
 // 0.49 under a known secret (FR-188).
+//
+// Validates: FR-188
 func TestTokenFormatReadsEarlierTokens(t *testing.T) {
 	secret := []byte("0123456789abcdef0123456789abcdef")
 	tok := newHMACTokens(secret)
@@ -73,6 +77,3 @@ func TestTokenFormatReadsEarlierTokens(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, freshSig, got)
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-096, FR-188

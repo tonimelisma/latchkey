@@ -63,6 +63,8 @@ func (e *env) has(userID, kind, detail string) bool {
 }
 
 // FR-631, FR-636: each sign-in attempt and its outcome, by passkey, emailed code, and recovery.
+//
+// Validates: FR-631, FR-636
 func TestSignInEventsAreRecorded(t *testing.T) {
 	e, out := setupEvents(t)
 	b := e.browser()
@@ -129,6 +131,8 @@ func TestSignInEventsAreRecorded(t *testing.T) {
 }
 
 // FR-631, FR-636: pairing and unpairing.
+//
+// Validates: FR-631, FR-636
 func TestPairingEventsAreRecorded(t *testing.T) {
 	e, out := setupEvents(t)
 	b := e.browser()
@@ -153,6 +157,3 @@ func TestPairingEventsAreRecorded(t *testing.T) {
 	assert.True(t, e.has(u.ID, events.MacUnpaired, "on the account page"))
 	assert.Contains(t, out.String(), `msg="Machine unpaired"`)
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-631, FR-636

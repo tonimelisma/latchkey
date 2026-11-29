@@ -87,6 +87,8 @@ func TestClientIP(t *testing.T) {
 
 // ClientAddress is the same address, whole: a security email names it as it is, where the
 // limits group IPv6 clients by network (FR-699).
+//
+// Validates: FR-699
 func TestClientAddress(t *testing.T) {
 	cases := []struct{ remote, xff, want string }{
 		{"203.0.113.9:4000", "", "203.0.113.9"},
@@ -123,6 +125,3 @@ func TestParseTrustedProxies(t *testing.T) {
 		assert.Error(t, err, bad)
 	}
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-699

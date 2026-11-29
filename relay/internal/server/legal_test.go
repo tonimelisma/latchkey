@@ -31,6 +31,8 @@ const (
 // With the operator's name and contact set, the relay publishes both documents, readable on a
 // phone, without scripts, with the pages' security headers, and with the operator's details
 // (FR-193, FR-194).
+//
+// Validates: FR-193, FR-194
 func TestTermsAndPrivacyPagesWhenTheOperatorIsNamed(t *testing.T) {
 	h := newHarness(t, withOperator(sampleOperator))
 	for path, title := range map[string]string{"/terms": "Terms of Service", "/privacy": "Privacy Policy"} {
@@ -140,6 +142,3 @@ func TestNoDocumentsWithoutAnOperator(t *testing.T) {
 	assert.NotContains(t, m, "op_tos_uri")
 	assert.NotContains(t, m, "op_policy_uri")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-193, FR-194

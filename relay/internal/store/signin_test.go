@@ -44,6 +44,7 @@ func TestUserLookupVerifyDelete(t *testing.T) {
 	require.ErrorIs(t, err, store.ErrNotFound)
 }
 
+// Validates: FR-687
 func TestPurgeUnverifiedUsers(t *testing.T) {
 	ctx := context.Background()
 	s := open(t)
@@ -184,6 +185,7 @@ func TestOAuthClients(t *testing.T) {
 	require.ErrorIs(t, err, store.ErrNotFound)
 }
 
+// Validates: FR-044
 func TestOAuthRequests(t *testing.T) {
 	ctx := context.Background()
 	s := open(t)
@@ -456,6 +458,8 @@ func TestEmailCodeAttemptsAreAtomic(t *testing.T) {
 
 // FR-042a: 20 wrong codes for one address within a day refuse every emailed code until the day
 // is over; new codes don't reset the count, and right codes don't add to it.
+//
+// Validates: FR-042a
 func TestTwentyWrongCodesADay(t *testing.T) {
 	ctx := context.Background()
 	s := open(t)
@@ -487,6 +491,3 @@ func TestTwentyWrongCodesADay(t *testing.T) {
 	require.ErrorIs(t, s.CheckEmailCode(ctx, u.ID, store.PurposeRecover, []byte("x"), dayOver), store.ErrWrongCode)
 	require.NoError(t, s.CheckEmailCode(ctx, u.ID, store.PurposeRecover, []byte("c"), dayOver), "a new day, a new count")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-042a, FR-044, FR-687

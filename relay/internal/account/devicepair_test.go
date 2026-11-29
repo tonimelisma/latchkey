@@ -18,6 +18,8 @@ var userCodeRE = regexp.MustCompile(`^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRS
 
 // A Linux server pairs without a browser of its own: it shows a code, the Owner approves it in
 // a signed-in browser, the server collects its device ID (spec 010 FR-1022, plan D7).
+//
+// Validates: FR-656
 func TestHeadlessPairing(t *testing.T) {
 	e := setup(t)
 	b := e.browser()
@@ -166,4 +168,4 @@ func TestAccountPageRemovesOneMachine(t *testing.T) {
 }
 
 // The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-656, FR-1011, FR-1022
+// Validates: FR-1011, FR-1022

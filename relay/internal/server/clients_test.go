@@ -32,6 +32,8 @@ func ended(ch <-chan struct{}, within time.Duration) bool {
 // arrives after welcome and after each approval; revoke_client ends exactly that approval, at
 // once, on /mcp and in its open session, while the other approval of the same client and another
 // account's approval go on working.
+//
+// Validates: FR-190, FR-191
 func TestMacSeesAppsWithAccessAndRemovesOne(t *testing.T) {
 	h := newHarness(t, nil)
 	o := h.owner("owner@example.com")
@@ -176,6 +178,3 @@ func TestOldMacAppIsNeverSentTheList(t *testing.T) {
 	}
 	assert.True(t, h.relay.Hub.Online(a.DeviceID))
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-190, FR-191
