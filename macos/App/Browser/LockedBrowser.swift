@@ -500,9 +500,11 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 "No dialog is waiting in page \"\(name)\". Read the page with browser_look to see it as it is.")
         }
         let before = web?.url?.absoluteString
-        held = nil
-        // FR-491: answering the dialog lets the page go on: Claude's action from here.
+        // FR-491: answering the dialog lets the page go on: Claude's action from here. Let go of
+        // only once the step may start: a refused answer leaves the dialog held, its reply to
+        // WebKit still owed (commit review 2026-11-29).
         try await CallSteps.step("answering the dialog", acts: true) {
+            held = nil
             h.reply(ok, h.kind == "prompt" ? (text ?? h.defaultText) : nil)
         }
         await settle(from: before, atMost: .seconds(2))

@@ -281,6 +281,28 @@ final class StallingSafari: ScriptRunner, @unchecked Sendable {
         _ = try await CallSteps.$current.withValue(steps) { try await b.answerDialog(ok: true, text: nil) }
         #expect(steps.actionStarted, "\(steps.list.map(\.name))")
     }
+
+    /// Commit review 2026-11-29: an answer refused because the call was already answered at its
+    /// limit leaves the dialog held, its reply to WebKit still owed (else WebKit's completion
+    /// handler is never called and the page waits for ever).
+    // Validates: FR-491
+    @Test func aRefusedAnswerLeavesTheDialogHeld() async throws {
+        let b = LockedBrowser(cookies: { [] }, holdLimit: .seconds(300), presetWindow: .seconds(5))
+        b.name = "ptest"
+        defer { b.discard() }
+        _ = try await b.open(html: "<title>Cart</title><p>Pajamas</p>", base: URL(string: "https://shop.example/")!)
+        _ = try await b.run("setTimeout(function () { document.title = 'asked:' + confirm('Remove item?') }, 50); 1")
+        let deadline = ContinuousClock.now + .seconds(5)
+        while b.held == nil, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(20)) }
+        #expect(b.held != nil)
+        let closed = CallSteps()
+        _ = closed.closeActing()
+        await #expect(throws: CancellationError.self) {
+            _ = try await CallSteps.$current.withValue(closed) { try await b.answerDialog(ok: true, text: nil) }
+        }
+        #expect(b.held != nil, "still held, for a later answer or the hold's own limit")
+        #expect(try await b.answerDialog(ok: true, text: nil).title == "asked:true", "and answerable after")
+    }
 }
 
 /// Commit review 2026-11-29: once a call is answered at its limit with "nothing was done", no
