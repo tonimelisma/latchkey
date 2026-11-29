@@ -37,6 +37,7 @@ import Testing
         #expect(tool.annotations?.openWorldHint == true, "it reaches other people")
     }
 
+    // Validates: FR-112, FR-130
     @Test func sendsToAContactsExistingConversation() async throws {
         let s = try setup()
         let result = await send(s, ["to": .string("sarah"), "text": .string("Ten minutes late")])
@@ -46,6 +47,7 @@ import Testing
         #expect(result.activity == "Claude sent a message to Sarah Lee")
     }
 
+    // Validates: FR-112
     @Test func sendsToAGroupByName() async throws {
         let s = try setup(recordIn: 2)
         let result = await send(s, ["to": .string("Dinner club"), "text": .string("Wine is on me")])
@@ -53,12 +55,14 @@ import Testing
         #expect(s.fake.lastArgs.prefix(2) == ["chat", "iMessage;+;chat123"])
     }
 
+    // Validates: FR-112
     @Test func sendsToANumberWrittenAnyWay() async throws {
         let s = try setup()
         _ = await send(s, ["to": .string("(555) 123-4567"), "text": .string("Hi")])
         #expect(s.fake.lastArgs.prefix(2) == ["chat", "iMessage;-;+15551234567"], "the existing conversation")
     }
 
+    // Validates: FR-112
     @Test func startsANewConversationWithAnAddress() async throws {
         let s = try setup(recordIn: nil)
         let result = await send(s, ["to": .string("new@example.com"), "text": .string("Hello")])
@@ -80,6 +84,7 @@ import Testing
     /// FR-171: one person with several numbers and no conversation: the one Messages already knows
     /// on iMessage, else a mobile number, else the first number, else an address; the answer says
     /// which was used.
+    // Validates: FR-171
     @Test func choosesAmongAPersonsNumbers() async throws {
         let s = try setup(recordIn: nil)
         let ann = await send(s, ["to": .string("Ann"), "text": .string("Hi")])
@@ -92,6 +97,7 @@ import Testing
         #expect(kim.content.jsonText.contains("mobile"))
     }
 
+    // Validates: FR-112, FR-153
     @Test func sendsAttachmentsFromPictures() async throws {
         let s = try setup()
         let file = FileManager.default.temporaryDirectory.appending(path: "report-\(UUID().uuidString).pdf")
@@ -122,6 +128,23 @@ import Testing
         #expect(s.fake.calls.isEmpty)
     }
 
+    /// One call sends: Latchkey asks for no confirmation of its own and adds no limit on sending;
+    /// approving is Claude's app's job.
+    // Validates: FR-115
+    @Test func oneCallSendsWithoutAConfirmationOfItsOwn() async throws {
+        let s = try setup()
+        guard case .object(let schema) = s.send.tool.inputSchema, case .object(let props)? = schema["properties"] else {
+            Issue.record("no schema")
+            return
+        }
+        #expect(!props.keys.contains { $0.contains("confirm") || $0.contains("approve") }, "\(props.keys)")
+        for n in 1...5 {
+            let r = await send(s, ["to": .string("sarah"), "text": .string("Message \(n)")])
+            #expect(!r.isError && !r.content.jsonText.lowercased().contains("confirm"), "\(r.content.jsonText)")
+        }
+        #expect(s.fake.calls.count == 5)
+    }
+
     @Test func reportsAFailedSend() async throws {
         let s = try setup(error: 22)
         let result = await send(s, ["to": .string("Sarah"), "text": .string("Hi")])
@@ -135,6 +158,7 @@ import Testing
         #expect(s.fake.calls.isEmpty)
     }
 
+    // Validates: FR-153
     @Test func removesOldCopies() throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "staging-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -151,6 +175,7 @@ import Testing
 
     /// Copies were only cleared when the next attachment was sent, so two from 2026-10-22 were
     /// still there five days later: the sweep also runs at start and then on a timer.
+    // Validates: FR-153
     @Test func sweepsCopiesWithoutWaitingForTheNextSend() async throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "staging-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -165,6 +190,3 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: old.path), "removed at start, no send needed")
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-153, FR-171

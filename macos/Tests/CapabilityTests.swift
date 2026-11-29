@@ -31,6 +31,33 @@ import Testing
         #expect(!ok.isError)
     }
 
+    /// For every capability of the app, Off offers none of its tools and Read only none that
+    /// changes anything; Notes, Messages, and Files have all three levels.
+    // Validates: FR-120, SC-103, SC-203, FR-209
+    @MainActor @Test func theLevelsExcludeTheirToolsFromTheList() {
+        let all = AppModel.makeCapabilities()
+        for c in all {
+            for level in c.levels {
+                var levels = CapabilityRegistry.defaultLevels
+                levels[c.id] = level
+                let names = Set((c.readTools + c.writeTools).map(\.tool.name))
+                let offered = CapabilityRegistry(capabilities: all, levels: levels).tools.filter {
+                    names.contains($0.name)
+                }
+                switch level {
+                case .off: #expect(offered.isEmpty, "\(c.id) off")
+                case .readOnly:
+                    #expect(offered.map(\.name) == c.readTools.map(\.tool.name), "\(c.id) read only")
+                    #expect(offered.allSatisfy { $0.annotations?.readOnlyHint == true }, "\(c.id) read only")
+                case .readWrite: #expect(offered.map(\.name) == c.entries(at: .readWrite).map(\.tool.name), "\(c.id)")
+                }
+            }
+        }
+        for id in [CapabilityRegistry.notes, CapabilityRegistry.messages, CapabilityRegistry.files] {
+            #expect(all.first { $0.id == id }?.levels == [.off, .readOnly, .readWrite], "\(id)")
+        }
+    }
+
     @Test func everyToolDeclaresBothHints() {
         // Claude requires readOnlyHint and destructiveHint on every tool.
         for tool in [Self.readTool, Self.writeTool] {
@@ -43,6 +70,7 @@ import Testing
         #expect(AppModel.makeCapabilities().map(\.id) == CapabilityRegistry.all)
     }
 
+    // Validates: FR-121, FR-209
     @Test func everythingStartsFullyOn() {
         // Spec 002 FR-121, specs 003–006 (decided 2026-10-22).
         #expect(Set(CapabilityRegistry.defaultLevels.keys) == Set(CapabilityRegistry.all))
@@ -51,7 +79,7 @@ import Testing
 
     /// A change's activity is its notification; a change that failed posts none, and what a call
     /// also did (iCloud's copies deleted) is told even when the call failed.
-    // Validates: FR-743
+    // Validates: FR-743, FR-130, FR-208
     @Test func onlyChangesThatWorkedAreNotified() {
         var done = ToolResult.text("Done.")
         done.activity = "Claude added “Dentist” to Home"
@@ -71,6 +99,3 @@ import Testing
         #expect(ActivityFormat.clip(String(repeating: "x", count: 200)).count == 80)
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-121

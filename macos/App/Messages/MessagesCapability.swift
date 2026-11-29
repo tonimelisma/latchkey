@@ -518,7 +518,7 @@ enum MessagesCapability {
         min(max(try args.integer("limit", in: 0...Int.max) ?? standard, 1), most)
     }
 
-    private static func clip(_ text: String) -> String {
+    static func clip(_ text: String) -> String {
         guard text.count > maxText else { return text }
         return String(text.prefix(maxText)) + "\n(Shortened to fit; ask for fewer messages to see the rest.)"
     }

@@ -72,6 +72,7 @@ import Testing
         return url
     }
 
+    // Validates: FR-1220
     @Test func chatsAreNewestFirstWithoutStatusOrRemoved() throws {
         let s = try WhatsAppStore(url: try Self.make())
         let r = try s.chats(query: nil, unread: false, limit: 10, offset: 0)
@@ -90,6 +91,7 @@ import Testing
 
     /// After a relink most person chats are filed by privacy id (2026-11-04): a phone number finds
     /// them through WhatsApp's address book, and a privacy id gives its number back.
+    // Validates: FR-1220
     @Test func aNumberFindsAChatFiledByPrivacyId() throws {
         let s = try WhatsAppStore(url: try Self.make())
         guard case .one(let c) = try s.chat("+1 (555) 000-9999") else {
@@ -108,6 +110,7 @@ import Testing
         #expect(found == ["99900011122233@lid"])
     }
 
+    // Validates: FR-1220
     @Test func aChatIsFoundByIdOrName() throws {
         let s = try WhatsAppStore(url: try Self.make())
         #expect(
@@ -119,6 +122,7 @@ import Testing
         #expect(try s.chat("old friend") == .none, "a removed chat isn't offered")
     }
 
+    // Validates: FR-1220
     @Test func messagesHaveSendersKindsAndNoGroupEvents() throws {
         let s = try WhatsAppStore(url: try Self.make())
         let m = try s.messages(chat: "120363000@g.us", before: nil, limit: 10)
@@ -135,6 +139,7 @@ import Testing
     }
 
     /// Mentions show the person, never a bare privacy id (feedback report 2026-11-17).
+    // Validates: FR-1220
     @Test func mentionsShowThePerson() {
         let names = ["247179730018527": "Jen"]
         let numbers = ["265424885301446": "14155550100"]
@@ -168,6 +173,7 @@ import Testing
         #expect(WhatsAppStore.memberFirstName("  ") == nil)
     }
 
+    // Validates: FR-1220
     @Test func searchMatchesTextLiterallyWithinDates() throws {
         let s = try WhatsAppStore(url: try Self.make())
         #expect(
@@ -186,6 +192,7 @@ import Testing
 
     /// FR-1240: each message carries WhatsApp's own id (its stanza id), the same on both paths, and is
     /// found again by it.
+    // Validates: FR-1240
     @Test func messagesCarryWhatsAppsOwnIdAndAreFoundByIt() throws {
         let s = try WhatsAppStore(url: try Self.make())
         let m = try s.messages(chat: "15550001111@s.whatsapp.net", before: nil, limit: 10)
@@ -196,6 +203,7 @@ import Testing
     }
 
     /// FR-1244: "me" is the Owner's own chat ("Message yourself", named You by WhatsApp).
+    // Validates: FR-1244
     @Test func meIsTheOwnersOwnChat() throws {
         let s = try WhatsAppStore(url: try Self.make())
         for key in ["me", "myself", "Message yourself"] {
@@ -207,6 +215,7 @@ import Testing
 
     /// Security review 2026-11-05: "me" is the Owner's own account (WhatsApp's account list), matched
     /// on the chat's id only; never a chat that is merely named You, and none when the account is unknown.
+    // Validates: FR-1244
     @Test func meIsNeverFoundByName() throws {
         let url = try Self.make()
         var l: OpaquePointer?
@@ -295,6 +304,3 @@ import Testing
         }
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1220, FR-1240, FR-1244

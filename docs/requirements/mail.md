@@ -21,7 +21,7 @@ requirement is the sentence they qualify.
 - **FR-851** Claude shall be able to read one email by its id: sender, subject, date, mailbox, and
   its text (HTML as plain text, nothing loaded from the internet), from Mail's own files, or from
   Mail's scripting when Mail hasn't saved the text yet and the Mac is unlocked. Reading doesn't
-  mark it read. Everything from an email is marked as written by others (FR-806). unverified: no test cites it yet (migrated from spec 008 without one; #75)
+  mark it read. Everything from an email is marked as written by others (FR-806). [verified]
 - **FR-852** While Mail is Read & write, Claude shall be able to mark one email read and move it to
   its account's archive (Archive, or Gmail's All Mail; only marked read when there is none),
   through Mail's scripting, never its window: at once while the Mac is unlocked, else at the next

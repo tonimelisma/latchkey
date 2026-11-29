@@ -138,12 +138,9 @@ struct CapabilitiesPane: View {
             }
             if model.capabilities.level(CapabilityRegistry.whatsapp) != .off {
                 Section("WhatsApp") {
-                    // Spec 012 FR-1232.
-                    Text(
-                        "Claude reads and searches WhatsApp from WhatsApp for Mac on this Mac; it can't send. Messages are current while WhatsApp for Mac is running."
-                    )
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    Text(WhatsAppCapability.settingsNote)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 }
             }
             if model.capabilities.level(CapabilityRegistry.logins) != .off {

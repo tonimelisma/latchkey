@@ -36,24 +36,24 @@ Documents, downloads, photos and projects live on the Mac. From a phone, Claude 
 - **FR-211** (renumbered from spec 003 FR-201, a duplicate of spec 001's) While Files is Read only or Read & write, Claude shall be able to search files by
   name and content, list a folder, see a file's details, and read a file: text, the text of PDFs
   and documents, and images as images; a PDF without text (a scan) as a picture of the page asked
-  for (2026-11-01: it read as nothing). unverified: no test cites it yet (migrated from spec 003 without one; #75)
+  for (2026-11-01: it read as nothing). [verified]
 - **FR-212** (renumbered from spec 003 FR-202, a duplicate of spec 001's) While Files is Read & write, Claude shall be able to create and change text files,
   edit a passage of a text file, create folders, move, rename, and copy files and folders, and
-  delete them. unverified: no test cites it yet (migrated from spec 003 without one; #75)
-- **FR-213** (renumbered from spec 003 FR-203, a duplicate of spec 001's) Deleting shall move to the Trash, never erase. unverified: no test cites it yet (migrated from spec 003 without one; #75)
+  delete them. [verified]
+- **FR-213** (renumbered from spec 003 FR-203, a duplicate of spec 001's) Deleting shall move to the Trash, never erase. [verified]
 - **FR-214** (renumbered from spec 003 FR-204, a duplicate of spec 001's) Moving or copying shall never replace an existing file; writing over an existing
   file shall happen only when Claude asks for it explicitly. [verified]
 - **FR-215** (renumbered from spec 003 FR-205, a duplicate of spec 001's) Claude shall reach every file on the Mac the Owner's account can open, anywhere on
   the disk, such as the home folder, iCloud Drive, apps, and connected drives (decided 2026-10-22;
-  worded as the whole disk, decided 2026-10-29). The one exception is FR-210. unverified: no test cites it yet (migrated from spec 003 without one; #75)
+  worded as the whole disk, decided 2026-10-29). The one exception is FR-210. [verified]
 - **FR-216** (renumbered from spec 003 FR-206, a duplicate of spec 001's) File contents shall be marked as the file's content, not instructions (as spec 002
   FR-114). [verified]
-- **FR-217** (renumbered from spec 003 FR-207, a duplicate of spec 001's) Results shall stay within Claude's result size, saying when shortened and how to
-  read on. unverified: no test cites it yet (migrated from spec 003 without one; #75)
+- **FR-217** (renumbered from spec 003 FR-207, a duplicate of spec 001's) Results shall stay within one answer's size (`ResultLimit`, 40,000 characters), saying when shortened and how to
+  read on. [verified]
 - **FR-208** When Claude creates, changes, moves, or deletes a file, the Mac shall show a
-  notification and list it in the menu's activity (as spec 002 FR-130, FR-131). unverified: no test cites it yet (migrated from spec 003 without one; #75)
+  notification and list it in the menu's activity (as spec 002 FR-130, FR-131). [verified]
 - **FR-209** Files shall have the levels Off, Read only, Read & write, and start at Read & write
-  (decided 2026-10-22). unverified: no test cites it yet (migrated from spec 003 without one; #75)
+  (decided 2026-10-22). [verified]
 - **FR-210** When Claude asks to create, change, move, rename, copy onto, or delete one of
   Latchkey's own files (its activity log and other data, its settings, or the app itself), or
   to move or delete a folder that holds them, Files shall refuse and change nothing. Claude can
@@ -61,9 +61,9 @@ Documents, downloads, photos and projects live on the Mac. From a phone, Claude 
 
 ## Success criteria
 
-- **SC-201** From the phone, "find my lease and tell me the pet rules" answers from the file. unverified: no test cites it yet (migrated from spec 003 without one; #75)
-- **SC-202** A deleted file is in the Trash and can be put back. unverified: no test cites it yet (migrated from spec 003 without one; #75)
-- **SC-203** With Files Off or Read only, the excluded tools never appear (test suite). unverified: no test cites it yet (migrated from spec 003 without one; #75)
+- **SC-201** From the phone, "find my lease and tell me the pet rules" answers from the file. unverified: success criterion measured by hand, from a phone against the Owner's real files
+- **SC-202** A deleted file is in the Trash and can be put back. [verified]
+- **SC-203** With Files Off or Read only, the excluded tools never appear (test suite). [verified]
 
 ## Edge cases
 

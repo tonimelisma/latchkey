@@ -101,6 +101,7 @@ final class ConnectionCounter: @unchecked Sendable {
 }
 
 @Suite struct FileReaderTests {
+    // Validates: FR-211
     @Test func readsTextAndMarksIt() throws {
         let f = try FilesFixture()
         let r = try FileReader.read(URL(filePath: f.path("Documents/lease.txt")), offset: 0)
@@ -109,6 +110,7 @@ final class ConnectionCounter: @unchecked Sendable {
         #expect(total == text.count)
     }
 
+    // Validates: FR-211
     @Test func readsOtherEncodings() throws {
         let f = try FilesFixture()
         guard case .text(let text, _, _) = try FileReader.read(URL(filePath: f.path("latin1.txt")), offset: 0) else {
@@ -119,6 +121,7 @@ final class ConnectionCounter: @unchecked Sendable {
     }
 
     /// 2026-11-01: a PDF without text (a scan) read as nothing; it is shown as a page picture.
+    // Validates: FR-211
     @Test func aScannedPDFIsShownAsAPicture() throws {
         let f = try FilesFixture()
         let data = NSMutableData()
@@ -144,6 +147,7 @@ final class ConnectionCounter: @unchecked Sendable {
         }
     }
 
+    // Validates: FR-211
     @Test func readsPDFsAndDocuments() throws {
         let f = try FilesFixture()
         guard
@@ -163,6 +167,7 @@ final class ConnectionCounter: @unchecked Sendable {
         #expect(rtf.contains("Formatted contract text"))
     }
 
+    // Validates: FR-211
     @Test func showsImages() throws {
         let f = try FilesFixture()
         guard case .image(let image) = try FileReader.read(URL(filePath: f.path("photo.png")), offset: 0) else {
@@ -199,6 +204,7 @@ final class ConnectionCounter: @unchecked Sendable {
 
     /// HTML and web archives are someone else's pages: reading one must not make the Mac fetch
     /// what it links to (scan 2026-10-24). A local server counts every connection attempt.
+    // Validates: FR-211
     @Test func htmlIsReadWithoutNetworkLoads() async throws {
         let server = try ConnectionCounter()
         defer { server.stop() }
@@ -254,6 +260,7 @@ final class ConnectionCounter: @unchecked Sendable {
         #expect(server.connections == 0, "the reader fetched \(server.connections) resources")
     }
 
+    // Validates: FR-217
     @Test func pagesLongText() throws {
         let f = try FilesFixture()
         let long = f.root.appending(path: "long.txt")
@@ -281,6 +288,7 @@ final class ConnectionCounter: @unchecked Sendable {
         await t[name]!.handler(.object(args))
     }
 
+    // Validates: FR-209, SC-203
     @Test func toolsAndHints() throws {
         let f = try FilesFixture()
         let t = tools(f)
@@ -293,6 +301,7 @@ final class ConnectionCounter: @unchecked Sendable {
         #expect(t["files_move"]?.tool.annotations?.destructiveHint == false)
     }
 
+    // Validates: FR-215, FR-216
     @Test func pathsAreRelativeToHome() async throws {
         let f = try FilesFixture()
         let r = await call(tools(f), "files_read", ["path": .string("Documents/lease.txt")])
@@ -302,6 +311,7 @@ final class ConnectionCounter: @unchecked Sendable {
         #expect(!tilde.isError)
     }
 
+    // Validates: FR-211
     @Test func listsFolders() async throws {
         let f = try FilesFixture()
         let r = await call(tools(f), "files_list", ["path": .string("")])
@@ -312,6 +322,7 @@ final class ConnectionCounter: @unchecked Sendable {
         #expect(all.content.jsonText.contains(".hidden"))
     }
 
+    // Validates: FR-211
     @Test func searchesWithSpotlight() async throws {
         let f = try FilesFixture()
         let fake = FakeCommands()
@@ -344,6 +355,7 @@ final class ConnectionCounter: @unchecked Sendable {
         #expect(out.isEmpty)
     }
 
+    // Validates: FR-212, FR-214, FR-208
     @Test func writesWithoutClobbering() async throws {
         let f = try FilesFixture()
         let t = tools(f)
@@ -362,6 +374,7 @@ final class ConnectionCounter: @unchecked Sendable {
         #expect(try String(contentsOfFile: f.path("Documents/lease.txt"), encoding: .utf8) == "new")
     }
 
+    // Validates: FR-212
     @Test func editsOnePassage() async throws {
         let f = try FilesFixture()
         let t = tools(f)
@@ -380,6 +393,7 @@ final class ConnectionCounter: @unchecked Sendable {
         #expect(missing.isError)
     }
 
+    // Validates: FR-212, FR-214
     @Test func movesAndCopiesNeverReplace() async throws {
         let f = try FilesFixture()
         let t = tools(f)
@@ -400,16 +414,85 @@ final class ConnectionCounter: @unchecked Sendable {
             FileManager.default.fileExists(atPath: f.path("Archive/latin1.txt")), "a folder destination keeps the name")
     }
 
+    // Validates: FR-212, FR-213, SC-202, FR-208
     @Test func trashCanBeUndone() async throws {
         let f = try FilesFixture()
         let r = await call(tools(f), "files_trash", ["path": .string("blob.bin")])
         #expect(!r.isError, "\(r.content.jsonText)")
         #expect(!FileManager.default.fileExists(atPath: f.path("blob.bin")))
         #expect(r.content.jsonText.contains("Trash"))
-        // Clean up what this test put in the Trash.
-        if let trashed = r.structuredContent?["trashedAt"]?.stringValue {
-            try? FileManager.default.removeItem(atPath: trashed)
+        #expect(r.activity == "Claude moved blob.bin to the Trash")
+        // It is in the Trash and can be put back; putting it back also leaves the Trash as it was.
+        let trashed = try #require(r.structuredContent?["trashedAt"]?.stringValue)
+        defer { try? FileManager.default.removeItem(atPath: trashed) }
+        #expect(FileManager.default.fileExists(atPath: trashed))
+        try FileManager.default.moveItem(atPath: trashed, toPath: f.path("blob.bin"))
+        #expect(try Data(contentsOf: f.root.appending(path: "blob.bin")) == Data([0, 1, 2, 255]))
+        #expect(!FileManager.default.fileExists(atPath: trashed))
+    }
+
+    /// A file's or folder's kind, size, and dates.
+    // Validates: FR-211
+    @Test func showsAFilesDetails() async throws {
+        let f = try FilesFixture()
+        let r = await call(tools(f), "files_info", ["path": .string("Documents/lease.txt")])
+        #expect(!r.isError, "\(r.content.jsonText)")
+        let info = try #require(r.structuredContent)
+        #expect(info["folder"] == .bool(false) && info["size"] == .number(44))
+        #expect(info["kind"]?.stringValue?.isEmpty == false && info["modified"]?.stringValue?.isEmpty == false)
+        let folder = await call(tools(f), "files_info", ["path": .string("Documents")])
+        #expect(folder.structuredContent?["folder"] == .bool(true))
+    }
+
+    /// Any file the account can open, by its full path: not only the home folder.
+    // Validates: FR-215
+    @Test func readsFilesAnywhereOnTheDisk() async throws {
+        let f = try FilesFixture()
+        let elsewhere = try FilesFixture()
+        defer { try? FileManager.default.removeItem(at: elsewhere.root) }
+        let r = await call(tools(f), "files_read", ["path": .string(elsewhere.path("Documents/lease.txt"))])
+        #expect(!r.isError && r.content.jsonText.contains("Pets are allowed"), "\(r.content.jsonText)")
+        let listed = await call(tools(f), "files_list", ["path": .string("/")])
+        #expect(!listed.isError && listed.content.jsonText.contains("Users"), "the whole disk")
+    }
+
+    /// A long file is read in parts, each saying how to read on.
+    // Validates: FR-217
+    @Test func aLongFileSaysHowToReadOn() async throws {
+        let f = try FilesFixture()
+        try String(repeating: "abcdefghij", count: 6_000).write(
+            to: f.root.appending(path: "long.txt"), atomically: true, encoding: .utf8)
+        let first = await call(tools(f), "files_read", ["path": .string("long.txt")])
+        #expect(first.content.jsonText.contains("Shortened to fit: read on with offset \(FileReader.pageSize)"))
+        let rest = await call(
+            tools(f), "files_read", ["path": .string("long.txt"), "offset": .number(Double(FileReader.pageSize))])
+        #expect(!rest.isError && !rest.content.jsonText.contains("Shortened to fit"))
+    }
+
+    /// Every change names the file it changed, for its notification and the activity list.
+    // Validates: FR-208
+    @Test func everyChangeNamesTheFile() async throws {
+        let f = try FilesFixture()
+        let t = tools(f)
+        let changes: [(String, [String: JSONValue], String)] = [
+            ("files_write", ["path": .string("note.txt"), "text": .string("hi")], "note.txt"),
+            (
+                "files_edit", ["path": .string("note.txt"), "find": .string("hi"), "replace": .string("hello")],
+                "note.txt"
+            ),
+            ("files_create_folder", ["path": .string("Box")], "Box"),
+            ("files_move", ["from": .string("note.txt"), "to": .string("renamed.txt")], "note.txt"),
+            ("files_copy", ["from": .string("renamed.txt"), "to": .string("Box/copy.txt")], "renamed.txt"),
+        ]
+        for (tool, args, name) in changes {
+            let r = await call(t, tool, args)
+            #expect(!r.isError, "\(tool): \(r.content.jsonText)")
+            #expect(r.activity?.contains(name) == true, "\(tool): \(r.activity ?? "no activity")")
         }
+        #expect(FileManager.default.fileExists(atPath: f.path("renamed.txt")), "a move renames")
+        #expect(!FileManager.default.fileExists(atPath: f.path("note.txt")))
+        let read = await call(t, "files_read", ["path": .string("renamed.txt")])
+        #expect(read.activity == nil, "reading changes nothing")
     }
 
     @Test func missingFilesAreExplained() async throws {
@@ -419,6 +502,3 @@ final class ConnectionCounter: @unchecked Sendable {
         #expect(r.content.jsonText.contains("nope.txt"))
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-214, FR-216

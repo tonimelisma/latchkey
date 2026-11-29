@@ -18,6 +18,10 @@ enum WhatsAppCapability {
 
     static let marking = MessagesCapability.marking
 
+    /// What Settings tells the Owner about WhatsApp (FR-1232).
+    static let settingsNote =
+        "Claude reads and searches WhatsApp from WhatsApp for Mac on this Mac; it can't send. Messages are current while WhatsApp for Mac is running."
+
     /// Whether WhatsApp for Mac is running: its database is current only then (FR-1222).
     @Sendable static func desktopRunning() -> Bool {
         !NSRunningApplication.runningApplications(withBundleIdentifier: "net.whatsapp.WhatsApp").isEmpty

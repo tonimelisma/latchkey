@@ -27,6 +27,7 @@ import Testing
     }
 
     /// One mark at most: pause, then "!", then the working dot.
+    // Validates: FR-132
     @Test func oneMarkInOrderOfPrecedence() {
         #expect(Self.icon(.connected, busy: true).mark == "circle.fill")
         #expect(Self.icon(.connected, setup: true, busy: true).mark == "exclamationmark")
@@ -35,6 +36,7 @@ import Testing
         #expect(Self.icon(.notPaired, busy: true).mark == nil, "no working dot without a connection")
     }
 
+    // Validates: FR-132
     @Test func theSpokenDescriptionSaysTheSame() {
         #expect(Self.icon(.connected).spoken == "Latchkey: Claude can reach this Mac")
         #expect(Self.icon(.connecting).spoken == "Latchkey: Claude can’t reach this Mac")
@@ -50,6 +52,7 @@ import Testing
     }
 
     /// Each line names the capability and what was acted on, not just the tool (FR-131).
+    // Validates: FR-131
     @Test func activityLinesNameWhatWasActedOn() {
         let time = Date(timeIntervalSince1970: 0).formatted(date: .omitted, time: .shortened)
         #expect(
@@ -71,6 +74,7 @@ import Testing
     }
 
     /// The newest five in the menu; the rest only in the Activity window (FR-131).
+    // Validates: FR-131
     @Test func fiveShown() {
         let all = (0..<10).map { Self.entry("shell_run", #"{"command":"c\#($0)"}"#) }
         let shown = ActivityFormat.menuItems(all)
@@ -174,6 +178,3 @@ import Testing
         #expect(Pause.isPaused(defaults) == false)
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-131

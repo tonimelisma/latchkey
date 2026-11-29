@@ -64,9 +64,9 @@ As an Owner, I ask Claude to send a WhatsApp message, and it goes out right away
 
 - **FR-1206** The system shall reach WhatsApp only through what the Owner linked themself:
   WhatsApp for Mac and WhatsApp Web in Safari; it shall never link a device of its own nor ask
-  WhatsApp for a link code (decided 2026-11-04). unverified: no test cites it yet (migrated from spec 012 without one; #75)
+  WhatsApp for a link code (decided 2026-11-04). [verified]
 - **FR-1207** When a version without its own device first starts on a Mac where the earlier one
-  stored a device, the system shall delete what that device stored. unverified: no test cites it yet (migrated from spec 012 without one; #75)
+  stored a device, the system shall delete what that device stored. [verified]
 
 ### Sending
 
@@ -94,11 +94,12 @@ As an Owner, I ask Claude to send a WhatsApp message, and it goes out right away
 
 ### Permissions and visibility
 
-- **FR-1230** WhatsApp shall have the same three settings as Messages: Off, Read only, Read &
-  write; Read only shall offer no sending tool (spec 002 pattern, Constitution III). unverified: no test cites it yet (migrated from spec 012 without one; #75)
-- **FR-1232** Settings shall tell the Owner in one plain sentence that WhatsApp's terms forbid
-  automated messaging and that a ban, though unlikely for personal use, is possible (decided
-  2026-11-02), and what WhatsApp needs on the Mac (logged in to WhatsApp Web in Safari). unverified: no test cites it yet (migrated from spec 012 without one; #75)
+- **FR-1230** WhatsApp shall have two settings, Off and On, and no sending tool at either
+  (Constitution III; three settings like Messages until sending was withdrawn on 2026-11-07). [verified]
+- **FR-1232** Settings shall tell the Owner in one plain sentence what Claude can do with WhatsApp
+  (read and search, never send) and what it needs on the Mac (WhatsApp for Mac). (Until sending was
+  withdrawn on 2026-11-07 the sentence warned that WhatsApp's terms forbid automated messaging,
+  decided 2026-11-02, and named WhatsApp Web in Safari.) [verified]
 
 ## Success criteria
 

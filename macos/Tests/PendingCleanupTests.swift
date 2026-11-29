@@ -18,6 +18,7 @@ import Testing
         return c
     }
 
+    // Validates: FR-162
     @Test func doneAtOnceWhileUnlocked() async {
         let done = Done()
         let c = cleanup(done: done)
@@ -25,6 +26,7 @@ import Testing
         #expect(done.ids == ["msg-1"] && c.pending.isEmpty)
     }
 
+    // Validates: FR-162
     @Test func whileLockedItWaitsForTheUnlock() async {
         let done = Done()
         var locked = true
@@ -69,6 +71,7 @@ import Testing
 /// Two '[Uber] Your code' texts with the same text, 2026-11-22: the window shows both, so the one
 /// to delete is told by how many like it come later.
 @Suite struct SameTextPickTests {
+    // Validates: FR-162
     @Test func theOnlyOneOrTheOneWithAsManyBelowItAsComeLater() {
         #expect(CodeTextWindow.pick([("a", 10)], laterSame: 0, earlierSame: 0) == "a")
         #expect(CodeTextWindow.pick([("a", 10)], laterSame: 0, earlierSame: 3) == "a", "older ones scrolled away")
@@ -102,6 +105,7 @@ import Testing
 }
 
 @Suite struct MessagesDeleteTests {
+    // Validates: FR-162
     @Test func deletesTheMessageClaudeNames() async throws {
         let db = try MessagesFixture.make()
         let store = try MessagesStore(url: db, contacts: MessagesFixture.FakeContacts())
@@ -151,6 +155,7 @@ import Testing
         return Dictionary(uniqueKeysWithValues: (cap.readTools + cap.writeTools).map { ($0.tool.name, $0) })
     }
 
+    // Validates: FR-850, FR-851, FR-852
     @Test func findsReadsAndArchives() async throws {
         let seen = Seen()
         let done = PendingCleanupTests.Done()
@@ -168,12 +173,44 @@ import Testing
         #expect(missing.isError)
     }
 
+    /// One email read in full, from Mail's files, or from Mail's scripting while unlocked when Mail
+    /// hasn't saved its text; reading leaves it unread.
+    // Validates: FR-851
+    @Test func readsAnEmailFromItsFileOrFromMailsScripting() async throws {
+        let place = Self.place
+        let email = Self.email
+        let asked = Seen()
+        func read(text: String?, locked: Bool) async -> String {
+            let source = MailCapability.Source(
+                find: { _, _, _, _, _ in [] }, email: { $0 == 42 ? email : nil }, text: { _ in text },
+                content: { p in
+                    asked.asked.append(p.mailbox)
+                    return "From Mail's scripting"
+                }, start: {}, isLocked: { locked })
+            let c = PendingCleanup(defaults: nil)
+            c.isLocked = { locked }
+            c.deleter = { _ in Issue.record("reading archived something") }
+            let tool = MailCapability.make(source: source, cleanup: c).readTools.first { $0.tool.name == "mail_read" }!
+            return await tool.handler(.object(["email": .number(42)])).plainText
+        }
+        let filed = await read(text: "Use 320518 to sign on.", locked: false)
+        #expect(filed.contains("Email 42 · ") && filed.contains("· INBOX · unread"), "\(filed)")
+        #expect(filed.contains("Subject: «Your one-time code»") && filed.contains(MailCapability.marking))
+        #expect(asked.asked.isEmpty, "Mail's files first")
+        let scripted = await read(text: nil, locked: false)
+        #expect(scripted.contains("«From Mail's scripting»") && asked.asked == [place.mailbox], "\(scripted)")
+        let locked = await read(text: nil, locked: true)
+        #expect(locked.contains("hasn't downloaded it") && asked.asked.count == 1, "never scripted while locked")
+    }
+
+    // Validates: FR-852
     @Test func whileLockedArchivingWaitsForTheUnlock() async {
         let done = PendingCleanupTests.Done()
         let r = await tools(locked: true, done: done)["mail_archive"]!.handler(.object(["email": .number(42)]))
         #expect(r.plainText.contains("as soon as the Mac is unlocked") && done.ids.isEmpty)
     }
 
+    // Validates: FR-853
     @Test func mailIsACapabilityOfItsOwn() {
         #expect(CapabilityRegistry.all.contains(CapabilityRegistry.mail))
         let on = CapabilityRegistry(capabilities: AppModel.makeCapabilities(), levels: CapabilityRegistry.defaultLevels)
@@ -181,6 +218,7 @@ import Testing
     }
 
     /// Mail's own index, as Mail keeps it: found newest first, with the sender's name, unread.
+    // Validates: FR-850
     @Test func theIndexIsReadAsMailKeepsIt() throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "mailindex-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -228,6 +266,7 @@ import Testing
     }
 
     /// Mail's preview text comes hours late (2026-11-21), so the code is read from the email's file.
+    // Validates: FR-851
     @Test func theCodeIsReadFromTheEmailItself() {
         let plain = "123\nSubject: x\nContent-Type: text/plain\n\nYour verification code is 482913.\n"
         #expect(MailCodes.text(ofEmlx: Data(plain.utf8)).contains("482913"))
@@ -309,6 +348,3 @@ import Testing
         }
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-162, FR-850, FR-852, FR-853

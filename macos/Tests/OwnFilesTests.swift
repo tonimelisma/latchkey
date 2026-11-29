@@ -48,6 +48,7 @@ import Testing
 
     func text(_ path: String) -> String? { try? String(contentsOf: f.root.appending(path: path), encoding: .utf8) }
 
+    // Validates: FR-210
     @Test func writesAndEditsAreRefused() async {
         await refused(
             [
@@ -81,6 +82,7 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: f.path("Apps/Latchkey.app/Contents/Extra")))
     }
 
+    // Validates: FR-210
     @Test func movesCopiesAndTrashAreRefused() async {
         await refused(["action": .string("trash"), "path": .string(Self.log)], "trashing the log")
         await refused(["action": .string("trash"), "path": .string("Apps/Latchkey.app")], "trashing the app")
@@ -113,6 +115,7 @@ import Testing
 
     /// Another spelling of the same place is the same place: letter case (the Mac's disk ignores
     /// it), `..`, and links.
+    // Validates: FR-210
     @Test func otherSpellingsOfThePathAreRefused() async throws {
         await refused(
             [
@@ -144,6 +147,7 @@ import Testing
         #expect(text("Library/Preferences/net.melisma.latchkey.new.plist") == nil)
     }
 
+    // Validates: FR-210, FR-215
     @Test func readingThemAndChangingOtherFilesStillWorks() async {
         let readTool = read.first { $0.tool.name == "files_read" }!
         let r = await readTool.handler(.object(["path": .string(Self.log)]))
@@ -165,6 +169,7 @@ import Testing
     }
 
     /// The real list: the data folder, the settings, and the app that is running.
+    // Validates: FR-210
     @Test func theAppProtectsItsRealFiles() {
         let own = OwnFiles.standard
         let library = URL.libraryDirectory
@@ -179,6 +184,3 @@ import Testing
         #expect(!own.isAbove(URL.documentsDirectory))
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-210

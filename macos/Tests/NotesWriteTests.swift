@@ -19,6 +19,7 @@ final class FakeScripts: ScriptRunner, @unchecked Sendable {
 }
 
 @Suite struct NoteHTMLTests {
+    // Validates: FR-107
     @Test func convertsMarkdownLikeText() {
         let html = NoteHTML.from(
             """
@@ -68,6 +69,7 @@ final class FakeScripts: ScriptRunner, @unchecked Sendable {
     }
 
     /// Spec 002 FR-152: a folder can be deleted; its notes go to Recently Deleted.
+    // Validates: FR-152, FR-130
     @Test func deletesAFolder() async throws {
         let (_, fake, tools) = try setup()
         fake.answer = { _, _ in "2" }
@@ -82,6 +84,7 @@ final class FakeScripts: ScriptRunner, @unchecked Sendable {
 
     /// 2026-11-02: ten folders answered "deleted" stayed in Notes, because Notes hadn't saved the
     /// deletion. "Deleted" only once Notes' database no longer lists the folder.
+    // Validates: FR-152
     @Test func aFolderStillInNotesDatabaseIsNotSaidDeleted() async throws {
         let (_, fake, tools) = try setup()
         fake.answer = { _, _ in "1" }
@@ -91,6 +94,7 @@ final class FakeScripts: ScriptRunner, @unchecked Sendable {
         #expect(fake.calls.last?.script.contains("delete n") == true, "the notes first, then the folder")
     }
 
+    // Validates: FR-152
     @Test func refusesTheDefaultFolder() async throws {
         let (_, fake, tools) = try setup()
         fake.answer = { _, _ in throw ScriptError.failed("execution error: LATCHKEY_DEFAULT_FOLDER (-2700)") }
@@ -100,6 +104,7 @@ final class FakeScripts: ScriptRunner, @unchecked Sendable {
         #expect(result.content.jsonText.contains("Nothing was deleted"))
     }
 
+    // Validates: FR-152
     @Test func theChangeToolReachesFolderDelete() async throws {
         let fake = FakeScripts()
         fake.answer = { _, _ in "0" }
@@ -110,6 +115,7 @@ final class FakeScripts: ScriptRunner, @unchecked Sendable {
         #expect(result.content.jsonText.contains("Deleted the empty folder “Old”"), "\(result.content.jsonText)")
     }
 
+    // Validates: FR-102, FR-107, FR-130
     @Test func createsANoteAndReturnsItsID() async throws {
         let (_, fake, tools) = try setup()
         fake.answer = { _, _ in "x-coredata://STORE-UUID/ICNote/p14" }  // a row the database already has
@@ -122,6 +128,7 @@ final class FakeScripts: ScriptRunner, @unchecked Sendable {
     }
 
     /// Spec 002 FR-154 (2026-11-01): a folder that doesn't exist is made, not refused.
+    // Validates: FR-154
     @Test func aNewFolderIsMadeForTheNote() async throws {
         let (_, fake, tools) = try setup()
         let result = await tools["notes_create"]!.handler(.object(["title": .string("X"), "folder": .string("Nope")]))
@@ -135,6 +142,7 @@ final class FakeScripts: ScriptRunner, @unchecked Sendable {
     }
 
     /// Spec 002 FR-154: move and rename go to Notes with the note's own id.
+    // Validates: FR-154
     @Test func movesAndRenamesANote() async throws {
         let (_, fake, tools) = try setup()
         let moved = await tools["notes_move"]!.handler(.object(["id": .string("N-IDEAS"), "folder": .string("trips")]))
@@ -159,6 +167,7 @@ final class FakeScripts: ScriptRunner, @unchecked Sendable {
         #expect(twoLines.isError)
     }
 
+    // Validates: FR-102, FR-130
     @Test func appendsToAPlainNote() async throws {
         let (_, fake, tools) = try setup()
         let result = await tools["notes_update"]!.handler(
@@ -168,6 +177,7 @@ final class FakeScripts: ScriptRunner, @unchecked Sendable {
         #expect(result.activity == "Claude added to the note “Ideas”")
     }
 
+    // Validates: FR-102
     @Test func replaceKeepsTheTitle() async throws {
         let (_, fake, tools) = try setup()
         let result = await tools["notes_update"]!.handler(
@@ -176,6 +186,7 @@ final class FakeScripts: ScriptRunner, @unchecked Sendable {
         #expect(fake.lastArgs.last == "<div><h1>Ideas</h1></div><div>New</div>")
     }
 
+    // Validates: FR-102
     @Test func editsOnePassage() async throws {
         let (_, fake, tools) = try setup()
         fake.answer = { script, _ in
@@ -190,6 +201,7 @@ final class FakeScripts: ScriptRunner, @unchecked Sendable {
         #expect(fake.lastArgs.last == "<div><h1>Ideas</h1></div><div>Garden &amp; greenhouse</div>")
     }
 
+    // Validates: FR-102
     @Test func editNeedsExactlyOneMatch() async throws {
         let (_, fake, tools) = try setup()
         fake.answer = { _, _ in "<div>a</div><div>a</div>" }
@@ -201,6 +213,7 @@ final class FakeScripts: ScriptRunner, @unchecked Sendable {
 
     /// FR-155, FR-158: notes with checklists or images go to Notes' window, never through a
     /// rewrite; without the window nothing changes. A locked note is refused (FR-106).
+    // Validates: FR-106
     @Test func notesThatWouldLoseThingsNeverGetRewritten() async throws {
         let (_, fake, tools) = try setup()
         for id in ["N-GROCERIES", "N-LISBON", "N-SECRET"] {
@@ -214,6 +227,7 @@ final class FakeScripts: ScriptRunner, @unchecked Sendable {
         #expect(fake.calls.isEmpty, "Notes was never asked to rewrite")
     }
 
+    // Validates: FR-102, FR-103, FR-130
     @Test func deletesToRecentlyDeleted() async throws {
         let url = try NotesFixture.make()
         let store = try NotesStore(url: url)
@@ -241,6 +255,7 @@ final class FakeScripts: ScriptRunner, @unchecked Sendable {
 
     /// With the Mac locked Notes' scripting dropped a note its database kept (2026-11-04):
     /// "deleted" only once the database agrees.
+    // Validates: FR-103
     @Test func aNoteNotesHasntSavedAsDeletedIsSaidSo() async throws {
         let (_, _, tools) = try setup()
         let result = await tools["notes_delete"]!.handler(.object(["id": .string("N-IDEAS")]))
@@ -248,6 +263,7 @@ final class FakeScripts: ScriptRunner, @unchecked Sendable {
         #expect(result.content.jsonText.contains("hasn't saved"), "\(result.content.jsonText)")
     }
 
+    // Validates: FR-140
     @Test func missingAutomationPermissionIsExplained() async throws {
         let (_, fake, tools) = try setup()
         fake.answer = { _, _ in throw ScriptError.notAllowed }
@@ -278,6 +294,7 @@ final class FakeScripts: ScriptRunner, @unchecked Sendable {
         #expect(note.content.jsonText.contains("Milk"))
     }
 
+    // Validates: FR-106
     @Test func refusesChangesItCannotCheck() async throws {
         let fake = FakeScripts()
         fake.answer = { _, _ in "Ideas\tNotes\t2026-10-22T09:30:00\tfalse\nText" }
@@ -318,6 +335,3 @@ final class FakeScripts: ScriptRunner, @unchecked Sendable {
         await #expect(throws: ScriptError.timedOut) { try await runner.run("delay 5", []) }
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-106, FR-152, FR-154
