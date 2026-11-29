@@ -130,10 +130,14 @@ import Testing
         let pages = OwnPages(cookies: { [] }, isLocked: { false }, record: { told.add($0) })
         defer { pages.closeAll() }
         let name = try await pages.open(html: "<p>Hi</p>", base: URL(string: "https://test.example/")!)
-        _ = try await pages.page(name).run(
-            "for (let i = 0; i < 20; i++) setTimeout(() => { document.cookie = 'accessToken=v' + i + '; path=/' }, i * 100); 1"
-        )
-        try await Task.sleep(for: .seconds(3))
+        // Each renewal its own write, further apart than the watch's look (300 ms), so the watch sees
+        // several changes: timers in an off-screen page may be held and fire together (seen on
+        // GitHub's macOS runner, 2026-11-29: one look saw all of them).
+        for i in 0..<4 {
+            _ = try await pages.page(name).run("document.cookie = 'accessToken=v\(i); path=/'; 1")
+            try await Task.sleep(for: .milliseconds(700))
+        }
+        try await Task.sleep(for: .seconds(1))
         pages.writeLog()
         let lines = told.lines.filter { $0.contains("test.example changed sign-in cookies") }
         #expect(lines.count == 1, "\(told.lines)")
