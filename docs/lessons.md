@@ -22,6 +22,9 @@ deleted here. Path-specific rules learned on the Mac app and the relay live in `
 - When a size limit grows, measure every per-item cost at the new largest size: the report's
   proof of work cost a second at 64 KB and hours at 5 MB, which kept the hosted relay's core busy
   while it looked idle (2026-11-29, `TestProvingALargeReportHashesItOnce`).
+- An app's answer to an Accessibility action doesn't say whether the action happened: Finder
+  opens a sidebar folder on `AXOpen` and answers -25205 (2026-11-29, ADR 0202). Judge an action
+  by what the window shows afterwards, against a run without it.
 
 ## Open problems
 

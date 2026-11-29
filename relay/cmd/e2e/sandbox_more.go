@@ -237,15 +237,15 @@ end tell`)
 	if !waitFor(10*time.Second, func() bool { return selected() == "Downloads" }) {
 		return fmt.Errorf("after the press (%q), Finder's sidebar has %q selected, not Downloads", short(r), selected())
 	}
-	if !strings.Contains(r, "selecting its row and opening it") {
-		return fmt.Errorf("the press's answer doesn't say it opened the row: %q", short(r))
-	}
 	shown := func() string {
 		out, _ := osaOut(`tell application "Finder" to return name of front Finder window`)
 		return out
 	}
 	if !waitFor(10*time.Second, func() bool { return shown() == "Downloads" }) {
 		return fmt.Errorf("after the press (%q), Finder's window shows %q, not Downloads", short(r), shown())
+	}
+	if !strings.Contains(r, "selecting its row and opening it") {
+		return fmt.Errorf("finder's window shows Downloads, but the press's answer doesn't say it opened the row: %q", short(r))
 	}
 	step("computer: a press on the text of Finder's Downloads row (%s) selected the row and opened Downloads", ref)
 	return nil

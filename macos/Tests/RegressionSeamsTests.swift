@@ -1,3 +1,4 @@
+import ApplicationServices
 import Foundation
 import Testing
 
@@ -86,5 +87,17 @@ import Testing
         #expect(!AppWindowReader.opensAfterSelecting(app: "com.apple.finder", rowAncestry: listView))
         #expect(!AppWindowReader.opensAfterSelecting(app: "com.apple.mail", rowAncestry: sidebar))
         #expect(!AppWindowReader.opensAfterSelecting(app: nil, rowAncestry: sidebar))
+    }
+
+    /// Sandbox check `computer-sidebar-row`, 2026-11-29: Finder opened Downloads on the cell's
+    /// `AXOpen` but answered "attribute unsupported" (-25205), so the press said it didn't open
+    /// while the window showed Downloads; without the `AXOpen` the window stayed on Documents.
+    // Validates: FR-517
+    @Test func findersAttributeUnsupportedAnswerToItsOpenIsAnOpen() {
+        #expect(AppWindowReader.openOutcome(.success) == .opened)
+        #expect(AppWindowReader.openOutcome(.attributeUnsupported) == .opened)
+        #expect(AppWindowReader.openOutcome(.actionUnsupported) == .notOpened(AXError.actionUnsupported.rawValue))
+        #expect(AppWindowReader.openOutcome(.cannotComplete) == .notOpened(AXError.cannotComplete.rawValue))
+        #expect(AppWindowReader.openOutcome(.invalidUIElement) == .notOpened(AXError.invalidUIElement.rawValue))
     }
 }

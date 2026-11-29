@@ -63,9 +63,13 @@ the window: `AppWindowReader.opensAfterSelecting`, read from Finder on macOS 27;
 image's macOS 26 Finder has its sidebar at the same place, where the check reads it), the press
 performs `AXOpen` on the row's cell (or on the row, if it offers it). Finder's list view is an
 outline one split group further in, so its rows (files) are only selected. The answer says
-"selecting its row and opening it", or "selecting its row; it didn't open" when `AXOpen` failed;
-any other row selected says "selecting its row" (`PressOutcome`). No pointer moves and no window
-comes forward: `AXOpen` acts in the window that is already there.
+"selecting its row and opening it", or "selecting its row; it didn't open (Accessibility error
+N)" when `AXOpen` failed, or "(it offers no open)"; any other row selected says "selecting its
+row" (`PressOutcome`). Finder opens the folder but answers `AXOpen` with "attribute unsupported"
+(-25205), so that answer counts as opened (`AppWindowReader.openOutcome`): in the sandbox Mac on
+2026-11-29 the window showed Downloads after it, and stayed on Documents with the `AXOpen` left
+out. No pointer moves and no window comes forward: `AXOpen` acts in the window that is already
+there (the sandbox's `front-app-unchanged` check passes with it).
 
 ## Consequences
 
@@ -77,9 +81,11 @@ comes forward: `AXOpen` acts in the window that is already there.
 
 `macos/Tests/RegressionSeamsTests.swift` › `aPressOnARowOfFindersSidebarAlsoOpensIt` (FR-517:
 Finder's sidebar opens; Finder's list view, another app's sidebar and an unknown app don't) and
-`macos/Tests/ComputerAppTests.swift` › `theAnswerSaysWhetherARowOfFindersSidebarOpened` (FR-517:
-the answer for each outcome). The sandbox check `computer-sidebar-row` presses Downloads in a
-real Finder window showing Documents and wants the row selected and the window showing Downloads.
+`findersAttributeUnsupportedAnswerToItsOpenIsAnOpen` (FR-517: Finder's -25205 is an open, other
+errors aren't), and `macos/Tests/ComputerAppTests.swift` ›
+`theAnswerSaysWhetherARowOfFindersSidebarOpened` (FR-517: the answer for each outcome). The
+sandbox check `computer-sidebar-row` presses Downloads in a real Finder window showing Documents
+and wants the row selected, the window showing Downloads, and the answer saying it opened.
 
 ## Retirement proof
 

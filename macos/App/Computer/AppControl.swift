@@ -40,8 +40,9 @@ enum PressOutcome: Sendable, Equatable {
     case selected
     /// A row of Finder's sidebar was selected and opened (ADR 0202).
     case opened
-    /// A row of Finder's sidebar was selected, but its cell took no open.
-    case notOpened
+    /// A row of Finder's sidebar was selected, but its open failed: Accessibility's error code,
+    /// or nil when no cell offered an open.
+    case notOpened(Int32?)
 }
 
 struct AppControl: Sendable {
@@ -316,9 +317,17 @@ enum AppWindowReader {
             guard AXUIElementCopyActionNames(c, &names) == .success,
                 ((names as? [String]) ?? []).contains(open as String)
             else { continue }
-            return AXUIElementPerformAction(c, open) == .success ? .opened : .notOpened
+            return openOutcome(AXUIElementPerformAction(c, open))
         }
-        return .notOpened
+        return .notOpened(nil)
+    }
+
+    /// What Finder's answer to `AXOpen` means. Finder opens the folder but answers "attribute
+    /// unsupported" (-25205): seen in the sandbox Mac (macOS 26) on 2026-11-29, where the window
+    /// showed the folder after it, and stayed on the old one without the `AXOpen`. Any other error
+    /// is a failure, said with its code.
+    static func openOutcome(_ result: AXError) -> PressOutcome {
+        result == .success || result == .attributeUnsupported ? .opened : .notOpened(result.rawValue)
     }
 
     private static let windowButtons: Set<String> = [

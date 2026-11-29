@@ -67,7 +67,14 @@ import Testing
             (.pressed, "Pressed e1 AXButton \"7\" in Calculator"),
             (.selected, "Pressed e1 AXButton \"7\" in Calculator, selecting its row"),
             (.opened, "Pressed e1 AXButton \"7\" in Calculator, selecting its row and opening it"),
-            (.notOpened, "Pressed e1 AXButton \"7\" in Calculator, selecting its row; it didn't open"),
+            (
+                .notOpened(-25204),
+                "Pressed e1 AXButton \"7\" in Calculator, selecting its row; it didn't open (Accessibility error -25204)"
+            ),
+            (
+                .notOpened(nil),
+                "Pressed e1 AXButton \"7\" in Calculator, selecting its row; it didn't open (it offers no open)"
+            ),
         ]
         for (outcome, words) in said {
             var (e, _, _, _) = setup()

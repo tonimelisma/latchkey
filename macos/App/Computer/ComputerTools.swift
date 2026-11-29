@@ -117,7 +117,9 @@ extension ComputerCapability {
         case .pressed: ""
         case .selected: ", selecting its row"
         case .opened: ", selecting its row and opening it"
-        case .notOpened: ", selecting its row; it didn't open"
+        case .notOpened(let code):
+            ", selecting its row; it didn't open"
+                + (code.map { " (Accessibility error \($0))" } ?? " (it offers no open)")
         }
     }
 
