@@ -26,6 +26,11 @@ deleted here. Path-specific rules learned on the Mac app and the relay live in `
   opens a sidebar folder on `AXOpen` and answers -25205 (2026-11-29, ADR 0202). Judge an action
   by what the window shows afterwards, against a run without it.
 
+- Go's regexp has no DFA: a case-insensitive pattern with alternatives and no literal prefix
+  runs at about 1 MB/s or less, so over megabytes of text it costs tens of seconds (the report's
+  key=value secret pattern, 50 s of a 58 s `feedback`, 2026-11-29). Find where a match can start
+  with `strings.Index` first, and run the pattern anchored there (`internal/mcpserver/blank.go`).
+
 ## Open problems
 
 - 312 requirements have no tagged test yet ([#75](https://github.com/tonimelisma/latchkey/issues/75)).

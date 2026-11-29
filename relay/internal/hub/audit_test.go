@@ -90,7 +90,7 @@ func TestCallIDsAreGlobal(t *testing.T) {
 	call := <-c.Calls
 	assert.Regexp(t, `^call_[0-9A-Z]{26}$`, call.ID)
 
-	_, err = e.hub.CallWithID(ctxT(t), e.device.ID, "call_GIVEN0000000000000000000", "Claude Code", "battery_status", nil, time.Second, nil)
+	_, _, err = e.hub.CallWithID(ctxT(t), e.device.ID, "call_GIVEN0000000000000000000", "battery_status", nil, time.Second, hub.CallOptions{Client: "Claude Code"})
 	require.NoError(t, err)
 	given := <-c.Calls
 	assert.Equal(t, "call_GIVEN0000000000000000000", given.ID)

@@ -23,6 +23,7 @@ import (
 	"github.com/tonimelisma/latchkey/relay/internal/mcpserver"
 	"github.com/tonimelisma/latchkey/relay/internal/store"
 	"github.com/tonimelisma/latchkey/relay/internal/testagent"
+	"github.com/tonimelisma/latchkey/relay/internal/trace"
 )
 
 const (
@@ -39,7 +40,8 @@ type env struct {
 	user   store.User
 	device store.Device
 	agent  *testagent.Agent
-	grant  string // "#<grant ID>" appended to the raw requests' token, if set
+	grant  string       // "#<grant ID>" appended to the raw requests' token, if set
+	traces *trace.Store // fullEnv's trace store
 }
 
 // setup runs the relay's hub and MCP server. Bearer tokens are "token-<user ID>"; the real

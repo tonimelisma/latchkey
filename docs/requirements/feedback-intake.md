@@ -171,7 +171,10 @@ plainly"; "Always record, memory only"; "5 MB, screenshots included"; "Hidden wo
   (`TestReportWithoutASessionCarriesTheAppsCalls`). [verified]
 - **FR-1442** A shared report shall hold the relay's own log lines about the account from the
   first of those calls until the report, kept in memory only (the last 500 lines per account, for
-  at most 24 hours), never written to disk for this. [verified]
+  at most 24 hours), never written to disk for this. *Amended 2026-11-29:* each of the account's
+  events shall be there once, as the trace's line with the label of the machine it was about
+  (reports of 2026-11-29 had every connection event twice, once from the trace and once from the
+  log; `TestEachEventIsOnceInTheRelaysLog`). [verified]
 - **FR-1442a** The time span a report's logs cover (FR-1442, FR-1444) shall start at the chat's
   first call, and at least 15 minutes before the report. The relay's log lines about itself (its
   start with its version, its shutdown; never an account, a machine, or an address) shall be in
@@ -218,7 +221,14 @@ plainly"; "Always record, memory only"; "5 MB, screenshots included"; "Hidden wo
   Mac and blanked (when the check gives no answer, the text counts as a secret); in Claude's
   Safari tabs every text Claude types (4 characters or more) is blanked, since a check of the
   field there would share the action's script and its bookkeeping (security review 2026-11-25);
-  saved passwords and codes typed by logins_fill never reach the relay. [verified]
+  saved passwords and codes typed by logins_fill never reach the relay. *Amended 2026-11-29:*
+  Google's OAuth access tokens (`ya29.…`) and JWTs shall be blanked by their shape wherever they
+  appear, and so shall the answer of a call that runs a command reading a secret store
+  (`az keyvault secret show`, `gcloud secrets versions access`, `aws secretsmanager
+  get-secret-value`, `security find-generic-password`, `op read`, `vault kv get`, and the like),
+  the machine's copy of that answer, and each value it printed wherever else it appears (reports
+  of 2026-11-29 held all three in the clear; `TestBlankSecretsFindsTokensAndJWTs`,
+  `TestSecretCommandsOutputIsBlanked`). [verified]
 - **FR-1449** Each name of the account's machines, the account's email address, and the relay's
   own address shall be replaced in the report by a label ("machine 1"; "the account's email";
   "the relay"), so FR-1412's rule holds for the chat's calls too. [verified]
@@ -250,6 +260,31 @@ FR-1420 (5 MB, FR-1455), FR-1421 (FR-1456).
 - **FR-1456** The intake shall also limit how many bytes one sending address may deliver per hour
   (50 MB) and how many bytes all waiting reports may hold together (5 GB), answering "busy" over
   either. [verified]
+
+### Fast reports that show what happened (2026-11-29)
+Why: `feedback` took 24, 29, 35, 52 and 68 s in real use, though a machine's part is waited for
+at most 10 s; a click Claude was told had timed out had in fact happened, and the report couldn't
+show it; eight image reads that took 10 to 411 ms on the Mac took 3 to 5.8 s at the relay, and
+nothing said where that time went.
+
+- **FR-1457** The `feedback` tool shall answer within the machines' part deadline (FR-1443) and
+  10 seconds more, whatever is slow (Constitution II); a report not built by then shall be
+  queued once it is, and the answer shall say it is being queued. A report over a day the size of
+  the hosted relay's busiest (a 57 MB trace, 500 calls, a 3.4 MB part) shall be built in about a
+  second, not the 58 s it took (`TestMeasureFeedbackOnABusyDay`, `TestFeedbackAnswersWithinItsDeadline`). [verified]
+- **FR-1458** When a machine answers a call after the relay stopped waiting for it (within 10
+  minutes of the deadline), the relay shall log it (call id, tool, how late, size) and add the
+  answer to the account's trace under the call's id and start, with the outcome `late` and how
+  late it came, so a report shows that the action ran (`TestLateAnswerIsLoggedAndPassedOn`,
+  `TestReportShowsALateAnswerAndHowAnswersArrived`). [verified]
+- **FR-1459** Each call's trace line shall hold the size of the machine's answer as it arrived
+  and how long its frame took at the relay from its first bytes to its last; an answer whose
+  frame took a second or more shall also be logged, so a slow link shows as one
+  (`TestAnswerSaysHowItArrived`). [verified]
+- **FR-1460** Each report shall end in one line of the relay's log, for the account, with how
+  long each step of building it took (reading the trace, the relay's log, the machines' parts,
+  leaving out for size, scrubbing, fitting, sealing, queuing) and what each step handled (lines,
+  bytes, calls, what was left out) (`TestMeasureFeedbackOnABusyDay` prints it). [verified]
 
 ## Success criteria
 

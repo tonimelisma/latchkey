@@ -528,3 +528,48 @@ func TestDeleteSucceedsWhileAnotherProcessWritesTheAccount(t *testing.T) {
 		assert.NoDirExists(t, filepath.Join(dir, id), "round %d", round)
 	}
 }
+
+// A problem report reads a busy day once (2026-11-29: four reads, each opening every line twice,
+// were most of a report's time): Scan gives every line in the order written, with where it is,
+// counting what it read; Read gives the lines at those places again; a bad line is skipped and
+// counted, as by Each; a line written with spaces (not as encode writes it) still opens.
+// Validates: FR-1457
+func TestScanReadsEachLineOnceAndReadFindsItAgain(t *testing.T) {
+	s, dir := open(t, nil)
+	s.Append("usr_a", t0.Add(-time.Hour), call("first", `{}`))
+	s.Append("usr_a", t0.Add(-2*time.Hour), call("second", `{}`)) // written later, earlier time
+	s.Append("usr_a", t0.Add(time.Hour), call("next day", `{}`))
+	path := filepath.Join(dir, "usr_a", "2026-11-15.trace")
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	spaced := strings.Replace(strings.SplitAfter(string(raw), "\n")[0], `{"v":1,"sealed":`, `{ "v": 1, "sealed": `, 1)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0o600)
+	require.NoError(t, err)
+	_, err = f.WriteString("not json\n" + spaced)
+	require.NoError(t, err)
+	require.NoError(t, f.Close())
+
+	var refs []Ref
+	var tools []string
+	st, err := s.Scan("usr_a", "", "", func(r Ref, l Line) error {
+		refs = append(refs, r)
+		tools = append(tools, l.Tool)
+		return nil
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"first", "second", "first", "next day"}, tools, "in the order written")
+	assert.Equal(t, 4, st.Lines)
+	assert.Equal(t, 1, st.Skipped)
+	assert.Positive(t, st.Bytes)
+
+	var again []string
+	require.NoError(t, s.Read("usr_a", []Ref{refs[3], refs[1]}, func(l Line) error {
+		again = append(again, l.Tool)
+		return nil
+	}))
+	assert.Equal(t, []string{"next day", "second"}, again)
+
+	st, err = s.Scan("usr_a", "2026-11-16", "", func(Ref, Line) error { return nil })
+	require.NoError(t, err)
+	assert.Equal(t, 1, st.Lines, "only the days asked for")
+}
