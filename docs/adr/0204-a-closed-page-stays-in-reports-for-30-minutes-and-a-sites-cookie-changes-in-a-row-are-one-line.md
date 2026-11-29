@@ -1,4 +1,4 @@
-# 0203. A closed page stays in reports for 30 minutes, and a site's cookie changes in a row are one line
+# 0204. A closed page stays in reports for 30 minutes, and a site's cookie changes in a row are one line
 
 - Status: accepted; amends [ADR 0164](0164-everything-for-that-chat.md) and DL-395
   ([ADR 0189](0189-decision-log-problem-reports-to-the-developer.md)) ("gone when the page

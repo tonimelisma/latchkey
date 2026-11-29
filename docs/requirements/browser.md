@@ -273,7 +273,7 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
   changes in a row shall be one line, saying how many and the first and last time (UTC), written
   once the site has changed nothing for 10 seconds, a minute after its first change at the
   latest, and before the log is read for a problem report or latchkey_log (2026-11-29: one site's
-  lines filled every report's log; [ADR 0203](../adr/0203-a-closed-page-stays-in-reports-for-30-minutes-and-a-sites-cookie-changes-in-a-row-are-one-line.md)). [verified]
+  lines filled every report's log; [ADR 0204](../adr/0204-a-closed-page-stays-in-reports-for-30-minutes-and-a-sites-cookie-changes-in-a-row-are-one-line.md)). [verified]
 - **FR-455** (Amended 2026-11-24 by FR-474: a page opens in a Safari tab only when Claude asks to
   show it, and the sign-in cookie no longer decides; decided: "all actions should default to the
   background browser actually, unless the user wants to see whatever's going on". Was:) While the Mac is unlocked, when Claude opens a page of a site the Owner is signed in
