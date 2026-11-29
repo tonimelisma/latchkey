@@ -154,10 +154,10 @@ struct BrowserRunTests {
         let text = r.content.jsonText
         #expect(r.isError)
         #expect(!text.contains("25 seconds") && !text.contains("quick check first"), "\(text)")
-        // The time it really took: the limit, plus the moment osascript takes to end (seconds on
-        // a busy runner).
+        // The time it really took: at least the limit, plus however long osascript takes to start
+        // and end (12 s on GitHub's Mac runner, 2026-11-29), never a fixed figure.
         let said = text.firstMatch(of: /within (\d+\.\d) seconds/).flatMap { Double($0.1) }
-        #expect((said ?? 0) >= 0.5 && (said ?? 99) < 10, "\(text)")
+        #expect((said ?? 0) >= 0.5, "\(text)")
     }
 
     /// A call the relay cancels is Latchkey's own stop, never "Safari reported a problem".
@@ -203,7 +203,7 @@ struct CallStepsRecordTests {
                 "since": .number(1_699_999_999_000), "until": .number(1_700_000_001_000),
                 "call_ids": .array([.string("c1")]),
             ]),
-            entries: { _, _ in [kept] }, pages: { _ in .init(pages: [], notes: []) })
+            entries: { _, _ in [kept] }, readLimit: .seconds(30), pages: { _ in .init(pages: [], notes: []) })
         struct Part: Decodable {
             struct Call: Decodable { var steps: [CallSteps.Step]? }
             var calls: [Call]
