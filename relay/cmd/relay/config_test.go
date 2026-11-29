@@ -5,6 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -28,6 +32,7 @@ func env(overrides map[string]string) func(string) string {
 }
 
 // A personal relay needs no email server when it has a setup code (spec 009 FR-907, FR-908).
+// Validates: FR-907, FR-908
 func TestLoadConfigSetupCode(t *testing.T) {
 	noMail := map[string]string{"SMTP_HOST": "", "SMTP_PORT": "", "SMTP_FROM": ""}
 	_, err := loadConfig(env(noMail))
@@ -170,6 +175,45 @@ func TestLoadConfigReportsGoToLatchkeysDeveloperByDefault(t *testing.T) {
 	require.Error(t, err, "only an https intake")
 }
 
+// Every setting the relay reads is a row of the Settings table in docs/self-hosting.md, so each
+// choice the guided setup makes (address, HTTPS, email, sign-up) is one an operator can find and
+// change there.
+// Validates: FR-913
+func TestEverySettingIsDocumented(t *testing.T) {
+	asked := map[string]bool{}
+	base := env(map[string]string{"SMTP_USER": "u", "SMTP_PASSWORD": "p", "SETUP_CODE": "K7PQ-M2XD-9RTA"})
+	_, err := loadConfig(func(k string) string { asked[k] = true; return base(k) })
+	require.NoError(t, err)
+	require.NotEmpty(t, asked)
+
+	doc, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "self-hosting.md"))
+	require.NoError(t, err)
+	_, settings, ok := strings.Cut(string(doc), "\n## Settings\n")
+	require.True(t, ok, "docs/self-hosting.md has a Settings section")
+	settings, _, _ = strings.Cut(settings, "\n## ")
+	var rows []string
+	for line := range strings.SplitSeq(settings, "\n") {
+		if strings.HasPrefix(line, "| `") {
+			name, _, _ := strings.Cut(strings.TrimPrefix(line, "| "), " |")
+			rows = append(rows, name)
+		}
+	}
+	names := make([]string, 0, len(asked))
+	for k := range asked {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	for _, k := range names {
+		found := false
+		for _, row := range rows {
+			if strings.Contains(row, "`"+k+"`") {
+				found = true
+			}
+		}
+		assert.True(t, found, "%s has no row in docs/self-hosting.md's Settings table", k)
+	}
+}
+
 func TestLoadConfigAllowsLoopbackHTTP(t *testing.T) {
 	for _, u := range []string{"http://localhost:8080", "http://127.0.0.1:8080"} {
 		_, err := loadConfig(env(map[string]string{"PUBLIC_URL": u}))
@@ -214,6 +258,3 @@ func TestSMTPPasswordFromTheVault(t *testing.T) {
 		t.Fatal("started without the password")
 	}
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-907, FR-908

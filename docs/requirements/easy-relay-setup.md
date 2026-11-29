@@ -66,24 +66,24 @@ terminal, and the hosted relay is the maintainer's alone.
 - **FR-901** When an Owner without a relay chooses to set one up, the system shall offer one
   guided path that ends with the relay running, the Mac connected, and Claude's connector added,
   in which the Owner only creates accounts, confirms a card or phone where the host requires it,
-  clicks browser sign-ins, makes a passkey, and adds the connector in Claude. unverified: no test cites it yet (migrated from spec 009 without one; #75)
+  clicks browser sign-ins, makes a passkey, and adds the connector in Claude. unverified: live-only: what Claude Code does while it follows docs/setup-with-claude.md, checked only by running the guide on a fresh Mac and a fresh host account (SC-902)
 - **FR-902** The path shall be described in one document that Claude Code reads and follows: for
   each step, what Claude says to the Owner, what it runs, how it checks that the step worked, and
-  what it does when the step fails. The Owner shall never be asked to type a command. unverified: no test cites it yet (migrated from spec 009 without one; #75)
+  what it does when the step fails. The Owner shall never be asked to type a command. unverified: live-only: what Claude Code does while it follows docs/setup-with-claude.md, checked only by running the guide on a fresh Mac and a fresh host account (SC-902); the document itself is read, not tested
 - **FR-903** The setup window shall offer, next to entering a relay's address, a way to set one
   up with Claude: a request to copy into Claude Code that points it at the document. [verified]
 - **FR-904** The default host shall be Google Cloud's free server (one e2-micro in us-west1,
   us-central1, or us-east1 with a 30 GB standard disk; decided 2026-10-31: "default to google, not
   oracle"). Claude Code shall install Google's command-line tool itself, into the Owner's home
   folder, with no administrator password. Other hosts (Oracle, Railway, any server) are the
-  technical operator's choice (FR-913). unverified: no test cites it yet (migrated from spec 009 without one; #75)
+  technical operator's choice (FR-913). unverified: live-only: what Claude Code does while it follows docs/setup-with-claude.md, checked only by running the guide on a fresh Mac and a fresh host account (SC-902), on a Google Cloud account
 - **FR-905** The relay's address shall be a host name that doesn't change, because passkeys and
   Claude's connector are tied to it; on a server without a name of its own, a name derived from
   its fixed public address shall be used (sslip.io), with no sign-up. The document shall tell the
   Owner that moving to another address later means making new passkeys and adding the connector
-  again. unverified: no test cites it yet (migrated from spec 009 without one; #75)
+  again. unverified: live-only: what Claude Code does while it follows docs/setup-with-claude.md, checked only by running the guide on a fresh Mac and a fresh host account (SC-902), on a server with a fixed public address
 - **FR-906** HTTPS shall be set up without the Owner: by the host, or by the relay's own
-  certificate (it already gets one from Let's Encrypt). unverified: no test cites it yet (migrated from spec 009 without one; #75)
+  certificate (it already gets one from Let's Encrypt). unverified: live-only: a Let's Encrypt certificate needs a public host name reachable from the internet; tests load `ACME_EMAIL` (config_test) but none gets a certificate
 - **FR-907** When a relay is run with a setup code and has no account yet, it shall let only the
   person who enters that code create an account; once that account exists, sign-up shall be
   closed (unless the operator allows more people). Claude Code shall create the code, put it in
@@ -101,30 +101,30 @@ terminal, and the hosted relay is the maintainer's alone.
   the new one starts, and go back to the version before when it doesn't; before a version that
   changes the database starts, a copy of the database shall be kept. [verified]
 - **FR-910** Before any step that can cost money, Claude shall tell the Owner what it costs; where
-  the host offers a spending alert, Claude shall set one at a small amount and tell the Owner. unverified: no test cites it yet (migrated from spec 009 without one; #75)
+  the host offers a spending alert, Claude shall set one at a small amount and tell the Owner. unverified: live-only: what Claude Code does while it follows docs/setup-with-claude.md, checked only by running the guide on a fresh Mac and a fresh host account (SC-902), on a host account with billing
 - **FR-911** Every release of the relay shall be published as an image for both Intel and Arm
-  servers, with a version tag and a `latest` tag, on ghcr.io (decided 2026-10-20 and 2026-10-31). unverified: no test cites it yet (migrated from spec 009 without one; #75)
+  servers, with a version tag and a `latest` tag, on ghcr.io (decided 2026-10-20 and 2026-10-31). [verified]
 - **FR-912** The relay's session cookie shall be one that only its own host name can set or read
   (a `__Host-` cookie) whenever it runs on HTTPS, because a shared parent name such as sslip.io
-  lets other sites under it set cookies. unverified: no test cites it yet (migrated from spec 009 without one; #75)
+  lets other sites under it set cookies. [verified]
 - **FR-913** Every choice the default path makes (host, address, HTTPS, email, updates, backups)
   shall be a setting a technical operator can change, documented in docs/self-hosting.md; the
-  default path shall need no code the operator path lacks. unverified: no test cites it yet (migrated from spec 009 without one; #75)
+  default path shall need no code the operator path lacks. [verified]
 - **FR-915** At its end, the guide shall have Claude Code open Claude's add-connector dialog with
   the name Latchkey and the new relay's connector address filled in, tell the Owner what to click
   there, and give the way by hand (Customize → Connectors → Add custom connector, the address) in
   case the dialog doesn't open; the Mac app's own last setup step stays until Claude has
-  connected (spec 001 FR-627). Why: decided 2026-11-01. unverified: no test cites it yet (migrated from spec 009 without one; #75)
+  connected (spec 001 FR-627). Why: decided 2026-11-01. unverified: live-only: what Claude Code does while it follows docs/setup-with-claude.md, checked only by running the guide on a fresh Mac and a fresh host account (SC-902), with Claude Desktop or claude.ai signed in
 
 ## Success criteria
 
 - **SC-901** A person who has never used a terminal goes from "Latchkey installed" to "Claude on
   the phone reads my grocery note" in under 30 minutes, with at most 8 actions of their own
-  (accounts, card, sign-ins, passkey, connector). unverified: no test cites it yet (migrated from spec 009 without one; #75)
+  (accounts, card, sign-ins, passkey, connector). unverified: success criterion measured by hand with a person who has never used a terminal
 - **SC-902** A run of the document from a fresh Mac and a fresh host account ends with a working
-  relay, checked by a fresh Claude session calling a tool on the Mac. unverified: no test cites it yet (migrated from spec 009 without one; #75)
+  relay, checked by a fresh Claude session calling a tool on the Mac. unverified: success criterion of a live run of the guide on a fresh Mac and a fresh host account
 - **SC-903** A new relay release reaches a relay set up this way within a day without anyone
-  acting, and a release that doesn't start is rolled back. unverified: no test cites it yet (migrated from spec 009 without one; #75)
+  acting, and a release that doesn't start is rolled back. unverified: success criterion observed on a relay set up by the guide (its host's automatic updates and roll-back); the database copy before an update is tested (FR-909)
 
 ## Known gaps
 

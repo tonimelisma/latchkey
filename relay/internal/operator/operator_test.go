@@ -280,6 +280,7 @@ func TestAccountList(t *testing.T) {
 // Every failure is an error (the command exits non-zero) and changes nothing.
 // A relay without an email server: whoever runs it gives the Owner a recovery code (spec 009
 // FR-914). The code itself is checked by the account package's tests.
+// Validates: FR-914
 func TestAccountRecoveryCode(t *testing.T) {
 	e := setup(t)
 	e.user("owner@example.com")
@@ -334,6 +335,3 @@ func TestFailures(t *testing.T) {
 	assert.Contains(t, operator.Usage, "account suspend <email> [reason]")
 	assert.Contains(t, operator.Usage, "trace export <email> [--from YYYY-MM-DD] [--to YYYY-MM-DD]")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-914

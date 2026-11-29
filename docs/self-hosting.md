@@ -53,6 +53,8 @@ Then open `https://relay.example.com`, create your account, and continue with "C
 | `OPERATOR_PROVIDERS` | no | The companies that handle your relay's data for you, in your own words, for example `Example Cloud (hosting) and Example Mail (email delivery)`. Shown in the privacy policy; without it the policy says "the operator's hosting and email providers". |
 | `BACKUP_DAYS` | no | How many days you keep backups of the server. The privacy policy mentions backups only when this is set. |
 | `SETUP_CODE` | with no email server | At least 12 letters and digits (dashes and spaces ignored). The first account is created by whoever enters it, with no email; then it opens nothing. Makes `SMTP_*` optional. See "A relay without an email server". |
+| `REPORTS_INTAKE_URL`, `REPORTS_DEVELOPER_KEY` | no | Where problem reports your users choose to share go, and the public key (base64) they are sealed to. Default: Latchkey's developer. Set both to a fork's developer's intake and key. |
+| `REPORTS_BLOCK` | no | `1` stops this relay from forwarding problem reports, on top of each user's own choice; Latchkey then tells your users this relay doesn't forward them. Default `0`. |
 | `PORT` | no | Port inside the container, default 8080. |
 | `DATA_DIR` | no | Already `/data` in the image. |
 

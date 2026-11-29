@@ -112,4 +112,22 @@ else
   ok "no workflow runs the evals"
 fi
 
+# Validates: FR-911
+# Every relay release is published on ghcr.io as one image for Intel and Arm servers, tagged with
+# the commit it was built from (the version it reports) and with latest.
+img=$root/.github/workflows/relay-image.yml
+relay=$(awk '/- uses: docker\/build-push-action@/ { b = 1; s = "" } b { s = s $0 "\n" } b && /latchkey-relay:latest/ { printf "%s", s; exit }' "$img")
+case $relay in
+*"platforms: linux/amd64,linux/arm64"*) ok "the relay image is built for Intel and Arm" ;;
+*) bad "relay-image.yml's relay build must have platforms: linux/amd64,linux/arm64" ;;
+esac
+case $relay in
+*"push: true"*'ghcr.io/tonimelisma/latchkey-relay:${{ needs.changes.outputs.sha }}'*) ok "the relay image is pushed to ghcr.io with its commit's tag" ;;
+*) bad "relay-image.yml's relay build must push ghcr.io/tonimelisma/latchkey-relay tagged with the commit" ;;
+esac
+case $relay in
+*"ghcr.io/tonimelisma/latchkey-relay:latest"*) ok "the relay image is tagged latest" ;;
+*) bad "relay-image.yml's relay build must tag ghcr.io/tonimelisma/latchkey-relay:latest" ;;
+esac
+
 [ "$fails" -eq 0 ] || { printf '%s failed\n' "$fails"; exit 1; }

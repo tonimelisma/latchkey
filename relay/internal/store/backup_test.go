@@ -20,6 +20,7 @@ func backups(t *testing.T, dir string) []string {
 }
 
 // A copy of the database is kept before an update changes its layout (spec 009 FR-909, plan D4).
+// Validates: FR-909
 func TestCopyBeforeMigrating(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -51,6 +52,7 @@ func TestCopyBeforeMigrating(t *testing.T) {
 	assert.Len(t, backups(t, filepath.Dir(older)), 1, "nothing pending, no new copy")
 }
 
+// Validates: FR-909
 func TestThreeCopiesKept(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -67,6 +69,3 @@ func TestThreeCopiesKept(t *testing.T) {
 	require.Len(t, kept, 3)
 	assert.NotContains(t, kept, filepath.Join(dir, "backups", "relay-20260101T000000Z-v7.db"), "the oldest goes")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-909

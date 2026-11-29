@@ -35,6 +35,7 @@ func (b *browser) codeFlowWith(code, purpose string) {
 	require.Equal(b.e.t, http.StatusOK, status, done)
 }
 
+// Validates: FR-907, FR-908
 func TestSetupCodeClaimsAFreshRelay(t *testing.T) {
 	e := setupNoMail(t)
 	b := e.browser()
@@ -53,6 +54,7 @@ func TestSetupCodeClaimsAFreshRelay(t *testing.T) {
 	assert.Equal(t, http.StatusOK, b.get("/account").status)
 }
 
+// Validates: FR-907
 func TestWrongSetupCodesAreLimited(t *testing.T) {
 	e := setupNoMail(t)
 	b := e.browser()
@@ -70,6 +72,7 @@ func TestWrongSetupCodesAreLimited(t *testing.T) {
 	assert.Equal(t, http.StatusOK, status, "and works again later")
 }
 
+// Validates: FR-907
 func TestSignUpClosesOnceClaimed(t *testing.T) {
 	e := setupNoMail(t)
 	e.browser().codeFlowWith(setupCode, store.PurposeVerify)
@@ -86,6 +89,7 @@ func TestSignUpClosesOnceClaimed(t *testing.T) {
 
 // With an email server too, the first account still needs the setup code; later ones are emailed
 // codes as usual.
+// Validates: FR-907
 func TestSetupCodeWithAnEmailServer(t *testing.T) {
 	e := setupWith(t, func(c *account.Config) { c.SetupCode = setupCode })
 	status, r := e.browser().startEmail(owner, false)
@@ -102,6 +106,7 @@ func TestSetupCodeWithAnEmailServer(t *testing.T) {
 	assert.Len(t, e.mail.Sent(), 1, "the next person gets an emailed code")
 }
 
+// Validates: FR-914
 func TestRecoveryCodeFromTheOperator(t *testing.T) {
 	e := setupNoMail(t)
 	first := e.browser()
@@ -134,11 +139,9 @@ func TestRecoveryCodeFromTheOperator(t *testing.T) {
 	assert.ErrorIs(t, err, store.ErrNotFound)
 }
 
+// Validates: FR-908
 func TestNoEmailServerNeedsASetupCode(t *testing.T) {
 	_, err := account.New(context.Background(), account.Config{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "SETUP_CODE")
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-907, FR-908
