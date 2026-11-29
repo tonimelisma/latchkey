@@ -6,6 +6,8 @@ package mcpserver
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -673,10 +675,35 @@ func (s *Server) traceLine(userID string, start time.Time, args json.RawMessage,
 	s.opts.Traces.Append(userID, start, l)
 }
 
-// sessionOf is the connector session a call came in on (spec 014 FR-1441); "" without one.
+// sessionOf is the chat a call came in on (spec 014 FR-1441, FR-1441a): its connector session,
+// or, under the protocol without sessions (2026-07-28), the chat Claude's app names in the call's
+// `_meta` (anthropicChatKey), as a hash of it; "" when neither is there.
 func sessionOf(req *mcp.CallToolRequest) string {
-	if req == nil || req.Session == nil {
+	if req == nil {
 		return ""
 	}
-	return req.Session.ID()
+	if req.Session != nil {
+		if id := req.Session.ID(); id != "" {
+			return id
+		}
+	}
+	if req.Params != nil {
+		if v, ok := req.Params.Meta[anthropicChatKey].(string); ok && v != "" && len(v) <= maxChatName {
+			sum := sha256.Sum256([]byte(v))
+			return namedChatPrefix + hex.EncodeToString(sum[:12])
+		}
+	}
+	return ""
 }
+
+// anthropicChatKey is the `_meta` key Claude's apps put on a call of the protocol without sessions
+// to name its chat. Anthropic doesn't document it; it was seen on most of claude.ai's calls and
+// some of Claude Code's (research 2026-11-29), so a call without it falls back to the app's
+// calls (FR-1441b). Only a hash is kept, never the app's own value.
+const anthropicChatKey = "com.anthropic/session"
+
+// namedChatPrefix marks a chat found by anthropicChatKey, in the trace and in a report's "how".
+const namedChatPrefix = "chat:"
+
+// maxChatName bounds the value taken as a chat's name: an opaque id, not a document.
+const maxChatName = 512

@@ -212,3 +212,5 @@ saying so. New decisions get the next number.
 | [0201](0201-the-running-relay-logs-its-use-and-serves-profiles-on-a-private-socket.md) | plan 001 D30 | The running relay logs its use hourly and serves profiles on a private socket |
 | [0202](0202-a-press-on-a-row-of-finders-sidebar-also-opens-it.md) | issue #5 | A press on a row of Finder's sidebar also opens it (supersedes DL-357 there) |
 | [0203](0203-problem-reports-build-fast-answer-in-bounded-time-and-keep-late-answers.md) | plan 014 D8 | Problem reports build fast, answer in bounded time, and keep late answers (amends 0164) |
+| [0206](0206-a-reports-chat-is-the-one-claudes-app-names-or-the-pages-claude-names.md) | problem reports 2026-11-29 | A report's chat is the one Claude's app names, or the pages Claude names |
+| [0207](0207-a-report-keeps-the-scripts-claude-ran.md) | problem reports 2026-11-29 | A report keeps the scripts Claude ran |

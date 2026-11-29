@@ -78,6 +78,11 @@ Format 3 (2026-11-25, FR-1440 to FR-1451) adds, after `reporter`:
 }
 ```
 
+`chat.how` says how the chat's calls were found: `session` (the connector session), `named: …`
+(the chat Claude's app named in `_meta["com.anthropic/session"]`, FR-1441a), or `app: …` (the
+same app's calls of the last 2 hours), followed by `; narrowed to the pages Claude named (…)`
+when `feedback`'s `pages` argument left out other chats' pages (FR-1441b; 2026-11-29).
+
 `machines[i]` gains `"label": "machine 1"`, the name every other part of the report uses for it.
 A call `left_out` "size" has no `result`. `answer_bytes` and `transfer_ms` (2026-11-29,
 FR-1459) are the machine's answer's size as it arrived and how long its frame took at the relay
