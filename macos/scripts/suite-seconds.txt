@@ -20,6 +20,7 @@
 1 LockedSafariTests
 2 MenuTests
 6 MessagesStoreTests
+1 MissingPermissionAnswerTests
 20 OwnPagesTests
 14 OwnPagesToolTests
 17 OwnSessionsBrowserTests

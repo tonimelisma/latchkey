@@ -5,6 +5,7 @@ LeftoversTests
 LevelChangeTests
 MenuTests
 MessagesStoreTests
+MissingPermissionAnswerTests
 PasswordsExportCleanupTests
 ShellJobTests
 SingleCopyTests

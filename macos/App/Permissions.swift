@@ -128,6 +128,12 @@ enum SetupDecision {
 
 /// Notifications for changes Claude makes on the Mac (FR-130).
 enum Notifier {
+    /// What a finished call tells the Owner: the change it made (none when it failed), and
+    /// anything it also did (a leftover copy deleted), even when it failed.
+    static func bodies(for result: ToolResult) -> [String] {
+        [result.isError ? nil : result.activity, result.alsoDone].compactMap { $0 }
+    }
+
     static func post(_ body: String) {
         Task {
             // Asked in setup, never here: a question during use waits on an unattended Mac.

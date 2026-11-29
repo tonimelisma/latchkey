@@ -1,3 +1,4 @@
+import AppKit
 import Contacts
 import Foundation
 import Testing
@@ -50,7 +51,8 @@ final class FakeContacts: ContactsBackend, @unchecked Sendable {
         guard let c = cards.first(where: { $0.id == id }) else { throw ContactsFailure.notFound(id) }
         return c
     }
-    func photo(id: String) throws -> Data? { nil }
+    var photos: [String: Data] = [:]
+    func photo(id: String) throws -> Data? { photos[id] }
     func create(_ draft: ContactDraft) throws -> ContactCard {
         lastDraft = draft
         let c = ContactCard(
@@ -119,6 +121,8 @@ final class FakeContactsApp: ScriptRunner, @unchecked Sendable {
     private var _opened = 0
     private var _quit = 0
     var answer: () throws -> String = { "ok" }
+    /// Contacts wasn't running, so opening it started it (false: the Owner had it open).
+    var startsContacts = true
     /// What the app's change does to the cards, as the framework then reads them.
     var onRun: (String, [String]) -> Void = { _, _ in }
 
@@ -137,7 +141,7 @@ final class FakeContactsApp: ScriptRunner, @unchecked Sendable {
             runner: self,
             openHidden: { [self] in
                 lock.withLock { _opened += 1 }
-                return true
+                return startsContacts
             },
             quitUnlessInFront: { [self] in lock.withLock { _quit += 1 } })
     }
@@ -160,6 +164,7 @@ func resultText(_ r: ToolResult) -> String {
                 .first { $0.tool.name == name })
     }
 
+    // Validates: FR-721
     @Test func matchesNamesCompaniesAndPhoneDigits() {
         let sarah = fake.cards[0]
         #expect(ContactMatch.matches(sarah, "sarah smith"))
@@ -170,6 +175,7 @@ func resultText(_ r: ToolResult) -> String {
         #expect(!ContactMatch.matches(sarah, "999 0000"))
     }
 
+    // Validates: FR-721
     @Test func findListsGroupsSearchesAndReads() async throws {
         let overview = resultText(try await tool("contacts_find").handler(.object([:])))
         #expect(overview.contains("3 contacts.") && overview.contains("Family: 1"))
@@ -184,6 +190,7 @@ func resultText(_ r: ToolResult) -> String {
         #expect(pizza.contains("Joe's Pizza"))
     }
 
+    // Validates: FR-722
     @Test func createsUpdatesAndDeletes() async throws {
         let change = try tool("contacts_change")
         let made = await change.handler(
@@ -211,6 +218,7 @@ func resultText(_ r: ToolResult) -> String {
         #expect(badDay.isError)
     }
 
+    // Validates: FR-723
     @Test func createsRenamesAndDeletesGroups() async throws {
         let change = try tool("contacts_change")
         let made = await change.handler(.object(["action": .string("create_group"), "name": .string("Book club")]))
@@ -239,6 +247,7 @@ func resultText(_ r: ToolResult) -> String {
     }
 
     /// Live check 2026-10-29: a new group's id changed within seconds (iCloud); its name still works.
+    // Validates: FR-725
     @Test func aStaleGroupIdSaysToUseTheName() async throws {
         let change = try tool("contacts_change")
         let stale = await change.handler(
@@ -250,6 +259,7 @@ func resultText(_ r: ToolResult) -> String {
         #expect(resultText(stale).contains("name"))
     }
 
+    // Validates: FR-723
     @Test func addsAndRemovesGroupMembers() async throws {
         let change = try tool("contacts_change")
         let added = await change.handler(
@@ -274,6 +284,7 @@ func resultText(_ r: ToolResult) -> String {
     /// A card with a note (the framework refuses it, Cocoa error 134092) is changed through the
     /// Contacts app's scripting, opened hidden and quit after (decided 2026-11-27: "Via Contacts'
     /// scripting"; the sandbox check contacts-card-with-note).
+    // Validates: FR-722a
     @Test func aCardWithANoteIsChangedThroughTheContactsApp() async throws {
         fake.withNote = ["P2"]
         contactsApp.onRun = { [fake] script, args in
@@ -295,6 +306,7 @@ func resultText(_ r: ToolResult) -> String {
     }
 
     /// A card without a note never goes near the Contacts app.
+    // Validates: FR-722a
     @Test func aCardWithoutANoteStaysWithTheFramework() async throws {
         let r = try await tool("contacts_change").handler(
             .object(["action": .string("update"), "id": .string("P2"), "job_title": .string("Tester")]))
@@ -304,6 +316,7 @@ func resultText(_ r: ToolResult) -> String {
 
     /// Without Control Contacts, the answer names the permission and where to allow it; the app
     /// opened for the change is quit again.
+    // Validates: FR-722a
     @Test func aCardWithANoteWithoutControlSaysWhatToAllow() async throws {
         fake.withNote = ["P2"]
         contactsApp.answer = { throw ScriptError.notAllowed }
@@ -316,6 +329,7 @@ func resultText(_ r: ToolResult) -> String {
     /// The scripts never start Contacts themselves (an Apple Event starts it shown, with its window):
     /// when Contacts isn't running (it was still quitting when Latchkey looked, the sandbox Mac
     /// 2026-11-27) the change fails, and the Contacts Latchkey opened is quit.
+    // Validates: FR-722a
     @Test func theScriptsNeverStartContactsThemselves() async throws {
         for script in [ContactsApp.Script.update, ContactsApp.Script.delete] {
             #expect(
@@ -332,6 +346,7 @@ func resultText(_ r: ToolResult) -> String {
     }
 
     /// Every field the draft sets reaches the script, lists whole, labels as Apple stores them.
+    // Validates: FR-722a
     @Test func theContactsAppGetsEveryField() {
         let d = ContactDraft(
             givenName: "A", familyName: "", jobTitle: "J",
@@ -356,12 +371,14 @@ func resultText(_ r: ToolResult) -> String {
         #expect(ContactsApp.updateArguments(id: "P1", ContactDraft(birthday: "")) == ["P1", "birthday", "clear"])
     }
 
+    // Validates: FR-722a
     @Test func theNoteRefusalIsRecognized() {
         #expect(CNContactsBackend.refusedForNote(NSError(domain: NSCocoaErrorDomain, code: 134092)))
         #expect(!CNContactsBackend.refusedForNote(NSError(domain: NSCocoaErrorDomain, code: 134091)))
         #expect(!CNContactsBackend.refusedForNote(NSError(domain: CNErrorDomain, code: 134092)))
     }
 
+    // Validates: FR-722
     @Test func birthdaysWithAndWithoutYear() {
         #expect(ContactsCapability.birthday("1990-05-17")?.year == 1990)
         #expect(ContactsCapability.birthday("--02-29")?.year == nil)
@@ -369,6 +386,7 @@ func resultText(_ r: ToolResult) -> String {
         #expect(ContactsCapability.birthday("1990-13-01") == nil)
     }
 
+    // Validates: FR-722
     @Test func buildsAppleContactsWithoutSaving() {
         let c = CNMutableContact()
         CNContactsBackend.apply(
@@ -384,6 +402,60 @@ func resultText(_ r: ToolResult) -> String {
             CNContactsBackend.card(c).phones == [
                 Labeled(label: CNContactsBackend.label(CNLabelPhoneNumberMobile), value: "555")
             ])
+    }
+
+    /// A card read in full, found by nickname or email, and its picture.
+    // Validates: FR-721
+    @Test func readsACardInFullWithItsPhoto() async throws {
+        fake.cards.append(
+            ContactCard(
+                id: "P4", givenName: "Robert", middleName: "J", familyName: "Stone", nickname: "Bobby",
+                organization: "Stone & Co", jobTitle: "Mason", department: "Walls",
+                phones: [Labeled(label: "work", value: "555 777 8888")],
+                emails: [Labeled(label: "home", value: "bob@stone.example")],
+                addresses: [
+                    PostalAddress(
+                        label: "home", street: "2 Elm St", city: "Oakland", state: "CA", postalCode: "94601",
+                        country: "USA")
+                ],
+                birthday: "--04-01", dates: [Labeled(label: "anniversary", value: "2010-06-12")],
+                urls: [Labeled(label: "", value: "https://stone.example")],
+                related: [Labeled(label: "spouse", value: "Ann Stone")], groups: ["Family"], hasPhoto: true))
+        let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 4, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        fake.photos["P4"] = try #require(rep?.representation(using: .png, properties: [:]))
+        let find = try tool("contacts_find")
+        for query in ["bobby", "bob@stone", "stone & co"] {
+            #expect(
+                resultText(try await find.handler(.object(["query": .string(query)]))).contains("Robert J Stone"),
+                "\(query)")
+        }
+        let card = resultText(try await find.handler(.object(["id": .string("P4")])))
+        for line in [
+            "Name: Robert J Stone", "Nickname: Bobby", "Company: Stone & Co", "Job title: Mason", "Department: Walls",
+            "Phone (work): 555 777 8888", "Email (home): bob@stone.example", "Address (home): 2 Elm St",
+            "Birthday: --04-01", "Date (anniversary): 2010-06-12", "Web: https://stone.example",
+            "Related (spouse): Ann Stone", "Groups: Family", "Has a picture",
+        ] {
+            #expect(card.contains(line), "\(line): \(card)")
+        }
+        let photo = try await find.handler(.object(["id": .string("P4"), "photo": .bool(true)]))
+        guard case .array(let items) = photo.content else { Issue.record("no content"); return }
+        #expect(items.first?["type"]?.stringValue == "image", "\(items)")
+        let none = resultText(try await find.handler(.object(["id": .string("P1"), "photo": .bool(true)])))
+        #expect(none.contains("no picture"))
+    }
+
+    /// A Contacts the Owner already had open is used and left running.
+    // Validates: FR-722a
+    @Test func aContactsAlreadyRunningIsLeftRunning() async throws {
+        fake.withNote = ["P2"]
+        contactsApp.startsContacts = false
+        let r = try await tool("contacts_change").handler(
+            .object(["action": .string("update"), "id": .string("P2"), "job_title": .string("Tester")]))
+        #expect(!r.isError, "\(resultText(r))")
+        #expect(contactsApp.runs.count == 1 && contactsApp.quit == 0)
     }
 
     @Test func saysWhatToAllowWithoutAccess() async throws {
@@ -430,6 +502,7 @@ func resultText(_ r: ToolResult) -> String {
         return try #require(fake.groupNames.first { $0.value == name }?.key)
     }
 
+    // Validates: FR-724
     @Test func aNewCardWhoseIdChangedIsFoundAgain() async throws {
         let id = try await createTestPerson()
         fake.changeID(id, to: "ICLOUD-1")
@@ -448,6 +521,7 @@ func resultText(_ r: ToolResult) -> String {
         #expect(!fake.cards.contains { $0.givenName == "Test" })
     }
 
+    // Validates: FR-724
     @Test func aCardLatchkeyDidNotMakeStillSaysSearchAgain() async throws {
         _ = try await createTestPerson()
         let r = try await change(["action": .string("delete"), "id": .string("SOMEONE-ELSE")])
@@ -455,6 +529,7 @@ func resultText(_ r: ToolResult) -> String {
         #expect(fake.cards.count == 4)
     }
 
+    // Validates: FR-726
     @Test func deletingANewCardDeletesICloudsCopy() async throws {
         let id = try await createTestPerson()
         var copy = try #require(fake.cards.last)
@@ -468,6 +543,7 @@ func resultText(_ r: ToolResult) -> String {
     }
 
     /// The Owner's own card that looks exactly like the new one is never taken for it.
+    // Validates: FR-724, FR-726
     @Test func anIdenticalCardTheOwnerHadIsNeverTouched() async throws {
         let made = try await change([
             "action": .string("create"), "given_name": .string("Sarah"), "family_name": .string("Jones"),
@@ -487,6 +563,7 @@ func resultText(_ r: ToolResult) -> String {
         #expect(again.isError)
     }
 
+    // Validates: FR-726
     @Test func aCopySomeoneChangedIsLeftAlone() async throws {
         let id = try await createTestPerson()
         var copy = try #require(fake.cards.last)
@@ -498,6 +575,7 @@ func resultText(_ r: ToolResult) -> String {
         #expect(fake.cards.contains { $0.id == "ICLOUD-COPY" })
     }
 
+    // Validates: FR-724
     @Test func twoAlikeCardsLatchkeyMadeAreNotGuessed() async throws {
         let first = try await createTestPerson()
         let second = try await createTestPerson()
@@ -513,6 +591,7 @@ func resultText(_ r: ToolResult) -> String {
     /// Live check 2026-11-16: about a minute after a new card and group were made, iCloud took
     /// both over with new ids and dropped the membership added meanwhile; it is put back (FR-728),
     /// and never for a card Claude took out.
+    // Validates: FR-728
     @Test func aMembershipICloudDroppedIsPutBack() async throws {
         let card = try await createTestPerson()
         let group = try await createGroup("Book club")
@@ -544,6 +623,7 @@ func resultText(_ r: ToolResult) -> String {
         #expect(resultText(late).contains("No contacts found"), "\(resultText(late))")
     }
 
+    // Validates: FR-725
     @Test func aNewGroupWhoseIdChangedIsFoundAgain() async throws {
         let id = try await createGroup("Book club")
         fake.changeID(id, to: "ICLOUD-G:ABGroup")
@@ -562,6 +642,7 @@ func resultText(_ r: ToolResult) -> String {
     }
 
     /// Live check 2026-10-29: deleting a new group by its first id left iCloud's copy behind.
+    // Validates: FR-726
     @Test func deletingANewGroupDeletesICloudsCopy() async throws {
         let id = try await createGroup("Book club")
         _ = try await change(["action": .string("add_to_group"), "group": .string(id), "id": .string("P2")])
@@ -575,6 +656,7 @@ func resultText(_ r: ToolResult) -> String {
 
     /// Security review 2026-10-29: a copy deleted at a later change is in that change's activity
     /// (and so its notification), also when the change itself fails.
+    // Validates: FR-727
     @Test func aLaterCopyDeletionIsInTheActivity() async throws {
         let id = try await createGroup("Book club")
         let gone = try await change(["action": .string("delete_group"), "group": .string(id)])
@@ -590,6 +672,7 @@ func resultText(_ r: ToolResult) -> String {
         #expect(fake.cards.count == 3, "cards are never deleted with a group")
     }
 
+    // Validates: FR-726
     @Test func aSameNamedGroupWithOtherCardsIsLeftAlone() async throws {
         let id = try await createGroup("Book club")
         fake.groupNames["OTHER-G"] = "Book club"
@@ -599,6 +682,7 @@ func resultText(_ r: ToolResult) -> String {
         #expect(fake.groupNames["OTHER-G"] == "Book club")
     }
 
+    // Validates: FR-726
     @Test func theOwnersGroupsAreNeverTouched() async throws {
         let id = try await createGroup("Book club")
         fake.changeID(id, to: "ICLOUD-G")
@@ -613,6 +697,7 @@ func resultText(_ r: ToolResult) -> String {
         #expect(fake.groupNames["DUP"] == "Family")
     }
 
+    // Validates: FR-726
     @Test func aCopyThatAppearsAMomentLaterIsDeletedToo() async throws {
         let id = try await createGroup("Book club")
         let fake = fake
@@ -626,6 +711,7 @@ func resultText(_ r: ToolResult) -> String {
         #expect(fake.groupNames == ["G1": "Family"])
     }
 
+    // Validates: FR-727
     @Test func aCopyThatComesBackLaterGoesAtTheNextChange() async throws {
         let id = try await createTestPerson()
         let group = try await createGroup("Book club")
@@ -643,6 +729,7 @@ func resultText(_ r: ToolResult) -> String {
         #expect(!fake.cards.contains { $0.id == "LATE" } && fake.groupNames["LATE-G"] == nil)
     }
 
+    // Validates: FR-726
     @Test func copiesAreOnlyDeletedSoonAfterTheCreate() async throws {
         let id = try await createTestPerson()
         clock.mutate { $0 += ContactsMemory.copyWindow + 1 }
@@ -654,6 +741,7 @@ func resultText(_ r: ToolResult) -> String {
         #expect(fake.cards.contains { $0.id == "ICLOUD-COPY" })
     }
 
+    // Validates: FR-724, FR-726
     @Test func fingerprintsIgnoreLabelsAndFormatting() {
         let a = ContactCard(
             id: "A", givenName: "Ann", phones: [Labeled(label: "mobile", value: "+1 (555) 123-4567")],
@@ -674,6 +762,8 @@ final class FakePlaces: PlacesBackend, @unchecked Sendable {
     let here = Coordinate(latitude: 37.33, longitude: -122.03)
     var lastSearchCenter: Coordinate?
     var lastMode: String?
+    var lastDepart: Date?
+    var lastArrive: Date?
 
     func locationAccess() -> LocationAccess { access }
     func currentFix() async throws -> Fix {
@@ -696,11 +786,13 @@ final class FakePlaces: PlacesBackend, @unchecked Sendable {
         return [
             Place(
                 name: "Philz Coffee", address: "1 Main St", coordinate: Coordinate(latitude: 37.34, longitude: -122.03),
-                category: "cafe")
+                phone: "+1 555 0100", url: "https://philz.example", category: "cafe")
         ]
     }
     func route(from: Coordinate, to: Coordinate, mode: String, departAt: Date?, arriveBy: Date?) async throws -> Route {
         lastMode = mode
+        lastDepart = departAt
+        lastArrive = arriveBy
         return mode == "transit"
             ? Route(distance: nil, seconds: 3600, departure: Date(), arrival: Date().addingTimeInterval(3600))
             : Route(distance: 42_000, seconds: 2_700, name: "I-680 S", steps: ["Head south", "Merge onto I-680 S"])
@@ -714,12 +806,15 @@ final class FakePlaces: PlacesBackend, @unchecked Sendable {
         try #require(LocationCapability.tools(backend: fake, zone: { .current }).first { $0.tool.name == name })
     }
 
+    // Validates: FR-731
     @Test func readsTheMacLocationWithAddress() async throws {
         let t = resultText(try await tool("location_read").handler(.object([:])))
         #expect(t.contains("37.33000,-122.03000") && t.contains("within about 35 m"))
         #expect(t.contains("Springfield"))
+        #expect(t.contains("measured ") && t.contains("Times are in the Mac's time zone"), "\(t)")
     }
 
+    // Validates: FR-731
     @Test func explainsMissingLocation() async throws {
         fake.access = .servicesOff
         let r = try await tool("location_read").handler(.object([:]))
@@ -729,6 +824,7 @@ final class FakePlaces: PlacesBackend, @unchecked Sendable {
         #expect(!search.isError && fake.lastSearchCenter == nil)
     }
 
+    // Validates: FR-732
     @Test func searchesNearTheMacOrAnAddress() async throws {
         let near = resultText(try await tool("maps_find").handler(.object(["query": .string("coffee")])))
         #expect(near.contains("Philz Coffee (cafe), 1 Main St") && near.contains("near the Mac"))
@@ -739,6 +835,7 @@ final class FakePlaces: PlacesBackend, @unchecked Sendable {
 
     /// decided 2026-11-23 ("Only nearby, else none"): with near, a far place of a similar name is
     /// left out, and nothing nearby is said as such ("BARC" near Ubud gave Basra, Iraq).
+    // Validates: FR-732a
     @Test func withNearOnlyNearbyPlaces() async throws {
         let near = resultText(
             try await tool("maps_find").handler(
@@ -750,6 +847,7 @@ final class FakePlaces: PlacesBackend, @unchecked Sendable {
         #expect(!resultText(far).contains("Philz"))
     }
 
+    // Validates: FR-733
     @Test func givesDirectionsAndTransitTimes() async throws {
         let drive = resultText(try await tool("maps_find").handler(.object(["to": .string("SFO")])))
         #expect(drive.contains("Driving from the Mac to SFO, CA: 45 min, 42.0 km (26.1 mi) via I-680 S."))
@@ -760,12 +858,14 @@ final class FakePlaces: PlacesBackend, @unchecked Sendable {
         #expect(transit.contains("Transit from Oakland, CA to SFO, CA: 1 h") && transit.contains("only the time"))
     }
 
+    // Validates: FR-733
     @Test func directionsToAPlaceByName() async throws {
         let t = resultText(try await tool("maps_find").handler(.object(["to": .string("nowhere")])))
         #expect(
             t.contains("Driving from the Mac to Philz Coffee"), "a name that isn't an address is searched as a place")
     }
 
+    // Validates: FR-734
     @Test func geocodesBothWays() async throws {
         let there = resultText(try await tool("maps_find").handler(.object(["address": .string("1 Infinite Loop")])))
         #expect(there.contains("37.60000,-122.40000"))
@@ -775,6 +875,41 @@ final class FakePlaces: PlacesBackend, @unchecked Sendable {
         #expect(none.isError && resultText(none).contains("found nothing"))
     }
 
+    /// Each place has its address, phone, web address, and distance from where Claude looked.
+    // Validates: FR-732
+    @Test func placesHaveTheirAddressPhoneWebAndDistance() async throws {
+        let t = resultText(
+            try await tool("maps_find").handler(.object(["query": .string("coffee"), "near": .string("Oakland")])))
+        #expect(fake.lastSearchCenter == Coordinate(latitude: 37.6, longitude: -122.4), "near an address")
+        #expect(t.contains("near Oakland, CA"), "\(t)")
+        let away = LocationCapability.distance(
+            Coordinate(latitude: 37.6, longitude: -122.4).distance(to: Coordinate(latitude: 37.34, longitude: -122.03)))
+        #expect(t.contains("Philz Coffee (cafe), 1 Main St, \(away), +1 555 0100, https://philz.example"), "\(t)")
+    }
+
+    /// On foot, and by public transport for a departure or an arrival time.
+    // Validates: FR-733
+    @Test func walkingAndTimedTransit() async throws {
+        let walk = resultText(
+            try await tool("maps_find").handler(.object(["to": .string("SFO"), "mode": .string("walking")])))
+        #expect(fake.lastMode == "walking" && walk.contains("Walking from the Mac to SFO, CA"), "\(walk)")
+        let zone = TimeZone.current
+        _ = try await tool("maps_find").handler(
+            .object(["to": .string("SFO"), "mode": .string("transit"), "depart_at": .string("2026-10-27T08:00")]))
+        #expect(fake.lastDepart == (try CalendarDates.parse("2026-10-27T08:00", zone: zone).date))
+        let arrive = resultText(
+            try await tool("maps_find").handler(
+                .object(["to": .string("SFO"), "mode": .string("transit"), "arrive_by": .string("2026-10-27T09:00")])))
+        #expect(fake.lastArrive == (try CalendarDates.parse("2026-10-27T09:00", zone: zone).date))
+        #expect(arrive.contains("Leave ") && arrive.contains(", arrive "), "\(arrive)")
+        let both = try await tool("maps_find").handler(
+            .object([
+                "to": .string("SFO"), "depart_at": .string("2026-10-27T08:00"),
+                "arrive_by": .string("2026-10-27T09:00"),
+            ]))
+        #expect(both.isError)
+    }
+
     @Test func wantsExactlyOneQuestion() async throws {
         let both = try await tool("maps_find").handler(.object(["query": .string("x"), "to": .string("y")]))
         #expect(both.isError)
@@ -782,6 +917,3 @@ final class FakePlaces: PlacesBackend, @unchecked Sendable {
         #expect(neither.isError)
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-724, FR-727, FR-728

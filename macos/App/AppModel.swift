@@ -1277,8 +1277,7 @@ final class AppModel {
         try? trace?.record(entry)
         inFlight.recorded(call.id)
         loadRecentActivity()
-        if let activity = result.activity, !result.isError { Notifier.post(activity) }  // FR-130
-        if let also = result.alsoDone { Notifier.post(also) }
+        for body in Notifier.bodies(for: result) { Notifier.post(body) }  // FR-130
         if result.isError { Task { await lookForLosses() } }  // a permission may be why (FR-626)
         if let made = result.made, !result.isError {  // FR-641
             let by = entry.client.map { " (\($0))" } ?? ""

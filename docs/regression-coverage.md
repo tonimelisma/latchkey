@@ -175,6 +175,7 @@ notes_find with only a bad limit listed the folders and wasn't an error.
 | `feedback_tool_only_when_shared` | test | relay/internal/mcpserver/feedback_test.go › TestSharedReportsReachTheIntakeSealed, TestTheOperatorsBlockOffersNoTool | No tool until the Mac says it shares; tool gone when sharing goes off |
 | `feedback_reaches_the_developer` | test | relay/internal/mcpserver/feedback_test.go › TestSharedReportsReachTheIntakeSealed (wording "encrypted and queued" also in regression_d_test.go › TestRegressionDFeedbackWhileNoMachineIsOnline) | Sealed to the developer's key, opens with the fields, no email, and the answer doesn't repeat the details |
 | `maps_not_searched_is_not_nothing_found` | test + sandbox check `maps` | macos/Tests/PlacesFailureTests.swift › onlyNotFoundIsNothingFound, aLimitedSearchSaysSoAndIsNotNothingFound, otherErrorsSayWhatHappened | Only MapKit's not-found is 'found nothing'; a limited search says so; Apple Maps' real answers are the sandbox check's |
+| `reminder_alerts_read` | test | macos/Tests/CalendarTests.swift › RemindersToolTests.readsAReminderInFullAndSearches, readsTheKindsOfReminderAlerts | Reading a reminder in full never showed its alerts (spec 007 FR-711): EventKit's alarms of a reminder weren't read at all; found writing FR-711's test for issue #75 |
 
 ## Use cases (the former use-case groups)
 

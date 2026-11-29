@@ -147,11 +147,33 @@ struct ReminderInfo: Sendable, Equatable {
     var completedAt: Date?
     var url: String?
     var repeats: Repeat?
+    /// Its alerts (FR-711).
+    var alarms: [ReminderAlarm] = []
 
     var priorityName: String? { Self.priorityNames[priority] }
 
     static let priorityNames = [1: "high", 5: "medium", 9: "low"]
     static let priorities = ["none": 0, "high": 1, "medium": 5, "low": 9]
+}
+
+/// One of a reminder's alerts: at a time, some minutes from its due time, or on arriving at or
+/// leaving a place.
+enum ReminderAlarm: Sendable, Equatable {
+    case at(Date)
+    /// Minutes before the due time; negative is after it.
+    case beforeDue(Int)
+    case place(String, arriving: Bool)
+
+    func describe(zone: TimeZone) -> String {
+        switch self {
+        case .at(let d): CalendarDates.format(d, zone: zone)
+        case .beforeDue(0): "when it's due"
+        case .beforeDue(let m): "\(Self.minutes(abs(m))) \(m > 0 ? "before" : "after") it's due"
+        case .place(let name, let arriving): "\(arriving ? "on arriving at" : "on leaving") \(name)"
+        }
+    }
+
+    private static func minutes(_ n: Int) -> String { n == 1 ? "1 minute" : "\(n) minutes" }
 }
 
 struct ReminderDraft: Sendable, Equatable {

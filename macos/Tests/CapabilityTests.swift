@@ -49,6 +49,21 @@ import Testing
         #expect(CapabilityRegistry.defaultLevels.values.allSatisfy { $0 == .readWrite })
     }
 
+    /// A change's activity is its notification; a change that failed posts none, and what a call
+    /// also did (iCloud's copies deleted) is told even when the call failed.
+    // Validates: FR-743
+    @Test func onlyChangesThatWorkedAreNotified() {
+        var done = ToolResult.text("Done.")
+        done.activity = "Claude added “Dentist” to Home"
+        #expect(Notifier.bodies(for: done) == ["Claude added “Dentist” to Home"])
+        #expect(Notifier.bodies(for: .text("Read.")).isEmpty, "a read changes nothing")
+        var failed = ToolResult.text("No", isError: true)
+        failed.activity = "Claude changed X"
+        #expect(Notifier.bodies(for: failed).isEmpty, "a change that failed isn't notified")
+        failed.alsoDone = "Also deleted iCloud's leftover copies"
+        #expect(Notifier.bodies(for: failed) == ["Also deleted iCloud's leftover copies"])
+    }
+
     @Test func activityTitles() {
         let e = Activity(
             at: Date(), tool: "notes_create", arguments: "{}", result: "{}", isError: true, durationMS: 3)

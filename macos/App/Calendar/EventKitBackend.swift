@@ -442,7 +442,18 @@ final class EventKitBackend: EventsBackend, @unchecked Sendable {
             list: r.calendar?.title ?? "", listID: r.calendar?.calendarIdentifier ?? "",
             due: due.flatMap { Calendar.current.date(from: $0) }, dueHasTime: due?.hour != nil, priority: r.priority,
             completed: r.isCompleted, completedAt: r.completionDate, url: r.url?.absoluteString,
-            repeats: repeats(r.recurrenceRules))
+            repeats: repeats(r.recurrenceRules), alarms: alarms(r.alarms))
+    }
+
+    /// A reminder's alerts as Reminders keeps them: a place, a time, or minutes from the due time.
+    static func alarms(_ alarms: [EKAlarm]?) -> [ReminderAlarm] {
+        (alarms ?? []).map { a in
+            if a.proximity != .none, let place = a.structuredLocation {
+                return .place(place.title?.nilIfEmpty ?? "a place", arriving: a.proximity == .enter)
+            }
+            if let d = a.absoluteDate { return .at(d) }
+            return .beforeDue(Int((-a.relativeOffset / 60).rounded()))
+        }
     }
 }
 

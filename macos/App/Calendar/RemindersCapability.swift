@@ -232,6 +232,9 @@ enum RemindersCapability {
         if let d = due(r, zone: zone) { lines.append("Due: \(d)") }
         if let p = r.priorityName { lines.append("Priority: \(p)") }
         if let rep = r.repeats { lines.append("Repeats: \(rep.describe(zone: zone))") }
+        if !r.alarms.isEmpty {
+            lines.append("Alerts: " + r.alarms.map { $0.describe(zone: zone) }.joined(separator: "; "))
+        }
         if let u = r.url { lines.append("Link: \(u)") }
         if let n = r.notes { lines.append("Notes:\n\(n)") }
         if !subtasks.isEmpty {

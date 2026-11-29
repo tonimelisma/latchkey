@@ -59,6 +59,7 @@ enum RemindersFixture {
 }
 
 @Suite struct RemindersStoreTests {
+    // Validates: FR-714
     @Test func readsFlagsTagsSubtasksSectionsAndAttachments() throws {
         let dir = try RemindersFixture.make()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -76,6 +77,7 @@ enum RemindersFixture {
         #expect(snap.reminders["R-DELETED"] == nil)
     }
 
+    // Validates: FR-714
     @Test func noDatabaseIsUnknownNotEmpty() {
         let missing = FileManager.default.temporaryDirectory.appending(path: "none-\(UUID().uuidString)")
         #expect(RemindersStore(root: missing).snapshot() == nil)
@@ -127,7 +129,9 @@ final class FakeRemindersApp: RemindersExtrasSource, @unchecked Sendable {
             .init(id: "R-TRIP", title: "Pack for trip"), .init(id: "R-SOCKS", title: "Socks", level: 1),
             .init(id: "R-CALL", title: "Call mom"),
         ]
-        app.snap.reminders["R-TRIP"] = ReminderExtra(flagged: true, tags: ["travel"])
+        app.snap.reminders["R-TRIP"] = ReminderExtra(
+            flagged: true, tags: ["travel"], images: 2, links: ["https://example.com/packing"])
+        app.snap.reminders["R-MILK"] = ReminderExtra(section: "Dairy")
         app.snap.sections["L-SHOP"] = ["Dairy", "Produce"]
     }
 
@@ -147,6 +151,7 @@ final class FakeRemindersApp: RemindersExtrasSource, @unchecked Sendable {
         try await tool("reminders_change").handler(.object(args))
     }
 
+    // Validates: FR-714
     @Test func findShowsFlagsTagsAndSubtasksUnderTheirReminder() async throws {
         let t = text(try await tool("reminders_find").handler(.object([:])))
         #expect(t.contains("- ☐ Pack for trip [Reminders] ⚑ #travel (1 subtask)"), "\(t)")
@@ -158,10 +163,14 @@ final class FakeRemindersApp: RemindersExtrasSource, @unchecked Sendable {
         #expect(one.contains("Subtasks:\n- ☐ Socks [Reminders]"), "\(one)")
         let child = text(try await tool("reminders_find").handler(.object(["id": .string("R-SOCKS")])))
         #expect(child.contains("Subtask of: Pack for trip (id R-TRIP)"))
+        #expect(one.contains("Images: 2") && one.contains("Attached links: https://example.com/packing"), "\(one)")
+        let milk = text(try await tool("reminders_find").handler(.object(["id": .string("R-MILK")])))
+        #expect(milk.contains("Section: Dairy"), "\(milk)")
         let list = text(try await tool("reminders_find").handler(.object(["list": .string("Groceries")])))
         #expect(list.contains("Sections: Dairy, Produce."))
     }
 
+    // Validates: FR-714
     @Test func withoutTheDatabaseFindSaysItDoesntKnow() async throws {
         app.readable = false
         let t = text(try await tool("reminders_find").handler(.object(["id": .string("R-TRIP")])))
@@ -170,6 +179,7 @@ final class FakeRemindersApp: RemindersExtrasSource, @unchecked Sendable {
 
     /// Flags, tags, subtasks, and sections are shown but not changed (decided 2026-11-07: setting
     /// them drove the Reminders app's window, which the Owner may be using).
+    // Validates: FR-719
     @Test func flagsTagsSubtasksAndSectionsAreRefused() async throws {
         for (key, value) in [
             ("flagged", JSONValue.bool(true)), ("tags", .array([.string("x")])), ("parent", .string("R-TRIP")),
@@ -183,6 +193,7 @@ final class FakeRemindersApp: RemindersExtrasSource, @unchecked Sendable {
         #expect(fake.reminderList.count == 4, "nothing was created")
     }
 
+    // Validates: FR-719
     @Test func plainUpdatesKeepFlagsTagsAndSubtasks() async throws {
         let r = try await change(["action": .string("update"), "id": .string("R-TRIP"), "title": .string("Pack")])
         #expect(!r.isError)
@@ -192,6 +203,7 @@ final class FakeRemindersApp: RemindersExtrasSource, @unchecked Sendable {
 
     /// Moving a reminder with subtasks, or a subtask, to another list would lose the links (macOS
     /// drops them): refused, nothing changed.
+    // Validates: FR-719
     @Test func movingAReminderWithSubtasksIsRefused() async throws {
         let r = try await change(["action": .string("update"), "id": .string("R-TRIP"), "list": .string("Groceries")])
         #expect(r.isError && text(r).contains("has subtasks"), "\(text(r))")
