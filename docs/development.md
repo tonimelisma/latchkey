@@ -70,13 +70,14 @@ private repositories that manage them, not here.
   | `LATCHKEY_KEYVAULT_AUTH=gce` | a relay on a Google VM | sign in as `AZURE_CLIENT_ID` with the VM's identity token |
   | `LATCHKEY_KEYVAULT_HOSTS` | the relay | the vault with `resend-api-key` (its `SMTP_PASSWORD`) |
   | `LATCHKEY_KEYVAULT_DEV` | `latchkey-reports` | the vault with `latchkey-intake-developer-token` |
-  | `LATCHKEY_KEYVAULT_RELEASE` | `latchkey-reports`, `evals --send` | the vault with `latchkey-reports-private-key` |
+  | `LATCHKEY_KEYVAULT_RELEASE` | `latchkey-reports`, `evals --send`, a local `make release` in `linux/` | the vault with `latchkey-reports-private-key` and `latchkey-server-signing-key` |
 
   With neither the client secret nor `gce`, the sign-in is the Azure CLI's (`az login`). On a
   Mac, export `AZURE_TENANT_ID`, `LATCHKEY_KEYVAULT_DEV` and `LATCHKEY_KEYVAULT_RELEASE` in the
   shell's profile (for example `~/.zshenv`) before running `latchkey-reports` or
-  `make -C macos evals ARGS=--send`; a local `make release` in `linux/` reads
-  `SERVER_SIGNING_KEY` from the vault `AZURE_KEY_VAULT` names. Cloud sessions sign in with the
+  `make -C macos evals ARGS=--send`, and a local `make release` in `linux/`, which reads
+  `SERVER_SIGNING_KEY` (`latchkey-server-signing-key`) from the vault `LATCHKEY_KEYVAULT_RELEASE`
+  names. Cloud sessions sign in with the
   client secret their environment holds (`docs/cloud-sessions.md`). The hosted relay, with
   `SMTP_USER` set and no `SMTP_PASSWORD`, reads its email key at startup, signing in with its
   VM's identity; its `relay.env` (`AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `LATCHKEY_KEYVAULT_HOSTS`,

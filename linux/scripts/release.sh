@@ -5,15 +5,15 @@
 # session asks for it with repository_dispatch "linux-release"): there SERVER_SIGNING_KEY comes from
 # the release Key Vault, fetched by the workflow's first step, GH_TOKEN is the workflow's token, and RELEASE_TAG_ON_MAIN=1 lets it release a
 # commit main has meanwhile moved past (scripts/release-tag.sh). Elsewhere (a developer's Mac) it
-# reads the key from the vault AZURE_KEY_VAULT names, with the Azure CLI's sign-in (`az login`). Publishes only a clean checkout of a commit on main, so every release is
+# reads the key from the release vault LATCHKEY_KEYVAULT_RELEASE names (docs/development.md, "Maintainer setup"), with the Azure CLI's sign-in (`az login`). Publishes only a clean checkout of a commit on main, so every release is
 # code that's on main. Nothing newer to release (a newer commit already has a number): exit 0.
 set -eu
 cd "$(dirname "$0")/.."
 
 if [ -z "${SERVER_SIGNING_KEY:-}" ]; then
-  [ -n "${AZURE_KEY_VAULT:-}" ] || { echo "release: set SERVER_SIGNING_KEY, or AZURE_KEY_VAULT to the release vault's name to read it with az" >&2; exit 1; }
-  SERVER_SIGNING_KEY=$(az keyvault secret show --vault-name "$AZURE_KEY_VAULT" -n latchkey-server-signing-key --query value -o tsv) ||
-    { echo "release: SERVER_SIGNING_KEY isn't set and couldn't be read from Key Vault $AZURE_KEY_VAULT (az login?)" >&2; exit 1; }
+  [ -n "${LATCHKEY_KEYVAULT_RELEASE:-}" ] || { echo "release: set SERVER_SIGNING_KEY, or LATCHKEY_KEYVAULT_RELEASE to the release vault's name to read it with az" >&2; exit 1; }
+  SERVER_SIGNING_KEY=$(az keyvault secret show --vault-name "$LATCHKEY_KEYVAULT_RELEASE" -n latchkey-server-signing-key --query value -o tsv) ||
+    { echo "release: SERVER_SIGNING_KEY isn't set and couldn't be read from Key Vault $LATCHKEY_KEYVAULT_RELEASE (az login?)" >&2; exit 1; }
 fi
 [ -n "$SERVER_SIGNING_KEY" ] || { echo "release: SERVER_SIGNING_KEY is empty" >&2; exit 1; }
 # Only the signing step gets the key; nothing else this script runs inherits it.
@@ -30,9 +30,7 @@ if [ "${RELEASE_ALLOW_DIRTY:-}" != 1 ]; then
 fi
 # The number is this commit's tag, linux-<x.y.z>, given or reused (decided 2026-11-04: releases are
 # tags on commits, so two sessions never publish the same number). The release goes on that tag.
-# RELEASE_TAG_PREFIX=server-v only for the one bridge release (0.1.4, 2026-11-04) that servers
-# knowing only that name update to; it reads both names.
-prefix=${RELEASE_TAG_PREFIX:-linux-}
+prefix=linux-
 rc=0
 version=$(../scripts/release-tag.sh "$prefix") || rc=$?
 if [ "$rc" = 3 ]; then
