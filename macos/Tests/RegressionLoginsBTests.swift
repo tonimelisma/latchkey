@@ -56,7 +56,7 @@ import Testing
         #expect(!r.plainText.contains(SignInFillTests.ann.password))
     }
 
-    /// regressions.logins_locked_citi_slow (Bank A while locked, 0.8.218): a page still signing in
+    /// regressions.logins_locked_bank_slow (Bank A while locked, 0.8.218): a page still signing in
     /// after the password was answered "refused the sign-in", counted against the saved password,
     /// and moved to Safari's cookies. Now, while locked, the answer is the page as it is, judged by
     /// nobody, and the page stays where it was.

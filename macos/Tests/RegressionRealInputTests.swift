@@ -4,8 +4,8 @@ import Testing
 
 @testable import Latchkey
 
-/// regressions-browser.browser_portal_role_choice (the parent portal, problem reports 2026-11-24 and
-/// 2026-11-25, reproduced on 0.8.243): schools.example.com/login asks "How would you like
+/// regressions-browser.browser_portal_role_choice (a parent portal, problem reports 2026-11-24 and
+/// 2026-11-25, reproduced on 0.8.243): the portal's sign-in page asks "How would you like
 /// to log in? STAFF / PARENT" with two boxes (divs with a click handler on the page's root, as
 /// React attaches them, and the pointing-hand cursor) that Latchkey's element list didn't show;
 /// LOGIN stays disabled until one is chosen, so logins_fill's press landed on a disabled button
@@ -16,12 +16,12 @@ import Testing
 @MainActor @Suite struct RegressionRealInputTests {
     static let base = URL(string: "https://schools.test/login")!
     static let parent = SavedSignIn(
-        title: "the parent portal", site: "schools.test", user: "ann@x.test", password: "pw-P!\"<9>", otp: nil)
+        title: "Parent portal", site: "schools.test", user: "ann@x.test", password: "pw-P!\"<9>", otp: nil)
 
-    /// the parent portal's page, in the structure that mattered: the role boxes aren't controls, their
+    /// The parent portal's page, in the structure that mattered: the role boxes aren't controls, their
     /// handler is one listener on the root, and LOGIN is disabled until a role is chosen.
     static let portal = """
-        <title>the parent portal</title>
+        <title>Parent portal</title>
         <div id="app">
           <p>How would you like to log in?</p>
           <div class="auth__role-selector">

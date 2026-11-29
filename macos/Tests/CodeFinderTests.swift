@@ -47,7 +47,7 @@ import Testing
     /// Security review 2026-11-22: the site's name as a whole word only.
     // Validates: FR-1376
     @Test func anEmailNamesTheSiteAsAWholeWord() {
-        #expect(MailCodes.names("online.bank.com", in: "Bank A: your code is 123456"))
+        #expect(MailCodes.names("online.bank.com", in: "Bank: your code is 123456"))
         #expect(!MailCodes.names("bank.com", in: "Our banking code 123456"))
         #expect(!MailCodes.names("app.com", in: "Your Apple code 123456"))
         #expect(MailCodes.names("github.com", in: "From: noreply@github.com"))

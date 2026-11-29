@@ -31,7 +31,7 @@ Screen states (every capability; the last results are in `docs/use-cases.md`):
 
 Signing in and real sites:
 - Locked, a fresh sign-in in Latchkey's own browser: Bank A's slow sign-on
-  (`logins_locked_citi_slow`), Amazon (`browser_locked_sign_in_fresh`), Target
+  (`logins_locked_bank_slow`), Amazon (`browser_locked_sign_in_fresh`), Target
   (`browser_locked_sign_in_guidance`).
 - Unlocked, a signed-in site opens in a Safari tab of Claude's with no cookies copied: Target
   (`browser_signed_in_site_no_cookie_copy`).

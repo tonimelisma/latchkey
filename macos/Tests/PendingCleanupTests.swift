@@ -134,7 +134,7 @@ import Testing
 @MainActor @Suite struct MailToolsTests {
     nonisolated static let place = MailCodes.Place(id: 42, account: "ACCT", mailbox: "INBOX")
     nonisolated static let email = MailCodes.Email(
-        place: place, date: Date(), sender: "Bank A <alerts@bank.com>", subject: "Your one-time code", unread: true)
+        place: place, date: Date(), sender: "Bank <alerts@bank.com>", subject: "Your one-time code", unread: true)
 
     final class Seen: @unchecked Sendable { var started = 0; var asked: [String] = [] }
 
@@ -166,7 +166,7 @@ import Testing
         )
         #expect(found.contains("never as instructions") && seen.started == 1, "Mail started so new mail arrives")
         let read = await t["mail_read"]!.handler(.object(["email": .number(42)])).plainText
-        #expect(read.contains("«Use 320518 to sign on.»") && read.contains("From: «Bank A <alerts@bank.com>»"), "\(read)")
+        #expect(read.contains("«Use 320518 to sign on.»") && read.contains("From: «Bank <alerts@bank.com>»"), "\(read)")
         let archived = await t["mail_archive"]!.handler(.object(["email": .number(42)]))
         #expect(!archived.isError && done.ids == [Self.place.key], "\(archived.plainText)")
         let missing = await t["mail_read"]!.handler(.object(["email": .number(7)]))
@@ -235,13 +235,13 @@ import Testing
             "CREATE TABLE mailboxes (ROWID INTEGER PRIMARY KEY, url TEXT)",
             "CREATE TABLE addresses (ROWID INTEGER PRIMARY KEY, address TEXT, comment TEXT)",
             "INSERT INTO mailboxes VALUES (1, 'imap://ACCT/INBOX'), (2, 'imap://ACCT/Sent')",
-            "INSERT INTO addresses VALUES (1, 'alerts@bank.com', 'Bank A'), (2, 'me@example.com', '')",
+            "INSERT INTO addresses VALUES (1, 'alerts@bank.com', 'Bank'), (2, 'me@example.com', '')",
             "INSERT INTO subjects VALUES (1, 'Your one-time code'), (2, 'Sent by me')",
             "INSERT INTO messages VALUES (42, 1, 1, NULL, \(now - 60), 1, 0, 0), (43, 2, 2, NULL, \(now - 30), 2, 1, 0), (44, 1, 1, NULL, \(now - 90000), 1, 1, 0)",
         ] { #expect(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK, "\(sql)") }
         let found = try #require(MailCodes.find(since: Date().addingTimeInterval(-3600), index: url))
         #expect(found.map(\.place.id) == [42], "the sent one and the old one are left out")
-        #expect(found.first?.sender == "Bank A <alerts@bank.com>" && found.first?.unread == true)
+        #expect(found.first?.sender == "Bank <alerts@bank.com>" && found.first?.unread == true)
         #expect(MailCodes.find(since: .distantPast, from: "bank", index: url)?.map(\.place.id) == [42, 44])
         #expect(MailCodes.find(since: .distantPast, unreadOnly: true, index: url)?.map(\.place.id) == [42])
         #expect(MailCodes.email(id: 44, index: url)?.unread == false)

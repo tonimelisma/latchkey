@@ -174,7 +174,7 @@ interface another app can read (`docs/research/2026-11-20-sign-in.md`), so the o
   to the screen or another app, and their characters are never logged or kept. While a password
   field has the focus, macOS's secure keyboard entry is on, as in Safari, and goes off when the
   call ends (spec 005 FR-483). In the Owner's Safari tabs typing stays the page script, which
-  already gives a keyboard's order. (decided 2026-11-25, "Real mouse/keyboard events"; the parent portal,
+  already gives a keyboard's order. (decided 2026-11-25, "Real mouse/keyboard events"; a parent portal,
   2026-11-25.) [verified]
 - **FR-1371** Signing in shall be Claude's: Claude reads the page and decides what it shows (a
   sign-in form, a code step, a check, signed in, refused) and which buttons to press, with the
@@ -209,7 +209,7 @@ interface another app can read (`docs/research/2026-11-20-sign-in.md`), so the o
   the agent gets proper guidance"). It shall also say that such a sign-in may end with no word:
   the same sign-in page comes back with no error, and
   that Latchkey can't tell why, so Claude judges from the page (problem report 2026-11-24,
-  the parent portal; decided: "keep the rule, provide hints to claude"). [verified]
+  a parent portal; decided: "keep the rule, provide hints to claude"). [verified]
 - **FR-1374** browser_look sign_in_again on a page of a site Latchkey signs in to itself (FR-1350)
   shall, while the Mac is unlocked, move the page into a Safari tab of Claude's at the same
   address under the same name (amends FR-1351 for that page only; the next page of the site

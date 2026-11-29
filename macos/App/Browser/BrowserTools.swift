@@ -20,7 +20,7 @@ extension BrowserCapability {
         // FR-455: a page of Claude's that is a Safari tab of Claude's is worked in through its own
         // driver (not when the call names one of the owner's tabs).
         // A url without page opens a new page: never the only page open, which may be another
-        // chat's (a the parent portal sync's url loaded into a claude.ai page of another chat, 2026-11-22).
+        // chat's (a parent portal sync's url loaded into a claude.ai page of another chat, 2026-11-22).
         let safari = tab == nil && !(opening && page == nil) ? await own.safariCalled(page) : nil
         return await Asked.$page.withValue(page) {
             await Asked.$tab.withValue(tab != nil) {

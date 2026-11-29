@@ -73,5 +73,5 @@ decided 2026-11-22: "Fill-only tool". Latchkey types; Claude reads the page and 
   owner's Safari stays signed in (if the page asks to sign in, type the saved sign-in with
   logins_fill; or, while the Mac is unlocked, browser_look sign_in_again moves the page into a
   Safari tab of Claude's, with the owner's own Safari sign-in)." (The way into Safari added after
-  the problem report of 2026-11-26: the parent portal opened signed out and the answer named only
+  the problem report of 2026-11-26: a parent portal opened signed out and the answer named only
   logins_fill.)

@@ -260,8 +260,8 @@ import Testing
     }
 
     /// A url without page opens a new page, never the only page open when that is a Safari tab
-    /// of Claude's: it may be another chat's (2026-11-22: a the parent portal sync's url loaded into another
-    /// chat's claude.ai page, and that chat's next click landed on the parent portal).
+    /// of Claude's: it may be another chat's (2026-11-22: a parent portal sync's url loaded into another
+    /// chat's claude.ai page, and that chat's next click landed on a parent portal).
     // Validates: FR-445, FR-468
     @Test func aURLWithoutPageNeverLoadsIntoAnotherChatsSafariPage() async throws {
         let fake = FakeSafariTabs()

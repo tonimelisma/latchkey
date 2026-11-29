@@ -37,7 +37,7 @@ import Testing
     /// counted as refusals that blocked the saved password. Now the user name is typed key by
     /// key, which the mask keeps, and nothing is counted: every fill types.
     @Test func aMaskThatKeepsOnlyKeyPressesHoldsTheUserNameAndNoTryIsCounted() async throws {
-        let login = SavedSignIn(title: "Bank A", site: "a.test", user: "tonimelisma", password: "pw-c", otp: nil)
+        let login = SavedSignIn(title: "Bank", site: "a.test", user: "annsmith", password: "pw-c", otp: nil)
         let s = try setup([login])
         defer { s.own.closeAll() }
         let mask = """
@@ -52,14 +52,14 @@ import Testing
         let p = try await s.own.open(html: SignInFillTests.onePage(expect: "not this one") + mask, base: Self.base)
         let user = await call(s, p, ["field": .string("e1"), "fill": .string("user")])
         #expect(!user.isError, "\(user.plainText)")
-        #expect(user.plainText.contains("Typed the saved user name for a.test (tonimelisma) into e1."))
-        #expect(try await run(s, p, "document.querySelector('[name=email]').value") == "tonimelisma")
+        #expect(user.plainText.contains("Typed the saved user name for a.test (annsmith) into e1."))
+        #expect(try await run(s, p, "document.querySelector('[name=email]').value") == "annsmith")
         // The page turns the password away every time: each fill still types and presses.
         for _ in 0..<3 {
             let pw = await call(s, p, ["field": .string("e2"), "fill": .string("password"), "press": .string("e3")])
             #expect(!pw.isError, "\(pw.plainText)")
             #expect(
-                pw.plainText.contains("Typed the saved password for a.test (tonimelisma) into e2, then pressed e3."))
+                pw.plainText.contains("Typed the saved password for a.test (annsmith) into e2, then pressed e3."))
             #expect(pw.plainText.contains("Wrong password"), "the page as it is")
         }
         #expect(try await run(s, p, "String(window.seen || 0)") == "3", "pressed every time, never blocked")
@@ -85,7 +85,7 @@ import Testing
             <p>Let’s make sure it’s you. How should we send your code?</p>
             <button data-latchkey="e6" type="button" onclick="window.texted = (window.texted || 0) + 1">Text me</button>
             <button data-latchkey="e7" type="button" onclick="window.called = (window.called || 0) + 1">Call me</button>
-            <p>Beware of scams: Bank A will never ask for your PIN.</p>
+            <p>Beware of scams: We will never ask for your PIN.</p>
             """
         let p = try await s.own.open(html: SignInFillTests.onePage() + textMe, base: Self.base)
         let pw = await call(s, p, ["field": .string("e2"), "fill": .string("password"), "press": .string("e3")])

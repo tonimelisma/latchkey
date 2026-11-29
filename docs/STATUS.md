@@ -17,7 +17,7 @@ with the installed version; SCHEDULED waits for a state only the maintainer can 
 | Condition (the maintainer's words) | Status | Evidence |
 |---|---|---|
 | Bank A, fresh sign-in, Mac unlocked, background | VERIFIED | 0.8.218, 10:17 2026-11-22, Latchkey's own browser, dashboard shown (old one-call tool) |
-| Bank A, fresh sign-in, Mac locked, background | VERIFIED | 0.8.226, 16:55–17:01 2026-11-22, Mac locked since 15:22, Latchkey's own browser, fresh Claude Code sessions: all three ways of typing the texted code reached the Bank A Account Dashboard |
+| Bank A, fresh sign-in, Mac locked, background | VERIFIED | 0.8.226, 16:55–17:01 2026-11-22, Mac locked since 15:22, Latchkey's own browser, fresh Claude Code sessions: all three ways of typing the texted code reached the bank's account dashboard |
 | Bank A, already signed in, Mac locked | VERIFIED | 0.8.219, 10:2x 2026-11-22, the dashboard opened with Latchkey's kept sign-in |
 | GitHub, fresh sign-in, Mac locked, with logins_fill and a texted code | VERIFIED | 0.8.221, 12:09 2026-11-22, fresh Claude Code session, dashboard shown |
 | Texted code deleted after use | VERIFIED | 0.8.222, 12:52 2026-11-22, at unlock; gone from its conversation in chat.db |
@@ -33,12 +33,12 @@ until one is chosen). Rows and how each is checked:
 
 | Condition | Status | Evidence |
 |---|---|---|
-| the parent portal sign-in, Latchkey's own browser, Mac locked | VERIFIED | 0.8.244, 13:3x PST 2026-11-25, Mac locked, cloud session with the maintainer's go-ahead: STAFF and PARENT listed as clickable, a click on PARENT showed it selected, logins_fill typed the user name (16 characters held) and the password and pressed LOGIN: the parent portal's dashboard (schools.example.com/dashboard, the daily activity list) |
-| the parent portal sign-in, Latchkey's own browser, Mac unlocked | VERIFIED | 0.8.246, 18:10 PST 2026-11-25 (02:10 UTC 2026-11-26), Mac unlocked, cloud session at the maintainer's request ("test the unlocked stuff too"): STAFF (e7) and PARENT (e8) listed as clickable, a click on PARENT showed it "(selected)", logins_fill typed the user name, then the password and pressed LOGIN: the parent portal's dashboard (schools.example.com/dashboard, a child's daily activity); again on 0.8.247, 03:5x UTC 2026-11-26, Mac unlocked, at the maintainer's request ("Mac is unlocked, run portal"): same steps, the dashboard with the daily activity list |
+| A parent portal sign-in, Latchkey's own browser, Mac locked | VERIFIED | 0.8.244, 13:3x PST 2026-11-25, Mac locked, cloud session with the maintainer's go-ahead: STAFF and PARENT listed as clickable, a click on PARENT showed it selected, logins_fill typed the user name (16 characters held) and the password and pressed LOGIN: the parent portal's dashboard (the portal's dashboard) |
+| A parent portal sign-in, Latchkey's own browser, Mac unlocked | VERIFIED | 0.8.246, 18:10 PST 2026-11-25 (02:10 UTC 2026-11-26), Mac unlocked, cloud session at the maintainer's request ("test the unlocked stuff too"): STAFF (e7) and PARENT (e8) listed as clickable, a click on PARENT showed it "(selected)", logins_fill typed the user name, then the password and pressed LOGIN: the parent portal's dashboard (the portal's dashboard); again on 0.8.247, 03:5x UTC 2026-11-26, Mac unlocked, at the maintainer's request ("Mac is unlocked, run it"): same steps, the dashboard |
 | The role boxes are listed as clickable, a click on PARENT enables LOGIN, logins_fill signs in (a served page like the parent portal's) | VERIFIED in tests only | `RegressionRealInputTests` fails on main (run on the maintainer's Mac 2026-11-25, main 5b5a1c0, Mac locked) and passes on the branch (GitHub's Mac runner, unlocked) |
 | Clicks and keys are trusted, in a mouse's and a keyboard's order, the page focused during the call only | VERIFIED in tests only | same suite on GitHub's Mac runner and the maintainer's Mac; while locked on the installed app: NOT VERIFIED |
 | Hover with the view's own pointer, Mac unlocked | VERIFIED | 0.8.246, 02:12 UTC 2026-11-26, Mac unlocked: w3schools.com/css/css_dropdowns.asp, hover on the live "Dropdown Menu" (e206): "4 more things on the page show now", Link 1–3 (e312–e314) listed, which only CSS :hover shows; Mac locked: NOT VERIFIED |
-| logins_fill of codes and longer names | VERIFIED in tests only | the sign-in suites on GitHub's runner (run 45725364764) and on the maintainer's Mac; live: a user name and password on the parent portal, unlocked, VERIFIED (row above); a code: NOT VERIFIED |
+| logins_fill of codes and longer names | VERIFIED in tests only | the sign-in suites on GitHub's runner (run 45725364764) and on the maintainer's Mac; live: a user name and password on a parent portal, unlocked, VERIFIED (row above); a code: NOT VERIFIED |
 | Safari tabs: typing in a keyboard's order; still script actions | VERIFIED (order) | 0.8.246, 02:13 UTC 2026-11-26, Mac unlocked, a Safari tab of Claude's on the W3C key event viewer, type "hé": per character keydown, keypress, beforeinput, input, keyup. Found there: the "é" arrived as "e" and U+0301, and a script's "é" was two characters (Latchkey's own browser: U+00E9): every program Latchkey starts got its text decomposed. Fixed in pull request #56 (posix_spawn; the shell's command and fence through files), `RegressionComposedTextTests` fails without it (run 45741333079) and passes with it (run 45744897430); on the installed app after the release: NOT VERIFIED |
 | No Command shortcut, picker, clipboard or sound reaches the owner | VERIFIED in tests only | `shortcutsPickersAndTheClipboardStayOutOfReach` |
 
@@ -134,7 +134,7 @@ first bug. Fixed on the branch `fix-problem-reports` with tests; none run live.
 | Every report: no calls, no pages | claude.ai and Claude Code use the MCP protocol without sessions (2026-07-28); the relay put no calls in a report without a session, though FR-1441 says to take the same Claude app's calls of the last 2 hours | Built as FR-1441 says; logs cover at least the 15 minutes before the report; the relay's start and shutdown lines are in every report (FR-1442a) | NOT VERIFIED (the next report the maintainer's chats file shows it) |
 | Bad Gateway, then "lost its connection", while the Mac was online (Claude Code, 2026-11-27 22:51 UTC) | The hosted relay restarted twice while new settings were applied on the server (its own repository, 14:48–14:57 PST); a restart dropped the Macs before it stopped taking requests, and the proxy answered "Bad Gateway" until the next relay listened | The relay lets running calls finish before it disconnects the Macs (spec 001 FR-014a). The proxy holding requests during a restart is the hosted server's change (its own repository) | NOT VERIFIED |
 | claude.ai's Authorize button: "Too soon. Wait, then press again." to every click, Mac locked | The page had been focused only tens of milliseconds when the click came; a person's window has been in front far longer | The page counts as focused at least 1 s before Claude's first event of a call (spec 005 FR-483a) | Locked, that page: NOT VERIFIED (the requester's conditions, `browser_focus_lead`) |
-| the parent portal opened signed out in Latchkey's own browser, Mac unlocked | By design while unlocked (no copy of Safari's sign-ins; the parent portal is a site Latchkey signs in to itself), but the first answer named only logins_fill | The first answer also names sign_in_again into Safari while unlocked (spec 013 FR-1355) | NOT VERIFIED |
+| A parent portal opened signed out in Latchkey's own browser, Mac unlocked | By design while unlocked (no copy of Safari's sign-ins; a parent portal is a site Latchkey signs in to itself), but the first answer named only logins_fill | The first answer also names sign_in_again into Safari while unlocked (spec 013 FR-1355) | NOT VERIFIED |
 
 Also in the Bad Gateway report, not a bug: `/usr/bin/log` can't run inside the shell's fence, so
 another app's unified log can't be read through Latchkey (a product choice for the maintainer).
@@ -150,7 +150,7 @@ Eight reports, looked into 2026-11-25; none run live (the maintainer runs them).
 | Maps: "found nothing" for a Moscow address and a Hong Kong mall | Latchkey turned every MapKit error into "found nothing", also Apple Maps limiting a burst of searches | Only MapKit's "not found" says nothing was found; a limit says wait and try again; other errors say what happened; test and case | NOT VERIFIED |
 | Maps: a station 3.8 km off, another office for an address | Apple Maps' own data abroad | Can't be fixed in Latchkey | n/a |
 | Target's checkout does nothing in Latchkey's own browser, Mac locked (2 reports): Check out changes nothing, the checkout address shows an empty page, a product's pickup and delivery choices stay "loading" | Not found yet: an open bug in Latchkey (decided 2026-11-25: no "bot check"; it was wrongly closed as one). The cart, its greeting and removing items work; checkout and the fulfilment calls don't. 2026-11-25 05:35 UTC, 0.8.240, Mac unlocked, Latchkey's own browser with its own sign-in: Check out opened Target's sign-in panel over the cart, the saved password was typed, checkout loaded and the order was placed (the maintainer asked for it). So while locked, the panel or the page's drawing didn't happen; lead: the page stops drawing while the screen sleeps | Locked checkout works on 0.8.243 (2026-11-25 15:57 UTC, Mac locked, Latchkey's own browser with its own sign-in: Check out opened Target's sign-in panel, the saved password was typed, checkout loaded, order placed; the maintainer asked for it). Why the 2026-11-24 runs on 0.8.240 saw nothing change is not found; if it comes back, the problem report now carries the page's network, console and drawing record | Unlocked: VERIFIED 0.8.240 2026-11-25 05:35 UTC / Locked: VERIFIED 0.8.243 2026-11-25 15:57 UTC (order confirmation page seen) |
-| the parent portal opened signed out in Latchkey's own browser, Mac unlocked | The maintainer's rule since 2026-11-24 (pages open in the background browser; sign_in_again moves one into Safari); the answer's first line already says so | By design | n/a |
+| A parent portal opened signed out in Latchkey's own browser, Mac unlocked | The maintainer's rule since 2026-11-24 (pages open in the background browser; sign_in_again moves one into Safari); the answer's first line already says so | By design | n/a |
 
 ## Problem reports of 2026-11-24 (0.8.235, Mac unlocked)
 
@@ -160,7 +160,7 @@ regression case each; no live run (the maintainer runs them).
 | Report | Cause | Fix (spec) | Live |
 |---|---|---|---|
 | A file a page offered to save in Latchkey's own browser opened the file's address instead, ending Claude's script; nothing reached Downloads | Latchkey's own browser had no download handling, so WebKit went to the address | Saved into Downloads during Claude's action, as Safari does; a page can't save on its own (spec 005 FR-475 to FR-477) | NOT VERIFIED |
-| the parent portal's sign-in in Latchkey's own browser came back unchanged with no error; Safari signed in at once | Not found yet: an open bug in Latchkey (decided 2026-11-25: no "bot check"; it was wrongly put down to one). logins_fill's description now says the same page can come back without a word, and Claude moves the page into Safari | Fixed: the STAFF/PARENT boxes weren't listed and LOGIN stayed disabled until a role was chosen; real clicks and keys and the clickable listing (#51) | VERIFIED 0.8.244 locked, 0.8.246 and 0.8.247 unlocked (rows above) |
+| The parent portal's sign-in in Latchkey's own browser came back unchanged with no error; Safari signed in at once | Not found yet: an open bug in Latchkey (decided 2026-11-25: no "bot check"; it was wrongly put down to one). logins_fill's description now says the same page can come back without a word, and Claude moves the page into Safari | Fixed: the STAFF/PARENT boxes weren't listed and LOGIN stayed disabled until a role was chosen; real clicks and keys and the clickable listing (#51) | VERIFIED 0.8.244 locked, 0.8.246 and 0.8.247 unlocked (rows above) |
 
 ## Feedback reports, 2026-11-17 to 2026-11-23 (sorted 2026-11-23)
 
@@ -378,7 +378,7 @@ login is saved at access.bannerlife.com but signs in at login.bannerlife.com, so
 any page of the same registered site, as Passwords does (Banner then refused the saved
 password); Amazon took the password without a code.
 First live sign-in with a TEXTED code (decided: "keep doing it until you're successful",
-2026-11-21 19:42 and 19:44, 0.8.198): GitHub (tonimelisma) after the password showed a passkey
+2026-11-21 19:42 and 19:44, 0.8.198): GitHub (the maintainer's account) after the password showed a passkey
 page; Latchkey picked its SMS option, pressed Send SMS, took GitHub's text from Messages, filled
 it, signed in, and deleted the text (in Messages' Recently Deleted, checked in chat.db). What it
 took, each found live: United's six code boxes have no length limit (taken for one field, the
@@ -465,7 +465,7 @@ With 0.8.219, still locked: Bank A took the password and reached its "make sure 
 texting a code; answered correctly as Bank A ending the sign-in, with the guidance (FR-1369).
 Possibly Bank A limiting sign-ins after about eight that day; tries stopped so the account isn't
 locked. Next: the first real locked use of Bank A on another day (case
-regressions.logins_locked_citi_slow); if it ends the same way, look at what Bank A shows after
+regressions.logins_locked_bank_slow); if it ends the same way, look at what Bank A shows after
 Text me while locked.
 Live check (0.8.175, Mac locked, 2026-11-21 00:54): groups logins, browser, files, shell: 51 of 51
 worked. A fresh Claude signed in to the-internet.herokuapp.com as tomsmith with the fixture's test

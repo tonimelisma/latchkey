@@ -331,8 +331,8 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
   as a change after a click (Amazon's returns, 2026-11-22: a "Yes" toggle that only became
   pressed read as "Nothing on the page changed"). [verified]
 - **FR-468** A call with an address and no page shall open a new page (FR-445), never load the
-  address into the one page open, which may be another chat's (2026-11-22: a the parent portal sync loaded
-  into another chat's claude.ai page, and that chat's next click landed on the parent portal). [verified]
+  address into the one page open, which may be another chat's (2026-11-22: a parent portal sync loaded
+  into another chat's claude.ai page, and that chat's next click landed on a parent portal). [verified]
 - **FR-469** Calls that name one of the Owner's tabs shall pick it and act in it as one turn, one
   call at a time; a call whose turn doesn't come within 15 s shall do nothing and say another chat
   is working in the Owner's tabs (2026-11-19: another chat's pick came between a pick and a click,
@@ -395,7 +395,7 @@ something that actual humans wouldn't do. That would be more brittle." Choices (
 "Real mouse/keyboard events" in Latchkey's own browser; "List what looks clickable"; "Only
 Latchkey's own browser" (the Owner's Safari tabs keep script actions); no page-specific tricks
 and nothing reaching into a page's framework. The bug behind it: the parent portal's sign-in
-(schools.example.com, problem reports 2026-11-24 and 2026-11-25) asks "STAFF / PARENT"
+(problem reports 2026-11-24 and 2026-11-25) asks "STAFF / PARENT"
 with two clickable boxes Latchkey didn't list, and keeps LOGIN disabled until one is chosen, so
 the sign-in came back unchanged without a word.
 
