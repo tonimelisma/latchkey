@@ -26,29 +26,65 @@ commit() { # <dir> <text>: a commit pushed to main
   g -C "$work/$1" commit -q -m "$2"
   g -C "$work/$1" push -q origin HEAD:main
 }
+series() { # <dir> <lines>: a commit to main whose release-series file holds these lines
+  printf '%s\n' "$2" >"$work/$1/release-series"
+  g -C "$work/$1" add release-series
+  g -C "$work/$1" commit -q -m "series"
+  g -C "$work/$1" push -q origin HEAD:main
+}
 release() { (cd "$work/$1" && scripts/release-tag.sh "$2" 2>"$work/err"); }
 tag_of() { g -C "$work/origin.git" rev-parse "refs/tags/$1^{commit}" 2>/dev/null; }
 
 clone a
 commit a one
 
-# --- the first release of a series needs its number named ---
-is "with no tag yet and no number named, nothing is released" "$(release a mac-)" ""
-is "the first number can be named" "$(cd "$work/a" && NEXT_VERSION=0.8.9 scripts/release-tag.sh mac-)" "0.8.9"
-is "its tag is on GitHub's copy, on that commit" "$(tag_of mac-0.8.9)" "$(g -C "$work/a" rev-parse HEAD)"
+# --- the series comes from the commit's release-series file ---
+is "with no release-series file, nothing is released" "$(release a mac-)" ""
+grep -q "names no series" "$work/err" && ok "and says why" || bad "and says why"
+series a "mac 0.8"
+is "the first release of a series is <series>.0" "$(release a mac-)" "0.8.0"
+is "its tag is on GitHub's copy, on that commit" "$(tag_of mac-0.8.0)" "$(g -C "$work/a" rev-parse HEAD)"
 
 # --- the same commit keeps its number ---
-is "releasing the same commit again reuses its number" "$(release a mac-)" "0.8.9"
+is "releasing the same commit again reuses its number" "$(release a mac-)" "0.8.0"
 
 # --- the next commit gets the next number, compared as numbers ---
 commit a two
-is "the next commit is the next patch (9 to 10, not text order)" "$(release a mac-)" "0.8.10"
+is "the next commit is the next patch" "$(release a mac-)" "0.8.1"
+n=2
+while [ "$n" -le 9 ]; do
+  commit a "patch $n"
+  release a mac- >/dev/null
+  n=$((n + 1))
+done
+is "the patches reach 9" "$(g -C "$work/origin.git" tag --list 'mac-*' --sort=-v:refname | head -1)" "mac-0.8.9"
 commit a three
-is "and the one after" "$(release a mac-)" "0.8.11"
+is "and 9 is followed by 10, not text order" "$(release a mac-)" "0.8.10"
 
 # --- each kind of release counts on its own ---
-is "another prefix counts separately" "$(cd "$work/a" && NEXT_VERSION=0.1.0 scripts/release-tag.sh linux-)" "0.1.0"
-is "and does not move the first" "$(release a mac-)" "0.8.11"
+is "a program the file doesn't name gets no number" "$(release a linux-)" ""
+grep -q "names no series (major.minor) for linux" "$work/err" && ok "and says which" || bad "and says which"
+series a "mac 0.8
+linux 0.1"
+is "another program counts separately" "$(release a linux-)" "0.1.0"
+is "and the first goes on from its own last number" "$(release a mac-)" "0.8.11"
+
+# --- a new series is started by editing its line ---
+series a "mac 0.10
+linux 0.1"
+is "a newer series starts at .0 (0.10 is newer than 0.8: compared as numbers)" "$(release a mac-)" "0.10.0"
+commit a four
+is "and goes on from there" "$(release a mac-)" "0.10.1"
+is "the other program's series is untouched" "$(release a linux-)" "0.1.1"
+series a "mac 0.9
+linux 0.1"
+got=$(cd "$work/a" && scripts/release-tag.sh mac- 2>"$work/err"; echo "exit $?")
+is "a series older than the released one is refused" "$got" "exit 1"
+grep -q "older than the released mac-0.10.1" "$work/err" && ok "and says why" || bad "and says why"
+is "and gets no tag" "$(g -C "$work/origin.git" tag --points-at HEAD --list 'mac-*')" ""
+series a "mac 1.0
+linux 0.1"
+is "a new major starts at .0 too" "$(release a mac-)" "1.0.0"
 
 # --- only code that is on main is released ---
 echo local >>"$work/a/file.txt"
@@ -70,26 +106,26 @@ case " \$* " in *" fetch "*) if [ -f "$work/stale" ]; then rm -f "$work/stale"; 
 exec "$real" "\$@"
 EOF
 chmod +x "$work/bin/git"
-commit a four
+commit a five
 g -C "$work/b" pull -q origin main
 first=$(release a mac-)
-is "a releases first" "$first" "0.8.12"
-g -C "$work/b" tag -d mac-0.8.12 >/dev/null 2>&1
+is "a releases first" "$first" "1.0.1"
+g -C "$work/b" tag -d mac-1.0.1 >/dev/null 2>&1
 touch "$work/stale"
 second=$(cd "$work/b" && PATH="$work/bin:$PATH" scripts/release-tag.sh mac- 2>"$work/err")
-is "b, on the same commit, finds a's tag and reuses it" "$second" "0.8.12"
+is "b, on the same commit, finds a's tag and reuses it" "$second" "1.0.1"
 
 # a releases its commit; b's next release starts from a list of tags without a's.
-commit a five
-is "a releases its commit" "$(release a mac-)" "0.8.13"
 commit a six
+is "a releases its commit" "$(release a mac-)" "1.0.2"
+commit a "six again"
 g -C "$work/b" pull -q origin main
-g -C "$work/b" tag -d mac-0.8.13 >/dev/null 2>&1
+g -C "$work/b" tag -d mac-1.0.2 >/dev/null 2>&1
 touch "$work/stale"
 got=$(cd "$work/b" && PATH="$work/bin:$PATH" scripts/release-tag.sh mac- 2>"$work/err")
-is "a number taken meanwhile is refused by GitHub and the next one is used" "$got" "0.8.14"
-is "the taken number still points at a's commit" "$(tag_of mac-0.8.13)" "$(g -C "$work/b" rev-parse HEAD~1)"
-is "the new number points at b's commit" "$(tag_of mac-0.8.14)" "$(g -C "$work/b" rev-parse HEAD)"
+is "a number taken meanwhile is refused by GitHub and the next one is used" "$got" "1.0.3"
+is "the taken number still points at a's commit" "$(tag_of mac-1.0.2)" "$(g -C "$work/b" rev-parse HEAD~1)"
+is "the new number points at b's commit" "$(tag_of mac-1.0.3)" "$(g -C "$work/b" rev-parse HEAD)"
 
 # --- the workflows: a commit on main that main has moved past ---
 g -C "$work/a" pull -q origin main
@@ -99,13 +135,13 @@ commit a eight
 g -C "$work/a" checkout -q --detach "$behind"
 is "without RELEASE_TAG_ON_MAIN, a commit behind main gets no number" "$(release a mac-)" ""
 got=$(cd "$work/a" && RELEASE_TAG_ON_MAIN=1 scripts/release-tag.sh mac- 2>"$work/err")
-is "with it, a commit on main but behind its tip gets the next number" "$got" "0.8.15"
-is "on that commit" "$(tag_of mac-0.8.15)" "$behind"
+is "with it, a commit on main but behind its tip gets the next number" "$got" "1.0.4"
+is "on that commit" "$(tag_of mac-1.0.4)" "$behind"
 g -C "$work/a" checkout -q main && g -C "$work/a" pull -q origin main
 commit a nine
 older=$(g -C "$work/a" rev-parse HEAD)
 commit a ten
-is "the tip is released" "$(release a mac-)" "0.8.16"
+is "the tip is released" "$(release a mac-)" "1.0.5"
 g -C "$work/a" checkout -q --detach "$older"
 got=$(cd "$work/a" && RELEASE_TAG_ON_MAIN=1 scripts/release-tag.sh mac- 2>"$work/err"; echo "exit $?")
 is "a commit older than a released one gets no number (exit 3)" "$got" "exit 3"

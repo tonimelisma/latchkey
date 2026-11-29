@@ -10,13 +10,23 @@
 # "a commit on main": main may have moved on while the workflow waited for its turn. Then a commit
 # older than one already released gets no number (exit 3, nothing printed), so numbers always rise
 # along main. A commit that already has such a tag keeps it, so
-# installing it again gives the same number. Otherwise the number is the highest such tag's patch
-# + 1 (NEXT_VERSION=x.y.z names it instead: the first release, or a new series). GitHub refuses a
-# tag name that's taken; then the tags are fetched again and the next number is tried.
+# installing it again gives the same number. Otherwise the commit's own `release-series` file (a
+# line `<program> <major.minor>`, for example `mac 0.8`) names the series: when it is newer than the
+# highest such tag's, the number is <series>.0 (the first release of a series is started by editing
+# that line); when it is the same, the highest tag's patch + 1; an older series is refused. GitHub
+# refuses a tag name that's taken; then the tags are fetched again and the next number is tried.
 set -eu
 prefix=${1:?usage: scripts/release-tag.sh <prefix>}
 cd "$(dirname "$0")/.."
 head=$(git rev-parse HEAD)
+program=${prefix%-}
+series=$(git show HEAD:release-series 2>/dev/null | awk -v p="$program" '$1 == p { print $2 }')
+if ! printf '%s\n' "$series" | grep -Eqx '[0-9]+\.[0-9]+'; then
+  echo "release-tag: release-series names no series (major.minor) for $program in this commit" >&2
+  exit 1
+fi
+# newer <a> <b>: whether major.minor a is newer than b, compared as numbers.
+newer() { awk -v a="$1" -v b="$2" 'BEGIN { split(a, x, "."); split(b, y, "."); exit !(x[1] + 0 > y[1] + 0 || (x[1] + 0 == y[1] + 0 && x[2] + 0 > y[2] + 0)) }'; }
 attempt=0
 while :; do
   attempt=$((attempt + 1))
@@ -41,14 +51,14 @@ while :; do
     exit 3
   fi
   last=$(git tag --list "${prefix}[0-9]*" --sort=-v:refname | head -1)
-  if [ -n "${NEXT_VERSION:-}" ] && [ "$attempt" = 1 ]; then
-    next=$NEXT_VERSION
-  elif [ -z "$last" ]; then
-    echo "release-tag: no $prefix tag yet; name the first number with NEXT_VERSION=x.y.z" >&2
-    exit 1
+  v=${last#"$prefix"}
+  if [ -z "$last" ] || newer "$series" "${v%.*}"; then
+    next=$series.0
+  elif [ "$series" = "${v%.*}" ]; then
+    next=$series.$((${v##*.} + 1))
   else
-    v=${last#"$prefix"}
-    next=${v%.*}.$((${v##*.} + 1))
+    echo "release-tag: release-series names $program $series, older than the released $last; name $program ${v%.*} or newer" >&2
+    exit 1
   fi
   if git tag "$prefix$next" HEAD 2>/dev/null; then
     if git push -q origin "refs/tags/$prefix$next" 2>/dev/null; then

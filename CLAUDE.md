@@ -210,7 +210,9 @@ of merged PRs. That information belongs in the PR and its comments.
   within a day); `relay/` publishes `ghcr.io/tonimelisma/latchkey-relay` and the intake image,
   signed with cosign keyless by `relay-image.yml` on `refs/heads/main` (hosts verify that
   identity, so the file name and branch never change). The version is the highest tag's patch + 1 (`scripts/release-tag.sh`);
-  `NEXT_VERSION=x.y.z` starts a new series. A tagged commit keeps its number.
+  to start a new series, edit its line in `release-series` (`mac 0.8` to `mac 0.9`) and the
+  merge's release is `0.9.0` ([ADR 0181](docs/adr/0181-a-release-series-starts-in-a-committed-file.md)).
+  A tagged commit keeps its number.
 
 ## Privacy review
 
