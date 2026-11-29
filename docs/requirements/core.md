@@ -813,6 +813,15 @@ So that a stolen account or a rogue connector shows up in the Owner's inbox at o
   Mac's, and Claude's open sessions) within 5 seconds. [verified]
 - **FR-199** The relay shall delete the record of an operator's action after one year. [verified]
 
+### Seeing what the running relay uses (decided 2026-11-29)
+- **FR-218** While it runs, the relay shall write one line to its log every hour with the CPU
+  time it used in that hour (also as a share of one core), its CPU time in all, its number of
+  goroutines, its memory, and how many machines are connected. [verified]
+- **FR-219** The person running a relay shall be able, on the relay's own server, to take a CPU
+  profile, a heap profile, or every goroutine's stack from the running relay with a command of
+  the relay; only the relay's own user on that server can reach them, and nothing on the relay's
+  public port serves them. [verified]
+
 ### The relay's web pages (decided 2026-11-01)
 
 The pages do six jobs: sign in (FR-043a), approve (a Claude app FR-049a, a Mac FR-050, a Linux

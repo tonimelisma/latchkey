@@ -19,6 +19,7 @@ import (
 	"golang.org/x/crypto/acme/autocert"
 
 	"github.com/tonimelisma/latchkey/relay/internal/account"
+	"github.com/tonimelisma/latchkey/relay/internal/diag"
 	"github.com/tonimelisma/latchkey/relay/internal/keyvault"
 	"github.com/tonimelisma/latchkey/relay/internal/mcpserver"
 	"github.com/tonimelisma/latchkey/relay/internal/reportlog"
@@ -36,6 +37,9 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "reset-keys" { // the operator's way out when the key file is lost (FR-189)
 		os.Exit(resetKeys(os.Args[2:], os.Getenv, os.Stdout, os.Stderr))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "profile" { // a profile of the running relay (FR-219)
+		os.Exit(profileCommand(os.Args[2:], os.Getenv, os.Stdout, os.Stderr))
 	}
 	if len(os.Args) > 1 { // the operator's commands (FR-195); anything else is a mistake, not a reason to start a server
 		os.Exit(operatorCommand(os.Args[1:], os.Getenv, os.Stdout, os.Stderr))
@@ -116,6 +120,8 @@ func run(ctx context.Context) error {
 	go server.Purge(ctx, r, logger)
 	go r.SendReports(ctx) // spec 014 FR-1414
 	go r.WatchOperator(ctx, server.OperatorPoll)
+	go diag.LogStats(ctx, logger, diag.StatsEvery, r.Hub.Connected) // FR-218
+	go diag.ServeProfiles(ctx, profileSocket(cfg.DataDir), logger)  // FR-219
 
 	// Listen first, so the service manager is told the relay is ready only once it accepts
 	// connections (spec 009 plan D3).

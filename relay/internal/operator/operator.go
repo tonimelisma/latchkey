@@ -36,6 +36,8 @@ const Usage = `Commands for the person running this relay:
                                           the account's full trace, oldest first, one JSON
                                           line per tool call or event (days in UTC, both
                                           included), to standard output
+  relay profile cpu [seconds]             a CPU profile of the running relay (default 30 s),
+                                          to standard output; also: profile heap, profile goroutines
 
 With no command, relay starts the server.
 `

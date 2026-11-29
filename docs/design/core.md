@@ -224,6 +224,13 @@ Decision record: [ADR 0029](../adr/0029-full-traces-in-daily-files.md).
 
 Decision record: [ADR 0030](../adr/0030-the-hosted-relays-server-locked-down-and-watched.md).
 
+### D30. The running relay logs its use hourly and serves profiles on a private socket (FR-218, FR-219)
+
+`relay/internal/diag`: a `relay stats` line every hour (CPU in the hour and in all, goroutines,
+memory, connected machines), and CPU, heap and goroutine profiles on `DATA_DIR/diag/profile.sock`
+(a 0700 folder, never the public port), read with `relay profile …`. Decision record:
+[ADR 0201](../adr/0201-the-running-relay-logs-its-use-and-serves-profiles-on-a-private-socket.md).
+
 ## Constitution check
 
 | Article | Status |
