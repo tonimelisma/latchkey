@@ -21,6 +21,7 @@ import WebKit
         return try JSONDecoder().decode([[String]].self, from: Data(json.utf8))
     }
 
+    // Validates: FR-432
     @MainActor @Test func aConfirmGetsCancelUnlessClaudeSaysOK() async throws {
         let page = TestPage()
         try await page.load(Self.html)
@@ -42,6 +43,7 @@ import WebKit
     }
 
     /// In one of the Owner's tabs, the page's own dialogs come back after each script.
+    // Validates: FR-432
     @MainActor @Test func theOwnersPageGetsItsOwnDialogsBack() async throws {
         let page = TestPage()
         try await page.load(Self.html)
@@ -53,6 +55,7 @@ import WebKit
         #expect(try await page.run("String('__latchkeyDialogs' in window)") == "false")
     }
 
+    // Validates: FR-432
     @MainActor @Test func aPromptGetsClaudesTextOrNothingAndAnAlertIsDismissed() async throws {
         let page = TestPage()
         try await page.load(Self.html)
@@ -67,6 +70,7 @@ import WebKit
         #expect(log.map(\.first) == ["prompt", "prompt", "alert"])
     }
 
+    // Validates: FR-432
     @Test func notesAreOneLineAndCantPoseAsLatchkey() {
         let n = PageScripts.dialogNote(kind: "alert", message: "Saved\nfor «you»", answer: nil)
         #expect(n == "The page showed an alert: «Saved for \"you\"» (dismissed).")
@@ -80,6 +84,7 @@ import WebKit
             PageScripts.dialogNote(kind: "alert", message: String(repeating: "x", count: 500), answer: nil).count < 260)
     }
 
+    // Validates: FR-432
     @Test func theSurveyTellsAWaitingPage() {
         let rows =
             "1\tfalse\tfalse\tfalse\tfalse\thttps://mail.example.com/\n2\ttrue\tfalse\tfalse\ttrue\thttps://shop.example.com/\n"
@@ -101,6 +106,7 @@ import WebKit
     }
 
     /// The owner's tab waiting on its own dialog is told at once and left as it is (FR-432).
+    // Validates: FR-432
     @Test func aWaitingTabIsToldAtOnceAndLeftAlone() async throws {
         let fake = FakeSafariTabs()
         let b = try await picked(fake)
@@ -116,6 +122,7 @@ import WebKit
     /// whose page turned busy right after Claude picked it (the mark taken, then no script
     /// answered) was said to be gone ("isn't where it was"), as the window's tabs had never been
     /// noted with the mark seen. The pick notes them, so the tab is said busy and left alone.
+    // Validates: FR-432
     @Test func aTabBusyRightAfterThePickIsSaidBusyNotGone() async throws {
         let fake = FakeSafariTabs()
         let b = try await picked(fake)
@@ -133,6 +140,7 @@ import WebKit
     /// safari_busy_tab_past_the_deadline (sandbox check safari-busy-tab, 2026-11-27): a tab already
     /// busy when Claude picks it cost 10 s at the pick and 10 s more at the look, past the relay's
     /// 30 s on a busy Mac. The pick says so at once, with no second wait, and leaves it picked.
+    // Validates: FR-432
     @Test func aTabBusyAtThePickIsSaidBusyAtOnce() async throws {
         let fake = FakeSafariTabs()
         fake.windows[0].tabs[1].waiting = true
@@ -142,6 +150,7 @@ import WebKit
         #expect(await b.working() == "10.2")
     }
 
+    // Validates: FR-432
     @Test func whatTheDialogsSaidComesWithTheAnswer() async throws {
         let fake = FakeSafariTabs()
         let b = try await picked(fake)
@@ -159,12 +168,10 @@ import WebKit
         #expect(last()[5].contains("ok = false"))
     }
 
+    // Validates: FR-432
     @Test func browserActTakesConfirmAndPromptText() throws {
         #expect(try BrowserCapability.answer(.object(["confirm": .bool(true)])) == DialogAnswer(confirm: true))
         #expect(try BrowserCapability.answer(.object(["prompt_text": .string("Sam")])) == DialogAnswer(text: "Sam"))
         #expect(throws: ArgumentError.self) { try BrowserCapability.answer(.object(["confirm": .string("yes")])) }
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-432

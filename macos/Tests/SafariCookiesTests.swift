@@ -47,6 +47,7 @@ import Testing
         return Data(Array("cook".utf8) + be(1) + be(UInt32(page.count)) + page + [0, 0, 0, 0, 0, 0, 0, 0])
     }
 
+    // Validates: FR-420
     @Test func readsSafarisFormat() {
         let later = Date().addingTimeInterval(86_400)
         let data = Self.file([
@@ -67,6 +68,7 @@ import Testing
         #expect(http?.sameSitePolicy == .sameSiteLax, "never sent with another site's requests")
     }
 
+    // Validates: FR-420
     @Test func nonsenseGivesNothing() {
         #expect(SafariCookies.parse(Data()).isEmpty)
         #expect(SafariCookies.parse(Data("cook".utf8) + Data([0xFF, 0xFF, 0xFF, 0xFF])).isEmpty)
@@ -79,6 +81,3 @@ import Testing
         #expect(SafariCookies.parse(cut).isEmpty, "a cut-off file is skipped, not guessed")
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-420

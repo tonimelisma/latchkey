@@ -336,6 +336,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
     /// Security review 2026-10-29: Latchkey's own scripts keep the last use fresh, so "Claude
     /// acted a moment ago" can't rest on it: a tab in the picked one's place without the mark is
     /// another, also at the same address.
+    // Validates: FR-429
     @Test func surveysDontKeepTheLoadingAllowanceOpen() async throws {
         let fake = FakeSafariTabs()
         let b = try await picked(fake)
@@ -350,6 +351,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
 
     /// While a page Claude's click loaded is loading, a tab in its place is still not the picked
     /// one: its address isn't the one the click went to.
+    // Validates: FR-429
     @Test func aTabInItsPlaceWhileLoadingIsNotTaken() async throws {
         let fake = FakeSafariTabs()
         let b = try await picked(fake)
@@ -364,6 +366,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
     /// A click that goes to another page keeps the tab: the page said where it was going.
     /// Security review 2026-10-29: a page that keeps saying it is going somewhere opens the
     /// loading allowance at most once per action of Claude's.
+    // Validates: FR-429
     @Test func aPageReportsWhereItGoesOncePerAction() async throws {
         let fake = FakeSafariTabs()
         let b = try await picked(fake)
@@ -381,6 +384,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
     }
 
     /// Security review 2026-10-29: a page can only name an address on its own site.
+    // Validates: FR-429
     @Test func aNoteOfAnotherSiteIsIgnored() async throws {
         let fake = FakeSafariTabs()
         let b = try await picked(fake)
@@ -393,6 +397,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
 
     /// Security review 2026-10-29: a read can't open the allowance, however often the page
     /// reports; only Claude's own click, typing, or back can.
+    // Validates: FR-429
     @Test func aReadNeverOpensTheAllowance() async throws {
         let fake = FakeSafariTabs()
         let b = try await picked(fake)
@@ -402,6 +407,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
     }
 
     /// A noted address is used only when it is one web address on one line.
+    // Validates: FR-429
     @Test func noteOfWhereThePageGoesIsChecked() {
         #expect(
             SafariBrowser.goal(fromNote: #""https://pay.example.net/checkout""#) == "https://pay.example.net/checkout")
@@ -416,6 +422,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
     /// Live check 2026-10-29: in real Safari a link's `navigate` event comes after the click
     /// script, and the new page has replaced the old one before Latchkey asks for the note. The
     /// click script's own answer names the link.
+    // Validates: FR-429
     @Test func aLinkClickToAnotherPageKeepsTheTab() async throws {
         let fake = FakeSafariTabs()
         let b = try await picked(fake)
@@ -429,6 +436,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
 
     /// A button that sends the page elsewhere: its note comes after the click script, while
     /// the acting script waits for it.
+    // Validates: FR-429
     @Test func aButtonThatGoesToAnotherPageKeepsTheTab() async throws {
         let fake = FakeSafariTabs()
         let b = try await picked(fake)
@@ -437,6 +445,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
     }
 
     /// Back to the previous page: the entry's address comes from the back script itself.
+    // Validates: FR-401, FR-429
     @Test func goingBackKeepsTheTab() async throws {
         let fake = FakeSafariTabs()
         let b = try await picked(fake)
@@ -446,6 +455,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
 
     /// Security review 2026-11-01: a page whose click handler changes the link's address can't
     /// name another site; the tab is lost.
+    // Validates: FR-429
     @Test func aLinkChangedByThePageInTheClickLosesTheTab() async throws {
         let fake = FakeSafariTabs()
         let b = try await picked(fake)
@@ -459,6 +469,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
 
     /// The note a script's own run takes counts during Claude's click: a button whose handler
     /// sets `location.href` fires the `navigate` event inside the click script.
+    // Validates: FR-429
     @Test func aNoteInTheClickScriptsOwnRunCounts() async throws {
         let fake = FakeSafariTabs()
         let b = try await picked(fake)
@@ -469,6 +480,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
 
     /// Security review 2026-10-29: a tab that slides into the picked one's place between finding
     /// it and acting on it (same tab count) is never run, closed, or brought forward.
+    // Validates: FR-429
     @Test(arguments: ["read", "screenshot", "close"])
     func aTabSlidingInBeforeTheActionIsLeftAlone(_ action: String) async throws {
         for address in ["https://owner.example.com/", "https://news.example.com/"] {
@@ -489,7 +501,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
 
     /// FR-415, FR-427: a picture brings the tab forward for the shot, then the Owner's front tab
     /// back, also when the shot failed.
-    // Validates: FR-509
+    // Validates: FR-415, FR-427, FR-509
     @Test func aPictureShowsTheTabThenTheFrontTabAgain() async throws {
         let fake = FakeSafariTabs()
         let b = try await picked(fake)
@@ -529,6 +541,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
     /// Latchkey), the page moved into a new Safari tab of Claude's, and eBay sent that tab on
     /// (signin.ebay.com to www.ebay.com) before Latchkey ever marked it: the tab was lost ("isn't
     /// where it was"). It is Claude's while every other tab is as when it opened, and only then.
+    // Validates: FR-461
     @Test func aNewTabTheSiteSendsOnAtOnceIsStillClaudes() async throws {
         let fake = FakeSafariTabs()
         fake.newTabGoesTo = "https://www.ebay.com/splashui/next?ap=1"
@@ -579,6 +592,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
     }
 
     /// Which tab is the picked one, decided from what Safari reports (plan D6, D8).
+    // Validates: FR-429
     @Test func picksThePickedTab() {
         let mine = PickedTab(index: 3, count: 3, address: "https://a/", token: "t")
         func survey(_ count: Int, _ rows: [(Bool, Bool)], loadingAt: Int? = 3) -> TabSurvey {
@@ -619,6 +633,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
 
 /// Claude's mark in a real WebKit page (plan D6): set before a script, read back as yes or no.
 @Suite(.serialized) struct TabMarkTests {
+    // Validates: FR-429
     @MainActor @Test func marksThePageAndChecksOnlyYesOrNo() async throws {
         let page = TestPage()
         try await page.load()
@@ -646,6 +661,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
     }
 
     /// Security review 2026-10-29: the page can't write the note; only its own navigation does.
+    // Validates: FR-429
     @MainActor @Test func thePageCantWriteTheNote() async throws {
         let page = TestPage()
         try await page.load()
@@ -663,6 +679,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
     }
 
     /// A page that puts its own note in place before Latchkey's is not believed.
+    // Validates: FR-429
     @MainActor @Test func aNoteThePageMadeFirstIsIgnored() async throws {
         for setup in [
             "window.__latchkeyGoal = 'https://owner.example.com/'; 'ok'",
@@ -733,6 +750,3 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
         #expect(path.contains("https://www.shop.example.com/cart?x=1"))
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-406, FR-415, FR-424, FR-427, FR-431, FR-432, FR-455, FR-470

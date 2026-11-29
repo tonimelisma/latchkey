@@ -77,6 +77,7 @@ enum ActionPage {
     /// The parts after "ok" and a tab.
     func detail(_ answer: String) throws -> String { try SafariBrowser.detail(answer, ref: "") }
 
+    // Validates: FR-435, FR-437
     @Test func readListsHiddenFileFieldsPopupsAndScrollingParts() async throws {
         let (_, r) = try await page()
         let pic = try #require(r.elements.first { $0.kind == "field:file" && $0.label.contains("hidden file field") })
@@ -87,6 +88,7 @@ enum ActionPage {
         #expect(r.elements.contains { $0.kind == "scrollable" && $0.label.contains("Inside the box") })
     }
 
+    // Validates: FR-433
     @Test func keysTypeSendMoveTheFocusAndReachThePage() async throws {
         let (p, r) = try await page()
         let name = try ref(r, "field:text", "Name")
@@ -108,6 +110,7 @@ enum ActionPage {
         #expect(try await p.run(PageScripts.keys([try PageScripts.Key("Enter")], ref: "e999")) == "missing")
     }
 
+    // Validates: FR-433
     @Test func keyNames() throws {
         #expect(try PageScripts.Key("Return").key == "Enter")
         #expect(try PageScripts.Key("esc").key == "Escape")
@@ -119,6 +122,7 @@ enum ActionPage {
         #expect(throws: PageScripts.Key.Unknown.self) { try PageScripts.Key("Launch") }
     }
 
+    // Validates: FR-434
     @Test func hoverOpensAMenuThatOpensOnHover() async throws {
         let (p, r) = try await page()
         let shown = try detail(try await p.run(PageScripts.hover(try ref(r, "div", "Products"))))
@@ -128,6 +132,7 @@ enum ActionPage {
 
     /// A click presses as a mouse does, down and up at the element's centre, then clicks once:
     /// Gmail's "Create filter" acts on the press, not on click alone (2026-11-16).
+    // Validates: FR-402
     @Test func clickPressesDownAndUpThenClicksOnce() async throws {
         let p = TestPage()
         try await p.load(
@@ -175,6 +180,7 @@ enum ActionPage {
     /// Safari's route for scripts (2026-11-16): where the page's policy forbids eval (GitHub,
     /// Google Cloud console), custom() says so and the script runs as spliced code started by
     /// startAsync and collected by asyncResult; await works the same way.
+    // Validates: FR-470
     @Test func scriptsRunWhereThePageForbidsEval() async throws {
         let p = TestPage()
         try await p.load(
@@ -209,6 +215,7 @@ enum ActionPage {
 
     /// Only bodies JavaScriptCore's syntax check takes are tried, so Safari never runs one that
     /// fails to start ("The variable theAnswer is not defined", 2026-11-22).
+    // Validates: FR-470
     @Test func onlyValidBodiesAreTried() {
         #expect(PageScripts.asyncBodies("const a = 1; return a") == ["const a = 1; return a"])
         #expect(
@@ -221,6 +228,7 @@ enum ActionPage {
     /// 2026-11-22: a link without an address that a script makes a button (Bank A's Sign Off), and
     /// the fields of a same-site frame (Bank B's sign-in form) are listed and can be typed into;
     /// a bare anchor isn't listed.
+    // Validates: FR-472
     @Test func hreflessLinksAndSameSiteFramesAreListed() async throws {
         let p = TestPage()
         try await p.load(
@@ -247,6 +255,7 @@ enum ActionPage {
 
     /// What an opened menu shows is listed before the rest, so the cap never hides it (Etsy's
     /// "You" menu, 2026-11-22).
+    // Validates: FR-472
     @Test func anOpenMenusItemsComeFirst() async throws {
         let p = TestPage()
         let many = (0..<420).map { "<a href='#l\($0)'>link \($0)</a>" }.joined()
@@ -257,6 +266,7 @@ enum ActionPage {
         let r = try PageScripts.decode(try await p.run(PageScripts.read(offset: 0)))
         #expect(r.elements.first?.label == "Sign out")
         #expect(r.elements.count == 400 && r.unlisted > 0)
+        #expect(PageScripts.answer(r).contains("more not listed"), "says how many more weren't listed")
     }
 
     /// In a tab of Claude's own, a link that would open a new tab opens in this one (Costco,
@@ -293,6 +303,7 @@ enum ActionPage {
         }
     }
 
+    // Validates: FR-435
     @Test func scrollsThePageAndAPartOfIt() async throws {
         let (p, r) = try await page()
         let down = try JSONDecoder().decode(
@@ -313,6 +324,7 @@ enum ActionPage {
         #expect(top.contains("\"y\":0"))
     }
 
+    // Validates: FR-436
     @Test func choosesFromListsAndSaysWhatAListHas() async throws {
         let (p, r) = try await page()
         #expect(
@@ -329,6 +341,39 @@ enum ActionPage {
         #expect(none.hasPrefix("nooption\t") && none.contains("Medium"))
     }
 
+    /// A list is named by its label, else by its options' texts (WebKit on macOS 26 gives a list no
+    /// text of its own); what a person sees as something to click is listed as "clickable", with
+    /// the state its class names show. Both browsers list the same.
+    // Validates: FR-486, FR-486a
+    @Test func listsAreNamedAndWhatLooksClickableIsListed() async throws {
+        let html = """
+            <html><body>
+            <label for="size">Size</label><select id="size"><option>Small</option><option>Large</option></select>
+            <select id="bare"><option>Red</option><option>Blue</option></select>
+            <div id="card" onclick="document.title = 'card'" style="width:120px;height:30px">Gift card</div>
+            <div class="plan plan--active" style="cursor:pointer;width:120px;height:30px"><span>Monthly</span></div>
+            <p>Plain words</p>
+            </body></html>
+            """
+        let p = TestPage()
+        try await p.load(html)
+        let safari = try PageScripts.decode(try await p.run(PageScripts.read(offset: 0)))
+        let own = LockedBrowser(cookies: { [] })
+        defer { own.discard() }
+        let mine = try await own.open(html: html, base: URL(string: "https://shop.example.com/")!)
+        for (which, r) in [("Safari's", safari), ("Latchkey's own", mine)] {
+            let lists = r.elements.filter { $0.kind == "choice" }.map(\.label)
+            #expect(lists.contains("Size"), "\(which): \(lists)")
+            #expect(lists.contains("Red Blue"), "\(which): \(lists)")
+            #expect(r.elements.first { $0.label == "Gift card" }?.kind == "clickable", "\(which): \(r.elements)")
+            let plan = r.elements.filter { $0.label == "Monthly" }
+            #expect(plan.count == 1 && plan.first?.kind == "clickable", "\(which): \(r.elements)")
+            #expect(plan.first?.state == "active", "\(which): \(r.elements)")
+            #expect(!r.elements.contains { $0.label == "Plain words" }, "\(which)")
+        }
+    }
+
+    // Validates: FR-437
     @Test func attachesFilesToAFieldAHiddenFieldAndADropPlace() async throws {
         let (p, r) = try await page()
         let a = PageScripts.Attachment(name: "a.txt", type: "text/plain", data: Data("one".utf8))
@@ -350,6 +395,7 @@ enum ActionPage {
         #expect(try await p.run(PageScripts.attach(try ref(r, "field:text", "Name"), files: [a])) == "notfile")
     }
 
+    // Validates: FR-438
     @Test func fetchesAFileThePageMadeOrALinkNames() async throws {
         let (p, r) = try await page()
         for (label, name, text) in [("Save made", "made.txt", "made by the page"), ("Save data", "hello.txt", "hello")]
@@ -383,6 +429,7 @@ enum ActionPage {
 
     /// The copy a picture is drawn from holds what fields hold now, never a password, and no
     /// script of the page's (FR-439, FR-410).
+    // Validates: FR-439, FR-410
     @Test func thePictureCopyIsThePageAsItIsWithoutSecretsOrScripts() async throws {
         let (p, _) = try await page()
         _ = try await p.run(
@@ -435,6 +482,7 @@ enum ActionPage {
 
     /// Scripts with await, and errors in the page's own words (2026-11-16: both came back as
     /// "A JavaScript exception occurred").
+    // Validates: FR-402
     @Test func scriptsAwaitAndSayWhatFailed() async throws {
         let b = LockedBrowser()
         defer { b.discard() }
@@ -451,6 +499,7 @@ enum ActionPage {
         } throws: { "\($0)".contains("lk-async-boom") }
     }
 
+    // Validates: FR-420, FR-440, FR-481
     @Test func everyActionWorksInLatchkeysOwnBrowser() async throws {
         let b = LockedBrowser()
         defer { b.discard() }
@@ -486,6 +535,7 @@ enum ActionPage {
     }
 
     /// FR-439: a picture drawn from the copy of a page, with no screen.
+    // Validates: FR-439
     @Test func drawsAPictureFromAPageCopy() async throws {
         let html =
             "<!DOCTYPE html><html><head><title>T</title></head><body style='background:#c00'><h1>Drawn</h1><input value='kept'></body></html>"
@@ -510,6 +560,7 @@ enum ActionPage {
         return f
     }
 
+    // Validates: FR-438
     @Test func namesComeFromTheServerTheLinkOrTheAddress() {
         #expect(
             BrowserDownloads.name(
@@ -539,6 +590,7 @@ enum ActionPage {
         #expect(BrowserDownloads.clean(String(repeating: "a", count: 300) + ".pdf").count == 200)
     }
 
+    // Validates: FR-438
     @Test func savesNeverOverAnotherFileAndMarksItDownloaded() throws {
         let f = try folder()
         defer { try? FileManager.default.removeItem(at: f) }
@@ -549,6 +601,7 @@ enum ActionPage {
         #expect(getxattr(two.path, "com.apple.quarantine", nil, 0, 0, 0) > 0, "marked as downloaded from the web")
     }
 
+    // Validates: FR-437
     @Test func attachmentsAreFilesOfTheMac() throws {
         let f = try folder()
         defer { try? FileManager.default.removeItem(at: f) }
@@ -609,8 +662,10 @@ final class DownloadSafari: ScriptRunner, @unchecked Sendable {
         return Dictionary(uniqueKeysWithValues: all.map { ($0.tool.name, $0) })
     }
 
+    // Validates: FR-408, FR-440
     @Test func browserActTakesTheNewActions() async throws {
-        let t = tools(FakeSafariTabs())
+        let fake = FakeSafariTabs()
+        let t = tools(fake)
         let act = try #require(t["browser_act"])
         let tab: JSONValue = .string("10.2")
         let calls: [[String: JSONValue]] = [
@@ -624,6 +679,8 @@ final class DownloadSafari: ScriptRunner, @unchecked Sendable {
             #expect(!r.isError, "\(args): \(r.content.jsonText)")
             #expect(r.activity != nil, "FR-408: \(args)")
         }
+        #expect(fake.userWindow.current == 1, "the owner's front tab stays in front")
+        #expect(fake.windows[0].tabs[0].scriptsRun == 0, "and nothing ran in it")
         let badKey = await act.handler(.object(["action": .string("key"), "keys": .string("hyper+q"), "tab": tab]))
         #expect(badKey.isError && badKey.content.jsonText.contains("doesn't know the key"))
         let noFile = await act.handler(
@@ -637,6 +694,7 @@ final class DownloadSafari: ScriptRunner, @unchecked Sendable {
         #expect(badDir.isError)
     }
 
+    // Validates: FR-438
     @Test func aDownloadIsSavedWithItsNameAndTheAnswerNamesThePath() async throws {
         let runner = DownloadSafari()
         let b = SafariBrowser(scripts: runner)
@@ -663,6 +721,3 @@ final class DownloadSafari: ScriptRunner, @unchecked Sendable {
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["r.txt"], "nothing more saved")
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-408, FR-410, FR-420, FR-433, FR-437, FR-438, FR-439, FR-481

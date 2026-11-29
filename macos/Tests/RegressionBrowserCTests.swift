@@ -180,6 +180,7 @@ final class HangingServerC: @unchecked Sendable {
     /// "page didn't load, NSURLErrorDomain -999" though the page went back. WebKit's cancelled
     /// load is no failure: back answers with the page. (Whether WebKit cancels a load on a given
     /// back is its own; the locked run is the owner's.)
+    // Validates: FR-401
     @Test func goingBackAnswersWithThePageAndNoCancelError() async throws {
         let html = """
             <!DOCTYPE html><html><head><title>Example Domain</title></head><body>
@@ -211,6 +212,7 @@ final class HangingServerC: @unchecked Sendable {
 /// chat's pick and its click, so the click ran in another chat's tab. A call naming an owner's
 /// tab waits for the turn another call holds, and does nothing to the tab until then.
 @MainActor @Suite struct RegressionOwnerTabTurnsCTests {
+    // Validates: FR-469
     @Test func aCallNamingAnOwnersTabWaitsForTheOtherCallsTurn() async throws {
         let fake = FakeSafariTabs()
         let b = SafariBrowser(scripts: fake, settleLimit: .seconds(3))
@@ -229,6 +231,7 @@ final class HangingServerC: @unchecked Sendable {
         #expect(r.plainText.contains("tab 10.2"), "it read the tab it named: \(r.plainText)")
     }
 
+    // Validates: FR-469
     @Test func aTurnThatDoesntComeSaysAnotherChatIsWorking() async throws {
         let fake = FakeSafariTabs()
         let b = SafariBrowser(scripts: fake, settleLimit: .seconds(3))
@@ -250,6 +253,7 @@ final class HangingServerC: @unchecked Sendable {
 @Suite struct RegressionSafariScriptCTests {
     /// Safari's scripts never go through the page's eval, so a page that replaced it can't
     /// refuse them.
+    // Validates: FR-470
     @Test func safarisScriptsNeverUseThePagesEval() async throws {
         let fake = FakeSafariTabs()
         let b = SafariBrowser(scripts: fake, settleLimit: .seconds(3))
@@ -269,6 +273,7 @@ final class HangingServerC: @unchecked Sendable {
     /// The scripts Safari runs work where the page's eval throws. Run in JavaScriptCore itself,
     /// the engine of Safari's pages, with a stand-in window and document: a web view here loaded
     /// too slowly on GitHub's runner and held up the browser tests beside it (2026-11-24).
+    // Validates: FR-470
     @Test func theAsyncRouteRunsWhereThePageReplacedEval() throws {
         let js = try #require(JSContext())
         js.evaluateScript(
@@ -295,6 +300,7 @@ final class HangingServerC: @unchecked Sendable {
     }
 
     /// Latchkey's own browser too: a page that replaced eval still runs Claude's scripts.
+    // Validates: FR-463, FR-470
     @MainActor @Test func latchkeysOwnBrowserRunsWhereThePageReplacedEval() async throws {
         let b = LockedBrowser(cookies: { [] })
         defer { b.discard() }
@@ -312,6 +318,7 @@ final class HangingServerC: @unchecked Sendable {
 /// prompt box emptied it and sent nothing: text set directly was dropped by its editor, which
 /// keeps its own copy from typing's input events and sends that on Enter.
 @MainActor @Suite struct RegressionRichEditorCTests {
+    // Validates: FR-473
     @Test func typingWithSubmitIntoARichEditorSendsTheText() async throws {
         let b = LockedBrowser(cookies: { [] })
         defer { b.discard() }
@@ -341,6 +348,7 @@ final class HangingServerC: @unchecked Sendable {
 /// regressions.browser_hover_says_what_it_did (2026-11-22, Nike): a hover answered "nothing new
 /// shows" though the menu opened a moment later and its items were in the answer's list.
 @MainActor @Suite struct RegressionHoverCTests {
+    // Validates: FR-434
     @Test func aHoverWhoseMenuDrawsLateDoesntSayNothingShows() async throws {
         let fake = FakeSafariTabs()
         let own = OwnPages(cookies: { [] }, isLocked: { true }, record: { _ in })

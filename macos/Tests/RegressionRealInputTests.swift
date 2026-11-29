@@ -57,7 +57,7 @@ import Testing
         p.elements.first { $0.label == label }
     }
 
-    // Validates: FR-1377
+    // Validates: FR-478, FR-486, FR-1377
     @Test func theRoleChoiceIsListedClickedForRealAndTheSignInGoesThrough() async throws {
         let s = SignInStore(vault: MemoryVault())
         try s.replace(with: [Self.parent], at: Date(timeIntervalSince1970: 1_800_000_000))
@@ -108,6 +108,7 @@ import Testing
         </script>
         """
 
+    // Validates: FR-478, FR-480, FR-483
     @Test func typingAndClickingAreAKeyboardsAndAMousesInTheirOrder() async throws {
         let b = LockedBrowser(cookies: { [] })
         defer { b.discard() }
@@ -149,6 +150,7 @@ import Testing
         </script>
         """
 
+    // Validates: FR-483a
     @Test func aClickComesAfterThePageHasHadTheFocusForAWhile() async throws {
         let b = LockedBrowser(cookies: { [] })
         defer { b.discard() }
@@ -159,6 +161,7 @@ import Testing
     }
 
     /// FR-480: a character no US key types arrives as text; Enter submits.
+    // Validates: FR-473, FR-480
     @Test func aCharacterNoKeyTypesArrivesAsTextAndSubmitPressesEnter() async throws {
         let b = LockedBrowser(cookies: { [] })
         defer { b.discard() }
@@ -174,6 +177,7 @@ import Testing
 
     /// FR-484: a list, a colour field and a date field aren't clicked (a menu would hold Latchkey
     /// up, a panel would open on the owner's screen); the answer names the way that works.
+    // Validates: FR-484
     @Test func aListAColourAndADateFieldAreNotClickedAndSaySo() async throws {
         let b = LockedBrowser(cookies: { [] })
         defer { b.discard() }
@@ -199,6 +203,7 @@ import Testing
 
     /// FR-479: an element under another one is clicked where a mouse would press: on what is on
     /// top, and the answer says what it hit.
+    // Validates: FR-479
     @Test func aCoveredElementsClickLandsOnTopAndSaysWhatItHit() async throws {
         let own = OwnPages(cookies: { [] }, isLocked: { false }, record: { _ in })
         defer { own.closeAll() }
@@ -220,6 +225,7 @@ import Testing
     }
 
     /// FR-481: keys are real; Tab moves the focus as the browser does, and the answer says where.
+    // Validates: FR-481
     @Test func realKeysMoveTheFocusAndTheAnswerSaysWhere() async throws {
         let b = LockedBrowser(cookies: { [] })
         defer { b.discard() }
@@ -242,6 +248,7 @@ import Testing
     /// Security review 2026-11-25: a Command shortcut the page doesn't take could reach Latchkey's
     /// own menu (Cmd+Q would quit it); a click on a list's label would open its menu; a real
     /// click lets a page reach the clipboard. None of these happens.
+    // Validates: FR-481, FR-484
     @Test func shortcutsPickersAndTheClipboardStayOutOfReach() async throws {
         let b = LockedBrowser(cookies: { [] })
         defer { b.discard() }
@@ -311,6 +318,7 @@ import Testing
     /// FR-482 (GitHub's macOS 26 runner, 2026-11-25): hover moved a pointer no page saw, because a
     /// WKWebView takes pointer moves only through its tracking area. A menu that only CSS `:hover`
     /// opens shows after Latchkey's hover, as under a mouse, and the page gets trusted moves.
+    // Validates: FR-434, FR-482
     @Test func aRealHoverOpensAMenuOnlyCSSHoverShows() async throws {
         let b = LockedBrowser(cookies: { [] })
         defer { b.discard() }
@@ -329,6 +337,7 @@ import Testing
     }
 
     /// FR-487: in the owner's Safari tabs typing stays a script, in a keyboard's order now.
+    // Validates: FR-487
     @Test func safarisScriptTypingGivesAKeyboardsOrder() async throws {
         let b = LockedBrowser(cookies: { [] })
         defer { b.discard() }
@@ -342,6 +351,7 @@ import Testing
     }
 
     /// A key map for the shifted symbols a password holds.
+    // Validates: FR-480
     @Test func theUSKeyboardTypesEveryPrintableASCIICharacter() {
         for v in 32...126 {
             let ch = Character(UnicodeScalar(v)!)
@@ -383,6 +393,3 @@ extension RegressionFillAnswerTests {
         #expect(LoginsCapability.saidKind("div", step: "covered") == "div")
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-478, FR-479, FR-480, FR-481, FR-482, FR-483, FR-483a, FR-484, FR-487

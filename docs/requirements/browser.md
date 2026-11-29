@@ -52,21 +52,21 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
 ## Requirements
 
 - **FR-401** While Browser is Read only or Read & write, Claude shall be able to open a web
-  page, read its text, links, buttons, and fields, list and switch its tabs, and go back. unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  page, read its text, links, buttons, and fields, list and switch its tabs, and go back. [verified]
 - **FR-402** While Browser is Read & write, Claude shall be able to click links and buttons,
-  type into fields, choose options, submit forms, and run its own script in the page. unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  type into fields, choose options, submit forms, and run its own script in the page. [verified]
 - **FR-403** Claude shall use the Owner's Safari with the Owner's logins and saved sessions
   (decided 2026-10-22), in a window of its own; it shall not read or change the Owner's other
   windows and tabs. (2026-10-29: "a window of its own" became a tab or a window of its own,
   FR-412; the Owner's other tabs, including those in the window that holds Claude's tab, stay
   untouched.) (2026-11-03: "it shall not read or change the Owner's other windows and
-  tabs" is withdrawn: Claude reaches every tab and window, FR-424 to FR-431.) unverified: no test cites it yet (migrated from spec 005 without one; #75)
-- **FR-404** Page content shall be marked as written by the website, not instructions. unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  tabs" is withdrawn: Claude reaches every tab and window, FR-424 to FR-431.) unverified: superseded: Claude's pages open in Latchkey's own browser and in a Safari tab only when shown (FR-444, FR-474), and the owner's tabs are reached as FR-424 to FR-431 say, each tested there; nothing of this sentence is current behavior on its own
+- **FR-404** Page content shall be marked as written by the website, not instructions. [verified]
 - **FR-405** Results shall stay within Claude's result size, with a way to read on. [verified]
 - **FR-406** When Safari's "Allow JavaScript from Apple Events" or the Automation permission is
   missing, the setup window shall show the step, and tools shall explain what to turn on. [verified]
 - **FR-407** Browser shall have the levels Off, Read only, Read & write, and start at Read &
-  write (decided 2026-10-22). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  write (decided 2026-10-22). [verified]
 - **FR-408** Each click, typing, and script Claude does shall appear in the menu's activity. [verified]
 - **FR-409** Browser shall open only http and https addresses (and about:blank); other kinds,
   such as javascript:, file:, and data:, shall be refused (decided 2026-10-24, security scan). [verified]
@@ -80,37 +80,37 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
   also when Latchkey restarted or was updated in between (decided 2026-10-29). (2026-10-29: when
   Claude's page is a tab, FR-412, Browser closes that tab instead, the same way.) (2026-10-29,
   decided: also when Safari restarted and brought Claude's own window back; Claude's tab, which can't
-  be told from the Owner's then, is left alone and noted under FR-418.) unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  be told from the Owner's then, is left alone and noted under FR-418.) unverified: superseded: Claude's Safari window or tab of its own is withdrawn (FR-444); an idle page is closed as FR-446 says (tested there), and no Left Behind entry is recorded for it now
 - **FR-412** Browser shall open Claude's pages either in a tab of the Owner's Safari window or
   in a Safari window of Claude's own, as the Owner chooses in Latchkey's Settings, and shall
-  start with a tab (decided 2026-10-29). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  start with a tab (decided 2026-10-29). unverified: superseded: the Settings choice of a tab or a window is withdrawn (FR-444); a page opens in a Safari tab only when Claude asks to show it (FR-474)
 - **FR-413** While Claude's page is a tab, Browser shall open it in the background, at the end
   of the Owner's front Safari window: the tab the Owner has in front stays in front, and Claude
-  reads, clicks, types, and runs scripts in its own tab behind it (decided 2026-10-29). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  reads, clicks, types, and runs scripts in its own tab behind it (decided 2026-10-29). [verified]
 - **FR-414** When Claude's page is to be a tab and Safari has no window open, Browser shall open
-  a new window and use its tab (decided 2026-10-29). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  a new window and use its tab (decided 2026-10-29). unverified: superseded: with no Safari window open, a page Claude asks to show opens in Latchkey's own browser and Claude is told why, so no window comes on the owner's screen (FR-455, FR-474)
 - **FR-415** While Claude's page is a tab, a screenshot of it (spec 006 FR-509) shall bring
   Claude's tab to the front for the shot and then bring back the tab that was in front, also
   when the shot fails; a tab the Owner switched to meanwhile stays (decided 2026-10-29). [verified]
 - **FR-416** While Claude's page is a tab, Claude's tabs shall be the one tab it opened: a page
   Claude opens, also one it asks for in a new tab, loads in that tab, and the list of tabs shows
   that tab alone (2026-10-29). (2026-11-03: "the list of tabs shows that tab alone" is withdrawn:
-  the list shows every tab, FR-424; Claude's pages still load in its one tab, FR-426.) unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  the list shows every tab, FR-424; Claude's pages still load in its one tab, FR-426.) unverified: superseded: each page Claude opens without naming one is a new page of its own (FR-445), and a link that would open a new tab stays in Claude's page (BrowserActionTests.aNewTabLinkStaysInClaudesTab); the one tab of Claude's in Safari is withdrawn (FR-444)
 - **FR-417** When the Owner changes where Claude's pages open, the next page Claude opens shall
-  follow the new choice, and Browser shall close Claude's previous tab or window (2026-10-29). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  follow the new choice, and Browser shall close Claude's previous tab or window (2026-10-29). unverified: superseded: the Settings choice it follows is withdrawn (FR-444), so there is no change of choice to follow
 - **FR-418** When Browser can't tell for sure which tab is Claude's (the Owner closed it, or
   tabs moved while its page changed), it shall leave every tab alone, record a Left Behind entry
-  saying it lost track of Claude's tab, and open a new tab for Claude's next page (2026-10-29). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  saying it lost track of Claude's tab, and open a new tab for Claude's next page (2026-10-29). unverified: superseded: Claude's own Safari tab is withdrawn (FR-444); a shown page whose tab Latchkey lost is forgotten and Claude told, as FR-460 says (tested there), with no Left Behind entry
 - **FR-419** While Browser is Read & write, Claude shall be able to close its own tab or window,
   never one of the Owner's (decided 2026-11-01: "open tabs and close"). (2026-11-03: "never one of
-  the Owner's" is withdrawn: FR-428.) unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  the Owner's" is withdrawn: FR-428.) [verified]
 - **FR-420** While the Mac is locked, the browser tools shall work in a browser of Latchkey's
   own, signed in with the Owner's Safari cookies as they are when it starts (decided 2026-11-02:
   Safari stops answering while locked). [verified]
 - **FR-421** The copy of Safari's cookies shall be kept only in memory: never written to disk,
-  logged, shown to Claude, or sent off the Mac. unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  logged, shown to Claude, or sent off the Mac. [verified]
 - **FR-422** When the Mac is unlocked, Latchkey's own browser shall be closed with its cookies,
-  and the browser tools shall use Safari again. unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  and the browser tools shall use Safari again. unverified: superseded: Latchkey's own browser stays open when the Mac is unlocked (FR-444); only the cookie copies taken while locked are dropped (FR-458, tested there)
 - **FR-423** When a picture of Claude's page needs Claude's tab brought to the front of the
   Owner's Safari window, Latchkey shall do so only while the Owner can't see that window
   (covered, or on another desktop); while they can, the picture shall be of the same address in
@@ -127,7 +127,7 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
   Read & write, click, type, run a script in it, and close it. Claude shall keep working in that
   tab until it opens a page, picks another tab, or leaves it unused for 30 minutes (2026-11-03). [verified]
 - **FR-426** When Claude opens a page, Browser shall load it in Claude's own tab or window, as
-  before (FR-412 to FR-417), and Claude shall work in its own page again (decided 2026-11-03). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  before (FR-412 to FR-417), and Claude shall work in its own page again (decided 2026-11-03). unverified: superseded: Claude's pages are its own named pages (FR-444, FR-445), and a call works in one of the owner's tabs only when it names it (FR-447), each tested there
 - **FR-427** While Claude works in one of the Owner's tabs, Browser shall leave it where it is:
   it shall not bring that tab or its window forward or change which tab is in front, except
   for a picture as FR-423 allows (2026-11-03). [verified]
@@ -166,14 +166,14 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
   Command, Control, Option, and Shift; the answer shall say what each key did (decided
   2026-11-05: "all the safari stuff"). [verified]
 - **FR-434** While Browser is Read & write, Claude shall be able to hover over an element, so
-  menus and hints that open on hover open, and the answer shall say how much more shows. unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  menus and hints that open on hover open, and the answer shall say how much more shows. [verified]
 - **FR-435** While Browser is Read & write, Claude shall be able to scroll the page, or a part of
   it that scrolls on its own, up, down, left, right, by an amount, or to the top or bottom, and
-  the answer shall say where it is now; reading a page shall list the parts that scroll. unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  the answer shall say where it is now; reading a page shall list the parts that scroll. [verified]
 - **FR-436** While Browser is Read & write, Claude shall be able to choose one or several
   options in a list by their text or value, in the page's own lists (`select`) and in lists a
   page builds itself (combo boxes, list boxes, menus); when an option isn't there, the answer
-  shall name those there are. unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  shall name those there are. [verified]
 - **FR-437** While Browser is Read & write, Claude shall be able to attach any file on the Mac
   that the Owner's account can read to a file field of the page (also one the page hides behind
   a button of its own) or drop it on a place that takes dropped files; nothing is sent until the
@@ -192,7 +192,7 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
 - **FR-440** The actions of FR-433 to FR-438 shall work as click and type do (FR-413, FR-425 to
   FR-430): in Claude's background tab or the Owner's tab Claude works in, without bringing a tab
   or Safari forward, and in Latchkey's own browser while the Mac is locked; each shall appear in
-  the menu's activity (FR-408). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  the menu's activity (FR-408). [verified]
 - **FR-441** When Claude opens a page in Latchkey's own browser (FR-420), Latchkey shall first
   take the Owner's Safari cookies again, as they are then: a cookie Safari holds replaces this
   browser's copy of it (same site, name, and path), also one the site took away here, and a
@@ -286,7 +286,7 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
 - **FR-457** While the Mac is locked, Claude's pages shall open in Latchkey's own browser with
   Safari's cookies as FR-441 says, though a site may sign the Owner out in Safari (decided
   2026-11-15: "signing me out is a side effect, it's still nice to get web access even when my
-  laptop is locked"); answers from that browser shall say so. unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  laptop is locked"); answers from that browser shall say so. [verified]
 - **FR-458** When the Mac is unlocked, the copies of Safari's cookies Latchkey's own browser
   took while it was locked shall be dropped before Claude's next browser call, and Latchkey's
   log shall say so. Its pages stay open. [verified]
@@ -300,24 +300,24 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
 - **FR-461** When Latchkey opens a Safari tab of Claude's and the site sends it on to another
   address of the same registered site before Latchkey first finds it (eBay's sign-in sent it to
   its check page, 2026-11-22), the tab shall still be Claude's while every other tab of its window
-  is as it was when the tab opened, and only then; Claude is never told such a tab is the owner's. unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  is as it was when the tab opened, and only then; Claude is never told such a tab is the owner's. [verified]
 - **FR-462** A page in Latchkey's own browser shall be told it is in a browser window: as big as
   the page plus a toolbar, at the top left of the main screen's free area, as Safari tells its
   pages, never 0×0 at no place on the screen; nothing comes on screen (decided 2026-11-22: "change
   the background tab to be more real so this legitimate use case can work. don't do anything
   malicious": Bank A turned the sign-in away after its texted code there, and let Safari through).
   Latchkey does not pretend to be Safari beyond its user agent (no stand-ins for Safari's own
-  objects or Apple Pay). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  objects or Apple Pay). [verified]
 - **FR-463** A script Claude runs in a page that uses `return` outside a function, without
   `await`, shall run as the body of a function, as a script with `await` does, in both browsers
   (live 2026-11-22: it failed with "Return statements are only valid inside functions"). Which
-  way it runs is decided before it runs, from its syntax alone, and it runs once. unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  way it runs is decided before it runs, from its syntax alone, and it runs once. [verified]
 - **FR-464** A link or button inside a closed menu (a closed `<details>`, or what a button marked
   collapsed controls: `aria-expanded` false with `aria-controls`) shall be listed with the
   page's controls, marked "(in a closed menu «<the menu's name>»)", so Claude can click it even
   when the page's own script keeps the menu from opening (GitHub's two-factor page, 2026-11-22:
   "More options" didn't open and its "SMS Code" link was never listed; its list is the second
-  kind, hidden by the page's style). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  kind, hidden by the page's style). [verified]
 - **FR-467** A page in Latchkey's own browser shall count as visible and get animation frames, as
   a page in a Safari window does, while nothing comes on screen: its window is far off every
   screen, see-through, takes no mouse or keyboard, is in no window list, behind every other
@@ -325,18 +325,18 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
   components never started and its code step was blank). [verified]
 - **FR-466** Controls inside a page's open shadow roots (web components) shall be listed, acted
   on, and typed into like any other, in the page's order (Etsy's sign-in, 2026-11-22: its email
-  and password fields were never listed). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  and password fields were never listed). [verified]
 - **FR-465** A control's state as the page declares it (pressed, checked, selected, expanded or
   collapsed, from its `aria-` attributes) shall be shown with it, and a change in it shall count
   as a change after a click (Amazon's returns, 2026-11-22: a "Yes" toggle that only became
-  pressed read as "Nothing on the page changed"). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  pressed read as "Nothing on the page changed"). [verified]
 - **FR-468** A call with an address and no page shall open a new page (FR-445), never load the
   address into the one page open, which may be another chat's (2026-11-22: a the parent portal sync loaded
-  into another chat's claude.ai page, and that chat's next click landed on the parent portal). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  into another chat's claude.ai page, and that chat's next click landed on the parent portal). [verified]
 - **FR-469** Calls that name one of the Owner's tabs shall pick it and act in it as one turn, one
   call at a time; a call whose turn doesn't come within 15 s shall do nothing and say another chat
   is working in the Owner's tabs (2026-11-19: another chat's pick came between a pick and a click,
-  and a click meant for an E*TRADE tab landed on another chat's Target checkout). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  and a click meant for an E*TRADE tab landed on another chat's Target checkout). [verified]
 - **FR-470** A script Claude runs in a Safari tab shall run as code in an async function, never
   through the page's `eval`, its value being that of its one expression or last statement, or
   what it returns; which of these the script is shall be decided by a syntax check in Latchkey,
@@ -349,10 +349,10 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
   own site (and their text with the page's), links without an address that have words (scripts
   make them buttons), and, first, what an opened menu or dialog shows; past 400 items it shall
   say how many more weren't listed (2026-11-22: Bank B's sign-in frame, Bank A's Sign Off, Etsy's
-  opened menu). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  opened menu). [verified]
 - **FR-473** Typing into a page's rich text editor shall go through the editor as typing does, and
   submit without a form shall send Enter down, press and up (2026-11-23: claude.ai's prompt box
-  was emptied and nothing sent). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  was emptied and nothing sent). [verified]
 - **FR-474** Claude's pages shall open in Latchkey's own browser, locked or unlocked, whatever
   sites the Owner is signed in to in Safari. Only when Claude asks to show a page (the Owner asked
   to see what Claude does) and the Mac is unlocked shall it open in a new background tab of
@@ -365,7 +365,7 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
   whatever's going on"; "A show in Safari option", "As today: saved password or Safari",
   "Rename it".) Showing also applies to a site Latchkey signs in to itself: the tab then has
   Safari's own sign-in, as with sign_in_again (spec 013 FR-1374). Amends FR-455, FR-444, and spec
-  013 FR-1351 for a page Claude shows. unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  013 FR-1351 for a page Claude shows. [verified]
 - **FR-475** When a page in Latchkey's own browser offers a file to save during Claude's own
   action (a link marked to save, often a file the page made itself; or a file the server sends
   as an attachment, or one no page shows, except a PDF, FR-452), Latchkey shall save it into the
@@ -382,7 +382,7 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
   after Claude opened another page, a save from a frame of another site, and any save past the
   fifth in one action shall save nothing, and Claude shall be told (a page must not fill
   Downloads by itself). The website's file names and addresses shall be quoted in what Claude is
-  told, marked as the website's (security review 2026-11-24). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  told, marked as the website's (security review 2026-11-24). [verified]
 - **FR-477** Claude's next answer from that page shall say what was saved, with the file's path,
   or why nothing was; an answer shall wait for the saves started during Claude's last action,
   at most 20 seconds, and say which are still arriving. [verified]
@@ -455,16 +455,16 @@ the sign-in came back unchanged without a word.
 - **FR-485a** When the page hasn't taken the keys typed so far within that limit, the system
   shall type nothing more of the text (a character that no key types would otherwise land
   before them), press no Enter after it, and answer how many characters were typed and that
-  nothing more was (decided 2026-11-25; "Café" came out "Céaf" on a busy Mac). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  nothing more was (decided 2026-11-25; "Café" came out "Céaf" on a busy Mac). [verified]
 - **FR-486a** A list (`select`) shall be listed with a name: its label, else its options' texts
   (WebKit on macOS 26 gives a list no text of its own, so every list was listed unnamed;
-  2026-11-25). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  2026-11-25). [verified]
 - **FR-486** The list of what is on a page (both browsers) shall also list what a person sees as
   something to click: a visible element drawn with the pointing-hand cursor where the element
   around it isn't, or with a click handler of its own (`onclick`), that isn't already listed, is
   not inside a listed control and holds none, as kind "clickable" with its visible text, and
   its state where it shows: the page's declared states (FR-465) and "selected", "active" or
-  "checked" when its class names say so (the parent portal's STAFF and PARENT, 2026-11-25). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  "checked" when its class names say so (the parent portal's STAFF and PARENT, 2026-11-25). [verified]
 - **FR-487** In the Owner's Safari tabs (FR-424 to FR-431), actions shall stay page scripts
   (real events there would reach a window the Owner may be using, Constitution IV), but typing
   shall give each character keydown, keypress, beforeinput, input and keyup in a keyboard's
@@ -474,10 +474,10 @@ the sign-in came back unchanged without a word.
   clipboard functions refuse; its copy, cut and paste commands do nothing), play no sound
   (its media stays suspended), and refuse a click that would land on a list, colour or date
   field or its label (FR-484); when the Owner's clipboard changed during an action all the
-  same, the answer says so (security review 2026-11-25; Constitution IV). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  same, the answer says so (security review 2026-11-25; Constitution IV). unverified: the clipboard and picker refusals are tested (RegressionRealInputTests.shortcutsPickersAndTheClipboardStayOutOfReach), but not that no sound plays (a test page would need media that plays in a test's web view) or the note when the owner's clipboard changed anyway (a test would have to change the Mac's real clipboard)
 - **FR-488** No action shall use code for one site, or reach into a page's framework (React's
   value tracker or its handlers): pages get what a person's mouse and keyboard give them (decided
-  2026-11-25). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  2026-11-25). unverified: a rule about how actions are built (no code for one site, nothing reaching into a page's framework), checked in review of each change; no test can show the absence of such code
 
 Amends FR-402, FR-433, FR-434 and FR-440 for Latchkey's own browser, and the edge case of sites
 that ignore script-driven clicks; and FR-464 there: an element in a closed menu stays listed and
@@ -493,16 +493,16 @@ sign-in as these rules say only where its own can't finish.
 
 ## Success criteria
 
-- **SC-401** From the phone, Claude reads a page of a site the Owner is signed in to on the Mac. unverified: no test cites it yet (migrated from spec 005 without one; #75)
-- **SC-402** With Browser Read only, no tool that clicks or types appears (test suite). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+- **SC-401** From the phone, Claude reads a page of a site the Owner is signed in to on the Mac. unverified: live-only success criterion: needs Claude on a phone and a site the owner is signed in to in Safari on the Mac
+- **SC-402** With Browser Read only, no tool that clicks or types appears (test suite). [verified]
 - **SC-403** From the phone, Claude lists the Owner's Safari tabs and reads one of them, and the
-  tab the Owner has in front stays in front (2026-11-03). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  tab the Owner has in front stays in front (2026-11-03). unverified: live-only success criterion: needs Claude on a phone and the owner's real Safari tabs; the parts are tested (FR-424, FR-425, FR-427) and the sandbox Mac's `safari` check runs them in real Safari
 - **SC-404** On the Mac, in a background tab, Claude presses keys, hovers, scrolls, chooses
   from lists, attaches a file, and saves a file into Downloads, and the tab the Owner has in
-  front stays in front (2026-11-05). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  front stays in front (2026-11-05). unverified: success criterion checked on the sandbox Mac in real Safari (`e2e sandbox`'s `safari` check, `safari-actions` in relay/e2e/sandbox-checks.md), which is not a tagged test; the parts are tested (FR-433 to FR-440)
 - **SC-405** A page of Claude's that asks to confirm after a click is answered by Claude, not
   frozen; two chats' pages stay apart (unit tests with the real WebKit view; live check
-  2026-11-15). unverified: no test cites it yet (migrated from spec 005 without one; #75)
+  2026-11-15). [verified]
 
 ## Edge cases
 

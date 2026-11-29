@@ -106,6 +106,7 @@ notes_find with only a bad limit listed the folders and wasn't an error.
 | `browser_hover_says_what_it_did` | test | macos/Tests/RegressionBrowserCTests.swift › RegressionHoverCTests.aHoverWhoseMenuDrawsLateDoesntSayNothingShows | A menu drawn 300 ms after hover: the answer lists its items and never says 'nothing new shows' |
 | `browser_safari_text_composed` | test + sandbox check `safari` | macos/Tests/RegressionComposedTextTests.swift › aProgramGetsItsArgumentsAsGiven, anAppleScriptGetsTheTextAsGiven, aShellCommandsTextIsAsGiven, aCommandWritesInAFolderWithAccents | Added with the fix (#56): every program Latchkey starts gets its text as given, not decomposed; a real Safari tab of Claude's is the sandbox check's |
 | `browser_portal_role_choice` | test + the requester's conditions | macos/Tests/RegressionRealInputTests.swift › theRoleChoiceIsListedClickedForRealAndTheSignInGoesThrough (and the rest of the suite) | Added with the fix (#51): boxes that look clickable are listed, and Latchkey's own browser clicks and types as a real mouse and keyboard; the parent portal's own page is a real site |
+| `browser_labelled_list_named_by_options` | test | macos/Tests/BrowserActionTests.swift › PageActionScriptTests.listsAreNamedAndWhatLooksClickableIsListed | Found writing the test for spec 005 FR-486a (#75): on macOS 27 WebKit gives a list its options' text, which outranked its `<label>`, so a labelled list was named "Small Large"; a list is now named by its label, else by its options, in both browsers |
 
 ## Regressions: shell (`regressions-shell`)
 

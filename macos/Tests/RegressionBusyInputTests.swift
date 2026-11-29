@@ -23,6 +23,7 @@ import WebKit
         return (view, signal)
     }
 
+    // Validates: FR-480, FR-485a
     @Test func aCharacterIsntTypedBeforeKeysThePageHasntTaken() async {
         let (view, _) = untakenKeys()
         defer { RealInput.unregister(view) }
@@ -30,6 +31,7 @@ import WebKit
         #expect(!typed, "the é would land before the keys on their way")
     }
 
+    // Validates: FR-485
     @Test func aWaitIsWokenByThePagesWordNotByLookingAgain() async {
         let signal = InputSignal()
         let started = ContinuousClock.now
@@ -42,6 +44,7 @@ import WebKit
         #expect(ContinuousClock.now - started < .seconds(10))
     }
 
+    // Validates: FR-485
     @Test func aWaitThatNothingAnswersEndsAtItsLimit() async {
         let signal = InputSignal()
         let started = ContinuousClock.now
@@ -51,6 +54,7 @@ import WebKit
     }
 
     /// Security review 2026-11-25: a cancelled call doesn't wait out the limit.
+    // Validates: FR-485
     @Test func aCancelledWaitEndsAtOnce() async {
         let signal = InputSignal()
         let started = ContinuousClock.now
@@ -63,6 +67,7 @@ import WebKit
         #expect(ContinuousClock.now - started < .seconds(20))
     }
 
+    // Validates: FR-485
     @Test func anEventOfAnotherKindDoesntEndTheWait() async {
         let signal = InputSignal()
         Task { @MainActor in
@@ -74,12 +79,10 @@ import WebKit
         #expect(signal.count("up") == 1)
     }
 
+    // Validates: FR-485a
     @Test func typingThatStopsSaysHowFarItGotAndThatEnterWasntPressed() {
         let said = LockedBrowser.notTaken(3, of: 4, submit: true)
         #expect(said.contains("3 of 4") && said.contains("Enter wasn't pressed") && said.contains("Read the page"))
         #expect(!LockedBrowser.notTaken(0, of: 2, submit: false).contains("Enter"))
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-480, FR-485

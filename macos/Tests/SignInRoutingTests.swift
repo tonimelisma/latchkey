@@ -51,6 +51,7 @@ import Testing
     /// actually, unless the user wants to see whatever's going on"): while unlocked, a site the
     /// owner is signed in to in Safari opens in Latchkey's own browser unless Claude asks to show
     /// it; while locked, show_in_safari opens nothing in Safari and says why.
+    // Validates: FR-455, FR-474
     @Test func pagesOpenInTheBackgroundBrowserUnlessShown() async throws {
         let fake = FakeSafariTabs()
         let locked = Flag(false)
@@ -73,6 +74,7 @@ import Testing
 
     /// The case of the report: a signed-in site, unlocked, without show_in_safari, never reaches
     /// Safari (the open is refused in a test without network only after the choice is made).
+    // Validates: FR-474
     @Test func aSignedInSiteIsNotMovedToSafariOnItsOwn() async throws {
         let fake = FakeSafariTabs()
         let own = OwnPages(
@@ -85,6 +87,7 @@ import Testing
 
     /// FR-456: while the Mac is unlocked, Claude's pages in Latchkey's own browser take none of
     /// Safari's cookies; while locked they do (FR-441); at unlock the copies are dropped (FR-458).
+    // Validates: FR-441, FR-456, FR-458
     @Test func copiesOnlyWhileLockedAndForgottenAtUnlock() async throws {
         let jar = LockedBrowserTests.Jar()
         jar.set(["sid": "one"])
@@ -104,6 +107,7 @@ import Testing
 
     /// FR-455: with show_in_safari, a page opens in a background Safari tab of Claude's; later
     /// calls by its name work there; a url with its name loads in the same tab; close closes it.
+    // Validates: FR-413, FR-419, FR-455, FR-474
     @Test func aShownPageOpensInASafariTabOfClaudesWhileUnlocked() async throws {
         let fake = FakeSafariTabs()
         let own = OwnPages(
@@ -127,6 +131,18 @@ import Testing
         #expect(fake.windows[0].tabs[0].scriptsRun == 0 && fake.windows[0].tabs[1].scriptsRun == 0)
         #expect(own.listing().contains(name))
 
+        // FR-413: clicks, typing and scripts run in Claude's tab behind the owner's front one.
+        for args: [String: JSONValue] in [
+            ["action": .string("click"), "ref": .string("e1")],
+            ["action": .string("type"), "ref": .string("e2"), "text": .string("socks")],
+            ["action": .string("script"), "code": .string("1 + 1")],
+        ] {
+            let r = await t["browser_act"]!.handler(.object(args.merging(["page": .string(name)]) { a, _ in a }))
+            #expect(!r.isError, "\(args): \(r.content.jsonText)")
+        }
+        #expect(fake.userWindow.current == 1, "the owner's front tab is still in front")
+        #expect(fake.windows[0].tabs[0].scriptsRun == 0 && fake.windows[0].tabs[1].scriptsRun == 0)
+
         let again = await t["browser_look"]!.handler(
             .object(["url": .string("https://www.shop.example/orders"), "page": .string(name)]))
         #expect(!again.isError, "\(again.content.jsonText)")
@@ -138,8 +154,30 @@ import Testing
         #expect(!own.listing().contains(name))
     }
 
+    /// While the Mac is locked, Claude's page takes Safari's sign-in for its site, and its answers
+    /// say a site may sign the owner out in Safari; unlocked, they say it has none of Safari's.
+    // Validates: FR-457
+    @Test func whileLockedAPageHasSafarisSignInAndSaysItMaySignTheOwnerOut() async throws {
+        let jar = LockedBrowserTests.Jar()
+        jar.set(["sid": "one"])
+        let locked = Flag(true)
+        let own = OwnPages(cookies: { jar.cookies }, isLocked: { locked.value }, record: { _ in })
+        defer { own.closeAll() }
+        let name = try await own.open(html: "<p>Hi</p>", base: base)
+        #expect(try await cookies(own, name) { $0.contains("sid=one") }.contains("sid=one"), "Safari's sign-in")
+        let look = tools(FakeSafariTabs(), own: own)["browser_look"]!
+        let r = await look.handler(.object(["page": .string(name)]))
+        #expect(!r.isError, "\(r.plainText)")
+        #expect(r.plainText.contains("signed in with a copy of Safari's sign-ins"), "\(r.plainText)")
+        #expect(r.plainText.contains("a site may sign the owner out in Safari"), "\(r.plainText)")
+        locked.value = false
+        let unlocked = await look.handler(.object(["page": .string(name)]))
+        #expect(unlocked.plainText.contains("without the owner's sign-ins"), "\(unlocked.plainText)")
+    }
+
     /// FR-459: while unlocked, sign_in_again moves a page of Latchkey's own browser into a Safari
     /// tab of Claude's at the same address, under the same name.
+    // Validates: FR-459
     @Test func signingInAgainWhileUnlockedMovesThePageIntoSafari() async throws {
         let fake = FakeSafariTabs()
         let own = OwnPages(cookies: { [] }, isLocked: { false })
@@ -176,6 +214,3 @@ import Testing
         #expect(fake.windows[0].tabs.count == 3, "nothing remembered: the next page starts in Latchkey's own")
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-441, FR-455, FR-456, FR-458, FR-459

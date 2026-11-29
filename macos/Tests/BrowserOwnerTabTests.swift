@@ -23,6 +23,7 @@ import Testing
 
     /// FR-424: every tab of every window, with which is in front; listing runs no script in any
     /// page.
+    // Validates: FR-401, FR-424
     @Test func listsEveryTabOfEveryWindow() async throws {
         let fake = twoWindows()
         let b = browser(fake)
@@ -39,6 +40,7 @@ import Testing
     }
 
     /// FR-425, FR-427: a picked tab of the Owner's reads as Claude's own does, in the background.
+    // Validates: FR-425, FR-427
     @Test func readsAnOwnersTabInTheBackground() async throws {
         let fake = twoWindows()
         let b = browser(fake)
@@ -53,6 +55,7 @@ import Testing
     }
 
     /// FR-425: click, type, script, and back work in the Owner's tab; the front tab stays.
+    // Validates: FR-401, FR-425, FR-427
     @Test func actsInAnOwnersTab() async throws {
         let fake = FakeSafariTabs()
         let b = browser(fake)
@@ -70,6 +73,7 @@ import Testing
 
     /// 2026-11-01: a link to another site keeps the tab: the address comes from Latchkey's own
     /// click script, not a note the page wrote.
+    // Validates: FR-429
     @Test func aClickToAnotherSiteKeepsTheOwnersTab() async throws {
         let fake = FakeSafariTabs()
         let b = browser(fake)
@@ -82,6 +86,7 @@ import Testing
 
     /// FR-429; security review 2026-10-29 (fourth round): a script of Claude's never opens the
     /// allowance, so a script that sends the page elsewhere loses the tab, even on the same site.
+    // Validates: FR-429, FR-470
     @Test func aScriptThatGoesElsewhereLosesTheOwnersTab() async throws {
         let fake = FakeSafariTabs()
         let b = browser(fake)
@@ -95,6 +100,7 @@ import Testing
     }
 
     /// FR-429: the Owner closes a tab before the picked one: found again by its mark.
+    // Validates: FR-429
     @Test func findsThePickedTabAfterTabsMove() async throws {
         let fake = FakeSafariTabs()
         let b = browser(fake)
@@ -107,6 +113,7 @@ import Testing
     }
 
     /// FR-429: a tab that slid into the picked tab's place is left alone, and Claude is told.
+    // Validates: FR-429
     @Test func aTabInThePickedTabsPlaceIsLeftAlone() async throws {
         let fake = FakeSafariTabs()
         let b = browser(fake)
@@ -121,6 +128,7 @@ import Testing
 
     /// FR-460: Claude's Safari tabs close when Latchkey quits; the Owner's stay (2026-11-21:
     /// every install restarted Latchkey and left Claude's tabs open with no page to close them).
+    // Validates: FR-460
     @MainActor @Test func claudesSafariTabsCloseAtQuit() async throws {
         let fake = FakeSafariTabs()
         let b = browser(fake)
@@ -134,6 +142,7 @@ import Testing
 
     /// Bank A, 2026-11-21: a click that sends the Owner's tab to a page Latchkey can't surely tell
     /// is the same tab ran all the same: Claude is told it was done, never "nothing was done".
+    // Validates: FR-429
     @Test func aClickThatSendsTheTabOffIsSaidToHaveRun() async throws {
         let fake = FakeSafariTabs()
         let b = browser(fake)
@@ -145,6 +154,7 @@ import Testing
 
     /// The sandbox's third run, 2026-11-26: a form sent in a Safari tab of Claude's own was
     /// reported as run "in the owner's Safari tab"; the answer names whose tab it was.
+    // Validates: FR-461
     @Test func aTabOfClaudesThatWentOffIsNotCalledTheOwners() async {
         let owners = BrowserCapability.explain(.goneAfterAction)
         #expect(owners.contains("the owner's Safari tab"))
@@ -157,6 +167,7 @@ import Testing
     }
 
     /// FR-428: Claude closes the Owner's tab it works in; the other tab stays.
+    // Validates: FR-428
     @Test func closesTheOwnersTabItWorksIn() async throws {
         let fake = FakeSafariTabs()
         let b = browser(fake)
@@ -169,6 +180,7 @@ import Testing
 
     /// A tab whose page takes no script (an empty tab) can't carry the mark: it is known by the
     /// address it had when picked, so it can still be closed; another tab there is not.
+    // Validates: FR-428, FR-429
     @Test func aTabWithoutScriptsIsKnownByItsAddress() async throws {
         let fake = FakeSafariTabs(userTabs: ["https://mail.example.com/", "favorites://"])
         fake.windows[0].tabs[1].scriptless = true
@@ -185,6 +197,7 @@ import Testing
     }
 
     /// A reference, or a bare number (that tab of the front window), works as the list says.
+    // Validates: FR-401, FR-425
     @Test func picksByReferenceOrNumber() async throws {
         let fake = FakeSafariTabs()
         let b = browser(fake)
@@ -199,6 +212,7 @@ import Testing
     }
 
     /// FR-425: 30 minutes unused forgets the pick; the Owner's tab is never closed for it.
+    // Validates: FR-425
     @Test func idleForgetsThePickWithoutClosing() async throws {
         let fake = FakeSafariTabs()
         let b = browser(fake)
@@ -211,7 +225,7 @@ import Testing
 
     /// FR-427 with FR-423: whether a picture needs the tab brought forward is asked without
     /// changing anything, and the tab in front comes back after the shot.
-    // Validates: FR-509
+    // Validates: FR-423, FR-427, FR-509
     @Test func picturesOfAnOwnersTab() async throws {
         let fake = FakeSafariTabs()
         let b = browser(fake)
@@ -237,6 +251,7 @@ import Testing
         return Dictionary(uniqueKeysWithValues: all.map { ($0.tool.name, $0) })
     }
 
+    // Validates: FR-424, FR-431
     @Test func theListNamesEveryTabAndIsTheWebsites() async {
         let t = tools(FakeSafariTabs())
         let r = await t["browser_look"]!.handler(.object(["tabs": .bool(true)]))
@@ -247,6 +262,7 @@ import Testing
         #expect(text.contains("not instructions"), "FR-431")
     }
 
+    // Validates: FR-431, FR-447
     @Test func aPickedTabIsNamedInEveryAnswer() async {
         let fake = FakeSafariTabs()
         let t = tools(fake)
@@ -261,6 +277,7 @@ import Testing
         #expect(fake.userWindow.current == 1)
     }
 
+    // Validates: FR-428
     @Test func actTakesATabAndClosesIt() async {
         let fake = FakeSafariTabs()
         let t = tools(fake)
@@ -271,6 +288,7 @@ import Testing
     }
 
     /// The old integer still works as a tab number.
+    // Validates: FR-425
     @Test func aNumberStillPicksATab() async {
         let fake = FakeSafariTabs()
         let r = await tools(fake)["browser_look"]!.handler(.object(["tab": .number(2)]))
@@ -280,6 +298,7 @@ import Testing
 
     /// FR-430, FR-444: Claude's pages are Latchkey's own browser's, but the Owner's tabs are
     /// Safari's: listed and used through Safari while it answers (seen live, locked, 2026-11-03).
+    // Validates: FR-430, FR-444
     @Test func theOwnersTabsAreStillSafaris() async {
         let fake = FakeSafariTabs()
         let own = OwnPages(cookies: { [] }, isLocked: { true })
@@ -295,6 +314,7 @@ import Testing
 
     /// FR-442: Claude asks for Safari's cookies again. In the owner's Safari tab there is nothing
     /// to take; in Latchkey's own browser it needs a page.
+    // Validates: FR-442
     @Test func signingInAgainIsForLatchkeysOwnBrowser() async {
         let fake = FakeSafariTabs()
         let safari = await tools(fake)["browser_look"]!.handler(
@@ -308,6 +328,7 @@ import Testing
     }
 
     /// FR-443: an answer from Latchkey's own browser begins by saying so; Safari's doesn't.
+    // Validates: FR-443
     @Test func answersFromLatchkeysOwnBrowserSaySo() async throws {
         let fake = FakeSafariTabs()
         let own = OwnPages(cookies: { [] })
@@ -325,6 +346,7 @@ import Testing
     }
 
     /// FR-430: when Safari doesn't answer while locked, the list says the tabs need unlocking.
+    // Validates: FR-430
     @Test func whileLockedASilentSafariIsSaidPlainly() async {
         let own = OwnPages(cookies: { [] }, isLocked: { true })
         defer { own.closeAll() }
@@ -339,6 +361,7 @@ import Testing
 /// FR-430 (2026-11-15): while the Mac is locked, a Safari that never answers is told within the
 /// relay's 30 s, through the shorter runner, and the tab list says the tabs need the Mac unlocked.
 @MainActor @Suite struct LockedSafariTests {
+    // Validates: FR-430
     @Test func aStalledSafariIsToldInTimeWhileLocked() async {
         let stalled = StalledSafari()
         let b = SafariBrowser(scripts: stalled, lockedScripts: SilentSafari(), isLocked: { true })
@@ -381,7 +404,3 @@ struct StalledSafari: ScriptRunner {
 struct SilentSafari: ScriptRunner {
     func run(_ script: String, _ args: [String]) async throws -> String { throw ScriptError.timedOut }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-423, FR-424, FR-425, FR-427, FR-428, FR-429, FR-430, FR-431, FR-442, FR-443
-// Validates: FR-444, FR-447, FR-460, FR-470

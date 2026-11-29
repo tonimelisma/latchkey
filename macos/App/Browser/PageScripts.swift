@@ -282,7 +282,9 @@ enum PageScripts {
             var ref = e.getAttribute('data-latchkey');
             if (!ref) { ref = 'e' + (next++); e.setAttribute('data-latchkey', ref); }
             var tag = e.tagName.toLowerCase(), type = (e.getAttribute('type') || 'text').toLowerCase();
-            var label = (e.getAttribute('aria-label') || e.innerText || e.getAttribute('placeholder') || e.getAttribute('title') || e.getAttribute('name') || e.getAttribute('alt') || (e.labels && e.labels.length ? e.labels[0].innerText : '') || '').replace(/\\s+/g, ' ').trim().slice(0, 100);
+            // A list's own text is its options' (WebKit on macOS 27), which would hide its label:
+            // a list is named by its label, else by its options, below (FR-486a).
+            var label = (e.getAttribute('aria-label') || (e.tagName === 'SELECT' ? '' : e.innerText) || e.getAttribute('placeholder') || e.getAttribute('title') || e.getAttribute('name') || e.getAttribute('alt') || (e.labels && e.labels.length ? e.labels[0].innerText : '') || '').replace(/\\s+/g, ' ').trim().slice(0, 100);
             // A web component's button shows the text the page puts in the component (its slot),
             // not inside its shadow root (Etsy's Submit, 2026-11-22: listed with no name).
             if (!label && e.getRootNode && e.getRootNode().host) {

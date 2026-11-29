@@ -11,6 +11,7 @@ import WebKit
 @MainActor @Suite struct LockedBrowserTests {
     let base = URL(string: "https://test.example/")!
 
+    // Validates: FR-420, FR-432
     @Test func dialogsAreAnsweredAndTold() async throws {
         let b = LockedBrowser()
         defer { b.discard() }
@@ -28,6 +29,7 @@ import WebKit
     }
 
     /// Security review 2026-11-02: at most 5 notes, 200 characters each, one line, no «».
+    // Validates: FR-432
     @Test func dialogNotesAreLimited() async throws {
         let b = LockedBrowser()
         defer { b.discard() }
@@ -40,6 +42,7 @@ import WebKit
     }
 
     /// Security review 2026-11-02: a page's own pop-up doesn't take Claude's page away.
+    // Validates: FR-420
     @Test func aPagesOwnPopUpIsIgnored() async throws {
         let b = LockedBrowser()
         defer { b.discard() }
@@ -58,6 +61,7 @@ import WebKit
         #expect(try await b.read(offset: 0).url == "https://test.example/")
     }
 
+    // Validates: FR-462
     @Test func identifiesAsSafari() async throws {
         let b = LockedBrowser()
         defer { b.discard() }
@@ -70,6 +74,7 @@ import WebKit
     /// the sign-in after its code, a Latchkey bug (decided: "change the background tab to be more
     /// real"). Now it is told of a browser window as big as the page plus a toolbar, at the top
     /// left of the screen, and nothing comes on screen.
+    // Validates: FR-462
     @Test func thePageIsInABrowserSizedWindowThatNeverShows() async throws {
         // Seen: ordered in and not see-through (FR-467's window is ordered in, but see-through).
         let seen = { NSApp.windows.filter { $0.isVisible && $0.alphaValue > 0 }.count }
@@ -96,6 +101,7 @@ import WebKit
     /// Live 2026-11-22: "return JSON.stringify(…)" without await failed with "Return statements
     /// are only valid inside functions"; it runs as a function's body now. An expression is as
     /// before.
+    // Validates: FR-463
     @Test func aScriptThatReturnsWithoutAwaitRuns() async throws {
         let b = LockedBrowser()
         defer { b.discard() }
@@ -112,6 +118,7 @@ import WebKit
     /// Feedback fb_CSBD7DB4HB727KS0GZ646SQ8PM (GitHub's two-factor page, 2026-11-22): the links of a
     /// closed menu weren't listed, so Claude couldn't click "SMS Code". Now they are, marked, and
     /// clicking the menu itself opens it.
+    // Validates: FR-464
     @Test func aClosedMenusLinksAreListedAndTheMenuOpens() async throws {
         let b = LockedBrowser()
         defer { b.discard() }
@@ -131,6 +138,7 @@ import WebKit
 
     /// Feedback fb_1N4REDVYTDJXR3KTNMETHMMDRM (0.8.223): GitHub's real "More options" isn't a
     /// <details>: a button with aria-expanded false and aria-controls, its list hidden by CSS.
+    // Validates: FR-464, FR-465
     @Test func linksBehindACollapsedButtonAreListed() async throws {
         let b = LockedBrowser()
         defer { b.discard() }
@@ -152,6 +160,7 @@ import WebKit
 
     /// Review 2026-11-22: a field keeps its value beside an aria state, a plain checkbox has no
     /// value, and a visible nav that a collapsed hamburger "controls" isn't a closed menu.
+    // Validates: FR-464, FR-465
     @Test func statesDontHideValuesAndVisibleNavsArentClosedMenus() async throws {
         let b = LockedBrowser()
         defer { b.discard() }
@@ -171,6 +180,7 @@ import WebKit
 
     /// Feedback fb_2W5BWGE50RYV05R5NXCCN7ASC4 (Amazon's returns, 2026-11-22): a click that only
     /// pressed a toggle read as "nothing changed". A control's state is shown and counts.
+    // Validates: FR-465
     @Test func aToggleStateIsShownAndItsChangeCounts() async throws {
         let b = LockedBrowser()
         defer { b.discard() }
@@ -192,6 +202,7 @@ import WebKit
     /// Bank B (2026-11-22, 0.8.226): a page in Latchkey's own browser counted as hidden and got
     /// no animation frames, so components that start on one never appeared. Now it is visible
     /// and gets them, from a window that is never on any screen and takes no input.
+    // Validates: FR-467
     @Test func pagesAreVisibleAndGetAnimationFramesFromAWindowNeverOnScreen() async throws {
         let b = LockedBrowser()
         defer { b.discard() }
@@ -209,6 +220,7 @@ import WebKit
         }
     }
 
+    // Validates: FR-462
     @Test func theWindowSitsAtTheTopLeftOfTheFreeArea() {
         let free = CGRect(x: 0, y: 0, width: 1512, height: 949)
         let f = LockedBrowser.windowFrame(page: CGSize(width: 1280, height: 900), screen: free)
@@ -247,6 +259,7 @@ import WebKit
 
     /// FR-441: each page Claude opens starts with Safari's cookies as they are then, not as they
     /// were when the browser started.
+    // Validates: FR-441
     @Test func safarisCookiesAreTakenAgainWithEachPageClaudeOpens() async throws {
         let jar = Jar()
         jar.set(["sid": "one"])
@@ -262,6 +275,7 @@ import WebKit
 
     /// FR-441, FR-442: a sign-in the site took away in this browser comes back from Safari, and
     /// what the site set only here stays.
+    // Validates: FR-441, FR-442
     @Test func aLostSignInComesBackAndThePagesOwnCookiesStay() async throws {
         let jar = Jar()
         jar.set(["sid": "one"])
@@ -279,6 +293,7 @@ import WebKit
 
     /// 2026-11-15: a page takes only its own site's Safari cookies (copying all 3,500 took over
     /// 100 seconds, so every new page timed out), and a page opens fast however many Safari holds.
+    // Validates: FR-441
     @Test func aPageTakesOnlyItsSitesCookiesAndOpensFast() async throws {
         var all = (0..<3500).map {
             SafariCookies.Cookie(
@@ -308,6 +323,7 @@ import WebKit
 
     /// Claude's pages share one cookie store, as a browser's tabs do: a sign-in one page made is
     /// the other's too.
+    // Validates: FR-441
     @Test func claudesPagesShareTheirCookies() async throws {
         let pages = OwnPages(cookies: { [] })
         defer { pages.closeAll() }
@@ -317,11 +333,74 @@ import WebKit
         #expect(try await pageCookies(try pages.page(b)) { $0.contains("made=here") }.contains("made=here"))
     }
 
+    /// The copy of Safari's cookies is kept in memory only, and no value of it reaches Latchkey's
+    /// log, an answer to Claude, or a problem report: pages made afresh (as after Latchkey
+    /// restarts) hold none of it.
+    // Validates: FR-421
+    @Test func safarisCookiesStayInMemoryAndOutOfEveryAnswer() async throws {
+        final class Lines: @unchecked Sendable {
+            private let lock = NSLock()
+            private var lines: [String] = []
+            var all: String { lock.withLock { lines.joined(separator: "\n") } }
+            func add(_ l: String) { lock.withLock { lines.append(l) } }
+        }
+        let secret = "lk-cookie-value-7f3a"
+        let jar = Jar()
+        jar.set(["sid": secret])
+        let logged = Lines()
+        let pages = OwnPages(cookies: { jar.cookies }, isLocked: { true }, fileAge: { nil }, record: { logged.add($0) })
+        let name = try await pages.open(html: "<p>Hi</p>", base: base)
+        #expect(try await pageCookies(try pages.page(name)) { $0.contains(secret) }.contains(secret), "copied")
+        let look = try #require(
+            BrowserCapability.readTools(browser: SafariBrowser(scripts: FakeSafariTabs()), own: pages).first {
+                $0.tool.name == "browser_look"
+            })
+        let read = await look.handler(.object(["page": .string(name)]))
+        #expect(!read.isError, "\(read.plainText)")
+        let report = try await pages.page(name).describe(
+            name: name, macLocked: true, displayAsleep: false, step: .seconds(30))
+        #expect(!read.content.jsonText.contains(secret), "shown to Claude")
+        #expect(!logged.all.contains(secret), "logged: \(logged.all)")
+        #expect(!"\(report)".contains(secret), "in a problem report")
+        #expect("\(report)".contains("sid"), "the report names the cookie, never its value")
+        pages.closeAll()
+        let after = OwnPages(cookies: { [] }, isLocked: { false })
+        defer { after.closeAll() }
+        let fresh = try await after.open(html: "<p>Again</p>", base: base)
+        #expect(try await after.page(fresh).run("document.cookie") == "", "nothing of it was kept")
+    }
+
+    /// A web component's controls, inside its open shadow root, are listed in the page's order,
+    /// typed into and clicked like any other (Etsy's sign-in, 2026-11-22).
+    // Validates: FR-466
+    @Test func controlsInsideShadowRootsAreListedInOrderTypedAndClicked() async throws {
+        let b = LockedBrowser(cookies: { [] })
+        defer { b.discard() }
+        let html = """
+            <button>First</button><lk-search></lk-search><button>Last</button>
+            <script>
+            customElements.define('lk-search', class extends HTMLElement {
+              connectedCallback() {
+                var r = this.attachShadow({ mode: 'open' });
+                r.innerHTML = '<label>Find <input id="q"></label><button id="go">Search</button>';
+                r.getElementById('go').onclick = function () { document.title = 'found ' + r.getElementById('q').value; };
+              }
+            });
+            </script>
+            """
+        let page = try await b.open(html: html, base: base)
+        let labels = page.elements.map(\.label)
+        #expect(labels == ["First", "Find", "Search", "Last"], "\(page.elements)")
+        let field = try #require(page.elements.first { $0.label == "Find" })
+        let go = try #require(page.elements.first { $0.label == "Search" })
+        _ = try await b.type(field.ref, text: "lamps", submit: false)
+        _ = try await b.click(go.ref)
+        #expect(try await b.run("document.title") == "found lamps")
+    }
+
+    // Validates: FR-442
     @Test func signingInAgainNeedsAPage() async throws {
         let b = LockedBrowser(cookies: { [] })
         await #expect(throws: SafariBrowser.Failure.self) { _ = try await b.signInAgain() }
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-420, FR-441, FR-442, FR-467

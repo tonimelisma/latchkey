@@ -19,6 +19,7 @@ import Testing
 
     /// Only a server can set an HttpOnly cookie, and sign-ins keep their tokens in those or in
     /// cookies named for a token; page scripts' own cookies (analytics) are neither.
+    // Validates: FR-453
     @Test func signInCookiesAreHttpOnlyOrNamedForAToken() {
         #expect(CookieWatch.isSignIn(name: "refreshToken", httpOnly: true))
         #expect(CookieWatch.isSignIn(name: "SESSION", httpOnly: true))
@@ -28,6 +29,7 @@ import Testing
         #expect(!CookieWatch.isSignIn(name: "_px3", httpOnly: false))
     }
 
+    // Validates: FR-421, FR-453
     @Test func theCopyLineNamesTheSignInCookiesAndTheFilesAgeNeverAValue() throws {
         let set = [
             Self.cookie("refreshToken", "SECRET-R", httpOnly: true), Self.cookie("idToken", "SECRET-I"),
@@ -46,6 +48,7 @@ import Testing
 
     /// A site replacing, removing, or adding a sign-in cookie is one line per site; a cookie it
     /// leaves alone and a page script's own cookie are not told.
+    // Validates: FR-454
     @Test func changesAreToldPerSiteByNameOnly() {
         var watch = CookieWatch.Seen()
         watch.note(
@@ -76,6 +79,7 @@ import Testing
     }
 
     /// In a real WebKit page: Safari's token is copied (told), then the page replaces it (told).
+    // Validates: FR-454
     @Test func aPageReplacingSafarisTokenIsLogged() async throws {
         let jar = LockedBrowserTests.Jar()
         jar.cookies = [
@@ -110,6 +114,3 @@ import Testing
         func add(_ s: String) { lock.withLock { held.append(s) } }
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-453, FR-454

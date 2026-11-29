@@ -87,6 +87,7 @@ import Testing
         #expect(list.content.jsonText.contains(id))
     }
 
+    // Validates: FR-401, FR-402
     @MainActor @Test func browserReadOpensAndActClicks() async throws {
         let b = SafariBrowser(scripts: FakeSafariTabs())
         let pages = OwnPages(cookies: { [] })

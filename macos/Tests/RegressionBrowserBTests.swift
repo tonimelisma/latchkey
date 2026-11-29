@@ -47,6 +47,7 @@ import Testing
     /// open"): a page whose Safari tab is gone couldn't be closed and stayed listed for ever. Now
     /// closing it says so, and the page is forgotten. (Closing Claude's tabs at quit:
     /// BrowserOwnerTabTests.claudesSafariTabsCloseAtQuit.)
+    // Validates: FR-460
     @Test func aPageWhoseSafariTabIsGoneIsForgottenWhenClosed() async throws {
         let fake = FakeSafariTabs()
         let own = OwnPages(
@@ -71,6 +72,7 @@ import Testing
     /// tab of Claude's that Latchkey lost (a script sent it to another site; here its tab was
     /// closed) answered "That page isn't open", yet the tab list kept naming it Claude's page with
     /// its old address. A call that loses the tab now forgets the page.
+    // Validates: FR-460
     @Test func aSafariPageWhoseTabWasLostLeavesTheList() async throws {
         let fake = FakeSafariTabs()
         let own = OwnPages(

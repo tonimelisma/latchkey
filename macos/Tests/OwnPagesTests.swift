@@ -24,6 +24,7 @@ import Testing
     }
 
     /// Target's case: the confirm comes after Claude's action returned.
+    // Validates: FR-448, SC-405
     @Test func aLateConfirmWaitsForClaudeAndOKAnswersIt() async throws {
         let b = browser()
         defer { b.discard() }
@@ -46,6 +47,7 @@ import Testing
     }
 
     /// A confirm inside Claude's script stops the script: the call answers with the dialog at once.
+    // Validates: FR-448
     @Test func aConfirmDuringClaudesScriptIsToldAtOnceAndCancelAnswersIt() async throws {
         let b = browser()
         defer { b.discard() }
@@ -62,6 +64,7 @@ import Testing
         #expect(after.title == "asked:false")
     }
 
+    // Validates: FR-448
     @Test func aPromptGetsClaudesText() async throws {
         let b = browser()
         defer { b.discard() }
@@ -73,6 +76,7 @@ import Testing
     }
 
     /// FR-450: an OK given with the action also answers a dialog that comes a moment later.
+    // Validates: FR-450
     @Test func anOKGivenInAdvanceHoldsForAMomentAfterTheAction() async throws {
         let b = browser(preset: .milliseconds(800))
         defer { b.discard() }
@@ -96,6 +100,7 @@ import Testing
     }
 
     /// FR-449: no answer within the limit gets Cancel, and Claude is told.
+    // Validates: FR-449
     @Test func anUnansweredDialogGetsCancelAfterTheLimit() async throws {
         let b = browser(hold: .milliseconds(300))
         defer { b.discard() }
@@ -111,6 +116,7 @@ import Testing
     }
 
     /// FR-449: opening another page first answers the held dialog Cancel, and says so.
+    // Validates: FR-449
     @Test func openingAnotherPageCancelsAHeldDialog() async throws {
         let b = browser()
         defer { b.discard() }
@@ -126,6 +132,7 @@ import Testing
     /// FR-452 (live check 2026-11-15: a PDF's address timed out): a page that is a file isn't
     /// waited for; Claude is told to save it, and no script runs in the empty view. Served from
     /// this Mac (127.0.0.1), as a web server would.
+    // Validates: FR-452
     @Test func aFileIsntWaitedFor() async throws {
         let server = try await OneFileServer.start(type: "application/pdf", body: Data("%PDF-1.4\n%%EOF\n".utf8))
         defer { server.stop() }
@@ -148,6 +155,7 @@ import Testing
         #expect(b.fileNoteIfAny == nil)
     }
 
+    // Validates: FR-448
     @Test func answeringWithNoDialogSaysSo() async throws {
         let b = browser()
         defer { b.discard() }
@@ -163,6 +171,7 @@ import Testing
 
     func pages(limit: Int = 10) -> OwnPages { OwnPages(cookies: { [] }, limit: limit, isLocked: { false }) }
 
+    // Validates: FR-445, SC-405
     @Test func eachPageOpenedWithoutANameIsANewOne() async throws {
         let p = pages()
         defer { p.closeAll() }
@@ -174,6 +183,7 @@ import Testing
         #expect(try await p.page(menu).read(offset: 0).title == "Menu")
     }
 
+    // Validates: FR-445
     @Test func aCallNamingNoPageUsesTheOnlyOneAndRefusesWithSeveral() async throws {
         let p = pages()
         defer { p.closeAll() }
@@ -191,6 +201,7 @@ import Testing
         #expect(throws: OwnPages.Problem.self) { _ = try p.page("pzzzz") }
     }
 
+    // Validates: FR-446
     @Test func atMostTenPagesAndClosingMakesRoom() async throws {
         let p = pages(limit: 2)
         defer { p.closeAll() }
@@ -206,6 +217,7 @@ import Testing
 
     /// FR-446a (decided 2026-11-23: "Close the oldest idle"): with the limit reached, the page
     /// unused longest gives way once no one has used it for 5 minutes; a page in use never does.
+    // Validates: FR-446a
     @Test func theOldestIdlePageGivesWayWhenAllAreOpen() async throws {
         let p = pages(limit: 2)
         defer { p.closeAll() }
@@ -219,6 +231,7 @@ import Testing
         #expect(throws: OwnPages.Problem.self) { _ = try p.page(a) }
     }
 
+    // Validates: FR-446
     @Test func pagesUnusedForHalfAnHourClose() async throws {
         let p = pages()
         defer { p.closeAll() }
@@ -249,6 +262,7 @@ import Testing
     /// A url without page opens a new page, never the only page open when that is a Safari tab
     /// of Claude's: it may be another chat's (2026-11-22: a the parent portal sync's url loaded into another
     /// chat's claude.ai page, and that chat's next click landed on the parent portal).
+    // Validates: FR-445, FR-468
     @Test func aURLWithoutPageNeverLoadsIntoAnotherChatsSafariPage() async throws {
         let fake = FakeSafariTabs()
         let p = OwnPages(cookies: { [] }, isLocked: { false })
@@ -265,7 +279,7 @@ import Testing
     }
 
     /// FR-471: with url and screenshot, the new page's picture comes back (2026-11-22).
-    // Validates: FR-509
+    // Validates: FR-471, FR-509
     @Test func aURLWithScreenshotGivesThePicture() async {
         let fake = FakeSafariTabs()
         let p = OwnPages(cookies: { [] }, isLocked: { false })
@@ -277,6 +291,7 @@ import Testing
         #expect(p.list().count == 1, "one page opened")
     }
 
+    // Validates: FR-443, FR-444, FR-445, FR-451
     @Test func openingTwiceGivesTwoNamedPagesAndNoSafariTab() async {
         let fake = FakeSafariTabs()
         let p = OwnPages(cookies: { [] }, isLocked: { false })
@@ -300,6 +315,7 @@ import Testing
     }
 
     /// FR-447: picking the Owner's tab in one call doesn't send the next call there.
+    // Validates: FR-447
     @Test func aTabIsUsedOnlyByTheCallThatNamesIt() async {
         let fake = FakeSafariTabs()
         let p = OwnPages(cookies: { [] }, isLocked: { false })
@@ -319,6 +335,7 @@ import Testing
     }
 
     /// FR-448: the page's dialog is told to Claude, which answers it with browser_act.
+    // Validates: FR-448, SC-405
     @Test func claudeAnswersTheDialogWithBrowserAct() async {
         let fake = FakeSafariTabs()
         let p = OwnPages(cookies: { [] }, isLocked: { false })
@@ -418,7 +435,3 @@ final class OneFileServer: @unchecked Sendable {
 
     func stop() { listener.cancel() }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-443, FR-445, FR-446, FR-446a, FR-447, FR-448, FR-449, FR-450, FR-451, FR-452
-// Validates: FR-471
