@@ -35,6 +35,7 @@ import Testing
 
     /// 2026-11-20: a window's close, minimize and zoom buttons were listed with empty names, so
     /// the close button had to be guessed. Their kind names them.
+    // Validates: FR-516
     @Test func windowButtonsWithoutATitleAreNamedByTheirKind() {
         for sub in ["AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton"] {
             let name = AppWindowReader.label(
@@ -59,6 +60,7 @@ import Testing
 
     /// 2026-11-20/22: press couldn't select a SwiftUI sidebar row (Otos). A press on a row, a
     /// cell, or text in one selects the row; a button or checkbox in a row is pressed instead.
+    // Validates: FR-515
     @Test func aPressOnARowItsCellOrItsTextSelectsTheRow() {
         for role in ["AXRow", "AXCell", "AXStaticText"] { #expect(AppWindowReader.selectsRow(role: role), "\(role)") }
         for role in ["AXButton", "AXCheckBox", "AXTextField", "AXPopUpButton", "AXLink"] {

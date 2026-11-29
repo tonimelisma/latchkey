@@ -104,6 +104,7 @@ import Testing
         el("e6", "AXStaticText", "", value: "Payment"),
     ]
 
+    // Validates: FR-511
     @Test func typingWhereTheFocusWontGoTypesNothing() async {
         let form = Form(Self.page)
         form.focusOn = "e2"
@@ -120,6 +121,7 @@ import Testing
     }
 
     /// Live check 2026-11-03: an app behind others names no focused element; the flags say.
+    // Validates: FR-511
     @Test func whereTheFocusIsComesFromTheFlagsWhenTheAppSaysNothing() async {
         let form = Form(Self.page)
         form.focusOn = "e1"
@@ -159,6 +161,7 @@ import Testing
         #expect(!again.isError && looks.value == 3 && woken.value == 1)
     }
 
+    // Validates: FR-511
     @Test func typingSaysTheValueNow() async {
         let form = Form(Self.page)
         let (e, _) = env(form, pid: 9102)
@@ -168,6 +171,7 @@ import Testing
         #expect(r.plainText.contains("e1's value now: \"Oakland\""), "\(r.plainText)")
     }
 
+    // Validates: FR-511
     @Test func typingWithoutARefSaysWhereTheKeysWent() async {
         let form = Form(Self.page)
         form.focusOn = "e1"
@@ -177,6 +181,7 @@ import Testing
         #expect(r.plainText.contains("where the keyboard focus is: AXTextField \"e1\""), "\(r.plainText)")
     }
 
+    // Validates: FR-514
     @Test func whatElseChangedIsTold() async {
         let form = Form(Self.page)
         form.onPress["e3"] = { f in
@@ -192,6 +197,7 @@ import Testing
         #expect(!r.plainText.contains("e3 AXComboBox \"State\": "), "the pressed one is not 'also'")
     }
 
+    // Validates: FR-513
     @Test func aNativeDropdownIsChosenByTypingItsName() async {
         let form = Form(Self.page)
         form.onType = { f, s in
@@ -211,6 +217,7 @@ import Testing
         #expect(wrong.isError && wrong.plainText.contains("no choice called \"Norway\""), "\(wrong.plainText)")
     }
 
+    // Validates: FR-513
     @Test func aWebDropdownIsPressedOpenAndItsOptionPressed() async {
         let form = Form(Self.page)
         form.onPress["e3"] = { f in
@@ -230,6 +237,7 @@ import Testing
         #expect(poster.typed.isEmpty)
     }
 
+    // Validates: FR-513
     @Test func aDropdownThatListsWhatIsTypedGetsTheNameTyped() async {
         let form = Form(Self.page)
         form.onType = { f, s in
@@ -248,6 +256,7 @@ import Testing
         #expect(form.pressed == ["e3", "e8"])
     }
 
+    // Validates: FR-513
     @Test func aDropdownWithoutTheOptionSaysSo() async {
         let form = Form(Self.page)
         let (e, _) = env(form, pid: 9108)
@@ -264,6 +273,7 @@ import Testing
         #expect(r.isError && r.plainText.contains("choose needs app"))
     }
 
+    // Validates: FR-512
     @Test func aLongWindowIsListedInPartsFromOneLook() async {
         var items: [AppElement] = []
         for i in 1...650 { items.append(Self.el("e\(i)", "AXTextField", "Field \(i)", value: "")) }
@@ -287,6 +297,7 @@ import Testing
 @Suite struct AppListingTests {
     typealias T = ComputerFormTests
 
+    // Validates: FR-512
     @Test func repeatedLabelTextIsLeftOut() {
         let l = AppListing(items: [
             T.el("e1", "AXStaticText", "", value: "First Name "),
@@ -301,6 +312,7 @@ import Testing
         #expect(l.page().shown.map(\.ref) == ["e3", "e4", "e6", "e8"])
     }
 
+    // Validates: FR-512
     @Test func withinListsOnlyWhatIsInside() {
         let l = AppListing(items: [
             T.el("e1", "AXGroup", "Payment"),
@@ -314,6 +326,7 @@ import Testing
         #expect(l.page(match: "submit").shown.map(\.ref) == ["e5"])
     }
 
+    // Validates: FR-512
     @Test func aCutWalkIsSaid() async {
         let form = ComputerFormTests.Form([T.el("e1", "AXButton", "A")])
         var (e, _) = ComputerFormTests().env(form, pid: 9111)
@@ -322,6 +335,3 @@ import Testing
         #expect(r.plainText.contains("has more than Latchkey reads in one look"), "\(r.plainText)")
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-511, FR-514

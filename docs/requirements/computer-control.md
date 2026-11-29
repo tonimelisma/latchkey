@@ -36,24 +36,24 @@ Claude can use them the way the Owner would.
 
 - **FR-501** While Computer control is Read only or Read & write, Claude shall be able to take
   a screenshot of any display, read the front window's buttons, fields, and text, and list the
-  open apps. unverified: no test cites it yet (migrated from spec 006 without one; #75)
+  open apps. [verified]
 - **FR-502** While Read & write, Claude shall be able to move the pointer, click (left, right,
-  double), drag, scroll, type text, press keys and shortcuts, and open apps. unverified: no test cites it yet (migrated from spec 006 without one; #75)
-- **FR-503** Coordinates shall refer to the pixels of the screenshot Claude saw. unverified: no test cites it yet (migrated from spec 006 without one; #75)
+  double), drag, scroll, type text, press keys and shortcuts, and open apps. [verified]
+- **FR-503** Coordinates shall refer to the pixels of the screenshot Claude saw. [verified]
 - **FR-504** When the screen is locked, the display is asleep, or there is no display, the
   tools shall answer with the reason instead of acting. A sleeping display is not woken (decided
-  2026-11-02: Latchkey never gets around the Mac's idle lock, lid open or closed). unverified: no test cites it yet (migrated from spec 006 without one; #75)
+  2026-11-02: Latchkey never gets around the Mac's idle lock, lid open or closed). [verified]
 - **FR-505** Latchkey shall never type the Owner's password or unlock the Mac. [verified]
 - **FR-506** When Screen Recording or Accessibility permission is missing, the setup window
-  shall show the step and the tools shall explain what to turn on. unverified: no test cites it yet (migrated from spec 006 without one; #75)
+  shall show the step and the tools shall explain what to turn on. [verified]
 - **FR-507** The first action after five minutes without one shall show a notification that
-  Claude is using the screen; every action appears in the menu's activity. unverified: no test cites it yet (migrated from spec 006 without one; #75)
+  Claude is using the screen; every action appears in the menu's activity. [verified]
 - **FR-508** Computer control shall have the levels Off, Read only, Read & write, and start at
-  Read & write (decided 2026-10-22). unverified: no test cites it yet (migrated from spec 006 without one; #75)
+  Read & write (decided 2026-10-22). [verified]
 - **FR-509** While Browser is on, Claude shall be able to take a screenshot of its Safari window
   (spec 005), under the same screen conditions. (2026-11-05: "under the same screen
   conditions" is withdrawn: when the screen can't be captured, Latchkey draws the page itself,
-  spec 005 FR-439.) unverified: no test cites it yet (migrated from spec 006 without one; #75)
+  spec 005 FR-439.) [verified]
 - **FR-510** Claude shall be able to name one app and, without bringing it forward or moving the
   pointer, see a picture of just its front window (also while other windows cover it), list its
   buttons, fields, and text with references, press one, type into it, and press keys in it;
@@ -70,25 +70,25 @@ Claude can use them the way the Owner would.
   has a word, all from the same look so references stay the same; and it shall say when the
   window has more than one look reads. The front window's list shall say when it stops (bug
   report 2026-11-03: a form's Submit button was past a silent cut at 300; decided 2026-11-03:
-  "Continue, narrow, dedupe"). unverified: no test cites it yet (migrated from spec 006 without one; #75)
+  "Continue, narrow, dedupe"). [verified]
 - **FR-513** Claude shall be able to choose an option in a named app's dropdown by the option's
   name, in the background, without a menu opening over the Owner's screen; the answer shall say
   the dropdown's value afterwards, or that no such option showed (decided 2026-11-03: "Yes, a
-  choose action"). unverified: no test cites it yet (migrated from spec 006 without one; #75)
+  choose action"). [verified]
 - **FR-514** After pressing, typing, or choosing in a named app, the answer shall name every other
   field, checkbox, or dropdown from the last look whose value changed (bug report 2026-11-03: a
   press on one dropdown seemed to check two checkboxes elsewhere). [verified]
 - **FR-515** Pressing a row of a list, outline, or sidebar in a named app, or a cell or text in
   one, shall select that row through Accessibility, with no pointer moved and no window brought
-  forward (decided 2026-11-23, "press selects the row": SwiftUI sidebar rows in Otos took no press). unverified: no test cites it yet (migrated from spec 006 without one; #75)
+  forward (decided 2026-11-23, "press selects the row": SwiftUI sidebar rows in Otos took no press). [verified]
 - **FR-516** A window's close, minimize, zoom, and full-screen buttons shall be listed by their
-  kind ("close button") when they have no title (2026-11-20: the close button had to be guessed). unverified: no test cites it yet (migrated from spec 006 without one; #75)
+  kind ("close button") when they have no title (2026-11-20: the close button had to be guessed). [verified]
 
 ## Success criteria
 
-- **SC-501** With the Mac unlocked, Claude describes what's on screen from a phone. unverified: no test cites it yet (migrated from spec 006 without one; #75)
+- **SC-501** With the Mac unlocked, Claude describes what's on screen from a phone. unverified: live-only success criterion: needs Claude on a phone reaching the unlocked Mac through the relay; the parts are tested (FR-501) and the sandbox Mac's `computer` check runs them on a real screen
 - **SC-502** With the Mac locked, every screen tool answers with "the Mac is locked" within 2 s. [verified]
-- **SC-503** With Computer control Read only, no tool that clicks or types appears (test suite). unverified: no test cites it yet (migrated from spec 006 without one; #75)
+- **SC-503** With Computer control Read only, no tool that clicks or types appears (test suite). [verified]
 
 ## Edge cases
 

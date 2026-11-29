@@ -79,6 +79,7 @@ import Testing
 
     /// Every approval is listed and every one not allowed is missing, whatever the levels: all are
     /// asked for at first run, so none is asked during use (FR-606, FR-623, decided 2026-10-31).
+    // Validates: FR-506
     @Test func approvalsList() {
         var facts = ApprovalFacts(
             helper: false, fullDiskAccess: false, notes: .notAsked, messages: .denied, safari: .notAsked,

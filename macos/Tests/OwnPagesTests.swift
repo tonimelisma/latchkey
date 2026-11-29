@@ -265,6 +265,7 @@ import Testing
     }
 
     /// FR-471: with url and screenshot, the new page's picture comes back (2026-11-22).
+    // Validates: FR-509
     @Test func aURLWithScreenshotGivesThePicture() async {
         let fake = FakeSafariTabs()
         let p = OwnPages(cookies: { [] }, isLocked: { false })

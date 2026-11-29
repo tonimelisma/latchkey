@@ -43,6 +43,7 @@ final class FakePoster: InputPoster, @unchecked Sendable {
         #expect(ScreenGeometry.imageSize(small) == (800, 600), "never enlarged")
     }
 
+    // Validates: FR-503
     @Test func mapsImagePixelsToScreenPoints() throws {
         let p = ScreenGeometry.point(x: 784, y: 509, on: Displays.main)
         #expect(abs(p.x - 756) < 1 && abs(p.y - 491) < 1)
@@ -67,6 +68,7 @@ final class FakePoster: InputPoster, @unchecked Sendable {
 }
 
 @Suite struct ScreenCheckTests {
+    // Validates: FR-504
     @Test func explainsEachReason() async {
         let s = FakeScreen()
         #expect(await ScreenCheck.problem(s) == nil)
@@ -80,6 +82,7 @@ final class FakePoster: InputPoster, @unchecked Sendable {
     }
 
     /// decided 2026-11-02: a sleeping display isn't woken, so the Mac's idle lock comes as usual.
+    // Validates: FR-504
     @Test func aSleepingDisplayIsLeftAsleep() async {
         let s = FakeScreen()
         s.asleep = true
@@ -91,6 +94,7 @@ final class FakePoster: InputPoster, @unchecked Sendable {
 
     /// A sleeping display isn't in the active list but is still connected: that is "asleep", not
     /// "the lid is closed" (live check 2026-11-07, lid open, Mac locked).
+    // Validates: FR-504
     @Test func aSleepingDisplayOutOfTheActiveListIsAsleepNotLidClosed() async {
         let s = FakeScreen()
         s.list = []
@@ -106,6 +110,7 @@ final class FakePoster: InputPoster, @unchecked Sendable {
         ComputerActions(poster: poster, displays: [Displays.main, Displays.side])
     }
 
+    // Validates: FR-502, FR-503
     @Test func doubleClicksWhereClaudeLooked() throws {
         let poster = FakePoster()
         try actions(poster).click(x: 784, y: 509, button: .left, count: 2, display: 1)
@@ -116,12 +121,14 @@ final class FakePoster: InputPoster, @unchecked Sendable {
             ])
     }
 
+    // Validates: FR-502, FR-503
     @Test func rightClicksOnTheSecondDisplay() throws {
         let poster = FakePoster()
         try actions(poster).click(x: 0, y: 0, button: .right, count: 1, display: 2)
         #expect(poster.events.contains(.down(.right, CGPoint(x: 1512, y: -200), 1)))
     }
 
+    // Validates: FR-502
     @Test func dragsInSteps() throws {
         let poster = FakePoster()
         try actions(poster).drag(from: (100, 100), to: (200, 300), display: 1)
@@ -130,6 +137,7 @@ final class FakePoster: InputPoster, @unchecked Sendable {
         #expect(poster.events.last == .up(.left, ScreenGeometry.point(x: 200, y: 300, on: Displays.main), 1))
     }
 
+    // Validates: FR-502
     @Test func scrollsAndTypes() throws {
         let poster = FakePoster()
         let a = actions(poster)
@@ -185,6 +193,7 @@ final class FakePoster: InputPoster, @unchecked Sendable {
         #expect(t["computer_click"]?.tool.annotations?.destructiveHint == true)
     }
 
+    // Validates: FR-501
     @Test func screenshotSaysItsSize() async {
         let r = await tools(env(FakeScreen(), FakePoster()))["computer_screenshot"]!.handler(.object([:]))
         #expect(!r.isError)
@@ -192,6 +201,7 @@ final class FakePoster: InputPoster, @unchecked Sendable {
         #expect(r.content.jsonText.contains("image"))
     }
 
+    // Validates: FR-502, FR-507
     @Test func actionsAnswerWithAFreshLook() async {
         let poster = FakePoster()
         let r = await tools(env(FakeScreen(), poster))["computer_click"]!.handler(
@@ -202,6 +212,7 @@ final class FakePoster: InputPoster, @unchecked Sendable {
         #expect(r.activity?.contains("Clicked") == true)
     }
 
+    // Validates: FR-504, FR-505, SC-502
     @Test func lockedMacIsExplainedAndUntouched() async {
         let screen = FakeScreen()
         screen.locked = true
@@ -215,14 +226,100 @@ final class FakePoster: InputPoster, @unchecked Sendable {
         #expect(Date().timeIntervalSince(start) < 2, "SC-502")
     }
 
+    // Validates: FR-506
     @Test func missingPermissionIsExplained() async {
         var e = env(FakeScreen(), FakePoster())
         e.permissions = { (false, true) }
         let r = await tools(e)["computer_screenshot"]!.handler(.object([:]))
         #expect(r.isError)
         #expect(r.content.jsonText.contains("Screen & System Audio Recording"))
+        e.permissions = { (true, false) }
+        let click = await tools(e)["computer_click"]!.handler(.object(["x": .number(5), "y": .number(5)]))
+        #expect(click.isError)
+        #expect(click.content.jsonText.contains("Privacy & Security → Accessibility"), "\(click.content.jsonText)")
     }
 
+    /// A screenshot of either display, the apps open and which is in front, and the front window's
+    /// list saying where it stops.
+    // Validates: FR-501, FR-512
+    @Test func looksAtEitherDisplayTheAppsAndTheFrontWindow() async {
+        var e = env(FakeScreen(), FakePoster())
+        let side = await tools(e)["computer_screenshot"]!.handler(.object(["display": .number(2)]))
+        #expect(!side.isError && side.content.jsonText.contains("1568×882"), "\(side.content.jsonText)")
+        let apps = await tools(e)["computer_apps"]!.handler(.object([:]))
+        #expect(apps.content.jsonText.contains("Notes (in front)") && apps.content.jsonText.contains("- Safari"))
+        e.ui = {
+            (0..<FrontWindow.maxElements).map {
+                UIElementInfo(
+                    role: "AXButton", label: "B\($0)", value: nil, frame: CGRect(x: 10, y: 10, width: 5, height: 5))
+            }
+        }
+        let ui = await tools(e)["computer_ui"]!.handler(.object([:]))
+        #expect(ui.content.jsonText.contains("The list stops at \(FrontWindow.maxElements) elements"))
+    }
+
+    /// The pointer moves where Claude looked, and an app opens by its name.
+    // Validates: FR-502
+    @Test func movesThePointerAndOpensAnApp() async {
+        final class Opened: @unchecked Sendable {
+            private let lock = NSLock()
+            private var names: [String] = []
+            var all: [String] { lock.withLock { names } }
+            func add(_ n: String) { lock.withLock { names.append(n) } }
+        }
+        let opened = Opened()
+        let poster = FakePoster()
+        var e = env(FakeScreen(), poster)
+        e.openApp = { opened.add($0) }
+        let moved = await tools(e)["computer_move"]!.handler(.object(["x": .number(784), "y": .number(509)]))
+        #expect(!moved.isError, "\(moved.content.jsonText)")
+        #expect(poster.events == [.move(ScreenGeometry.point(x: 784, y: 509, on: Displays.main))])
+        let app = await tools(e)["computer_open_app"]!.handler(.object(["name": .string("Calendar")]))
+        #expect(!app.isError, "\(app.content.jsonText)")
+        #expect(opened.all == ["Calendar"])
+    }
+
+    /// The first action after five minutes without one also notifies the owner; the ones close
+    /// after it don't.
+    // Validates: FR-507
+    @Test func theFirstActionAfterFiveQuietMinutesNotifies() {
+        final class Told: @unchecked Sendable {
+            private let lock = NSLock()
+            private var n = 0
+            var count: Int { lock.withLock { n } }
+            func add() { lock.withLock { n += 1 } }
+        }
+        let told = Told()
+        var e = env(FakeScreen(), FakePoster())
+        e.notify = { _ in told.add() }
+        let clock = ComputerCapability.IdleClock()
+        let start = Date()
+        #expect(ComputerCapability.activity(e, "Clicked", clock: clock, now: start) == "Clicked")
+        #expect(told.count == 1, "the first action")
+        _ = ComputerCapability.activity(e, "Clicked", clock: clock, now: start.addingTimeInterval(60))
+        _ = ComputerCapability.activity(e, "Typed", clock: clock, now: start.addingTimeInterval(299))
+        #expect(told.count == 1, "actions close together don't")
+        _ = ComputerCapability.activity(e, "Clicked", clock: clock, now: start.addingTimeInterval(299 + 301))
+        #expect(told.count == 2, "after five quiet minutes")
+    }
+
+    /// The levels Off, Read only and Read & write; Read only lists no tool that clicks or types,
+    /// and the capability starts at Read & write.
+    // Validates: FR-508, SC-503
+    @MainActor @Test func readOnlyListsNoToolThatClicksOrTypes() {
+        func tools(_ level: AccessLevel) -> [String] {
+            var levels = CapabilityRegistry.defaultLevels
+            levels[CapabilityRegistry.computer] = level
+            return CapabilityRegistry(capabilities: AppModel.makeCapabilities(), levels: levels).tools.map(\.name)
+                .filter { $0.hasPrefix("computer_") }
+        }
+        #expect(tools(.off).isEmpty)
+        #expect(tools(.readOnly) == ["computer_look"])
+        #expect(Set(tools(.readWrite)) == ["computer_look", "computer_act"])
+        #expect(CapabilityRegistry.defaultLevels[CapabilityRegistry.computer] == .readWrite)
+    }
+
+    // Validates: FR-501
     @Test func readsTheFrontWindow() async {
         let r = await tools(env(FakeScreen(), FakePoster()))["computer_ui"]!.handler(.object([:]))
         #expect(r.content.jsonText.contains("AXButton") && r.content.jsonText.contains("OK"))
@@ -254,6 +351,3 @@ final class FakePoster: InputPoster, @unchecked Sendable {
         }
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-505, SC-502

@@ -266,19 +266,23 @@ enum ComputerCapability {
     /// FR-507: the first action after 5 minutes idle also notifies.
     private static let idle = IdleClock()
 
-    static func activity(_ env: ComputerEnvironment, _ done: String) -> String {
-        if idle.touch() > 300 { env.notify("Claude is using your screen") }
+    /// `clock` and `now`: tests give their own, as the shared clock counts every action in the
+    /// process.
+    static func activity(
+        _ env: ComputerEnvironment, _ done: String, clock: IdleClock = idle, now: Date = Date()
+    ) -> String {
+        if clock.touch(now: now) > 300 { env.notify("Claude is using your screen") }
         return done
     }
 
-    private final class IdleClock: @unchecked Sendable {
+    final class IdleClock: @unchecked Sendable {
         private let lock = NSLock()
         private var last: Date?
         /// Seconds since the previous action (infinity for the first), and records this one.
-        func touch() -> TimeInterval {
+        func touch(now: Date = Date()) -> TimeInterval {
             lock.withLock {
-                let gap = last.map { Date().timeIntervalSince($0) } ?? .infinity
-                last = Date()
+                let gap = last.map { now.timeIntervalSince($0) } ?? .infinity
+                last = now
                 return gap
             }
         }

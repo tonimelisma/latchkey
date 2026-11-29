@@ -211,6 +211,7 @@ import Testing
 
     /// FR-427 with FR-423: whether a picture needs the tab brought forward is asked without
     /// changing anything, and the tab in front comes back after the shot.
+    // Validates: FR-509
     @Test func picturesOfAnOwnersTab() async throws {
         let fake = FakeSafariTabs()
         let b = browser(fake)

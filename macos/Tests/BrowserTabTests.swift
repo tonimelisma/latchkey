@@ -489,6 +489,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
 
     /// FR-415, FR-427: a picture brings the tab forward for the shot, then the Owner's front tab
     /// back, also when the shot failed.
+    // Validates: FR-509
     @Test func aPictureShowsTheTabThenTheFrontTabAgain() async throws {
         let fake = FakeSafariTabs()
         let b = try await picked(fake)

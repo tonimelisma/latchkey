@@ -39,6 +39,7 @@ import Testing
         (ComputerCapability.readTools(env: e) + ComputerCapability.writeTools(env: e)).first { $0.tool.name == name }!
     }
 
+    // Validates: FR-510
     @Test func looksPressesAndTypesInOneAppOnly() async throws {
         let (e, pointer, appKeys, pressed) = setup()
         let ui = await tool(e, "computer_look").handler(.object(["show": .string("ui"), "app": .string("Calculator")]))
@@ -58,6 +59,7 @@ import Testing
         #expect(pointer.events.isEmpty, "nothing went to the real pointer or keyboard")
     }
 
+    // Validates: FR-510
     @Test func pointerActionsWithAnAppAreRefused() async {
         let (e, pointer, _, _) = setup()
         let r = await tool(e, "computer_act").handler(
@@ -72,6 +74,3 @@ import Testing
         #expect(pointer.events.isEmpty)
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-510
