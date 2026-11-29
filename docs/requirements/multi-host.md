@@ -119,6 +119,10 @@ and pairing a second Mac replaces the first (spec 001 FR-053).
   shell (found missing by the end-to-end check, 2026-11-01). [verified]
 - **FR-1029** A release's signature shall cover its version and processor type as well as its
   contents, so an older release can't be offered as a newer one (security review, 2026-10-31). [verified]
+- **FR-1060** Each Linux release's binaries shall carry a build provenance attestation signed by
+  `linux-release.yml` running on `refs/heads/main`, made before the release is published, and
+  the release workflow shall check after publishing that each published binary matches
+  `SHA256SUMS` and its attestation (repository standard, 2026-11-28). [verified]
 
 ### Linux server: Shell
 

@@ -141,4 +141,28 @@ for wf in mac-tag.yml linux-release.yml relay-image.yml; do
   esac
 done
 
+# Validates: FR-1060
+# Every Linux release carries a build provenance attestation for each binary, made by
+# linux-release.yml on main before the release is published, and the workflow checks the published
+# release against it: each binary's checksum and its attestation's signer workflow and branch.
+lr=$root/.github/workflows/linux-release.yml
+attest=$(grep -n 'uses: actions/attest-build-provenance@' "$lr" | head -1 | cut -d: -f1)
+publish=$(grep -n 'release.sh publish' "$lr" | head -1 | cut -d: -f1)
+if [ -n "$attest" ] && [ -n "$publish" ] && [ "$attest" -lt "$publish" ]; then
+  ok "linux-release.yml attests the binaries before it publishes them"
+else
+  bad "linux-release.yml must attest the binaries (actions/attest-build-provenance) before release.sh publish"
+fi
+if grep -q 'attestations: write' "$lr"; then ok "linux-release.yml may write attestations"; else bad "linux-release.yml's release job needs attestations: write"; fi
+verify=$(awk '/name: Verify the published release/ { on = 1 } on' "$lr")
+missing=""
+for want in 'sha256sum --check' 'gh attestation verify' '--signer-workflow' '.github/workflows/linux-release.yml' '--source-ref refs/heads/main' latchkey-linux-amd64 latchkey-linux-arm64; do
+  case $verify in *"$want"*) ;; *) missing="$missing '$want'" ;; esac
+done
+if [ -z "$missing" ]; then
+  ok "linux-release.yml verifies each published binary's checksum and attestation"
+else
+  bad "linux-release.yml's Verify the published release step lacks:$missing"
+fi
+
 [ "$fails" -eq 0 ] || { printf '%s failed\n' "$fails"; exit 1; }

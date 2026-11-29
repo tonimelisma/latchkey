@@ -166,7 +166,11 @@ signed, so an older program can't be relabelled as newer; security review, 2026-
 (read by the release workflow, or by `release.sh` with `az login` on the Mac), a copy in the maintainer's login
 keychain ("Latchkey server release signing key"); the public key in
 `linux/internal/update/key.go`. `linux/scripts/release.sh` publishes only a clean checkout at
-`origin/main`.
+`origin/main`. Each binary also has a GitHub build provenance attestation from
+`linux-release.yml` on `refs/heads/main` (FR-1060), made between `release.sh build` and
+`release.sh publish`; anyone can check a download with
+`gh attestation verify latchkey-linux-amd64 --repo tonimelisma/latchkey --signer-workflow tonimelisma/latchkey/.github/workflows/linux-release.yml --source-ref refs/heads/main`.
+The workflow runs that check on the published release, with `sha256sum --check SHA256SUMS`.
 
 Updates: 10 minutes after start and then daily (unless `auto_update` is false), the newest
 `server-v*` release that is newer than the running version and not in the skip list is

@@ -3,7 +3,9 @@
 # "linux-release" (a cloud session's proxy refuses tag pushes and release writes, so they happen
 # here). CI on main already ran the program's lint and tests on that commit. The release job tags the commit
 # linux-<x.y.z> (scripts/release-tag.sh), builds both architectures, signs them with
-# SERVER_SIGNING_KEY, and publishes them with SHA256SUMS and install.sh. The key lives in the release Azure
+# SERVER_SIGNING_KEY, attests each binary's build provenance (signed by this file on
+# refs/heads/main, FR-1060), publishes them with SHA256SUMS and install.sh, then downloads the
+# published binaries and checks their checksums and attestations. The key lives in the release Azure
 # Key Vault (secret latchkey-server-signing-key); the release job's first step fetches it with the
 # job's GitHub identity token (no stored credential; the Entra app it signs in as trusts only this
 # repository's environment "release").
@@ -72,7 +74,8 @@ jobs:
     environment: release
     permissions:
       contents: write # the tag and the release
-      id-token: write # the identity token Azure trusts, to read the signing key from Key Vault
+      id-token: write # the identity token Azure trusts (the signing key), and the attestations' signature
+      attestations: write # each binary's build provenance
     steps:
       - name: Fetch release secrets from Azure Key Vault
         env:
@@ -110,9 +113,42 @@ jobs:
         with:
           go-version-file: linux/go.mod
           cache-dependency-path: linux/go.sum
-      - name: Tag, build, sign, publish
+      - name: Tag, build, sign (release.sh build)
+        id: build
         env:
           SERVER_SIGNING_KEY: ${{ env.SERVER_SIGNING_KEY }}
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG_ON_MAIN: "1"
-        run: sh linux/scripts/release.sh
+        run: |
+          sh linux/scripts/release.sh build
+          # No build/TAG: a newer commit already has a number, nothing to publish.
+          if [ -f linux/build/TAG ]; then echo "tag=$(cat linux/build/TAG)" >>"$GITHUB_OUTPUT"; fi
+      # Before the release exists, so it never appears without its provenance.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: steps.build.outputs.tag != ''
+        with:
+          subject-path: |
+            linux/build/latchkey-linux-amd64
+            linux/build/latchkey-linux-arm64
+      - name: Publish (release.sh publish)
+        if: steps.build.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh linux/scripts/release.sh publish
+      # Validates: FR-1060 (on every release: checksums and each binary's attestation)
+      - name: Verify the published release
+        if: steps.build.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.build.outputs.tag }}
+          WORKFLOW: ${{ github.repository }}/.github/workflows/linux-release.yml
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/check" && cd "$RUNNER_TEMP/check"
+          gh release download "$TAG" --pattern latchkey-linux-amd64 --pattern latchkey-linux-arm64 --pattern SHA256SUMS
+          sha256sum --check SHA256SUMS
+          for bin in latchkey-linux-amd64 latchkey-linux-arm64; do
+            gh attestation verify "$bin" --repo "$GH_REPO" --signer-workflow "$WORKFLOW" --source-ref refs/heads/main
+          done
+          echo "Verified $TAG: checksums and provenance of both binaries" >>"$GITHUB_STEP_SUMMARY"
