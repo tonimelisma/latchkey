@@ -19,6 +19,7 @@ import Testing
         return url
     }
 
+    // Validates: FR-1301
     @Test func takesInAnExportAndDeletesIt() throws {
         let f = try Self.folder()
         let store = SignInStore(vault: MemoryVault())
@@ -29,6 +30,7 @@ import Testing
         #expect(store.load().logins.count == 3)
     }
 
+    // Validates: FR-1301, FR-1303
     @Test func aFileThatIsntAnExportIsDeletedAndKeepsTheOldCopies() throws {
         let f = try Self.folder()
         let store = SignInStore(vault: MemoryVault())
@@ -57,6 +59,7 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: other.path))
     }
 
+    // Validates: FR-1301
     @Test func theFolderIsPrivateAndLeftOutOfBackups() throws {
         let f = try Self.folder().appending(path: "Sign-in Import")
         try SignInImport.prepare(f)
@@ -78,12 +81,10 @@ import Testing
         #expect(profile.contains("Sign-in Import"))
     }
 
+    // Validates: FR-1301
     @Test func whatTheOwnerIsTold() {
         #expect(SignInImport.Outcome.imported(count: 3, codes: 1).told.contains("3 sign-ins"))
         #expect(SignInImport.Outcome.imported(count: 1, codes: 0).told.contains("1 sign-in "))
         #expect(SignInImport.Outcome.notAnExport.told.contains("Passwords"))
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1301, FR-1303

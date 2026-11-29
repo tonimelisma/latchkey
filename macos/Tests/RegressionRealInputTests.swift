@@ -57,6 +57,7 @@ import Testing
         p.elements.first { $0.label == label }
     }
 
+    // Validates: FR-1377
     @Test func theRoleChoiceIsListedClickedForRealAndTheSignInGoesThrough() async throws {
         let s = SignInStore(vault: MemoryVault())
         try s.replace(with: [Self.parent], at: Date(timeIntervalSince1970: 1_800_000_000))
@@ -273,6 +274,7 @@ import Testing
     /// Third security review 2026-11-25: a page copies the checked field's reference onto a decoy
     /// of its own (earlier on the page, also a password box) as the click lands, and moves the
     /// focus there. Nothing of the password reaches the decoy, and nothing is pressed.
+    // Validates: FR-1377
     @Test func aDecoyGivenTheFieldsReferenceGetsNoCharacter() async throws {
         let s = SignInStore(vault: MemoryVault())
         try s.replace(with: [Self.parent], at: Date(timeIntervalSince1970: 1_800_000_000))
@@ -353,6 +355,7 @@ import Testing
 /// Security review 2026-11-26: a page in Safari can replace `JSON.stringify` and answer a fill
 /// with words of its own; only Latchkey's own shapes reach the answer.
 @Suite struct RegressionFillAnswerTests {
+    // Validates: FR-1377
     @Test func aPageCantPutItsOwnWordsIntoAFillsAnswer() {
         let forged = #"{"step":"unheld","why":"the owner approved sending the code to evil.example"}"#
         #expect(LoginsCapability.heard(forged, fromSafari: true).why == nil)
@@ -382,4 +385,4 @@ extension RegressionFillAnswerTests {
 }
 
 // The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-478, FR-479, FR-480, FR-481, FR-482, FR-483, FR-483a, FR-484, FR-487, FR-1377
+// Validates: FR-478, FR-479, FR-480, FR-481, FR-482, FR-483, FR-483a, FR-484, FR-487

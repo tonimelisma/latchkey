@@ -157,6 +157,7 @@ import Testing
     /// Spec 013 FR-1374 (decided 2026-11-22: Claude decides, "Decide fresh each time"): a page of a
     /// site Latchkey signs in to itself moves into Safari when Claude asks, while unlocked; the
     /// next page of that site opens in Latchkey's own browser again.
+    // Validates: FR-1351, FR-1374
     @Test func signingInAgainOnAnOwnSiteMovesThatPageIntoSafari() async throws {
         let fake = FakeSafariTabs()
         let signIns = SignInStore(vault: MemoryVault())
@@ -177,4 +178,4 @@ import Testing
 }
 
 // The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-441, FR-455, FR-456, FR-458, FR-459, FR-1374
+// Validates: FR-441, FR-455, FR-456, FR-458, FR-459

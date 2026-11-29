@@ -73,13 +73,14 @@ import Testing
 
     func setup(
         _ logins: [SavedSignIn] = [ann], locked: Bool = false, finder: CodeFinder? = nil,
-        cleanup: PendingCleanup? = nil
+        cleanup: PendingCleanup? = nil, events: EventLog = .shared
     ) throws -> Setup {
         let s = SignInStore(vault: MemoryVault())
         try s.replace(with: logins, at: Date(timeIntervalSince1970: 1_800_000_000))
         let own = OwnPages(cookies: { [] }, isLocked: { locked }, record: { _ in })
         return Setup(
-            own: own, tool: LoginsCapability.fill(store: s, own: own, finder: finder, cleanup: cleanup), store: s)
+            own: own, tool: LoginsCapability.fill(store: s, own: own, finder: finder, cleanup: cleanup, events: events),
+            store: s)
     }
 
     /// A finder that reads `texts` and `mail` as given, and a cleanup that notes what it deleted.
@@ -113,6 +114,7 @@ import Testing
 
     // MARK: user name and password
 
+    // Validates: FR-1371
     @Test func typesTheUserNameThenThePasswordAndPressesTheButtonClaudeNamed() async throws {
         let s = try setup()
         defer { s.own.closeAll() }
@@ -130,8 +132,36 @@ import Testing
         #expect(pw.activity == "Typed the saved password for a.test (ann), then pressed e3")
     }
 
+    /// FR-1327: every fill is in the activity log with the site, the user name, what was typed
+    /// (and where a code came from), the button and the browser; never the secret.
+    // Validates: FR-1327
+    @Test func everyFillIsInTheActivityLogWithoutTheSecret() async throws {
+        final class Lines { var texts: [String] = [] }
+        let lines = Lines()
+        let events = EventLog()
+        events.attach { batch in lines.texts += batch.map(\.result) }
+        let s = try setup(events: events)
+        defer { s.own.closeAll() }
+        let p = try await s.own.open(html: Self.onePage(), base: Self.base)
+        _ = await call(s, p, ["field": .string("e1"), "fill": .string("user")])
+        _ = await call(s, p, ["field": .string("e2"), "fill": .string("password"), "press": .string("e3")])
+        let c = try await s.own.open(html: Self.codeField, base: Self.base)
+        _ = await call(
+            s, c, ["field": .string("e1"), "fill": .string("code"), "press": .string("e2"), "code": .string("320518")])
+        events.flush()
+        #expect(
+            lines.texts == [
+                "Sign-in on a.test in Latchkey's own browser: Typed the saved user name for a.test (ann)",
+                "Sign-in on a.test in Latchkey's own browser: Typed the saved password for a.test (ann), then pressed e3",
+                "Sign-in on a.test in Latchkey's own browser: Typed the code you passed for a.test (ann), then pressed e2",
+            ], "\(lines.texts)")
+        let all = lines.texts.joined(separator: "\n")
+        #expect(!all.contains(Self.ann.password) && !all.contains("320518"))
+    }
+
     /// FR-1311: the password never stays in the page for a script to read, also when the site keeps
     /// its form after the press.
+    // Validates: FR-1311
     @Test func thePasswordIsEmptiedAfterThePress() async throws {
         let s = try setup()
         defer { s.own.closeAll() }
@@ -141,6 +171,7 @@ import Testing
         #expect(try await run(s, p, "document.querySelector('[name=pw]').value") == "")
     }
 
+    // Validates: FR-1372
     @Test func aPasswordGoesOnlyIntoAPasswordFieldAndOnlyWithAButton() async throws {
         let s = try setup()
         defer { s.own.closeAll() }
@@ -158,6 +189,7 @@ import Testing
     }
 
     /// A page that changes what is typed (an input mask that keeps nothing): said so, nothing pressed.
+    // Validates: FR-1371, FR-1372
     @Test func aFieldThatDoesntHoldWhatWasTypedPressesNothing() async throws {
         let s = try setup()
         defer { s.own.closeAll() }
@@ -170,6 +202,7 @@ import Testing
         #expect(try await run(s, p, "String(window.seen || 0)") == "0")
     }
 
+    // Validates: FR-1320, FR-1321, FR-1325, FR-1375
     @Test func noSignInForTheSiteSeveralUserNamesAndHttpsOnly() async throws {
         let s = try setup([Self.ann, SavedSignIn(title: "A2", site: "a.test", user: "bob", password: "b", otp: nil)])
         defer { s.own.closeAll() }
@@ -194,6 +227,7 @@ import Testing
     }
 
     /// FR-1328: a page's own scripts can't make it another site.
+    // Validates: FR-1328
     @Test func aPageCantClaimAnotherSitesAddress() async throws {
         let s = try setup()
         defer { s.own.closeAll() }
@@ -206,6 +240,7 @@ import Testing
 
     // MARK: codes (decided 2026-11-22: "The agent reads the messages, archives them etc")
 
+    // Validates: FR-1372, FR-1375
     @Test func aCodeClaudeReadGoesAcrossTheBoxesAndClaudeIsToldToCleanUp() async throws {
         let s = try setup()
         defer { s.own.closeAll() }
@@ -221,6 +256,7 @@ import Testing
     }
 
     /// Without a code from Claude or Passwords, nothing is typed: Claude reads it itself.
+    // Validates: FR-1375
     @Test func withoutACodeClaudeIsToldToReadIt() async throws {
         let s = try setup()
         defer { s.own.closeAll() }
@@ -233,6 +269,7 @@ import Testing
 
     /// Security review 2026-11-22: a code only into a code field, and never shown back by a page
     /// that prints what was typed (it matters for a code from Passwords, which Claude never sees).
+    // Validates: FR-1311, FR-1372
     @Test func aCodeGoesOnlyIntoACodeFieldAndIsNeverShownBack() async throws {
         let s = try setup([SavedSignIn(title: "A", site: "a.test", user: "ann", password: "p", otp: Self.otp)])
         defer { s.own.closeAll() }
@@ -251,6 +288,7 @@ import Testing
         #expect(r.plainText.range(of: #"You typed \d"#, options: .regularExpression) == nil)
     }
 
+    // Validates: FR-1375
     @Test func aCodeFromPasswordsIsTypedOncePerStep() async throws {
         let s = try setup([SavedSignIn(title: "A", site: "a.test", user: "ann", password: "p", otp: Self.otp)])
         defer { s.own.closeAll() }
@@ -264,6 +302,7 @@ import Testing
 
     /// Way 2: Latchkey finds the code in a text, types it unseen, and deletes that text; the same
     /// text is never taken twice, and with none come yet it says so without an error.
+    // Validates: FR-1376
     @Test func aCodeFromTheOwnersTextsIsTypedUnseenAndTheTextDeleted() async throws {
         let now = Date()
         let (f, c, d) = codes(texts: [CodeFinder.Message(id: "g1", text: "Your A code is 320518", date: now)])
@@ -290,6 +329,7 @@ import Testing
 
     /// Way 2 with email: an email that doesn't name the site, or a text bound to another site, is
     /// never taken; a locked Mac archives the email at the next unlock.
+    // Validates: FR-1376
     @Test func aCodeFromEmailNamesTheSiteAndIsArchivedAtUnlockWhileLocked() async throws {
         let now = Date()
         let key = MailCodes.Place(id: 9, account: "acc", mailbox: "INBOX").key
@@ -317,6 +357,7 @@ import Testing
     }
 
     /// Way 3: Claude's code is typed only when a message for the site holds it.
+    // Validates: FR-1376
     @Test func aCheckedCodeIsTypedOnlyWhenAMessageHoldsIt() async throws {
         let (f, c, d) = codes(texts: [CodeFinder.Message(id: "g2", text: "A code: 320518", date: Date())])
         let s = try setup(finder: f, cleanup: c)
@@ -337,6 +378,7 @@ import Testing
         #expect(r.plainText.contains("Welcome ann") && d.keys == ["g2"])
     }
 
+    // Validates: FR-1376
     @Test func theCodeWaysAreOneAtATimeAndNeedTheCapabilityOn() async throws {
         let (f, c, _) = codes()
         f.textsOn = { false }
@@ -361,6 +403,7 @@ import Testing
 
     /// United's code boxes (2026-11-21): six fields with no one-character limit, alike in class and
     /// parent: the code goes one digit each from the first, as Claude named it.
+    // Validates: FR-1372
     @Test func aRowOfAlikeFieldsTakesTheCodeOneDigitEach() async throws {
         let s = try setup()
         defer { s.own.closeAll() }
@@ -380,6 +423,7 @@ import Testing
 
     /// Uber's code step (2026-11-22, 0.8.223): four boxes named "1 of 4" to "4 of 4", each in a
     /// wrapper of its own, no one-character limit: one digit each.
+    // Validates: FR-1372
     @Test func boxesNamedOneOfFourTakeADigitEach() async throws {
         let s = try setup()
         defer { s.own.closeAll() }
@@ -480,6 +524,7 @@ import Testing
 
     /// A page that moves the focus to a search box gets no digit there: the code goes on only
     /// into code fields.
+    // Validates: FR-1372
     @Test func theFocusNeverTakesACodeOutOfCodeFields() async throws {
         let s = try setup()
         defer { s.own.closeAll() }
@@ -496,6 +541,7 @@ import Testing
 
     /// Etsy's sign-in (2026-11-22, 0.8.223): the fields and the button are inside web components'
     /// shadow roots. They are listed, typed into, and emptied after.
+    // Validates: FR-1311
     @Test func fieldsInsideShadowRootsAreListedTypedAndEmptied() async throws {
         let s = try setup()
         defer { s.own.closeAll() }
@@ -533,6 +579,7 @@ import Testing
 
     // MARK: sign_in_again on a site Latchkey signs in to itself (FR-1374)
 
+    // Validates: FR-1374
     @Test func whileLockedSigningInAgainOnAnOwnSiteSaysSafariWaitsForTheUnlock() async throws {
         let s = SignInStore(vault: MemoryVault())
         try s.replace(with: [Self.ann], at: Date(timeIntervalSince1970: 1_800_000_000))
@@ -548,6 +595,3 @@ import Testing
         #expect(r.plainText.contains("logins_fill") || !r.plainText.contains("logins_sign_in"))
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1311, FR-1328, FR-1371, FR-1374, FR-1376

@@ -9,6 +9,7 @@ import Testing
     static let b = SavedSignIn(title: "B", site: "b.test", user: "bob", password: "pw-b", otp: nil)
     static let b2 = SavedSignIn(title: "B2", site: "b.test", user: "bea", password: "pw-b2", otp: nil)
 
+    // Validates: FR-1310
     @Test func startsEmptyAndKeepsAnImportInOneItem() throws {
         let vault = MemoryVault()
         let store = SignInStore(vault: vault)
@@ -24,6 +25,7 @@ import Testing
         #expect(c.logins == [Self.a, Self.b] && c.imported == when)
     }
 
+    // Validates: FR-1303
     @Test func anImportReplacesEverything() throws {
         let store = SignInStore(vault: MemoryVault())
         try store.replace(with: [Self.a, Self.b], at: Date())
@@ -31,6 +33,7 @@ import Testing
         #expect(store.load().logins == [Self.b2])
     }
 
+    // Validates: FR-1303
     @Test func aFailedWriteKeepsTheOldCopies() throws {
         let vault = MemoryVault()
         let store = SignInStore(vault: vault)
@@ -40,6 +43,7 @@ import Testing
         #expect(store.load().logins == [Self.a])
     }
 
+    // Validates: FR-1310
     @Test func anUnreadableItemIsNotAbsent() throws {
         let vault = MemoryVault()
         try SignInStore(vault: vault).replace(with: [Self.a], at: Date())
@@ -47,6 +51,7 @@ import Testing
         #expect(SignInStore(vault: vault).load() == .unreadable)
     }
 
+    // Validates: FR-1305
     @Test func removeAllDeletesTheItem() throws {
         let vault = MemoryVault()
         let store = SignInStore(vault: vault)
@@ -61,6 +66,7 @@ import Testing
         #expect(store.load().logins.filter { SiteMatch.fills(site: $0.site, on: "https://www.b.test/x") }.count == 2)
     }
 
+    // Validates: FR-1375
     @Test func aCodeIsSentOncePerStep() throws {
         let store = SignInStore(vault: MemoryVault())
         #expect(store.mayUseCode(Self.a, step: 100))
@@ -69,6 +75,3 @@ import Testing
         #expect(store.mayUseCode(Self.a, step: 101))
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1303, FR-1305, FR-1310

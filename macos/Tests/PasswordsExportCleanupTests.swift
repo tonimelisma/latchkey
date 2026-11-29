@@ -19,6 +19,7 @@ import Testing
         return url
     }
 
+    // Validates: FR-1307
     @Test(arguments: [
         "Downloads/Passwords-AB12CD34.csv",
         "Downloads/Folder/Passwords-AB12CD34.csv",
@@ -38,12 +39,14 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: other.path))
     }
 
+    // Validates: FR-1307
     @Test func nothingFoundIsSaid() throws {
         let h = try Self.home()
         _ = try Self.put("Downloads/Other.csv", in: h)
         #expect(!PasswordsExport.wipeStray("Passwords-AB12CD34.csv", home: h))
     }
 
+    // Validates: FR-1307
     @Test func aFileSavedAfterTheStopIsWipedWhenItTurnsUp() async throws {
         let h = try Self.home()
         let sweep = Task {
@@ -55,6 +58,7 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 
+    // Validates: FR-1307
     @Test func theSweepEndsWhenNothingTurnsUp() async throws {
         let h = try Self.home()
         #expect(
@@ -62,6 +66,3 @@ import Testing
                 "Passwords-NONE0001.csv", home: h, every: .milliseconds(50), for: .milliseconds(300))))
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1307

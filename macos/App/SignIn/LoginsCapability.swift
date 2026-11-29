@@ -134,9 +134,10 @@ enum LoginsCapability {
             })
     }
 
-    /// `finder` and `cleanup`: the shared ones unless a test gives its own.
+    /// `finder`, `cleanup` and `events`: the shared ones unless a test gives its own.
     static func fill(
-        store: SignInStore, own: OwnPages, finder: CodeFinder? = nil, cleanup: PendingCleanup? = nil
+        store: SignInStore, own: OwnPages, finder: CodeFinder? = nil, cleanup: PendingCleanup? = nil,
+        events: EventLog = .shared
     ) -> ToolEntry {
         ToolEntry(
             tool: .make(
@@ -191,7 +192,7 @@ enum LoginsCapability {
             handler: { args in
                 await BrowserCapability.run {
                     let (f, c) = await MainActor.run { (finder ?? CodeFinder.shared, cleanup ?? PendingCleanup.shared) }
-                    return try await fill(args, store: store, own: own, finder: f, cleanup: c)
+                    return try await fill(args, store: store, own: own, finder: f, cleanup: c, events: events)
                 }
             })
     }
@@ -208,7 +209,8 @@ enum LoginsCapability {
     }
 
     private static func fill(
-        _ args: JSONValue, store: SignInStore, own: OwnPages, finder: CodeFinder, cleanup: PendingCleanup
+        _ args: JSONValue, store: SignInStore, own: OwnPages, finder: CodeFinder, cleanup: PendingCleanup,
+        events: EventLog
     ) async throws -> ToolResult {
         func arg(_ k: String) -> String { args[k]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
         let name = arg("page").isEmpty ? nil : arg("page")
@@ -528,7 +530,7 @@ enum LoginsCapability {
         // FR-1327: every fill in the activity log, never the secret; the user name stays out of
         // macOS's own log.
         let browser = if case .own = target { "Latchkey's own browser" } else { "a Safari tab of Claude's" }
-        EventLog.shared.record(.browser, "Sign-in on \(host) in \(browser): \(activity)", systemLog: false)
+        events.record(.browser, "Sign-in on \(host) in \(browser): \(activity)", systemLog: false)
         var r = await answer(said, page)
         r.activity = activity
         return r

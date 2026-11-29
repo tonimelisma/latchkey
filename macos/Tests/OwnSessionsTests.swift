@@ -42,6 +42,7 @@ import WebKit
         return HTTPCookie(properties: p)!
     }
 
+    // Validates: FR-1350
     @Test func theSitesWithAPasswordAreLatchkeysOwn() throws {
         let (s, _, _) = try Self.sessions()
         #expect(s.isOwn("a.test") && s.isOwn("www.a.test") && s.isOwn("accounts.g.test"))
@@ -54,6 +55,7 @@ import WebKit
         #expect(!s.reaches("b.test") && !s.reaches("evil-a.test") && s.reaches("other.g.test"))
     }
 
+    // Validates: FR-1354
     @Test func whileSignInIsOffNothingIsOwn() throws {
         let (s, _, _) = try Self.sessions(on: false)
         #expect(!s.isOwn("a.test") && !s.reaches(".a.test"))
@@ -61,6 +63,7 @@ import WebKit
         #expect(s.kept().isEmpty)
     }
 
+    // Validates: FR-1353
     @Test func keepsOnlyCookiesThatReachAnOwnSite() throws {
         let (s, _, vault) = try Self.sessions()
         let later = Self.imported.addingTimeInterval(30 * 86400)
@@ -77,6 +80,7 @@ import WebKit
         #expect(s.kept().map(\.name) == ["SID"])
     }
 
+    // Validates: FR-1353
     @Test func expiredAndOldSessionCookiesGo() throws {
         let clock = Clock()
         let (s, _, _) = try Self.sessions(clock: clock)
@@ -93,6 +97,7 @@ import WebKit
         #expect(s.kept().isEmpty)
     }
 
+    // Validates: FR-1353
     @Test func aKeptCookieComesBackWhole() throws {
         let (s, _, vault) = try Self.sessions()
         let later = Self.imported.addingTimeInterval(86400)
@@ -109,6 +114,7 @@ import WebKit
 
     /// decided 2026-11-22 ("Decide fresh each time"): a site that fell back under the old sign-in
     /// (kept in the item as fellBack) is Latchkey's own again; the rest of the item still reads.
+    // Validates: FR-1350
     @Test func anOldFallbackIsForgottenAndTheItemStillReads() throws {
         let vault = MemoryVault()
         vault.items[OwnSessions.account] = Data(
@@ -126,6 +132,7 @@ import WebKit
         #expect(PublicSuffix.registrable("app.herokuapp.com") == "app.herokuapp.com")
     }
 
+    // Validates: FR-1353
     @Test func anUnreadableItemIsNeverWrittenOver() throws {
         let vault = MemoryVault()
         vault.items[OwnSessions.account] = Data("{}".utf8)
@@ -135,6 +142,7 @@ import WebKit
         #expect(vault.changes.isEmpty)
     }
 
+    // Validates: FR-1354
     @Test func removeAllDeletesTheItem() throws {
         let (s, _, vault) = try Self.sessions()
         s.keep([Self.cookie("a.test")])
@@ -163,6 +171,7 @@ import WebKit
         try await own.page(name).run("document.cookie")
     }
 
+    // Validates: FR-1350
     @Test func noCopyOfSafarisCookiesReachesAnOwnSite() async throws {
         let (s, _, _) = try OwnSessionsTests.sessions(clock: .live())
         let own = pages(locked: true, sessions: s)
@@ -175,6 +184,7 @@ import WebKit
         #expect(try await cookies(own, b).contains("safari_b"), "other sites take Safari's while locked, as before")
     }
 
+    // Validates: FR-1353
     @Test func keptSignInsComeBackInANewStore() async throws {
         let (s, _, _) = try OwnSessionsTests.sessions(clock: .live())
         s.keep([
@@ -187,6 +197,7 @@ import WebKit
         #expect(try await cookies(own, a) == "own_a=kept")
     }
 
+    // Validates: FR-1353
     @Test func whatTheSiteSetsIsKept() async throws {
         let (s, _, _) = try OwnSessionsTests.sessions(clock: .live())
         let own = pages(locked: false, sessions: s)
@@ -202,6 +213,7 @@ import WebKit
         #expect(kept.map(\.name) == ["own_a"])
     }
 
+    // Validates: FR-1354
     @Test func unlockingDropsOnlyTheCopies() async throws {
         let (s, _, _) = try OwnSessionsTests.sessions(clock: .live())
         final class Lock: @unchecked Sendable { var on = true }
@@ -220,6 +232,7 @@ import WebKit
 
     /// Security review 2026-11-21: a copy of Safari's taken while a site wasn't Latchkey's own
     /// (before an export named it, or after a fallback) is never kept once it becomes own.
+    // Validates: FR-1353
     @Test func aCopyTakenBeforeTheSiteBecameOwnIsNeverKept() async throws {
         let store = SignInStore(vault: MemoryVault())
         try store.replace(with: [OwnSessionsTests.a], at: OwnSessionsTests.imported)
@@ -253,6 +266,7 @@ import WebKit
         #expect(kept == ["own_b"])
     }
 
+    // Validates: FR-1353
     @Test func aCopyForASiteNeverDropsWhatWasKeptThere() throws {
         let (s, _, _) = try OwnSessionsTests.sessions(clock: .live())
         s.keep([OwnSessionsTests.cookie("a.test", "own_a", "kept", expires: Date().addingTimeInterval(86400))])
@@ -260,6 +274,7 @@ import WebKit
         #expect(s.kept().map(\.value) == ["kept"])
     }
 
+    // Validates: FR-1355
     @Test func theAnswerSaysLatchkeySignsInItself() async throws {
         let (s, _, _) = try OwnSessionsTests.sessions(clock: .live())
         let own = pages(locked: false, sessions: s)
@@ -276,6 +291,3 @@ import WebKit
         #expect(line.contains("browser_look sign_in_again moves the page into a Safari tab of Claude's"), "\(line)")
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1350, FR-1351, FR-1353, FR-1355

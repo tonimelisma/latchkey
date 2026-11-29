@@ -35,6 +35,16 @@ import Testing
         #expect(AppleMapsBackend.access(.denied, servicesOn: true) == .denied)
         #expect(AppleMapsBackend.access(.authorizedAlways, servicesOn: false) == .servicesOff)
     }
+
+    /// Spec 013 FR-1302: the sign-ins step may be skipped; no setup step is about sign-ins, so
+    /// Latchkey holding none never counts as missing setup or opens the window again.
+    // Validates: FR-1302
+    @MainActor @Test func signInsAreNeverMissingSetup() {
+        let model = AppModel()
+        model.showEverythingAllowed()
+        #expect(!model.setupSteps.contains { $0.0.localizedCaseInsensitiveContains("sign") }, "\(model.setupSteps)")
+        #expect(!model.missingSetup.contains { $0.localizedCaseInsensitiveContains("sign") })
+    }
 }
 
 // The requirements this file's tests cite (docs/requirements/; script/process-check).

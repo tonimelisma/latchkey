@@ -99,9 +99,9 @@ interface another app can read (`docs/research/2026-11-20-sign-in.md`), so the o
   Passwords' window isn't what Latchkey expects, Latchkey shall stop, leave Passwords open as it
   is, keep the old copies, and say what happened. Without the Accessibility permission (which
   Latchkey asks for at setup), Latchkey shall show the steps to export by hand and pick up the
-  file the Owner saves. unverified: no test cites it yet (migrated from spec 013 without one; #75)
+  file the Owner saves. unverified: live-only: it drives Apple's Passwords app through Accessibility and needs the Owner's Touch ID; a test can't run it without opening the Owner's real passwords
 - **FR-1302** The setup step for sign-ins may be skipped; a skipped step shall not count as
-  missing setup (it doesn't open the setup window again, spec 001 FR-205). unverified: no test cites it yet (migrated from spec 013 without one; #75)
+  missing setup (it doesn't open the setup window again, spec 001 FR-205). [verified]
 - **FR-1303** Each import shall replace every copy Latchkey held with the new file's contents, all
   or nothing: when the new file can't be read in full, the old copies stay. [verified]
 - **FR-1304** When 7 days have passed since the last import (or since setup, when there was none),
@@ -145,7 +145,7 @@ interface another app can read (`docs/research/2026-11-20-sign-in.md`), so the o
   email by Claude itself, with whatever waiting Claude likes) or when the sign-in has a code
   generator in Passwords (each 30-second code typed once, counted as used only once typed);
   without either, nothing is typed and Claude is told to read the code itself (decided 2026-11-22).
-  A code Claude passes needs no saved sign-in chosen when the site has several. unverified: no test cites it yet (migrated from spec 013 without one; #75)
+  A code Claude passes needs no saved sign-in chosen when the site has several. [verified]
 - **FR-1376** (Experimental, for comparison; decided 2026-11-22: "test all approaches for robustness
   on a wide variety of web sites, and inform me what the results are".) Besides FR-1375, a texted
   or emailed code shall be typable two more ways, each chosen by Claude per call:
@@ -199,7 +199,7 @@ interface another app can read (`docs/research/2026-11-20-sign-in.md`), so the o
   (security review 2026-11-22: typed into a search box, a code could come back as page text). A
   code's text is used up only once typed. A field Latchkey can't type
   into, or one that doesn't hold what was typed, is said so, and nothing is pressed. All of it
-  only on the page's own site (FR-1321, FR-1328), in the page itself, never in a frame. unverified: no test cites it yet (migrated from spec 013 without one; #75)
+  only on the page's own site (FR-1321, FR-1328), in the page itself, never in a frame. [verified]
 - **FR-1373** The tool's description shall tell Claude to read the page after each fill and judge
   for itself, and that a sign-in that doesn't work in Latchkey's own background browser but would
   in Safari is a bug in Latchkey, to be sent as a problem report with the feedback tool (decided
@@ -209,19 +209,19 @@ interface another app can read (`docs/research/2026-11-20-sign-in.md`), so the o
   the agent gets proper guidance"). It shall also say that such a sign-in may end with no word:
   the same sign-in page comes back with no error, and
   that Latchkey can't tell why, so Claude judges from the page (problem report 2026-11-24,
-  the parent portal; decided: "keep the rule, provide hints to claude"). unverified: no test cites it yet (migrated from spec 013 without one; #75)
+  the parent portal; decided: "keep the rule, provide hints to claude"). [verified]
 - **FR-1374** browser_look sign_in_again on a page of a site Latchkey signs in to itself (FR-1350)
   shall, while the Mac is unlocked, move the page into a Safari tab of Claude's at the same
   address under the same name (amends FR-1351 for that page only; the next page of the site
   opens in Latchkey's own browser again: the maintainer, "Decide fresh each time"); while it is locked,
   say that Latchkey's own browser keeps its own sign-in for that site, copies none of Safari's,
   and that Safari's can be used once the Mac is unlocked. [verified]
-- **FR-1325** When Latchkey holds no sign-in for the page's site, the answer shall say so at once. unverified: no test cites it yet (migrated from spec 013 without one; #75)
+- **FR-1325** When Latchkey holds no sign-in for the page's site, the answer shall say so at once. [verified]
 - **FR-1326** While Sign-in is On, Claude shall be able to list the sites Latchkey can sign in to,
   with the user name for each and whether it has a verification code, never a password or code. [verified]
 - **FR-1327** Every fill Latchkey makes shall go into Latchkey's activity log: the site, the user
   name, what was typed (user name, password, or code, and where the code came from), the button
-  pressed, and the browser, never the secret. unverified: no test cites it yet (migrated from spec 013 without one; #75)
+  pressed, and the browser, never the secret. [verified]
 
 ### Latchkey's own sign-ins, so Safari stays signed in (decided 2026-11-21)
 
@@ -246,7 +246,7 @@ Safari's.
 - **FR-1354** Unlocking the Mac (spec 005 FR-458) shall drop only the copies of Safari's cookies,
   never Latchkey's own sign-ins. Remove All and uninstalling (FR-1305) shall remove the kept
   sign-ins too. While Sign-in is Off, they are neither used nor kept up to date, and Claude's
-  pages behave as spec 005 says. unverified: no test cites it yet (migrated from spec 013 without one; #75)
+  pages behave as spec 005 says. [verified]
 - **FR-1355** Every answer from Latchkey's own browser for a page of such a site shall say that
   Latchkey signs in to that site itself, with logins_sign_in when the page asks to sign in, not
   that the page is "without the owner's sign-ins" (live check 2026-11-21: that read as a
@@ -271,9 +271,9 @@ we can't find it via Apple Mail either"; then "yes, script Mail for archiving an
 
 - **FR-1330** When Latchkey is signed through the paid Apple Developer Program, Latchkey shall take
   passwords, passkeys, and verification codes through Apple's export to another app, approved by
-  the Owner with Touch ID, with no file in between. unverified: no test cites it yet (migrated from spec 013 without one; #75)
+  the Owner with Touch ID, with no file in between. unverified: not built: passkeys wait for Latchkey to be signed through the paid Apple Developer Program (see "Later" above)
 - **FR-1331** Latchkey shall then answer a site's passkey request in its own browser with the
-  Owner's exported passkey, when Claude asked to sign in, under the rules of FR-1321 to FR-1327. unverified: no test cites it yet (migrated from spec 013 without one; #75)
+  Owner's exported passkey, when Claude asked to sign in, under the rules of FR-1321 to FR-1327. unverified: not built: passkeys wait for Latchkey to be signed through the paid Apple Developer Program (see "Later" above)
 
 ### The setting
 

@@ -16,6 +16,7 @@ import Testing
 
     func pages() -> OwnPages { OwnPages(cookies: { [] }, isLocked: { true }, record: { _ in }) }
 
+    // Validates: FR-1320, FR-1340
     @Test func offMeansNeitherToolExists() {
         var levels = CapabilityRegistry.defaultLevels
         let on = CapabilityRegistry(capabilities: AppModel.makeCapabilities(), levels: levels)
@@ -26,6 +27,7 @@ import Testing
         #expect(CapabilityRegistry.defaultLevels[CapabilityRegistry.logins] == .readWrite, "On by default")
     }
 
+    // Validates: FR-1326
     @Test func findListsSitesAndUserNamesNeverSecrets() async throws {
         let s = try store([
             SignInStoreTests.a, SignInStoreTests.b,
@@ -45,7 +47,18 @@ import Testing
         let empty = await LoginsCapability.find(store: SignInStore(vault: MemoryVault())).handler(.object([:]))
         #expect(empty.plainText.contains("no sign-ins yet"))
     }
+    /// FR-1373: logins_fill's description has Claude read the page after each fill and judge it,
+    /// and says what to do when a sign-in fails in Latchkey's own browser but would work in Safari.
+    // Validates: FR-1373
+    @Test func theFillToolTellsClaudeToJudgeThePageAndWhatToDoWhenItFails() {
+        let d = LoginsCapability.fill(store: SignInStore(vault: MemoryVault()), own: pages()).tool.description ?? ""
+        for words in [
+            "read the page after each fill and judge for yourself",
+            "that is a bug in Latchkey", "browser_look sign_in_again", "tell the owner the site needs the Mac",
+            "send a problem report with the feedback tool",
+            "the same sign-in page comes back with no error", "Latchkey can't tell why, so judge from the page",
+        ] {
+            #expect(d.contains(words), "\(words)")
+        }
+    }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1320, FR-1326, FR-1340

@@ -24,6 +24,7 @@ import Testing
         return f
     }
 
+    // Validates: FR-1376
     @Test func theCodeIsANumberNextToACodeWord() {
         #expect(CodeFinder.code(in: "Your GitHub verification code is 482913.") == "482913")
         #expect(CodeFinder.code(in: "Use 1234 as your one-time passcode") == "1234")
@@ -32,6 +33,7 @@ import Testing
         #expect(CodeFinder.code(in: "Order 123456789 shipped, code below") == nil, "9 digits is no code")
     }
 
+    // Validates: FR-1376
     @Test func aSiteBoundLineGivesItsDomainAndCode() {
         let b = CodeFinder.bound("Your code is 123456.\n\n@github.com #123456")
         #expect(b?.domain == "github.com" && b?.code == "123456")
@@ -43,6 +45,7 @@ import Testing
     /// A bound text counts only for its own site; an email only when it names the site; a plain
     /// text from anyone (decided 2026-11-21: "Any new code text").
     /// Security review 2026-11-22: the site's name as a whole word only.
+    // Validates: FR-1376
     @Test func anEmailNamesTheSiteAsAWholeWord() {
         #expect(MailCodes.names("online.bank.com", in: "Bank A: your code is 123456"))
         #expect(!MailCodes.names("bank.com", in: "Our banking code 123456"))
@@ -53,6 +56,7 @@ import Testing
 
     /// Of two codes that came together, the one naming the site; a used message never again, also
     /// for a checked code.
+    // Validates: FR-1376
     @Test func theSitesOwnTextFirstAndAUsedOneNeverAgain() async {
         let f = finder(texts: [
             M(id: "other", text: "Your Shop code is 111111", date: Self.now),
@@ -64,6 +68,7 @@ import Testing
         #expect(await f.holding("222222", site: "github.com", since: Self.now) == nil)
     }
 
+    // Validates: FR-1376
     @Test func whichMessagesMayHoldTheSitesCode() {
         #expect(CodeFinder.mayBe(M(id: "g", text: "code 123456\n@a.test #123456", date: Self.now), for: "a.test"))
         #expect(!CodeFinder.mayBe(M(id: "g", text: "code 123456\n@evil.test #123456", date: Self.now), for: "a.test"))
@@ -77,6 +82,7 @@ import Testing
     }
 
     /// Codes count from the password Latchkey typed in the last 10 minutes, else the last 3.
+    // Validates: FR-1376
     @Test func codesCountFromThePasswordTyped() {
         let f = finder()
         #expect(f.since("a.test", now: Self.now) == Self.now.addingTimeInterval(-180))
@@ -85,6 +91,7 @@ import Testing
         #expect(f.since("a.test", now: Self.now.addingTimeInterval(400)) == Self.now.addingTimeInterval(220))
     }
 
+    // Validates: FR-1376
     @Test func findTakesTheNewestUnusedCodeForTheSite() async {
         let f = finder(texts: [
             M(id: "old", text: "Your code is 111111", date: Self.now.addingTimeInterval(-60)),
@@ -99,6 +106,7 @@ import Testing
         #expect(await f.find(site: "a.test", email: false, since: Self.now) == nil)
     }
 
+    // Validates: FR-1376
     @Test func nothingIsReadWhileTheCapabilityIsOff() async {
         let f = finder(texts: [M(id: "t", text: "Your code is 222222", date: Self.now)])
         f.textsOn = { false }
@@ -107,6 +115,7 @@ import Testing
         #expect(await f.holding("222222", site: "a.test", since: Self.now) == nil)
     }
 
+    // Validates: FR-1376
     @Test func holdingFindsTheMessageWithExactlyThatCode() async {
         let f = finder(
             texts: [M(id: "t", text: "Your code is 222222", date: Self.now)],
@@ -122,6 +131,7 @@ import Testing
     /// 45348152855), past the 10 s limit, and the lookup answered nil. The limit is measured on
     /// the finder's clock, which the tests move: a read that takes long in real time still counts
     /// while that clock is within the limit.
+    // Validates: FR-1376, FR-1602
     @Test func aReadThatStartsLateStillCountsWithinTheLimit() async {
         let clock = ManualClock()
         let f = finder(clock: clock)
@@ -141,6 +151,7 @@ import Testing
     /// A read that never answers gives no code once the limit passes (Constitution II): the
     /// stand-in is held until the lookup has answered, and the test moves the clock past the
     /// limit, so no timing decides it.
+    // Validates: FR-1376, FR-1602
     @Test func aReadThatNeverAnswersGivesNothingAtTheLimit() async {
         let gate = DispatchSemaphore(value: 0)
         let clock = ManualClock()
@@ -157,6 +168,3 @@ import Testing
         gate.signal()
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1376, FR-1602

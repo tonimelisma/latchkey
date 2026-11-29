@@ -8,6 +8,7 @@ import Testing
     static let day: TimeInterval = 86400
     static let start = Date(timeIntervalSince1970: 1_800_000_000)
 
+    // Validates: FR-1304
     @Test func dueAWeekAfterTheLastImport() {
         let imported = Self.start
         #expect(
@@ -18,6 +19,7 @@ import Testing
                 now: imported + 7 * Self.day, imported: imported, since: imported, reminded: nil, on: true))
     }
 
+    // Validates: FR-1304
     @Test func withoutAnImportCountsFromFirstSeen() {
         #expect(
             !SignInReminder.due(
@@ -27,6 +29,7 @@ import Testing
                 now: Self.start + 8 * Self.day, imported: nil, since: Self.start, reminded: nil, on: true))
     }
 
+    // Validates: FR-1304
     @Test func onceAWeekAndNeverWhenOff() {
         let now = Self.start + 20 * Self.day
         #expect(
@@ -38,6 +41,3 @@ import Testing
         #expect(!SignInReminder.due(now: now, imported: Self.start, since: Self.start, reminded: nil, on: false))
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1304

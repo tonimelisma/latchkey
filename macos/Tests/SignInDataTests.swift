@@ -16,6 +16,7 @@ import Testing
         app only,,someone,secret,,
         """
 
+    // Validates: FR-1300
     @Test func readsApplesColumnsWithQuotes() throws {
         let rows = try PasswordsCSV.parse(Data(Self.csv.utf8))
         #expect(rows.count == 3)  // the row without a web address is left out
@@ -28,11 +29,13 @@ import Testing
         #expect(rows[2].user == "" && rows[2].password == "onlypassword")
     }
 
+    // Validates: FR-1300, FR-1303
     @Test func refusesAFileThatIsntPasswordsExport() {
         #expect(throws: PasswordsCSV.Problem.self) { try PasswordsCSV.parse(Data("a,b\n1,2\n".utf8)) }
         #expect(throws: PasswordsCSV.Problem.self) { try PasswordsCSV.parse(Data("Title,URL\n\"unterminated".utf8)) }
     }
 
+    // Validates: FR-1300
     @Test func readsColumnsInAnyOrderAndWindowsLineEnds() throws {
         let text = "URL,Password,Username,Title\r\nhttps://a.test/,p1,u1,A\r\n"
         let rows = try PasswordsCSV.parse(Data(text.utf8))
@@ -79,6 +82,7 @@ import Testing
 
     // MARK: which pages a sign-in fills on (FR-1321)
 
+    // Validates: FR-1321
     @Test func fillsOnItsSiteAndSubdomainsOverHTTPS() {
         #expect(SiteMatch.fills(site: "amazon.com", on: "https://www.amazon.com/ap/signin"))
         #expect(SiteMatch.fills(site: "amazon.com", on: "https://amazon.com/"))
@@ -90,6 +94,7 @@ import Testing
         #expect(!SiteMatch.fills(site: "", on: "https://amazon.com/"))
     }
 
+    // Validates: FR-1321
     @Test func sharedHostsFillOnlyThemselves() {
         #expect(PublicSuffix.loaded)
         #expect(PublicSuffix.isSuffix("herokuapp.com") && PublicSuffix.isSuffix("github.io"))
@@ -119,6 +124,7 @@ import Testing
         #expect(!SiteMatch.fills(site: "xn--bcher-kva.de", on: "https://login.xn--bcher-kva.de/"))
     }
 
+    // Validates: FR-1321
     @Test func aSavedAddressBecomesItsSite() {
         #expect(SiteMatch.site(of: "https://www.Example.com/login?x=1") == "example.com")
         #expect(SiteMatch.site(of: "https://accounts.google.com/") == "accounts.google.com")
@@ -127,6 +133,3 @@ import Testing
         #expect(SiteMatch.site(of: "android://abc@com.example") == nil)
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-1300, FR-1303, FR-1321
