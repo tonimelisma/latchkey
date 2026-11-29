@@ -111,6 +111,16 @@ extension ComputerCapability {
         ]
     }
 
+    /// What a press did beyond the press, for its answer (FR-515, FR-517).
+    static func pressed(_ how: PressOutcome) -> String {
+        switch how {
+        case .pressed: ""
+        case .selected: ", selecting its row"
+        case .opened: ", selecting its row and opening it"
+        case .notOpened: ", selecting its row; it didn't open"
+        }
+    }
+
     // MARK: one app in the background (FR-510)
 
     private static func target(_ env: ComputerEnvironment, _ name: String) throws -> AppTarget {
@@ -306,11 +316,11 @@ extension ComputerCapability {
                 guard let e = target else {
                     throw Failure(message: "Give ref, from computer_look show ui with app.")
                 }
-                guard env.appControl.press(e) else {
+                guard let how = env.appControl.press(e) else {
                     throw Failure(
                         message: "\(e.ref) couldn't be pressed; look again with computer_look show ui and app.")
                 }
-                done = "Pressed \(e.ref) \(e.role) \"\(e.label)\" in \(t.name)"
+                done = "Pressed \(e.ref) \(e.role) \"\(e.label)\" in \(t.name)" + pressed(how)
             case "type":
                 guard let text = args["text"]?.stringValue else { throw Failure(message: "Give the text.") }
                 if let e = target {
@@ -411,7 +421,7 @@ extension ComputerCapability {
             }
             return candidates.first(where: inList) ?? (candidates.count == 1 ? candidates.first : nil)
         }
-        guard env.appControl.press(e) else {
+        guard env.appControl.press(e) != nil else {
             throw Failure(message: "\(e.ref) couldn't be pressed open; look again with computer_look show ui and app.")
         }
         try await Task.sleep(for: env.settle)
@@ -423,7 +433,7 @@ extension ComputerCapability {
             try await Task.sleep(for: env.settle)
             found = findOption()
         }
-        guard let pick = found, env.appControl.press(pick) else {
+        guard let pick = found, env.appControl.press(pick) != nil else {
             throw Failure(
                 message:
                     "\(e.ref) \(e.role) \"\(e.label)\" opened, but no choice called \"\(option)\" showed; look at the window (computer_look show ui with app and match) to see its choices."

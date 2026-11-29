@@ -79,7 +79,8 @@ Claude app (phone, web, desktop), can work with what's on your Mac:
   holds it; either way Latchkey then deletes that text or archives that email. Neither reads
   anything while Messages or Mail is Off in Latchkey's settings. Not yet: passkeys.
 - **The screen:** take a picture of it, and control the computer when you ask. Without the
-  pointer, Claude can press an app's buttons and pick a row in its lists or sidebar.
+  pointer, Claude can press an app's buttons and pick a row in its lists or sidebar (in Finder's
+  sidebar, that opens the folder).
 
 Your Mac never has to accept connections from the internet: Latchkey reaches out to a small
 service of yours online, the relay, and Claude talks to the relay. You decide which of these

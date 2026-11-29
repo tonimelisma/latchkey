@@ -80,7 +80,13 @@ Claude can use them the way the Owner would.
   press on one dropdown seemed to check two checkboxes elsewhere). [verified]
 - **FR-515** Pressing a row of a list, outline, or sidebar in a named app, or a cell or text in
   one, shall select that row through Accessibility, with no pointer moved and no window brought
-  forward (decided 2026-11-23, "press selects the row": SwiftUI sidebar rows in Otos took no press). [verified]
+  forward, and its answer shall say it selected the row (decided 2026-11-23, "press selects the row":
+  SwiftUI sidebar rows in Otos took no press). [verified]
+- **FR-517** After a press selects a row of Finder's sidebar (FR-515), Latchkey shall open that
+  row as a click would, with no pointer moved and no window brought forward, and the answer shall
+  say whether it opened; a row of Finder's file list or of another app's sidebar shall only be
+  selected (decided 2026-11-29, issue #5, ADR 0202: Finder opens a folder only on a click, so its
+  window kept showing the old folder). [verified]
 - **FR-516** A window's close, minimize, zoom, and full-screen buttons shall be listed by their
   kind ("close button") when they have no title (2026-11-20: the close button had to be guessed). [verified]
 

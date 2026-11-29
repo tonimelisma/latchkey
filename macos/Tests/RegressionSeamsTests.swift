@@ -68,4 +68,23 @@ import Testing
             #expect(!AppWindowReader.selectsRow(role: role), "\(role)")
         }
     }
+
+    // MARK: regressions.computer_press_opens_finder_sidebar_row
+
+    /// Issue #5 (decided 2026-11-29, ADR 0202): a press on a row of Finder's sidebar selected it,
+    /// but Finder opens a folder only on a click, so its window kept showing the old folder. After
+    /// selecting a row of Finder's sidebar, the press opens it; a row of Finder's file list, or of
+    /// another app's sidebar, is only selected.
+    // Validates: FR-517
+    @Test func aPressOnARowOfFindersSidebarAlsoOpensIt() {
+        // As read from Finder on macOS 26 and 27: the sidebar's outline, its scroll area, the
+        // window's split group, the window.
+        let sidebar = ["AXOutline", "AXScrollArea", "AXSplitGroup", "AXWindow"]
+        #expect(AppWindowReader.opensAfterSelecting(app: "com.apple.finder", rowAncestry: sidebar))
+        // Finder's list view is an outline one split group further in: its rows are files.
+        let listView = ["AXOutline", "AXScrollArea", "AXSplitGroup", "AXSplitGroup", "AXWindow"]
+        #expect(!AppWindowReader.opensAfterSelecting(app: "com.apple.finder", rowAncestry: listView))
+        #expect(!AppWindowReader.opensAfterSelecting(app: "com.apple.mail", rowAncestry: sidebar))
+        #expect(!AppWindowReader.opensAfterSelecting(app: nil, rowAncestry: sidebar))
+    }
 }
