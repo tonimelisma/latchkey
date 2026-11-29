@@ -301,6 +301,11 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
 - **FR-459** While the Mac is unlocked, when Claude asks to sign in again in a page of
   Latchkey's own browser (FR-442), the page shall move into a Safari tab of Claude's at the same
   address, under the same name. [verified]
+- **FR-459a** If the Safari tab a page moves into opens but the move then fails (the tab didn't
+  answer), then Latchkey shall close that tab, and the page shall stay in Latchkey's own browser
+  under its name, so no tab of Claude's is left without a page name and listed as the owner's
+  (problem report of 2026-11-29). A call cut off at its limit starts no acting step: its answer
+  says a page may have been opened (FR-491). [verified]
 - **FR-460** When Latchkey quits, it shall close every Safari tab of Claude's (FR-455), and when
   Claude closes a page whose tab Latchkey can no longer find surely, Latchkey shall forget the
   page and say so, so no tab of Claude's outlives its page (decided 2026-11-21: "you've left all
