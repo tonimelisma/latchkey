@@ -140,6 +140,13 @@ func New(st *store.Store, cfg Config) *Hub {
 
 func (h *Hub) now() time.Time { return h.cfg.Now().UTC() }
 
+// Connected is how many machines have a live connection (the hourly stats line, FR-218).
+func (h *Hub) Connected() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.conns)
+}
+
 // Online reports whether the device has a live connection.
 func (h *Hub) Online(deviceID string) bool {
 	h.mu.Lock()

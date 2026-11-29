@@ -345,6 +345,33 @@ docker exec latchkey-relay /relay account list
   `docker exec` passes along by itself. They need the key file the server uses (see "The key
   file"); without it they stop and change nothing.
 
+## For operators: when the relay uses too much CPU or memory
+
+Every hour the relay writes a line like this to its log:
+
+```
+level=INFO msg="relay stats" cpu_ms=1200 cpu_pct=0 cpu_total_s=95 goroutines=31 heap_bytes=4194304 go_bytes=16777216 machines=2
+```
+
+`cpu_ms` and `cpu_pct` are the CPU it used in that hour (`cpu_pct` as a share of one core), so an
+idle relay shows a `cpu_pct` near 0. When it doesn't, take a profile of the running relay on its
+server; the relay keeps running meanwhile:
+
+```sh
+docker exec latchkey-relay /relay profile cpu 30 > cpu.pprof      # 30 seconds of CPU (1 to 300)
+docker exec latchkey-relay /relay profile heap > heap.pprof
+docker exec latchkey-relay /relay profile goroutines > goroutines.txt
+go tool pprof -top cpu.pprof
+```
+
+- `go tool pprof` reads the files without the binary; `goroutines.txt` is plain text, every
+  goroutine's stack.
+- The relay serves profiles only on a socket in its data folder (`diag/profile.sock`), which only
+  the relay's own user can open: nothing on its public port, nothing reachable from another
+  machine. Run the command as the relay's user (`docker exec` does).
+- A profile shows the relay's functions and memory use, never its stored data; it stays where you
+  saved it.
+
 ## A relay without an email server
 
 For a relay that's only yours, leave out every `SMTP_*` setting and set `SETUP_CODE` instead:

@@ -209,3 +209,4 @@ saying so. New decisions get the next number.
 | [0198](0198-decision-log-the-hosted-relay-its-server-and-secrets.md) | decisions.md, DL rows | Decision log: the hosted relay, its server, and secrets (43 rows, 2026-10-23 to 2026-11-28) |
 | [0199](0199-decision-log-ci-branches-and-releases.md) | decisions.md, DL rows | Decision log: CI, branches and releases (15 rows, 2026-10-24 to 2026-11-26) |
 | [0200](0200-decision-log-how-the-repository-is-worked-on.md) | decisions.md, DL rows | Decision log: how the repository is worked on (64 rows, 2026-10-19 to 2026-11-26) |
+| [0201](0201-the-running-relay-logs-its-use-and-serves-profiles-on-a-private-socket.md) | plan 001 D30 | The running relay logs its use hourly and serves profiles on a private socket |
