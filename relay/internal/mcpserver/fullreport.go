@@ -51,8 +51,19 @@ var (
 // decided 2026-11-29). Every other tool's "code" is a secret, so a new tool fails closed.
 var scriptTools = map[string]bool{"browser_act": true, "browser_script": true}
 
-// codeLiteral is a quoted literal of a code's shape inside a script ("731906").
-var codeLiteral = regexp.MustCompile("[\"'`]([0-9]{4,8})[\"'`]")
+// typedLiterals find what a script types: a quoted literal of a code's shape ("731906"), and
+// the literal it assigns to a field's value, sets as its value attribute, or inserts as text.
+var typedLiterals = func() []*regexp.Regexp {
+	res := []*regexp.Regexp{regexp.MustCompile("[\"'`]([0-9]{4,8})[\"'`]")}
+	for _, q := range []string{`"`, `'`, "`"} {
+		lit := q + `([^` + q + `\\]{1,500})` + q
+		res = append(res,
+			regexp.MustCompile(`\.value\s*=\s*`+lit),
+			regexp.MustCompile(`(?i)setAttribute\(\s*["']value["']\s*,\s*`+lit),
+			regexp.MustCompile(`(?i)insertText["']\s*,\s*(?:false|true)\s*,\s*`+lit))
+	}
+	return res
+}()
 
 // secretKeys are argument names whose value is a secret wherever they appear (FR-1448), and
 // secretParts are parts of a name that make it one (api_key, access_token, client_secret);
@@ -580,9 +591,15 @@ func secretsIn(calls []reports.Call) []string {
 			}
 			t := strings.TrimSpace(x)
 			if key == "code" && scriptTools[tool] {
-				// JavaScript, kept: a code it types is a literal of a code's shape.
-				for _, m := range codeLiteral.FindAllStringSubmatch(x, -1) {
-					add(m[1])
+				// JavaScript, kept (the report's text scrubbing still runs over it): what it
+				// types is blanked, a literal of a code's shape and any literal it puts into a
+				// field's value, whatever its shape (security review 2026-11-29).
+				for _, re := range typedLiterals {
+					for _, m := range re.FindAllStringSubmatch(x, -1) {
+						if len(m[1]) >= 4 {
+							add(m[1])
+						}
+					}
 				}
 				return
 			}

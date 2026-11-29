@@ -216,8 +216,9 @@ plainly"; "Always record, memory only"; "5 MB, screenshots included"; "Hidden wo
 - **FR-1448** Passwords and codes shall never be in a report: a code or password Claude passed
   to a tool in that chat shall be blanked wherever it appears in the report (every tool's
   `code` argument counts as one, except the JavaScript of `browser_act` and `browser_script`,
-  which is kept and blanked like the report's other text, its code-shaped literals of 4 to 8
-  digits blanked; ADR 0207, 2026-11-29); the trace's own
+  which is kept and blanked like the report's other text, with what it types blanked: literals
+  of a code's shape (4 to 8 digits) and any literal it puts into a field's value; ADR 0207,
+  2026-11-29); the trace's own
   blanking (spec 013 FR-1372) holds; cookie values and field values are never collected. What
   Claude types into a password or code field of a page in Latchkey's own browser is known to the
   Mac and blanked (when the check gives no answer, the text counts as a secret); in Claude's

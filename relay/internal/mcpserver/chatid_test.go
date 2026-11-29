@@ -101,6 +101,8 @@ func TestReportKeepsTheScriptButNotItsCodes(t *testing.T) {
 		require.False(t, res.IsError)
 	}
 	script := `document.querySelector("#otp").value = "731906"; ` +
+		`document.querySelector("#pw").value = 'Correct-Horse-9'; ` +
+		`document.execCommand("insertText", false, "battery staple"); ` +
 		`fetch("/x", {headers: {Authorization: "Bearer abcdefghijklmnop0123"}}); ` +
 		`// gcloud auth print-access-token --impersonate-service-account=svc@example.iam`
 	call("browser_act", map[string]any{"page": "pk4m2", "action": "script", "code": script})
@@ -115,6 +117,8 @@ func TestReportKeepsTheScriptButNotItsCodes(t *testing.T) {
 	assert.Contains(t, s, `document.querySelector(\"#otp\").value`, "the script itself")
 	assert.Contains(t, s, "print-access-token --impersonate-service-account", "an option, not a token")
 	assert.NotContains(t, s, "731906", "a code typed by a script")
+	assert.NotContains(t, s, "Correct-Horse-9", "a password a script puts into a field")
+	assert.NotContains(t, s, "battery staple", "text a script inserts")
 	assert.NotContains(t, s, "abcdefghijklmnop0123", "a credential in a script")
 	assert.NotContains(t, s, "482913", "logins_fill's code")
 }

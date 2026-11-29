@@ -88,7 +88,7 @@ that none of these catch.
 |---|---|---|
 | A. Blank every `code` (as before) | Simplest; fails closed | The most useful part of a page report is gone |
 | B. Blank `code` only in `logins_fill`, keep it elsewhere | Scripts readable | A new tool with a secret `code` would leak until noticed |
-| C. Keep `code` only in the browser's script tools; blank it in every other tool; blank a code-shaped literal (4–8 digits in quotes) inside a script | Scripts readable; a new tool fails closed; a code typed by a script stays out | Two lists to keep in mind; a numeric literal of a code's shape is blanked even when it's a selector or a count |
+| C. Keep `code` only in the browser's script tools; blank it in every other tool; blank what a script types (a code-shaped literal of 4–8 digits in quotes, and any literal it puts into a field's value) | Scripts readable; a new tool fails closed; a code typed by a script stays out | Two lists to keep in mind; a numeric literal of a code's shape is blanked even when it's a selector or a count |
 | D. Keep the script's shape, blank every literal in it | Fewer secrets possible | Selectors and addresses are literals, so the script becomes unreadable |
 
 **Recommendation: C** (ADR 0207). The test files a report in which a script sets a code,
@@ -144,14 +144,31 @@ local site. Then tab 1 went through:
 - Not measured: a site's Cross-Origin-Opener-Policy, which can make WebKit change the process on
   a same-site load.
 
+**Measured again, after the security review of a design built on `pid`** (a second throwaway
+copy, same day):
+- After tab 2 (pid 822) was closed, a new tab of the same site opened in its place got 822.
+- After tab 1 left a site for another, a fresh tab of the first site got tab 1's old process
+  (1346).
+- A popup opened with `window.open` shares its opener's process (822).
+
+So a `pid` tells that a tab kept its site, but not that it is the same tab: Safari hands a closed
+or left process to the next page of that site, in any tab.
+
+**What does belong to one tab:** its session storage (the HTML standard's per top-level browsing
+context and origin storage).
+- It stays through reloads and through the site's own pages in that tab (one origin).
+- A new tab starts without it, even on the same site.
+- Another origin has its own.
+- A window a page opens gets a copy of its opener's.
+
 **Options.**
 
 | Option | For | Against |
 |---|---|---|
-| A. As before: lost, and Claude picks it again | No risk of a wrong tab | An extra call each time, easily taken for a real failure; Claude's own Safari tabs lost while the owner browses |
+| A. As before: lost, and Claude picks it again | No risk of a wrong tab | An extra call each time, easily taken for a real failure |
 | B. Any page on the same site at the tab's place counts | Simple | The owner closing the tab and opening another of the same site there would be taken for it |
-| C. Same place, same tab count, same site, and the same `pid` as when its mark was last seen; the acting script checks the same `pid` again | Safari's own process id, which a page can't choose, tells the tab apart; covers form redirects and reloads | `pid` is a hidden property that a Safari release could drop (then nothing is lost: the old rules apply); a COOP process switch still loses the tab |
+| C. Same place, same count, same site and same `pid` | Safari's own value | Measured wrong: a new tab gets a closed tab's `pid` |
+| D. Latchkey's mark also in the tab's session storage | Per tab by definition; covers form redirects, reloads and the site's next page; a new tab has none | Only within one origin (`www.` to `online.` is another); a popup the page opens carries a copy; a key stays in that tab's session storage |
 
-**Recommendation: C** (ADR 0208). Also, a known different `pid` at the tab's place on the same
-site now keeps the older, weaker rules (Claude's own tab, a page waiting on its dialog) from
-taking another tab.
+**Recommendation: D** (ADR 0208). It trusts the page exactly as the old mark did: the mark was
+already in the page's own JavaScript world.

@@ -25,8 +25,10 @@
 
 The research's options A to D. Chosen: C. Every tool's `code` stays a secret except in
 `browser_act` and `browser_script`. There, the script is kept and goes through the same exact and
-pattern blanking as all of the report's text, and a code-shaped literal in it (4 to 8 digits in
-quotes) is blanked.
+pattern blanking as all of the report's text. What it types is blanked: a code-shaped literal (4
+to 8 digits in quotes), and, whatever its shape, a literal it assigns to a field's `.value`, sets
+as its `value` attribute, or inserts with `insertText` (an automated security review of the
+change, 2026-11-29).
 - A, as before, hides the script.
 - B would let a new tool's secret `code` through.
 - D makes a script unreadable (its selectors and addresses are literals).
@@ -41,8 +43,8 @@ value starting with `-` for a credential: the reports showed it blanking a comma
 ## Consequences
 
 - Reports show the scripts, with any code they type blanked.
-- A script that holds a secret not shaped like a code and named like none of the patterns
-  (a password literal assigned to a field's value) would show. That is accepted:
+- A script that holds a secret another way (in a variable passed to the page's own function)
+  would show. That is accepted:
   - FR-1448's text typed into Claude's Safari tabs, and the Mac's field checks in its own
     browser, still blank what Claude types with `type`;
   - Claude is told never to put passwords into reports or scripts;
@@ -51,7 +53,8 @@ value starting with `-` for a credential: the reports showed it blanking a comma
 ## Confirmation
 
 `relay/internal/mcpserver/chatid_test.go` › `TestReportKeepsTheScriptButNotItsCodes` (FR-1448):
-the script stays; a code literal in it, a bearer value in it, and logins_fill's code are gone;
+the script stays; a code literal in it, a password put into a field's value, text it inserts, a
+bearer value in it, and logins_fill's code are gone;
 a command's option after "token" stays.
 
 ## Retirement proof
