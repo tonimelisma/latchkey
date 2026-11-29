@@ -169,7 +169,7 @@ Add new gotchas here as they are discovered.
   window through Accessibility to find a dialog: Passwords' window with 1,045 items is ~4,500
   elements and 85 s a look; look in the window's sheets and non-standard windows (2026-11-21).
 
-- Every step a browser call takes runs inside `CallSteps.step("name")` (FR-492; ADR 0203), with
+- Every step a browser call takes runs inside `CallSteps.step("name")` (FR-492; ADR 0209), with
   a fixed name of Latchkey's own (never a page's text or an address), and `acts: true` when it
   may carry out Claude's action: browser_act's answer at its 27 s limit says "nothing was done"
   from those marks, so an acting step left unmarked makes that answer false. A wait that polls

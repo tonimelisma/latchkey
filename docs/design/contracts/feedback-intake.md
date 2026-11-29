@@ -67,7 +67,8 @@ Format 3 (2026-11-25, FR-1440 to FR-1451) adds, after `reporter`:
   "calls": [
     {"time": "…", "tool": "browser_act", "machine": "machine 1", "call_id": "call_…",
      "arguments": {…}, "result": [{"type": "text", "text": "…"}, {"type": "image", "data": "…", "mimeType": "image/jpeg"}],
-     "is_error": false, "duration_ms": 1830, "outcome": "ok", "left_out": ""}
+     "is_error": false, "duration_ms": 1830, "outcome": "ok", "left_out": "",
+     "answer_bytes": 48211, "transfer_ms": 12}
   ],
   "relay_log": ["2026-11-25T03:12:01.123Z WARN report not delivered status=503"],
   "parts": [
@@ -77,8 +78,19 @@ Format 3 (2026-11-25, FR-1440 to FR-1451) adds, after `reporter`:
 }
 ```
 
+`chat.how` says how the chat's calls were found: `session` (the connector session), `named: …`
+(the chat Claude's app named in `_meta["com.anthropic/session"]`, FR-1441a), or `app: …` (the
+same app's calls of the last 2 hours), followed by `; narrowed to the pages Claude named (…)`
+when `feedback`'s `pages` argument left out other chats' pages (FR-1441b; 2026-11-29).
+
 `machines[i]` gains `"label": "machine 1"`, the name every other part of the report uses for it.
-A call `left_out` "size" has no `result`. The small version (FR-1451) is format 3 without
+A call `left_out` "size" has no `result`. `answer_bytes` and `transfer_ms` (2026-11-29,
+FR-1459) are the machine's answer's size as it arrived and how long its frame took at the relay
+(left out when 0, under a millisecond). A call whose machine answered after the deadline is
+listed twice under one `call_id`: as Claude saw it (`outcome` `timeout`), and with the answer
+that came later (`outcome` `late`, `late_ms`: how long after the deadline; FR-1458). The relay's
+log holds each of the account's events once, as `<time> EVENT <kind> (<machine label>): <detail>`
+(FR-1442). The small version (FR-1451) is format 3 without
 `calls`, `relay_log` and `parts`, and with `left_out` saying why.
 
 ## Relay → machine: its part of a report (FR-1443 to FR-1445)
@@ -97,7 +109,8 @@ The `result` has one text content whose text is the part's JSON, at most `max_by
 ```json
 {
   "log": [{"time": "…", "category": "browser", "error": false, "text": "…"}],
-  "calls": [{"call_id": "call_…", "time": "…", "tool": "…", "result": […], "is_error": false, "duration_ms": 0}],
+  "calls": [{"call_id": "call_…", "time": "…", "tool": "…", "result": […], "is_error": false, "duration_ms": 0,
+             "steps": [{"name": "click script", "at": 310, "ms": 420, "depth": 0, "acts": true, "outcome": "timed out"}]}],
   "pages": [{
     "name": "p4k2", "where": "own" | "safari", "address": "…", "title": "…",
     "source": "<html>…</html>", "source_cut": false,
@@ -112,6 +125,12 @@ The `result` has one text content whose text is the part's JSON, at most `max_by
   "notes": ["page p9zz isn't open any more"]
 }
 ```
+
+A call's `steps` (spec 005 FR-492, Mac only, optional) are the steps it took, in start order:
+Latchkey's own fixed name, `at` (ms from the call's arrival), `ms` (absent while it still ran
+when answered), `depth` (0 for a step of the call, 1 inside one), `acts` (present and true when
+the step may carry out Claude's action) and `outcome` (absent when it ended normally; `error`,
+`timed out` or `cancelled`). The relay keeps the part as the machine gave it.
 
 A machine that can't give a part answers an error result with the reason; the relay lists it
 with that note. Fields a machine doesn't have are left out (a Linux server has no `pages`).

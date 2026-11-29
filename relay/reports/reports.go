@@ -91,6 +91,12 @@ type Call struct {
 	DurationMS int64           `json:"duration_ms"`
 	Outcome    string          `json:"outcome,omitempty"`
 	LeftOut    string          `json:"left_out,omitempty"` // "size": the result was left out (FR-1450)
+	// AnswerBytes and TransferMS: the machine's answer's size and how long its frame took to
+	// arrive at the relay (FR-1459); LateMS: how long after the deadline a late answer (outcome
+	// "late") came (FR-1458).
+	AnswerBytes int   `json:"answer_bytes,omitempty"`
+	TransferMS  int64 `json:"transfer_ms,omitempty"`
+	LateMS      int64 `json:"late_ms,omitempty"`
 }
 
 // Part is one machine's part of a report (FR-1443, FR-1444).

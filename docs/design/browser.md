@@ -81,7 +81,7 @@ each `osascript` run has its "Automation check" and "osascript" steps (`OSAScrip
 Latchkey's own browser names its view, kept sign-ins, Safari's cookies, loading, the real input
 and the page's saves. A wait that polls (a load, a script's result, a download, the page's own
 work) is one folded step. `ScriptError.timedOut(Unanswered)` says which step of a script didn't
-answer and after how long. Decision record: [ADR 0203](../adr/0203-browser-calls-answer-by-their-own-limit-and-keep-their-steps.md).
+answer and after how long. Decision record: [ADR 0209](../adr/0209-browser-calls-answer-by-their-own-limit-and-keep-their-steps.md).
 
 ## Testing
 

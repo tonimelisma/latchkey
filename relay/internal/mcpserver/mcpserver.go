@@ -6,6 +6,8 @@ package mcpserver
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -51,6 +53,9 @@ type Options struct {
 	RelayLog *reportlog.Ring
 	// PartDeadline is how long a machine's part of a report is waited for; 0: DefaultPartDeadline.
 	PartDeadline time.Duration
+	// ReportDeadline is how long the feedback tool takes at most to answer (FR-1457); 0: the
+	// part deadline and DefaultReportBuild.
+	ReportDeadline time.Duration
 	// PublicURL is the relay's own address, replaced by a label in reports (FR-1449).
 	PublicURL *url.URL
 }
@@ -460,7 +465,7 @@ func (s *Server) listMachines(userID string) mcp.ToolHandler {
 		if len(ms) > 0 {
 			result, outcome = machinesResult(ms, s.opts.Now()), store.OutcomeOK
 		}
-		s.trace(userID, start, agentproto.NewCallID(), surface(req), agentproto.RelayToolMachines, "", req, result, outcome)
+		s.trace(userID, start, agentproto.NewCallID(), surface(req), agentproto.RelayToolMachines, req, result, outcome)
 		return result, nil
 	}
 }
@@ -477,7 +482,7 @@ func (s *Server) forward(userID, toolName string) mcp.ToolHandler {
 		if len(ms) == 0 {
 			s.audit(ctx, userID, "", callID, client, toolName, store.OutcomeOffline, start)
 			result := errorResult(neverPairedText)
-			s.trace(userID, start, callID, client, toolName, "", req, result, store.OutcomeOffline)
+			s.trace(userID, start, callID, client, toolName, req, result, store.OutcomeOffline)
 			return result, nil
 		}
 		named, args := takeMachine(req.Params.Arguments)
@@ -485,12 +490,20 @@ func (s *Server) forward(userID, toolName string) mcp.ToolHandler {
 		if refusal != "" {
 			s.audit(ctx, userID, "", callID, client, toolName, store.OutcomeError, start)
 			result := errorResult(refusal)
-			s.trace(userID, start, callID, client, toolName, "", req, result, store.OutcomeError)
+			s.trace(userID, start, callID, client, toolName, req, result, store.OutcomeError)
 			return result, nil
 		}
 		d := m.Device
 		deadline := agentproto.ToolDeadline(m.tool(toolName))
-		res, err := s.hub.CallWithID(ctx, d.ID, callID, client, toolName, args, deadline, progressFunc(ctx, req))
+		session := sessionOf(req)
+		res, delivery, err := s.hub.CallWithID(ctx, d.ID, callID, toolName, args, deadline, hub.CallOptions{
+			Client: client, Progress: progressFunc(ctx, req),
+			// A late answer is the call's real outcome: the trace keeps it, so a report shows the
+			// action ran though Claude was told it timed out (FR-1458).
+			Late: func(l hub.LateAnswer) {
+				s.traceLate(userID, start, callID, client, toolName, d.Name, session, req.Params.Arguments, deadline, l)
+			},
+		})
 		var result *mcp.CallToolResult
 		outcome := store.OutcomeOK
 		switch {
@@ -538,9 +551,25 @@ func (s *Server) forward(userID, toolName string) mcp.ToolHandler {
 			result.Content = append(result.Content, &mcp.TextContent{Text: feedbackLine})
 		}
 		s.audit(ctx, userID, d.ID, callID, client, toolName, outcome, start)
-		s.trace(userID, start, callID, client, toolName, d.Name, req, result, outcome)
+		s.traceLine(userID, start, req.Params.Arguments, session, result, trace.Line{
+			Machine: d.Name, Tool: toolName, CallID: callID, Client: client, Outcome: outcome,
+			AnswerBytes: delivery.Bytes, TransferMS: delivery.TransferMS,
+		})
 		return result, nil
 	}
+}
+
+// traceLate adds the line of a machine's answer that came after the deadline (FR-1458): under
+// the call's id and start, in its session, with the answer as Claude would have got it.
+func (s *Server) traceLate(userID string, start time.Time, callID, client, tool, machine, session string,
+	args json.RawMessage, deadline time.Duration, l hub.LateAnswer,
+) {
+	result := toResult(machine, l.Result)
+	s.traceLine(userID, start, args, session, result, trace.Line{
+		Machine: machine, Tool: tool, CallID: callID, Client: client, Outcome: trace.OutcomeLate,
+		AnswerBytes: l.Delivery.Bytes, TransferMS: l.Delivery.TransferMS, LateMS: l.Late.Milliseconds(),
+		DurationMS: (deadline + l.Late).Milliseconds(),
+	})
 }
 
 // toResult converts the machine's result into an MCP result without interpreting it.
@@ -617,33 +646,64 @@ func (s *Server) audit(ctx context.Context, userID, deviceID, callID, surface, t
 	}
 }
 
-// trace writes the call to the account's trace (FR-683): the arguments exactly as Claude sent
-// them (the machine argument included), and the content Claude gets, as it gets it. Writing
-// never fails the call; machine is "" when the call reached none.
-func (s *Server) trace(userID string, start time.Time, callID, client, tool, machine string, req *mcp.CallToolRequest, result *mcp.CallToolResult, outcome string) {
-	if s.opts.Traces == nil {
-		return
-	}
+// trace writes a call that reached no machine to the account's trace (FR-683): the arguments
+// exactly as Claude sent them (the machine argument included), and the content Claude gets, as
+// it gets it. Writing never fails the call.
+func (s *Server) trace(userID string, start time.Time, callID, client, tool string, req *mcp.CallToolRequest, result *mcp.CallToolResult, outcome string) {
 	var args json.RawMessage
 	if req != nil && req.Params != nil {
 		args = req.Params.Arguments
 	}
-	content, err := trace.Marshal(result.Content)
-	if err != nil {
-		s.opts.Logger.Error("trace: the result couldn't be written as JSON", "user", userID, "call", callID, "err", err)
-		content = trace.String("(the result couldn't be written as JSON)")
-	}
-	s.opts.Traces.Append(userID, start, trace.Line{
-		Machine: machine, Kind: trace.KindAction, Tool: tool, Arguments: trace.JSONOrString(args),
-		Result: content, IsError: result.IsError, DurationMS: s.opts.Now().Sub(start).Milliseconds(),
-		CallID: callID, Client: client, Outcome: outcome, Session: sessionOf(req),
-	})
+	s.traceLine(userID, start, args, sessionOf(req), result, trace.Line{Tool: tool, CallID: callID, Client: client, Outcome: outcome})
 }
 
-// sessionOf is the connector session a call came in on (spec 014 FR-1441); "" without one.
+// traceLine writes an action's line: l with the arguments, the result, and, unless l has one,
+// the duration until now.
+func (s *Server) traceLine(userID string, start time.Time, args json.RawMessage, session string, result *mcp.CallToolResult, l trace.Line) {
+	if s.opts.Traces == nil {
+		return
+	}
+	content, err := trace.Marshal(result.Content)
+	if err != nil {
+		s.opts.Logger.Error("trace: the result couldn't be written as JSON", "user", userID, "call", l.CallID, "err", err)
+		content = trace.String("(the result couldn't be written as JSON)")
+	}
+	l.Kind, l.Arguments, l.Result, l.IsError, l.Session = trace.KindAction, trace.JSONOrString(args), content, result.IsError, session
+	if l.DurationMS == 0 {
+		l.DurationMS = s.opts.Now().Sub(start).Milliseconds()
+	}
+	s.opts.Traces.Append(userID, start, l)
+}
+
+// sessionOf is the chat a call came in on (spec 014 FR-1441, FR-1441a): its connector session,
+// or, under the protocol without sessions (2026-07-28), the chat Claude's app names in the call's
+// `_meta` (anthropicChatKey), as a hash of it; "" when neither is there.
 func sessionOf(req *mcp.CallToolRequest) string {
-	if req == nil || req.Session == nil {
+	if req == nil {
 		return ""
 	}
-	return req.Session.ID()
+	if req.Session != nil {
+		if id := req.Session.ID(); id != "" {
+			return id
+		}
+	}
+	if req.Params != nil {
+		if v, ok := req.Params.Meta[anthropicChatKey].(string); ok && v != "" && len(v) <= maxChatName {
+			sum := sha256.Sum256([]byte(v))
+			return namedChatPrefix + hex.EncodeToString(sum[:12])
+		}
+	}
+	return ""
 }
+
+// anthropicChatKey is the `_meta` key Claude's apps put on a call of the protocol without sessions
+// to name its chat. Anthropic doesn't document it; it was seen on most of claude.ai's calls and
+// some of Claude Code's (research 2026-11-29), so a call without it falls back to the app's
+// calls (FR-1441b). Only a hash is kept, never the app's own value.
+const anthropicChatKey = "com.anthropic/session"
+
+// namedChatPrefix marks a chat found by anthropicChatKey, in the trace and in a report's "how".
+const namedChatPrefix = "chat:"
+
+// maxChatName bounds the value taken as a chat's name: an opaque id, not a document.
+const maxChatName = 512

@@ -821,6 +821,13 @@ So that a stolen account or a rogue connector shows up in the Owner's inbox at o
   profile, a heap profile, or every goroutine's stack from the running relay with a command of
   the relay; only the relay's own user on that server can reach them, and nothing on the relay's
   public port serves them. [verified]
+- **FR-220** For each connection a machine opens, the relay shall log, for the machine's account
+  once it is known, when the request arrived and how many milliseconds after that it was
+  upgraded, the challenge went out, the hello came, the hello was verified, the machine's state
+  was stored, the welcome went out and the connection was registered (and whether it replaced an
+  older one), or how far a handshake that didn't finish got and how it ended. On 2026-11-29 the
+  Mac gave up on handshakes after about 12 s while the relay registered the same connections
+  25 to 35 s after they started, and nothing said where the time went. [verified]
 
 ### The relay's web pages (decided 2026-11-01)
 
