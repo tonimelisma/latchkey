@@ -85,6 +85,7 @@ import Testing
         _ = watcher
     }
 
+    // Validates: FR-026a, FR-077
     @Test func removesLocalData() throws {
         let support = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
@@ -117,6 +118,7 @@ import Testing
     }
 }
 
+// Validates: FR-050
 @Suite struct PairingLinkTests {
     @Test func parsesCodeAndRelay() throws {
         let link = try #require(
@@ -152,6 +154,7 @@ import Testing
 @Suite struct PairingCallbackThreadTests {
     /// macOS calls the sign-in window's completion handler on a background thread. If the
     /// handler carried main-actor isolation, this call would trap (as 0.1.0 and 0.1.1 did).
+    // Validates: FR-050
     @Test func completionHandlerRunsOffTheMainThread() async {
         let got = Locked<String?>(nil)
         let handler = PairingFlow.completionHandler { result in
@@ -169,4 +172,4 @@ import Testing
 }
 
 // The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-026a, FR-077, FR-1607
+// Validates: FR-1607

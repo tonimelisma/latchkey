@@ -5,6 +5,7 @@ import Testing
 
 /// Setup opens only for steps macOS has said are not done; "not known yet" never opens it
 /// (spec 001 FR-621; 2026-10-27 the window opened over a finished setup).
+// Validates: FR-621
 @Suite struct SetupDecisionTests {
     @Test func unknownIsNeverMissing() {
         let launching: [(String, SetupStep)] = [("connect", .done), ("location", .unknown)]
@@ -46,6 +47,3 @@ import Testing
         #expect(!model.missingSetup.contains { $0.localizedCaseInsensitiveContains("sign") })
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-621

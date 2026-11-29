@@ -6,6 +6,7 @@ import Testing
 /// At start the app decides whether to open the setup window before its connection has reported
 /// anything. Until 0.8.12 the status was still "not paired" at that moment, so the window opened
 /// on every start of a fully set up Mac (FR-205).
+// Validates: FR-205
 @Suite struct StartStatusTests {
     @Test func aStoredPairingCountsAsPairedBeforeTheConnectionReports() {
         let status = ConnectionStatus.atStart(paired: true)
@@ -30,6 +31,3 @@ import Testing
         }
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-205

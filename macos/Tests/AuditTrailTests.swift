@@ -58,6 +58,7 @@ enum LogBeforeEvents {
 /// The audit trail without gaps (decided 2026-10-27): the app's own events in the activity log
 /// (FR-633), the relay's call id in each action (FR-632), and the comparison with the relay's
 /// audit (FR-634), each shown recorded (FR-636).
+// Validates: FR-632, FR-634
 @Suite struct AuditTrailTests {
     static let device = "dev_8f3kq2m7xz"
 
@@ -143,6 +144,7 @@ enum LogBeforeEvents {
     }
 
     /// FR-633, FR-615: Export… carries both kinds, with the kind and the call id.
+    // Validates: FR-615, FR-633
     @Test func anExportedLineNamesItsKindAndCallID() throws {
         let format = ActivityExport(timeZone: TimeZone(secondsFromGMT: 0)!, machine: "Mac")
         let action = try #require(
@@ -230,6 +232,7 @@ enum LogBeforeEvents {
 
     /// No code in the app deletes activity entries (FR-636): uninstall removes the whole file,
     /// nothing else removes a row.
+    // Validates: FR-636
     @Test func noCodeDeletesActivityEntries() throws {
         let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../App")
             .standardizedFileURL
@@ -517,6 +520,7 @@ enum LogBeforeEvents {
 
     // MARK: the Claude app of each call (FR-637)
 
+    // Validates: FR-637
     @Test func aCallNamesItsClaudeAppOrNot() throws {
         guard case .call(let named) = try AgentMessage.decode(Data(contentsOf: Fixtures.file("valid/call-client.json")))
         else { Issue.record("not a call"); return }
@@ -554,6 +558,3 @@ enum LogBeforeEvents {
         #expect(ActivityRow(entries[0]).client == "Claude Code")
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-615, FR-632, FR-633, FR-634, FR-636, FR-637

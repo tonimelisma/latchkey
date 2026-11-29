@@ -40,6 +40,7 @@ import Testing
     }
 
     /// FR-026 (decided 2026-10-26): nothing is deleted by age, however old.
+    // Validates: FR-026
     @MainActor @Test func keepsEveryEntryWhateverItsAge() throws {
         let dir = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -63,6 +64,7 @@ import Testing
     }
 
     /// FR-026a: another program reading the activity log's files finds no tool, arguments, or result.
+    // Validates: FR-026a
     @MainActor @Test func storesNothingReadable() throws {
         let dir = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -87,6 +89,7 @@ import Testing
 
     /// Plaintext entries from before FR-026a are encrypted into the new log once, and the old
     /// file is deleted.
+    // Validates: FR-026a
     @MainActor @Test func encryptsTheOldPlaintextLog() throws {
         let dir = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -116,6 +119,7 @@ import Testing
     /// FR-203: entries saved under a key that is gone (another key in the Keychain) are not
     /// tool runs that failed. The menu and the window list only what can be read; the window
     /// says how many can't.
+    // Validates: FR-203
     @MainActor @Test func entriesThatCannotBeReadAreNotFailures() throws {
         let dir = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -155,6 +159,7 @@ import Testing
     }
 
     /// Unreadable entries are kept like every other entry (FR-026, FR-203).
+    // Validates: FR-026, FR-203
     @MainActor @Test func entriesThatCannotBeReadAreKept() throws {
         let dir = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -197,6 +202,3 @@ import Testing
         #expect(raw(try keys.loadOrCreate()) != a, "a deleted key is gone")
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-026, FR-026a, FR-203

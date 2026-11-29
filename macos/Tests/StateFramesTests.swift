@@ -13,6 +13,7 @@ import Testing
             observedAt: Date(timeIntervalSince1970: observed))
     }
 
+    // Validates: FR-036a
     @Test func aBurstOfChangesBecomesOneFrameASecond() {
         var frames = StateFrames()
         let t0 = ContinuousClock.now
@@ -33,6 +34,7 @@ import Testing
 
     /// Sixty changes in a second would use up the relay's whole burst allowance; the app sends
     /// one of them now and the latest a second later.
+    // Validates: FR-036a
     @Test func sixtyChangesInASecondSendOneFrame() {
         var frames = StateFrames()
         let t0 = ContinuousClock.now

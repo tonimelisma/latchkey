@@ -57,6 +57,8 @@ func export(t *testing.T, f activity.Files, from, to string) ([]string, int) {
 }
 
 // The export line every side writes (FR-1059, spec 001 FR-686; trace-files.md "The export line").
+//
+// Validates: FR-686
 func TestExportWritesTheSharedLine(t *testing.T) {
 	f := exportFixture(t)
 	got, skipped := export(t, f, "", "")
@@ -126,4 +128,4 @@ func TestExportFromAndTo(t *testing.T) {
 }
 
 // The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-686, FR-1059
+// Validates: FR-1059

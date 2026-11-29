@@ -1175,7 +1175,8 @@ final class AppModel {
     }()
 
     /// Disconnect This Mac asks first: only pairing again undoes it (FR-605).
-    func confirmDisconnect() {
+    /// Disconnect This Mac's question (FR-605): Disconnect is destructive and not the default.
+    static func disconnectAlert() -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "Disconnect this Mac?"
@@ -1185,6 +1186,11 @@ final class AppModel {
         disconnect.hasDestructiveAction = true
         disconnect.keyEquivalent = ""  // Return must not disconnect; Escape cancels
         alert.addButton(withTitle: "Cancel")
+        return alert
+    }
+
+    func confirmDisconnect() {
+        let alert = Self.disconnectAlert()
         NSApp.activate()
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         Task { await self.disconnect() }

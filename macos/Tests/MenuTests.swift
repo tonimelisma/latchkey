@@ -6,6 +6,7 @@ import Testing
 
 /// The menu bar icon, the activity lines, and Pause (spec 001 FR-600 to FR-604, spec 002 FR-131;
 /// decided 2026-10-26).
+// Validates: FR-600
 @Suite(.serialized) struct MenuTests {
     static func icon(
         _ status: ConnectionStatus, paused: Bool = false, setup: Bool = false, busy: Bool = false
@@ -79,7 +80,7 @@ import Testing
 
     /// Every approval is listed and every one not allowed is missing, whatever the levels: all are
     /// asked for at first run, so none is asked during use (FR-606, FR-623, decided 2026-10-31).
-    // Validates: FR-506
+    // Validates: FR-506, FR-606, FR-623
     @Test func approvalsList() {
         var facts = ApprovalFacts(
             helper: false, fullDiskAccess: false, notes: .notAsked, messages: .denied, safari: .notAsked,
@@ -131,6 +132,7 @@ import Testing
     }
 
     /// Pausing stops every running call with the pause answer, and every shell command (FR-603).
+    // Validates: FR-603
     @Test func pausingStopsRunningCallsAndShellCommands() async throws {
         let (gate, _) = AsyncStream.makeStream(of: Void.self)
         let read = LevelChangeTests.slow("files_read", readOnly: true, gate)
@@ -153,6 +155,7 @@ import Testing
     }
 
     /// A call that arrives while paused is refused at once, and says nothing was done (FR-602).
+    // Validates: FR-602
     @Test func aCallWhilePausedIsRefusedAtOnce() {
         #expect(Pause.refused.isError)
         #expect(Pause.refused.content.jsonText.contains("paused Latchkey on this Mac"))
@@ -161,6 +164,7 @@ import Testing
     }
 
     /// Paused lasts across restarts (FR-604): stored, and read back.
+    // Validates: FR-604
     @Test func pausedIsStored() {
         let defaults = UserDefaults(suiteName: "MenuTests-\(UUID())")!
         #expect(Pause.isPaused(defaults) == false)
@@ -172,4 +176,4 @@ import Testing
 }
 
 // The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-131, FR-600, FR-602, FR-603, FR-604, FR-606, FR-623
+// Validates: FR-131

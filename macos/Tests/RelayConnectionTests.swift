@@ -1,0 +1,207 @@
+import Foundation
+import Network
+import Testing
+
+@testable import Latchkey
+
+/// A relay on this Mac's loopback for `RelayConnection`: it answers the handshake, notes each
+/// hello and state frame, can drop every connection (as a relay restart does), and can refuse
+/// new ones (as an unreachable relay does). Only the agent protocol's handshake; no signature
+/// check (the relay's own tests do that).
+final class LoopbackRelay: @unchecked Sendable {
+    private let lock = NSLock()
+    private let queue = DispatchQueue(label: "loopback-relay")
+    private let listener: NWListener
+    private let heartbeat: Int
+    private var open: [NWConnection] = []
+    private var helloTimes: [ContinuousClock.Instant] = []
+    private var stateTimes: [(ContinuousClock.Instant, Int)] = []
+    private var refuse = false
+
+    init(heartbeat: Int) throws {
+        self.heartbeat = heartbeat
+        let ws = NWProtocolWebSocket.Options()
+        ws.autoReplyPing = true
+        ws.setClientRequestHandler(DispatchQueue(label: "loopback-relay-upgrade")) { protocols, _ in
+            NWProtocolWebSocket.Response(status: .accept, subprotocol: protocols.first)
+        }
+        let params = NWParameters.tcp
+        params.defaultProtocolStack.applicationProtocols.insert(ws, at: 0)
+        params.requiredInterfaceType = .loopback
+        listener = try NWListener(using: params, on: .any)
+    }
+
+    /// Starts listening; the relay's address.
+    func start() async throws -> URL {
+        let port = Locked<UInt16?>(nil)
+        listener.stateUpdateHandler = { [listener] state in
+            if case .ready = state { port.mutate { $0 = listener.port?.rawValue } }
+        }
+        listener.newConnectionHandler = { [weak self] c in self?.accept(c) }
+        listener.start(queue: queue)
+        for _ in 0..<500 where port.value == nil { try await Task.sleep(for: .milliseconds(10)) }
+        return URL(string: "http://127.0.0.1:\(try #require(port.value))")!
+    }
+
+    func stop() {
+        listener.cancel()
+        dropAll()
+    }
+
+    /// Closes every connection without a word, as a relay that restarts does.
+    func dropAll() {
+        let all = lock.withLock { () -> [NWConnection] in
+            defer { open = [] }
+            return open
+        }
+        all.forEach { $0.cancel() }
+    }
+
+    func refusing(_ on: Bool) { lock.withLock { refuse = on } }
+    var hellos: [ContinuousClock.Instant] { lock.withLock { helloTimes } }
+    var states: [(ContinuousClock.Instant, Int)] { lock.withLock { stateTimes } }
+
+    private func accept(_ c: NWConnection) {
+        if lock.withLock({ refuse }) {
+            c.cancel()
+            return
+        }
+        lock.withLock { open.append(c) }
+        c.start(queue: queue)
+        send(.challenge(Challenge(nonce: UUID().uuidString, serverTime: Date())), on: c)
+        receive(on: c)
+    }
+
+    private func send(_ message: AgentMessage, on c: NWConnection) {
+        guard let data = try? message.encode() else { return }
+        let meta = NWProtocolWebSocket.Metadata(opcode: .text)
+        let context = NWConnection.ContentContext(identifier: "frame", metadata: [meta])
+        c.send(content: data, contentContext: context, isComplete: true, completion: .idempotent)
+    }
+
+    private func receive(on c: NWConnection) {
+        c.receiveMessage { [weak self] data, _, _, error in
+            guard let self, error == nil else { return }
+            if let data, let message = try? AgentMessage.decode(data) {
+                let now = ContinuousClock.now
+                switch message {
+                case .hello:
+                    self.lock.withLock { self.helloTimes.append(now) }
+                    self.send(.welcome(Welcome(heartbeatIntervalS: self.heartbeat, serverTime: Date())), on: c)
+                case .state(let s): self.lock.withLock { self.stateTimes.append((now, s.state.batteryPercent)) }
+                default: break
+                }
+            }
+            self.receive(on: c)
+        }
+    }
+}
+
+/// The real `RelayConnection` against a relay on the loopback (spec 001 FR-004, FR-036, SC-05):
+/// it comes back by itself after the relay drops it, skips its wait when told the network
+/// changed or the Mac woke, and reports the Mac's state on every heartbeat and on each change.
+@Suite(.serialized) struct RelayConnectionTests {
+    let relay: LoopbackRelay
+    let battery = Locked(80)
+    let statuses = Locked([ConnectionStatus]())
+
+    init() throws { relay = try LoopbackRelay(heartbeat: 1) }
+
+    func connection(to url: URL) -> RelayConnection {
+        let identity = DeviceIdentity(relayURL: url, deviceID: "dev_test", key: SoftwareSigningKey())
+        let battery = self.battery
+        let statuses = self.statuses
+        let hooks = ConnectionHooks(
+            state: { StateFramesTests.state(battery.value) },
+            tools: { [] },
+            call: { _ in .text("unused") },
+            status: { s in statuses.mutate { $0.append(s) } },
+            notice: { _ in })
+        return RelayConnection(identity: identity, hooks: hooks)
+    }
+
+    func waitFor(_ seconds: Double, _ done: () -> Bool) async throws -> Bool {
+        let end = ContinuousClock.now + .milliseconds(Int(seconds * 1000))
+        while ContinuousClock.now < end {
+            if done() { return true }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        return done()
+    }
+
+    // Validates: FR-004
+    @Test func comesBackByItselfWhenTheRelayDropsIt() async throws {
+        let url = try await relay.start()
+        defer { relay.stop() }
+        let c = connection(to: url)
+        await c.start()
+        #expect(try await waitFor(10) { relay.hellos.count == 1 }, "connected")
+        relay.dropAll()
+        #expect(try await waitFor(15) { relay.hellos.count == 2 }, "reconnected without being asked")
+        await c.stop(goodbye: nil)
+    }
+
+    /// A wait between tries is cut short by a network change or a wake (`reconnectNow`, which
+    /// AppModel calls for both): the Mac is back within 10 seconds of the relay being reachable.
+    // Validates: FR-004, SC-05
+    @Test func aNetworkChangeEndsTheWait() async throws {
+        let url = try await relay.start()
+        defer { relay.stop() }
+        let c = connection(to: url)
+        await c.start()
+        #expect(try await waitFor(10) { relay.hellos.count == 1 })
+        relay.refusing(true)
+        relay.dropAll()
+        // Refused tries back off 1, 2, 4 s…: wait for a wait of at least 3 s.
+        let long = try await waitFor(30) {
+            statuses.value.contains {
+                if case .waiting(let until) = $0 { return until.timeIntervalSinceNow > 3 }
+                return false
+            }
+        }
+        #expect(long, "\(statuses.value)")
+        relay.refusing(false)
+        let back = ContinuousClock.now
+        await c.reconnectNow()
+        #expect(try await waitFor(10) { relay.hellos.count == 2 })
+        let took = try #require(relay.hellos.last) - back
+        #expect(took < .seconds(3), "back \(took) after the network returned; SC-05 allows 10 s")
+        await c.stop(goodbye: nil)
+    }
+
+    // Validates: FR-036
+    @Test func theStateGoesOutOnEveryHeartbeat() async throws {
+        let url = try await relay.start()
+        defer { relay.stop() }
+        let c = connection(to: url)
+        await c.start()
+        #expect(try await waitFor(10) { relay.hellos.count == 1 })
+        let connected = ContinuousClock.now
+        #expect(try await waitFor(10) { relay.states.count >= 3 }, "heartbeats carry the state")
+        let beats = relay.states.map(\.0)
+        #expect(beats.first.map { $0 - connected < .seconds(3) } == true)
+        for (a, b) in zip(beats, beats.dropFirst()) {
+            #expect(b - a < .seconds(3), "once per 1 s heartbeat, give or take a loaded runner")
+        }
+        await c.stop(goodbye: nil)
+    }
+
+    /// With heartbeats far apart, a change still goes out at once.
+    // Validates: FR-036
+    @Test func aChangeGoesOutAtOnce() async throws {
+        let slow = try LoopbackRelay(heartbeat: 60)
+        let url = try await slow.start()
+        defer { slow.stop() }
+        let c = connection(to: url)
+        await c.start()
+        #expect(try await waitFor(10) { slow.hellos.count == 1 })
+        try await Task.sleep(for: .milliseconds(200))
+        battery.mutate { $0 = 42 }
+        let changed = ContinuousClock.now
+        await c.sendState()
+        #expect(try await waitFor(5) { slow.states.contains { $0.1 == 42 } })
+        let first = try #require(slow.states.first { $0.1 == 42 }).0
+        #expect(first - changed < .seconds(1), "not held for the next heartbeat")
+        await c.stop(goodbye: nil)
+    }
+}

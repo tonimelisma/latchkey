@@ -113,11 +113,11 @@ Format: EARS ("When <trigger>, the <system> shall <response>"). IDs are stable; 
 ### Reachability
 - **FR-001** The system shall let Claude on the web, Desktop, and the iOS and Android apps call
   tools on the Owner's Mac through one connector URL added once to the Owner's Claude account. unverified: live-only: needs the real Claude web, Desktop, iOS and Android apps signed in to a Claude account with the connector added (the OAuth and MCP flows themselves are FR-040)
-- **FR-002** The Mac app shall reach the relay using only outbound connections. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+- **FR-002** The Mac app shall reach the relay using only outbound connections. [verified]
 - **FR-003** The relay shall be reachable at a stable public HTTPS URL that does not change when
   the Mac goes offline or changes networks. unverified: a property of the deployment (the operator's DNS name and TLS certificate), not of the code; the relay only refuses a PUBLIC_URL that is not HTTPS
 - **FR-004** When the network changes, the Mac wakes, or the relay restarts, the Mac app shall
-  reconnect automatically, without user action. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  reconnect automatically, without user action. [verified]
 
 ### Offline and timeouts
 - **FR-010** When Claude calls a Mac tool and the Mac is not connected, the relay shall return an
@@ -182,14 +182,14 @@ Format: EARS ("When <trigger>, the <system> shall <response>"). IDs are stable; 
 - **FR-202** If the stored pairing exists but cannot be read, the Mac app shall not delete it or
   write over it: it shall start as not paired, record that the pairing is present but unreadable,
   and try again at its next start. Only the Owner disconnecting, uninstalling, or pairing again,
-  or the relay revoking the Mac, removes or replaces a stored pairing. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  or the relay revoking the Mac, removes or replaces a stored pairing. [verified]
 - **FR-203** Trace entries that can no longer be read (saved with an earlier key) shall never be
   shown as tool calls or counted as failures: the menu's recent activity shall leave them out, and
   the Activity window shall say in one line how many older entries can't be read. They are kept
   like every other entry (FR-026; until 2026-10-26 they were deleted after 90 days). [verified]
 
 ### The activity log, kept for good (decided 2026-10-26)
-- **FR-610** The Activity window shall show how much disk space the activity log uses. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+- **FR-610** The Activity window shall show how much disk space the activity log uses. [verified]
 - **FR-611** Disconnect This Mac, the relay revoking the Mac, and pairing again shall keep the
   activity log and its key; only uninstalling removes them (FR-077). [verified]
 - **FR-612** Each entry recorded from this version on shall carry a keyed checksum over its
@@ -432,20 +432,20 @@ when an install quit the app: a call cut off by a quit never reached the activit
 Why: on 2026-10-25 commands left processes and files on the Mac that nobody listed (spec 004).
 - **FR-640** The Activity window shall show Left Behind entries on their own (a choice of the
   Show filter): what Shell commands left (spec 004 FR-323, FR-325), Claude's Safari window closed
-  (spec 005 FR-411), and what Claude made through the other tools (FR-641). unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  (spec 005 FR-411), and what Claude made through the other tools (FR-641). [verified]
 - **FR-641** When Claude creates a file or folder, copies a file, or creates a note, event,
-  reminder, or contact, the Mac shall record a Left Behind entry naming it. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  reminder, or contact, the Mac shall record a Left Behind entry naming it. unverified: the Left Behind line for what Claude made is written in AppModel's private call handler, which no hermetic test reaches (it needs the running app with its relay connection and trace)
 - **FR-642** Left Behind entries shall be kept, encrypted, and chained like the other entries,
-  and never written to macOS's own log (they name files; FR-620). unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  and never written to macOS's own log (they name files; FR-620). unverified: no test records a Left Behind entry through the running app's event log and then reads both its trace and macOS's unified log
 - **FR-643** The Owner shall be notified only of leftovers nobody meant to leave (spec 004
   FR-325), never of results Claude declared or things it made through the tools.
-- Anything Latchkey removes on its own goes to the Trash (decided 2026-10-27). unverified: no test cites it yet (migrated from spec 001 without one; #75)
+- Anything Latchkey removes on its own goes to the Trash (decided 2026-10-27). [verified]
 
 ### Keep-awake and power
 - **FR-030** While keep-awake is on, the Mac shall not sleep, on battery or power, with the lid
-  open or closed. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  open or closed. unverified: live-only: needs the approved keep-awake helper (a root launch daemon macOS approves in System Settings) on a real Mac with the lid closed on battery; the sandbox Mac's keep-awake-real check is skipped there because macOS refuses its self-signed helper
 - **FR-031** When the power source changes, the Mac app shall re-apply keep-awake and verify that
-  it took effect. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  it took effect. unverified: live-only: needs the approved keep-awake helper and a real power-source change (the charger plugged in and out)
 - **FR-032** When the battery is at or below the low-battery threshold and on battery power, the Mac
   app shall report "low battery" to the relay, turn keep-awake off, and allow sleep. The threshold
   is fixed at 15% and is not user-adjustable. [verified]
@@ -455,17 +455,17 @@ Why: on 2026-10-25 commands left processes and files on the Mac that nobody list
   thermal state nominal or fair), the Mac app shall turn keep-awake back on automatically, unless
   the user turned it off. [verified]
 - **FR-035** When the app quits, is uninstalled, or the helper is removed, normal macOS sleep
-  behavior shall be restored. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  behavior shall be restored. unverified: live-only: needs the approved root helper, then quitting the app, uninstalling it or removing the helper and reading pmset -g
 - **FR-036** The Mac app shall report battery, power, thermal, and keep-awake state to the relay at
-  least once per heartbeat interval and immediately on any change. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  least once per heartbeat interval and immediately on any change. [verified]
 - **FR-036a** When the Mac's state changes several times within a second, the Mac app shall
   report the first change at once and the latest state when the second is over, and shall not
   report again a state that hasn't changed, so a burst of changes can't flood the relay
-  (security review, 2026-10-25). unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  (security review, 2026-10-25). [verified]
 - **FR-037** The Mac app shall report its IANA time zone in its state, and the relay shall render
-  times in offline messages in that time zone, falling back to UTC when unknown. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  times in offline messages in that time zone, falling back to UTC when unknown. [verified]
 - **FR-661** The Mac app shall never keep the Mac from locking itself when idle: no
-  display-sleep assertion and no user-activity declaration (decided 2026-11-02). unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  display-sleep assertion and no user-activity declaration (decided 2026-11-02). [verified]
 
 ### Accounts and sign-in
 - **FR-040** The relay shall authenticate Claude using OAuth as required by Claude's connector
@@ -504,8 +504,8 @@ Why: on 2026-10-25 commands left processes and files on the Mac that nobody list
 
 ### Pairing
 - **FR-050** The Mac app shall pair with an account through a browser sign-in started from the app,
-  without the Owner copying codes or tokens by hand. unverified: no test cites it yet (migrated from spec 001 without one; #75)
-- **FR-051** The Mac app shall store its credential in the macOS Keychain. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  without the Owner copying codes or tokens by hand. [verified]
+- **FR-051** The Mac app shall store its credential in the macOS Keychain. [verified]
 - **FR-052** When a Mac is revoked, the relay shall close its connection and reject its credential. [verified]
 - **FR-052a** When a Mac is revoked while it is connecting, the relay shall close that connection
   as revoked as soon as it is established (2026-10-25, security review). [verified]
@@ -558,7 +558,7 @@ So that a stolen account or a rogue connector shows up in the Owner's inbox at o
   too many waiting to be sent", "… no sending slot in time". [verified]
 
 ### Capabilities
-- **FR-060** The Mac app shall let the Owner enable and disable each capability. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+- **FR-060** The Mac app shall let the Owner enable and disable each capability. [verified]
 - **FR-061** The tool list Claude sees shall contain only tools of enabled capabilities, plus
   `laptop_status`. [verified]
 - **FR-062** When the enabled set changes, the Mac app shall send the new tool list to the relay
@@ -575,19 +575,19 @@ So that a stolen account or a rogue connector shows up in the Owner's inbox at o
   reach the Mac and, when it can't, why. It shall show keep-awake's state only when keep-awake is
   off for a reason the Owner didn't choose, and then say why (as one clickable line when the
   Owner can fix it). It shall not show the battery: macOS shows it, and Claude sees it in every
-  result (decided 2026-10-26). unverified: no test cites it yet (migrated from spec 001 without one; #75)
-- **FR-071** The app shall offer to start at login. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  result (decided 2026-10-26). unverified: the menu is the SwiftUI view MenuContent, and no test reads a rendered menu's lines (its parts are tested: ConnectionStatus titles in ReconnectPolicyTests, the icon in MenuTests)
+- **FR-071** The app shall offer to start at login. unverified: live-only: registering the login item (SMAppService.mainApp) from a test would add the test app to this Mac's real login items
 - **FR-076** On first launch, the app shall be set to start at login; the Owner can turn this off
-  in the Settings window (FR-601). unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  in the Settings window (FR-601). unverified: live-only: a first launch of the installed app; registering its login item from a test would change this Mac's real login items
 - **FR-077** When the Owner moves the app to the Trash while it runs, the app shall disconnect the
   Mac from the account, restore normal sleep, remove its login and background items and all its
   local data, and quit. When a newer copy replaces it instead (an update), the app shall hand over
   to the new copy without removing anything. [verified]
 - **FR-079** While any of its windows is open, the app shall appear in the Dock and the app
-  switcher (Cmd-Tab); with no window open it shall live only in the menu bar. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  switcher (Cmd-Tab); with no window open it shall live only in the menu bar. unverified: needs the running app's windows and its activation policy; no test opens the app's windows
 - **FR-078** On first launch, the app shall offer to move itself into the Applications folder,
   and shall show a setup window listing the remaining steps (approve keep-awake, connect to an
-  account) until they are done. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  account) until they are done. unverified: the move offer's rule is tested (InstallationTests offersToMoveOnlyOutsideApplications); showing the setup window on a first launch until its steps are done needs a first launch of the running app
 - **FR-205** When the app starts and every setup step is already done, it shall open no window
   and shall appear only in the menu bar (not in the Dock or the app switcher). It shall show the
   setup window at start only while a step is really unfinished. [verified]
@@ -616,7 +616,7 @@ So that a stolen account or a rogue connector shows up in the Owner's inbox at o
   do (each capability's level), the macOS permissions (FR-606), the Claude apps with access
   (FR-190), the connection (the
   relay's address, Disconnect This Mac), and starting at login. Changes there take effect at
-  once. The menu keeps the status, Keep Mac Awake, Pause, recent activity, Settings, and Quit. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  once. The menu keeps the status, Keep Mac Awake, Pause, recent activity, Settings, and Quit. unverified: the Settings window is a SwiftUI scene; its panes and Command-comma are checked by looking at the running app
 - **FR-602** The menu shall have a "Pause Claude's Access" item (decided 2026-10-26). While paused,
   every request from Claude shall be answered at once with an error saying the Mac's owner
   paused Latchkey on this Mac; capability levels, the pairing, and keep-awake stay as they are;
@@ -626,7 +626,7 @@ So that a stolen account or a rogue connector shows up in the Owner's inbox at o
 - **FR-604** Pausing shall last until the Owner resumes, including across quitting, restarts,
   and updates. [verified]
 - **FR-605** Disconnect This Mac shall ask for confirmation first, with the destructive button
-  not the default, since it can only be undone by pairing again. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  not the default, since it can only be undone by pairing again. [verified]
 - **FR-606** The Settings window shall list every macOS permission Latchkey uses (keep-awake in
   the background, Full Disk Access, Notifications, control of Notes, Messages, Mail, and Safari,
   Contacts, Calendars, Reminders, Location, Local Network, Safari's JavaScript setting, Screen
@@ -637,19 +637,19 @@ So that a stolen account or a rogue connector shows up in the Owner's inbox at o
   is needed whatever the levels, FR-623.) [verified]
 - **FR-072** The app shall update itself through updates signed with Latchkey's own update key,
   without needing Apple's Developer ID (decided 2026-11-23: "yes, implement sparkle"; it had waited
-  for a Developer ID since 2026-11-09). A build without the key falls back to FR-669. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  for a Developer ID since 2026-11-09). A build without the key falls back to FR-669. [verified]
 - **FR-072a** When a newer release is published, the app shall download it in the background
   without showing anything (Constitution IV). It shall look for one every hour (decided 2026-11-23:
-  hourly, Sparkle's shortest interval, while he is the main user; daily before others use it). unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  hourly, Sparkle's shortest interval, while he is the main user; daily before others use it). [verified]
 - **FR-072b** The app shall install a downloaded update only while it is idle: no tool call
   running and none started or ended for 10 minutes (decided 2026-11-22, the install script's rule);
   then it quits, is replaced, and starts again by itself. [verified]
 - **FR-072c** Every Mac release shall be built, signed with the Owner's development certificate
   (so the installed app keeps its permissions and pairing) and with the update key, and published
   by CI, with the disk image (FR-670), the update archive, and the update feed, which lists only
-  the newest release. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  the newest release. unverified: done by the release workflow (.github/workflows/mac-tag.yml) on every merge; the evidence is each published release, not a test (scripts/tests/appcast_test.sh checks that the feed lists only the newest release)
 - **FR-072d** Each release's build number shall grow with its release number, so an installed
-  copy always sees a newer release as newer. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  copy always sees a newer release as newer. [verified]
 - **FR-669** While the app has no signed updates, it shall check once a day whether a newer
   release of the Mac app is published and, when one is, offer to download it from the menu and
   from Settings; installing stays the Owner's (decided 2026-11-09). The check sends no account,
@@ -657,7 +657,7 @@ So that a stolen account or a rogue connector shows up in the Owner's inbox at o
 - **FR-670** Every installed release shall also be published as the public download, a disk
   image without the hosted relay's address or any other private value of the deployment, at a
   link that always gives the newest one (decided 2026-11-09: published although its signature
-  names the signer and the team). unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  names the signer and the team). unverified: done by macos/scripts/publish.sh in the release workflow, which refuses an image holding a private value; it needs the deployment's private files and a release, so no test runs it
 - **FR-671** The line of the Mac's state (FR-065) shall say whether the Mac is locked or
   unlocked, and the relay shall hear of a lock or unlock at once, so the next answer says which
   (decided 2026-11-15: an agent could only guess the Mac was locked, from a page that came back
@@ -667,18 +667,18 @@ So that a stolen account or a rogue connector shows up in the Owner's inbox at o
 - **FR-074** A development or test build of the app shall be a different app from the installed
   one in macOS's eyes: it shall not share the installed app's settings, stored pairing and keys,
   privacy permissions, or keep-awake helper, and shall not receive the installed app's links
-  (decided 2026-10-25). unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  (decided 2026-10-25). [verified]
 - **FR-073** All privileged operations shall go through Apple-supported mechanisms with standard
-  system approval prompts. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  system approval prompts. [verified]
 
 ### Platform
 - **FR-075** The Mac app shall support the current and previous major macOS release, on Apple
-  silicon Macs only. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  silicon Macs only. [verified]
 
 ### Self-hosting
 - **FR-080** The relay shall run as one container with one data file, configured by environment
   variables, with no other required services except an SMTP server for email. [verified]
-- **FR-081** The Mac app shall let the Owner choose a custom relay URL. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+- **FR-081** The Mac app shall let the Owner choose a custom relay URL. [verified]
 - **FR-082** The relay shall take a client's address from a proxy's forwarded-for header only when
   the proxy is on the same machine, or at an address the operator has listed as a trusted proxy
   (decided 2026-10-24, security scan). [verified]
@@ -879,21 +879,21 @@ investigate". Every issue found this way also becomes a regression case (CLAUDE.
 Measurable, technology-free. Each one has a test.
 
 - **SC-01** From a fresh Mac and a fresh Claude account, setup takes under 5 minutes and under 10
-  user actions, with no router or Terminal steps. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  user actions, with no router or Terminal steps. unverified: success criterion measured by hand: setup timed and counted on a fresh Mac with a fresh Claude account
 - **SC-02** With the Mac online, `battery_status` called from Claude on a phone returns in under
-  3 seconds end to end, 95% of the time. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  3 seconds end to end, 95% of the time. unverified: success criterion measured by hand: battery_status timed from Claude's phone app through the hosted relay
 - **SC-03** With the Mac shut down, any tool call returns the offline answer in under 1 second at
   the relay, 99% of the time. [verified]
 - **SC-04** With the Mac frozen or its network silently cut, the relay reports it offline within
   45 seconds. [verified]
 - **SC-05** After network loss and recovery, the Mac is reachable again within 10 seconds of the
-  network returning. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  network returning. [verified]
 - **SC-06** (Checked in normal use, no dedicated test run; decided 2026-10-20.) With the lid closed on battery, the Mac stays reachable for 8 hours, including 3
-  charger plug and unplug cycles, until the low-battery threshold. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+  charger plug and unplug cycles, until the low-battery threshold. unverified: success criterion checked in normal use (decided 2026-10-20): 8 hours with the lid closed on battery, with charger cycles
 - **SC-07** After the Mac has been offline 7 days, the Claude connector still works for
   `laptop_status` without signing in again. [verified]
 - **SC-08** A disabled capability's tools never appear in Claude's tool list. [verified]
-- **SC-09** Uninstalling the app restores default sleep behavior with no leftover background items. unverified: no test cites it yet (migrated from spec 001 without one; #75)
+- **SC-09** Uninstalling the app restores default sleep behavior with no leftover background items. unverified: live-only: uninstalling the installed app, then checking pmset -g and the login items (the local data part is InstallationTests removesLocalData)
 
 ## Edge cases
 

@@ -69,6 +69,7 @@ struct UpdateGateTests {
         #expect(calls.runningCount == 0)
     }
 
+    // Validates: FR-072d
     @Test func buildNumberGrowsWithTheReleaseNumber() {
         #expect(UpdateGate.buildNumber("0.8.231") == 8231)
         #expect(UpdateGate.buildNumber("1.0.0") == 1_000_000)

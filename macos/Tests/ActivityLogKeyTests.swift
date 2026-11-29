@@ -31,6 +31,7 @@ final class StandInKeyItem: TraceKeyItem, TraceKeyStore, @unchecked Sendable {
 /// FR-201: a new key for the activity log is made only when no key exists at all. On 2026-10-24
 /// a Keychain read that always failed made the app write a new key over the real one at every
 /// launch; the log written under the old key was unreadable for good.
+// Validates: FR-201
 @Suite struct ActivityLogKeyTests {
     static func raw(_ k: SymmetricKey) -> Data { k.withUnsafeBytes { Data($0) } }
 
@@ -115,6 +116,7 @@ final class StandInKeyItem: TraceKeyItem, TraceKeyStore, @unchecked Sendable {
 
     /// The pairing record has the same hazard: a record that is there but couldn't be read must
     /// not be deleted or written over by a launch.
+    // Validates: FR-202
     @Test func aPairingRecordThatCannotBeReadIsLeftAlone() throws {
         let vault = MemoryVault()
         try DeviceIdentity.save(
@@ -133,6 +135,3 @@ final class StandInKeyItem: TraceKeyItem, TraceKeyStore, @unchecked Sendable {
         #expect(DeviceIdentity.missing(vault: MemoryVault()) == "missing pairing record")
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-201

@@ -29,6 +29,7 @@ import Testing
         #expect(KeepAwakePolicy.decide(inputs(power: .ac, percent: 5)) == .on, "plugged in, any level")
     }
 
+    // Validates: FR-032
     @Test func lowBatteryAtOrBelow15OnBattery() {
         #expect(KeepAwakePolicy.decide(inputs(percent: 16)) == .on)
         #expect(KeepAwakePolicy.decide(inputs(percent: 15)) == .offLowBattery, "FR-032")
@@ -36,6 +37,7 @@ import Testing
         #expect(KeepAwakePolicy.decide(inputs(power: .ups, percent: 10)) == .on, "only on battery power")
     }
 
+    // Validates: FR-033
     @Test func tooHot() {
         #expect(KeepAwakePolicy.decide(inputs(thermal: .fair)) == .on)
         #expect(KeepAwakePolicy.decide(inputs(thermal: .serious)) == .offTooHot, "FR-033")
@@ -51,6 +53,7 @@ import Testing
         #expect(KeepAwakePolicy.decide(inputs(helper: false)) == .offHelperUnavailable)
     }
 
+    // Validates: FR-034
     @Test func comesBackWhenConditionsReturn() {
         // FR-034: re-enables by itself, without the user.
         #expect(KeepAwakePolicy.decide(inputs(percent: 12)) == .offLowBattery)
@@ -66,6 +69,3 @@ import Testing
         #expect(KeepAwakePolicy.sleepReason(.offUser) == .systemSleep)
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-032, FR-033, FR-034

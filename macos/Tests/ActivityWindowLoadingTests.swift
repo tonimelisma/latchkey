@@ -41,6 +41,7 @@ final class HeldLog: ActivityLogSource, @unchecked Sendable {
 
 /// FR-616: the Activity window appears at once; its first page and the tamper check are read
 /// in the background, however large the log.
+// Validates: FR-616
 @Suite struct ActivityWindowLoadingTests {
     @MainActor @Test func theWindowsReadsRunOffTheMainThread() async throws {
         let log = HeldLog()
@@ -94,6 +95,7 @@ final class HeldLog: ActivityLogSource, @unchecked Sendable {
 
     /// The window's first page counts the entries under an earlier key (FR-203); the menu, which
     /// doesn't show the count, skips counting (it reads an index of the whole log).
+    // Validates: FR-203
     @MainActor @Test func onlyTheWindowCountsUnreadableEntries() throws {
         let dir = try TraceTests.scratch()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -113,6 +115,3 @@ final class HeldLog: ActivityLogSource, @unchecked Sendable {
         #expect(try trace.recent(limit: 10).map(\.durationMS) == [0])
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-203, FR-616

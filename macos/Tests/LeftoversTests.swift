@@ -39,6 +39,7 @@ final class Reports: @unchecked Sendable {
     static let leaver =
         #"perl -e '$SIG{$_} = "IGNORE" for qw(HUP INT TERM); my $p = fork; if (!$p) { exec "sleep", "300" } $| = 1; print "PID:$p\n"'"#
 
+    // Validates: FR-643
     @Test func aFinishedCommandLeavesNothingRunning() async throws {
         let r = try await jobs.run(Self.leaver, folder: nil, wait: .seconds(10))
         let child = try ShellJobTests.pid(in: r.output)
@@ -348,6 +349,7 @@ final class Reports: @unchecked Sendable {
         _ = try await jobs.stop(r.job)
     }
 
+    // Validates: FR-643
     @Test func declaredWritesWorkAndAreListed() async throws {
         let place = root.appending(path: "receipts")
         let r = try await jobs.run(
@@ -566,6 +568,7 @@ final class Reports: @unchecked Sendable {
         #expect(await ShellJobTests.gone(child))
     }
 
+    // Validates: FR-643
     @Test func unexplainedChangesOnlyWhileACommandIsLive() async throws {
         let agent = home.appending(path: "Library/LaunchAgents/x.plist")
         #expect(await !jobs.unexplained(agent), "no command live: it was the owner")
@@ -682,6 +685,7 @@ final class Reports: @unchecked Sendable {
         #expect(found.more == 5)
     }
 
+    // Validates: FR-640
     @Test func showBindsLeftBehindToItsCategory() {
         var q = ActivityQuery()
         q.show = .leftBehind

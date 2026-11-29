@@ -15,6 +15,7 @@ import Testing
 ///   about five times as long, not 25 (it did grow with the square of the log until 2026-10-29).
 /// - The whole-log steps run off the main thread, as in the app, and recording yields between
 ///   batches, so the main thread isn't held for half a minute while other tests wait for it.
+// Validates: FR-614, FR-616
 @Suite(.serialized) struct ActivityLogScaleTests {
     /// 30,000 shows the check growing with the log (5 times the entries, about 5 times the time;
     /// its square would be 25 times) as well as 100,000 did, in a third of the time (2026-10-29).
@@ -157,6 +158,3 @@ import Testing
             "tamper check: \(checkAtFifth) s at 6,000 entries, \(checkAtAll) s at 30,000")
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-614, FR-616

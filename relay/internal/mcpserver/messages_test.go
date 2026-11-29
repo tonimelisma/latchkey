@@ -125,6 +125,7 @@ func TestOfflineText(t *testing.T) {
 	assert.Equal(t, "No machine is connected to this account yet. Open the Latchkey app on your Mac and click Connect, or install Latchkey on a Linux server.", neverPairedText)
 }
 
+// Validates: FR-037
 func TestWhen(t *testing.T) {
 	la := ptr("America/Los_Angeles")
 	tests := []struct {

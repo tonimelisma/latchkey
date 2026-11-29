@@ -97,6 +97,7 @@ func jsonObject(_ data: Data) throws -> NSObject {
     }
 
     /// FR-671: the Mac says whether it is locked.
+    // Validates: FR-671
     @Test func theScreensLockIsSent() throws {
         var state = AgentState.sample
         state.screenLocked = true
@@ -105,6 +106,7 @@ func jsonObject(_ data: Data) throws -> NSObject {
     }
 
     /// FR-672: what the log says for a lock and an unlock.
+    // Validates: FR-672
     @Test func lockAndUnlockReadDifferently() {
         #expect(ScreenLock.line(locked: true).hasPrefix("The Mac was locked"))
         #expect(ScreenLock.line(locked: false).hasPrefix("The Mac was unlocked"))
@@ -119,4 +121,4 @@ extension AgentState {
 }
 
 // The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-190, FR-192, FR-671, FR-672
+// Validates: FR-190, FR-192

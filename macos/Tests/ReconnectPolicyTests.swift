@@ -39,6 +39,7 @@ import Testing
     }
 
     /// FR-204: 4001 with the relay's reason "account suspended" is not a failed sign-in.
+    // Validates: FR-204
     @Test func aSuspensionIsToldFromAFailedSignIn() {
         #expect(ReconnectPolicy.action(forClose: 4001, reason: "account suspended") == .suspended)
         #expect(ReconnectPolicy.action(forClose: 4001, reason: "authentication failed") == .signInAgain)
@@ -50,6 +51,7 @@ import Testing
     }
 
     /// Close code and reason in; what the app shows and when it tries again out.
+    // Validates: FR-206
     @Test func whatACloseShowsAndWhenItRetries() {
         let policy = ReconnectPolicy(jitter: { 1.0 })
         typealias Next = ReconnectPolicy.Next
@@ -92,6 +94,3 @@ import Testing
         #expect(ConnectionStatus.waiting(until: now.addingTimeInterval(4)).title(now: now) == "Reconnecting in 4 s")
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-204, FR-206

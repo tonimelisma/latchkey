@@ -16,12 +16,14 @@ import Testing
         return CapabilityRegistry(capabilities: [cap], levels: ["demo": level])
     }
 
+    // Validates: FR-060
     @Test func levelsDecideWhichToolsExist() {
         #expect(Self.registry(.off).tools.isEmpty, "Constitution III")
         #expect(Self.registry(.readOnly).tools.map(\.name) == ["demo_read"])
         #expect(Self.registry(.readWrite).tools.map(\.name) == ["demo_read", "demo_write"])
     }
 
+    // Validates: FR-060
     @Test func toolsOutsideTheLevelCannotBeCalled() async {
         let result = await Self.registry(.readOnly).call(tool: "demo_write", arguments: .object([:]))
         #expect(result.isError)

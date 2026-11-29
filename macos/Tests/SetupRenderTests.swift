@@ -24,6 +24,7 @@ import Testing
     }
 
     /// The Permissions tab lists every approval (FR-606); SETUP_RENDER_DIR saves a picture.
+    // Validates: FR-606
     @Test func permissionsPaneRenders() throws {
         // ImageRenderer draws a Form blank (it is AppKit underneath); a hosting view draws it.
         let host = NSHostingView(rootView: PermissionsPane(model: AppModel()).environment(\.colorScheme, .light))
@@ -40,6 +41,3 @@ import Testing
         #expect(bitmap.pixelsWide > 0)
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-606

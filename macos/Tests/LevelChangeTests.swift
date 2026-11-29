@@ -5,6 +5,7 @@ import Testing
 
 /// Turning a capability off or down stops its running work at once (spec 001 FR-066, spec 004
 /// FR-310; decided 2026-10-25).
+// Validates: FR-066
 @Suite(.serialized) struct LevelChangeTests {
     /// The answers the relay would get, by call id.
     typealias Answers = Locked<[String: ToolResult]>
@@ -208,4 +209,4 @@ import Testing
 }
 
 // The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-066, FR-310
+// Validates: FR-310

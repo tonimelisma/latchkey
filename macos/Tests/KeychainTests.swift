@@ -8,6 +8,7 @@ import Testing
 /// the activity log's key) are never touched. Until 0.8.7 nothing exercised them: the read asked
 /// for all matches with their data, which the Keychain refuses for passwords (errSecParam), so
 /// every restart of 0.8.4–0.8.7 found no pairing and made a new activity-log key.
+// Validates: FR-051
 @Suite struct KeychainTests {
     @Test func whatIsWrittenIsReadBack() throws {
         let service = "net.melisma.latchkey.tests.\(UUID().uuidString)"
@@ -25,6 +26,7 @@ import Testing
     }
 
     /// FR-201: "no item" and "an item" are told apart, and a write that must not replace doesn't.
+    // Validates: FR-201
     @Test func aLookTellsNoItemFromAnItem() throws {
         let service = "net.melisma.latchkey.tests.\(UUID().uuidString)"
         defer { Keychain.delete(account: "probe", service: service) }
@@ -40,6 +42,7 @@ import Testing
     }
 
     /// FR-613: the record of the newest entry is replaced in one step, and only when it is there.
+    // Validates: FR-613
     @Test func anUpdateReplacesOnlyAnItemThatIsThere() throws {
         let service = "net.melisma.latchkey.tests.\(UUID().uuidString)"
         defer { Keychain.delete(account: "probe", service: service) }
@@ -56,6 +59,7 @@ import Testing
     /// What the Keychain's answers mean (FR-201). Only "not found" on the first step means there
     /// is no item; every other failure means there is one that can't be read. (Not tried against
     /// the real Keychain: an item this app may not read makes macOS ask the Owner on screen.)
+    // Validates: FR-201
     @Test func onlyNotFoundMeansNoItem() {
         let data = Data("x".utf8)
         #expect(Keychain.outcome(matches: errSecItemNotFound, count: 0, read: errSecSuccess, data: nil) == .absent)
@@ -80,6 +84,3 @@ import Testing
                 == .unreadable("Keychain error -25308"))
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-201, FR-613

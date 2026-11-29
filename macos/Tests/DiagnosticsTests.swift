@@ -4,6 +4,7 @@ import Testing
 @testable import Latchkey
 
 /// The diagnostic log says a state once per change, not on every check (spec 001 FR-620).
+// Validates: FR-620
 @Suite struct DiagnosticsTests {
     @Test func passesOnlyChanges() {
         let changes = Changes<String>()
@@ -18,6 +19,3 @@ import Testing
         #expect(AppIdentity.current.logSubsystem == AppIdentity.current.bundleID)
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-620

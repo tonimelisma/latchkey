@@ -10,6 +10,7 @@ import Testing
 
     /// 2026-10-31: a script for an app macOS hadn't asked about raised "Allow Latchkey to …" on
     /// the owner's screen during use. Such a script is refused before osascript runs (FR-623).
+    // Validates: FR-623
     @Test func aScriptForAnAppMacOSHasntAskedAboutIsNeverRun() async {
         let runner = OSAScriptRunner(app: "com.apple.Notes", automation: { _ in .notAsked })
         await #expect(throws: ScriptError.notAllowed) {
@@ -68,6 +69,3 @@ import Testing
         }
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-623

@@ -11,6 +11,7 @@ struct PermissionLossTests {
         Approval(id: id, title: title ?? id, purpose: purpose, state: state)
     }
 
+    // Validates: FR-621
     @Test func toldOnlyWhenAllowedGoesMissing() {
         var loss = PermissionLoss()
         // Missing from the start: setup handles it (FR-621), no notification.
@@ -96,4 +97,4 @@ struct PermissionLossTests {
 }
 
 // The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-621, FR-626
+// Validates: FR-626

@@ -27,6 +27,7 @@ enum LogBeforeTheCheck {
 
 /// The activity log kept for good (decided 2026-10-26): the tamper check's chain (FR-612), the
 /// record of the newest entry (FR-613), browsing and searching (FR-614), and Export… (FR-615).
+// Validates: FR-613, FR-614, FR-615
 @Suite struct ActivityLogTests {
     static func entry(_ n: Int, at: Date, tool: String = "shell_run", result: String? = nil) -> Activity {
         Activity(
@@ -92,6 +93,7 @@ enum LogBeforeTheCheck {
 
     /// FR-612: the maintainer's entries from before the check stay readable after the upgrade, are marked
     /// as from before the check, and entries under a key that is gone are still only counted.
+    // Validates: FR-612
     @MainActor @Test func upgradesTheLogFromBeforeTheCheck() throws {
         let dir = try TraceTests.scratch()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -412,6 +414,7 @@ enum LogBeforeTheCheck {
                 \.durationMS) == [1])
     }
 
+    // Validates: FR-610
     @MainActor @Test func theWindowSaysHowMuchSpaceTheLogUses() throws {
         let dir = try TraceTests.scratch()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -512,4 +515,4 @@ enum LogBeforeTheCheck {
 }
 
 // The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-611, FR-612, FR-613, FR-614, FR-615
+// Validates: FR-611

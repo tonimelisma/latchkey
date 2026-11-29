@@ -5,6 +5,7 @@ import Testing
 
 /// Latchkey's own log for Claude (spec 001 FR-662 to FR-665, contracts/mcp-surface.md
 /// "latchkey_log").
+// Validates: FR-665
 @Suite struct LatchkeyLogTests {
     static let utc = TimeZone(identifier: "UTC")!
     static let noon = Date(timeIntervalSince1970: 1_793_620_800)  // 2026-11-02 12:00:00 UTC
@@ -30,6 +31,7 @@ import Testing
 
     /// FR-663: only lines macOS's log has in public; never one recorded with `systemLog: false`,
     /// never Claude's own calls.
+    // Validates: FR-663
     @MainActor @Test func onlyThePublicLinesNeverPrivateOnesOrClaudesCalls() throws {
         let trace = try Self.store { e in
             e.record(.connection, "Connected", at: Self.noon)
@@ -65,6 +67,7 @@ import Testing
     }
 
     /// FR-664: the newest lines, newest last, one line each: time, category, error mark, text.
+    // Validates: FR-664
     @MainActor @Test func newestLinesLastInTheMacsTimeZone() throws {
         let trace = try Self.store { e in
             for i in 1...5 { e.record(.connection, "line \(i)", error: i == 5, at: Self.noon + Double(i)) }
@@ -155,6 +158,7 @@ import Testing
     }
 
     /// FR-662: offered whatever the capabilities' levels, and read-only.
+    // Validates: FR-662
     @MainActor @Test func offeredWithEveryCapabilityOff() async throws {
         let trace = try Self.store { e in e.record(.connection, "Connected", at: Self.noon) }
         let source = LatchkeyLog.reading(trace.reader)
@@ -169,6 +173,3 @@ import Testing
         try AgentMessage.validate(tools: registry.tools)
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-662, FR-663, FR-664, FR-665

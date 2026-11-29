@@ -25,6 +25,7 @@ import Testing
         #expect(Keychain.traceKeyAccount == "activity-log-key")
     }
 
+    // Validates: FR-074
     @Test func aDevelopmentBuildSharesNoNameWithTheInstalledApp() {
         let dev = AppIdentity.development
         #expect(dev.bundleID == "net.melisma.latchkey.dev")
@@ -43,6 +44,7 @@ import Testing
 
     /// The tests run inside a Debug build of the app: it must be the development identity, in
     /// the code and in what macOS reads from the bundle.
+    // Validates: FR-074
     @Test @MainActor func thisTestAppIsNotTheInstalledApp() throws {
         #expect(AppIdentity.current == .development)
         #expect(Bundle.main.bundleIdentifier == "net.melisma.latchkey.dev")

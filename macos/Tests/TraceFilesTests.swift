@@ -89,6 +89,7 @@ enum LogBeforeFiles {
 
     /// FR-680: each entry goes to the files of the UTC day it began, named by the day, with its
     /// fields in the clear in the entries file and nothing readable in the content file.
+    // Validates: FR-680
     @MainActor @Test func entriesGoToTheFilesOfTheirDay() throws {
         let dir = try TraceTests.scratch()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -112,6 +113,7 @@ enum LogBeforeFiles {
     }
 
     /// FR-681: recording only ever adds to the end of a file.
+    // Validates: FR-681
     @MainActor @Test func filesAreOnlyAppendedTo() throws {
         let dir = try TraceTests.scratch()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -137,6 +139,7 @@ enum LogBeforeFiles {
     /// FR-614 (GitHub's runner, 2026-11-26): the count of unreadable entries is kept per day and
     /// counted again only for a day whose file grew; a line that can't be read, added to a day
     /// already counted, is in the next count.
+    // Validates: FR-614
     @MainActor @Test func theUnreadableCountFollowsADayThatGrew() throws {
         let dir = try TraceTests.scratch()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -163,6 +166,7 @@ enum LogBeforeFiles {
 
     /// FR-681: a line cut short (a crash mid-write) and a line of a later format are skipped and
     /// counted, never changed, and the next entry starts on a line of its own.
+    // Validates: FR-077, FR-680, FR-681, FR-682, FR-689
     @MainActor @Test func linesThatCannotBeReadAreSkippedAndKept() throws {
         let dir = try TraceTests.scratch()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -321,6 +325,3 @@ enum LogBeforeFiles {
         #expect(trace.diskBytes > 4_000_000, "FR-689: the files are counted")
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-077, FR-614, FR-680, FR-681, FR-682, FR-689

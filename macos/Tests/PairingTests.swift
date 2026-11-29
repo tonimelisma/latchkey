@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 
@@ -5,6 +6,7 @@ import Testing
 
 /// A pairing link that arrives other than through the app's own sign-in window connects only
 /// after the Owner confirms a dialog naming the relay and the account's email (FR-054).
+// Validates: FR-054
 @Suite struct PairingConfirmationTests {
     let relay = URL(string: "https://relay.example.com")!
 
@@ -67,10 +69,26 @@ import Testing
     }
 }
 
+/// Disconnect This Mac asks first, and Return doesn't answer Disconnect: only pairing again
+/// undoes it.
+@MainActor @Suite struct DisconnectConfirmationTests {
+    // Validates: FR-605
+    @Test func disconnectAsksAndIsNotTheDefault() throws {
+        let alert = AppModel.disconnectAlert()
+        #expect(alert.messageText == "Disconnect this Mac?")
+        #expect(alert.buttons.map(\.title) == ["Disconnect", "Cancel"])
+        let disconnect = try #require(alert.buttons.first)
+        #expect(disconnect.hasDestructiveAction)
+        #expect(disconnect.keyEquivalent == "", "Return doesn't disconnect")
+        #expect(alert.buttons[1].keyEquivalent == "\u{1b}", "Escape cancels")
+    }
+}
+
 /// Pairing links from outside the app (security review, 2026-10-25).
 @Suite struct OutsideLinkTests {
     /// A link can make the app contact the relay it names: one on this Mac without encryption
     /// is accepted only in development builds (FR-054b). The typed-in relay field keeps it.
+    // Validates: FR-054b
     @Test func linksToAnUnencryptedLocalRelayAreForDevelopmentBuildsOnly() throws {
         for local in ["http://localhost:8080", "http://127.0.0.1:9"] {
             let link = try #require(URL(string: "latchkey://paired?code=abc&relay=\(local)"))
@@ -87,8 +105,21 @@ import Testing
         )
     }
 
+    /// The Owner can type any relay's address in setup: a host alone means https, and only the
+    /// relay's origin is kept.
+    // Validates: FR-081
+    @Test func anyRelayTheOwnerTypesIsUsed() {
+        #expect(PairingFlow.normalize("relay.example.org")?.absoluteString == "https://relay.example.org")
+        #expect(
+            PairingFlow.normalize(" https://my-relay.example.net:8443/pair?x=1 \n")?.absoluteString
+                == "https://my-relay.example.net:8443")
+        #expect(PairingFlow.normalize("") == nil)
+        #expect(PairingFlow.normalize("ftp://relay.example.org") == nil)
+    }
+
     /// While one link is being looked up, confirmed, or exchanged, further links are dropped
     /// (FR-054a): no pile of dialogs, no burst of lookups.
+    // Validates: FR-054a
     @MainActor @Test func oneLinkAtATime() async {
         let gate = OneAtATime()
         let (stream, release) = AsyncStream.makeStream(of: Void.self)
@@ -128,6 +159,3 @@ import Testing
         #expect(offending.isEmpty, "\(offending)")
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-054, FR-054a, FR-054b

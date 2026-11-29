@@ -328,6 +328,7 @@ func (b *browser) pairCode(name string) string {
 	return loc.Query().Get("code")
 }
 
+// Validates: FR-050
 func TestPairing(t *testing.T) {
 	e := setup(t)
 	b := e.browser()

@@ -8,6 +8,7 @@ import Testing
 /// FR-666 to FR-668): a quit records each running call as cut off, a crash leaves a sealed mark
 /// that the next start records, and the comparison tells a call an older app's quit cut off
 /// from a real gap.
+// Validates: FR-668
 @Suite struct CutOffCallsTests {
     static let device = "dev_8f3kq2m7xz"
 
@@ -132,6 +133,7 @@ import Testing
 
     /// The historical case: an app from before FR-666 quit while the relay's call ran, and the
     /// relay recorded the call ending with the connection. It is named on its own, not missing.
+    // Validates: FR-666
     @Test func aCallAnOlderAppsQuitCutOffIsToldApart() {
         let cut = Self.relay("call_KBYG", minutesAgo: 30, seconds: 4)
         let quit = cut.date.addingTimeInterval(2)
@@ -188,4 +190,4 @@ import Testing
 }
 
 // The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-666, FR-667, FR-668
+// Validates: FR-667

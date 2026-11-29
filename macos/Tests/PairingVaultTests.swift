@@ -65,6 +65,7 @@ final class MemoryVault: PairingVault, @unchecked Sendable {
         #expect(v.items["pairing"] == nil, "nothing was taken from them")
     }
 
+    // Validates: FR-051, FR-081
     @Test func settingsCannotRedirectAPairedMac() throws {
         let v = MemoryVault()
         try DeviceIdentity.save(

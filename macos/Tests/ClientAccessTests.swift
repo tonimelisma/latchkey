@@ -5,6 +5,7 @@ import Testing
 
 /// The Claude apps with access to this Mac (FR-190 to FR-192): the `clients` and `revoke_client`
 /// messages, and the list's state in the app, without AppKit.
+// Validates: FR-190
 @Suite struct ClientAccessTests {
     static let t0 = Date(timeIntervalSince1970: 1_793_000_000)
     static let english = Locale(identifier: "en_US")
@@ -89,6 +90,7 @@ import Testing
     }
 
     /// FR-192: the app asks for the list by naming the feature in hello.
+    // Validates: FR-192
     @Test func helloCarriesTheClientsFeature() throws {
         let hello = Hello.make(
             deviceID: "dev_1", signature: "sig", appVersion: "0.8.10", osVersion: "26.1", tools: [], state: .sample)
@@ -126,6 +128,7 @@ import Testing
 
     /// FR-191: one click sends exactly one revoke_client; a second click while it is in flight
     /// sends nothing.
+    // Validates: FR-191
     @Test func aRemovalSendsExactlyOneRevoke() {
         var access = ClientAccess()
         _ = access.received([Self.entry("a"), Self.entry("b")], now: Self.t0)
@@ -298,6 +301,7 @@ import Testing
     }
 
     /// FR-191: the removal is written to the Mac's activity log.
+    // Validates: FR-191
     @Test func outcomesBecomeActivityLogEntries() {
         let a = Self.entry("a")
         let done = RemovalOutcome.removed(a).activity(at: Self.t0)
@@ -310,6 +314,3 @@ import Testing
         #expect(failed.result == "Couldn’t remove “Claude”. The relay didn’t answer. Try again.")
     }
 }
-
-// The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-190, FR-191, FR-192
