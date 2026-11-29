@@ -28,7 +28,7 @@ import Testing
             },
             press: { e in
                 pressed.add(e.ref)
-                return true
+                return .pressed
             },
             focus: { _ in true }, poster: { _ in appKeys },
             picture: { _ in PreparedImage(data: NotesFixture.pngPixel, mimeType: "image/png") })
@@ -57,6 +57,42 @@ import Testing
         #expect(appKeys.events.contains(.text("Hi")))
         #expect(appKeys.events.contains { if case .key = $0 { true } else { false } })
         #expect(pointer.events.isEmpty, "nothing went to the real pointer or keyboard")
+    }
+
+    /// Issue #5 (ADR 0202): the answer says whether a press on a row of Finder's sidebar opened
+    /// it, so Claude knows whether the window shows that folder now.
+    // Validates: FR-515, FR-517
+    @Test func theAnswerSaysWhetherARowOfFindersSidebarOpened() async {
+        let said: [(PressOutcome, String)] = [
+            (.pressed, "Pressed e1 AXButton \"7\" in Calculator"),
+            (.selected, "Pressed e1 AXButton \"7\" in Calculator, selecting its row"),
+            (.opened, "Pressed e1 AXButton \"7\" in Calculator, selecting its row and opening it"),
+            (
+                .notOpened(-25204),
+                "Pressed e1 AXButton \"7\" in Calculator, selecting its row; it didn't open (Accessibility error -25204)"
+            ),
+            (
+                .notOpened(nil),
+                "Pressed e1 AXButton \"7\" in Calculator, selecting its row; it didn't open (it offers no open)"
+            ),
+        ]
+        for (outcome, words) in said {
+            var (e, _, _, _) = setup()
+            e.appControl.press = { _ in outcome }
+            _ = await tool(e, "computer_look").handler(.object(["show": .string("ui"), "app": .string("Calculator")]))
+            let r = await tool(e, "computer_act").handler(
+                .object(["action": .string("press"), "app": .string("Calculator"), "ref": .string("e1")]))
+            #expect(!r.isError && r.plainText.hasPrefix(words), "\(outcome): \(r.plainText)")
+            if outcome == .pressed || outcome == .opened {
+                #expect(!r.plainText.contains("didn't open"), "\(r.plainText)")
+            }
+        }
+        var (e, _, _, _) = setup()
+        e.appControl.press = { _ in nil }
+        _ = await tool(e, "computer_look").handler(.object(["show": .string("ui"), "app": .string("Calculator")]))
+        let r = await tool(e, "computer_act").handler(
+            .object(["action": .string("press"), "app": .string("Calculator"), "ref": .string("e1")]))
+        #expect(r.isError && r.plainText.contains("couldn't be pressed"), "\(r.plainText)")
     }
 
     // Validates: FR-510

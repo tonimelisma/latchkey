@@ -32,10 +32,24 @@ enum FocusCheck: Sendable, Equatable {
     case elsewhere(String)
 }
 
+/// What a press did, which its answer says (FR-515, FR-517).
+enum PressOutcome: Sendable, Equatable {
+    /// The element's own press.
+    case pressed
+    /// The row it is, or is in, was selected.
+    case selected
+    /// A row of Finder's sidebar was selected and opened (ADR 0202).
+    case opened
+    /// A row of Finder's sidebar was selected, but its open failed: Accessibility's error code,
+    /// or nil when no cell offered an open.
+    case notOpened(Int32?)
+}
+
 struct AppControl: Sendable {
     var find: @Sendable (String) -> AppTarget?
     var elements: @Sendable (AppTarget) -> AppListing
-    var press: @Sendable (AppElement) -> Bool
+    /// Presses the element; nil when nothing took it.
+    var press: @Sendable (AppElement) -> PressOutcome?
     /// Asks for the keyboard focus; macOS answers yes even when the element can't take it (a
     /// web page's text, a frame's button: FormLab check 2026-11-03), so `focusCheck` decides.
     var focus: @Sendable (AppElement) -> Bool
@@ -70,20 +84,24 @@ struct AppControl: Sendable {
         },
         elements: { AppWindowReader.elements(of: $0.pid) },
         press: { e in
-            guard let el = e.element else { return false }
+            guard let el = e.element else { return nil }
             // A row of a list or sidebar, or a cell or text in one, is selected as a click would
             // (decided 2026-11-23: "press selects the row"): SwiftUI's sidebar rows take no press,
             // and pressing their text did nothing (Otos, 2026-11-20). No pointer moves.
             // Only for a row, a cell, or text: a button or checkbox in a row is pressed (review).
+            // A row of Finder's sidebar is then opened too: Finder opens a folder only on a click
+            // (decided 2026-11-29, ADR 0202).
             if AppWindowReader.selectsRow(role: e.role), let row = AppWindowReader.row(around: el),
                 AXUIElementSetAttributeValue(row, kAXSelectedAttribute as CFString, kCFBooleanTrue) == .success
             {
-                return true
+                return AppWindowReader.openIfFindersSidebar(row)
             }
-            if AXUIElementPerformAction(el, kAXPressAction as CFString) == .success { return true }
+            if AXUIElementPerformAction(el, kAXPressAction as CFString) == .success { return .pressed }
             // Anything else in a row that takes no press: the row.
-            guard let row = AppWindowReader.row(around: el) else { return false }
-            return AXUIElementSetAttributeValue(row, kAXSelectedAttribute as CFString, kCFBooleanTrue) == .success
+            guard let row = AppWindowReader.row(around: el),
+                AXUIElementSetAttributeValue(row, kAXSelectedAttribute as CFString, kCFBooleanTrue) == .success
+            else { return nil }
+            return AppWindowReader.openIfFindersSidebar(row)
         },
         focus: { e in
             guard let el = e.element else { return false }
@@ -264,6 +282,53 @@ enum AppWindowReader {
     /// (decided 2026-11-23: "press selects the row"; SwiftUI's sidebar rows take no press). Only a
     /// row, a cell, or text: a button or checkbox in a row is pressed (review).
     static func selectsRow(role: String) -> Bool { ["AXRow", "AXCell", "AXStaticText"].contains(role) }
+
+    /// Whether a row just selected is opened too: a row of Finder's sidebar, which Finder opens
+    /// only on a click (decided 2026-11-29, ADR 0202). `rowAncestry` is the roles from the row's
+    /// parent up to its window. Finder's sidebar is an outline in a scroll area in the window's
+    /// own split group; its list view is an outline one split group further in, whose rows are
+    /// files and are only selected. Told by place, not by the outline's description ("sidebar"),
+    /// which Finder translates.
+    static func opensAfterSelecting(app bundleID: String?, rowAncestry: [String]) -> Bool {
+        bundleID == "com.apple.finder" && rowAncestry == ["AXOutline", "AXScrollArea", "AXSplitGroup", "AXWindow"]
+    }
+
+    /// After `row` was selected: opens it with `AXOpen` on its cell when it is a row of Finder's
+    /// sidebar (FR-517), else leaves it selected.
+    static func openIfFindersSidebar(_ row: AXUIElement) -> PressOutcome {
+        var pid: pid_t = 0
+        let app = AXUIElementGetPid(row, &pid) == .success ? NSRunningApplication(processIdentifier: pid) : nil
+        var ancestry: [String] = []
+        var current = parent(row)
+        while let c = current, ancestry.count < 8 {
+            let role = string(c, kAXRoleAttribute) ?? ""
+            ancestry.append(role)
+            if role == "AXWindow" { break }
+            current = parent(c)
+        }
+        guard opensAfterSelecting(app: app?.bundleIdentifier, rowAncestry: ancestry) else { return .selected }
+        var children: AnyObject?
+        let cells =
+            AXUIElementCopyAttributeValue(row, kAXChildrenAttribute as CFString, &children) == .success
+            ? (children as? [AXUIElement]) ?? [] : []
+        let open = "AXOpen" as CFString
+        for c in [row] + cells {
+            var names: CFArray?
+            guard AXUIElementCopyActionNames(c, &names) == .success,
+                ((names as? [String]) ?? []).contains(open as String)
+            else { continue }
+            return openOutcome(AXUIElementPerformAction(c, open))
+        }
+        return .notOpened(nil)
+    }
+
+    /// What Finder's answer to `AXOpen` means. Finder opens the folder but answers "attribute
+    /// unsupported" (-25205): seen in the sandbox Mac (macOS 26) on 2026-11-29, where the window
+    /// showed the folder after it, and stayed on the old one without the `AXOpen`. Any other error
+    /// is a failure, said with its code.
+    static func openOutcome(_ result: AXError) -> PressOutcome {
+        result == .success || result == .attributeUnsupported ? .opened : .notOpened(result.rawValue)
+    }
 
     private static let windowButtons: Set<String> = [
         "AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton",

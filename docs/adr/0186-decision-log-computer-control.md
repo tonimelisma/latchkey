@@ -45,7 +45,7 @@ One ADR per area, the rows unchanged, in the log's order:
 | DL-263 | 2026-11-03 | An app's window is listed with each element once and repeated label text left out, 300 at a time; Claude continues (`after`), narrows by a word (`match`) or a part (`within`) from the same look; the list says when it was cut | ("Continue, narrow, dedupe"), spec 006 FR-512 |
 | DL-264 | 2026-11-03 | Claude can choose a dropdown's option by name in a named app (`choose`): native menus by typing the name, web dropdowns by pressing the option | ("Yes, a choose action"), spec 006 FR-513 |
 | DL-265 | 2026-11-03 | Typing into an element of a named app only once its keyboard focus is really there; answers give the value after and name anything else that changed | bug report 2026-11-03, spec 006 FR-511, FR-514 |
-| DL-357 | 2026-11-23 | computer_act press on a list or sidebar row (or its cell or text) selects the row through Accessibility, no pointer | ("press selects the row"), spec 006 FR-515 |
+| DL-357 | 2026-11-23 | computer_act press on a list or sidebar row (or its cell or text) selects the row through Accessibility, no pointer | ("press selects the row"), spec 006 FR-515; for Finder's sidebar superseded by [ADR 0202](0202-a-press-on-a-row-of-finders-sidebar-also-opens-it.md) (the row is opened too) |
 
 ## Consequences
 

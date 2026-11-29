@@ -62,7 +62,7 @@ import Testing
                     f.pressed.append(el.ref)
                     f.onPress[el.ref]?(f)
                 }
-                return true
+                return .pressed
             },
             focus: { el in
                 form.with { f in if !f.refuseFocus.contains(el.ref) { f.focusOn = el.ref } }

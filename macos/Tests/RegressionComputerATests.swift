@@ -30,7 +30,7 @@ import Testing
             },
             press: { _ in
                 touched.add("press")
-                return true
+                return .pressed
             },
             focus: { _ in
                 touched.add("focus")

@@ -366,6 +366,7 @@ the next run:
 - Seen, not changed (the maintainer's call): a press on a Finder sidebar row selects it, as decided
   (2026-11-23), but Finder opens a folder only on a click, so the window keeps showing the old
   folder. Accessibility's "AXOpen" on the row's cell opens it (tried in the test Mac).
+  Decided 2026-11-29 (issue #5): the press opens it too ([ADR 0202](../adr/0202-a-press-on-a-row-of-finders-sidebar-also-opens-it.md)).
 - Check fixes: Finder's green button is named by its help text ("this button also has an action
   to zoom the window"); setup's buttons are named by their accessibility description, which
   System Events doesn't read, so the setup check presses Ask Now with Return; Latchkey's

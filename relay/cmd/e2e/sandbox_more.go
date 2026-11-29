@@ -190,8 +190,8 @@ func (s *sandbox) computerWindowButtons() error {
 // computerSidebarRow: a press on a row of Finder's sidebar (or its cell or text) selects the row
 // (the former case computer_press_selects_sidebar_row; decided 2026-11-23: "press selects the row"),
 // as macOS's own Accessibility reads the sidebar (the test Mac's osascript may read it: its image
-// script). Finder opens a folder only on a click, so the window still shows Documents (seen
-// 2026-11-27): that the press also opens is a choice for the maintainer, not this check.
+// script), and opens it, so the window shows that folder (decided 2026-11-29, ADR 0202: Finder
+// opens a folder only on a click, so a press that only selected left it on Documents).
 func (s *sandbox) computerSidebarRow() error {
 	closeWindow, err := finderWindow()
 	if err != nil {
@@ -237,7 +237,17 @@ end tell`)
 	if !waitFor(10*time.Second, func() bool { return selected() == "Downloads" }) {
 		return fmt.Errorf("after the press (%q), Finder's sidebar has %q selected, not Downloads", short(r), selected())
 	}
-	step("computer: a press on the text of Finder's Downloads row (%s) selected the row", ref)
+	shown := func() string {
+		out, _ := osaOut(`tell application "Finder" to return name of front Finder window`)
+		return out
+	}
+	if !waitFor(10*time.Second, func() bool { return shown() == "Downloads" }) {
+		return fmt.Errorf("after the press (%q), Finder's window shows %q, not Downloads", short(r), shown())
+	}
+	if !strings.Contains(r, "selecting its row and opening it") {
+		return fmt.Errorf("finder's window shows Downloads, but the press's answer doesn't say it opened the row: %q", short(r))
+	}
+	step("computer: a press on the text of Finder's Downloads row (%s) selected the row and opened Downloads", ref)
 	return nil
 }
 

@@ -108,7 +108,7 @@ in git history.
 | `front-app-unchanged` | `regressions.never_disturb_front_app` (was `focus-watch.swift`) | during every check above but computer control and `open`: the app in front, the top window, the pointer and the clipboard stay, and no other app opens a window |
 | `no-permission-prompts` | `regressions.never_disturb_no_permission_prompts` | no macOS permission question appears during the checks |
 | `setup-names-what-is-off` | `regressions.setup_ask_now_says_what_is_off` | with an app's permission refused in the image, setup names it and where to turn it on |
-| `computer-sidebar-row` | `regressions.computer_press_selects_sidebar_row` | a press on a row of Finder's sidebar (or its cell or text) selects the row |
+| `computer-sidebar-row` | `regressions.computer_press_selects_sidebar_row`, `regressions.computer_press_opens_finder_sidebar_row` | a press on a row of Finder's sidebar (or its cell or text) selects the row and opens it: the window shows that folder (ADR 0202) |
 | `computer-window-buttons` | `regressions.computer_window_buttons_named` | a window's untitled buttons are named by kind (close, minimise, zoom) |
 | `messages-identical-texts` | `regressions.messages_delete_uber_code_texts` | of two identical texts from a test account, `messages_delete` deletes the one named (where the image has a Messages account) |
 | `report-from-installed-app` | `regressions.report_holds_the_chats_pages` | with sharing on and a test intake key, a report from the installed app holds the chat's pages with their fields blanked |
