@@ -67,7 +67,8 @@ Format 3 (2026-11-25, FR-1440 to FR-1451) adds, after `reporter`:
   "calls": [
     {"time": "…", "tool": "browser_act", "machine": "machine 1", "call_id": "call_…",
      "arguments": {…}, "result": [{"type": "text", "text": "…"}, {"type": "image", "data": "…", "mimeType": "image/jpeg"}],
-     "is_error": false, "duration_ms": 1830, "outcome": "ok", "left_out": ""}
+     "is_error": false, "duration_ms": 1830, "outcome": "ok", "left_out": "",
+     "answer_bytes": 48211, "transfer_ms": 12}
   ],
   "relay_log": ["2026-11-25T03:12:01.123Z WARN report not delivered status=503"],
   "parts": [
@@ -78,7 +79,13 @@ Format 3 (2026-11-25, FR-1440 to FR-1451) adds, after `reporter`:
 ```
 
 `machines[i]` gains `"label": "machine 1"`, the name every other part of the report uses for it.
-A call `left_out` "size" has no `result`. The small version (FR-1451) is format 3 without
+A call `left_out` "size" has no `result`. `answer_bytes` and `transfer_ms` (2026-11-29,
+FR-1459) are the machine's answer's size as it arrived and how long its frame took at the relay
+(left out when 0, under a millisecond). A call whose machine answered after the deadline is
+listed twice under one `call_id`: as Claude saw it (`outcome` `timeout`), and with the answer
+that came later (`outcome` `late`, `late_ms`: how long after the deadline; FR-1458). The relay's
+log holds each of the account's events once, as `<time> EVENT <kind> (<machine label>): <detail>`
+(FR-1442). The small version (FR-1451) is format 3 without
 `calls`, `relay_log` and `parts`, and with `left_out` saying why.
 
 ## Relay → machine: its part of a report (FR-1443 to FR-1445)

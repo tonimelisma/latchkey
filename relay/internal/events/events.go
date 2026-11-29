@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/tonimelisma/latchkey/relay/internal/reportlog"
 	"github.com/tonimelisma/latchkey/relay/internal/store"
 )
 
@@ -158,7 +159,7 @@ func (r *Recorder) Log(e store.Event) {
 }
 
 func (r *Recorder) line(e store.Event, counted bool) {
-	attrs := []any{"event", e.Kind}
+	attrs := []any{reportlog.EventKey, e.Kind}
 	if e.UserID != "" {
 		attrs = append(attrs, "user", e.UserID)
 	}

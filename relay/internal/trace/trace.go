@@ -14,6 +14,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -73,26 +74,39 @@ type Line struct {
 	// Session is the connector session the call came in on (spec 014 FR-1441), "" when the
 	// client has none; lines from before 2026-11-25 have none.
 	Session string `json:"-"`
-	Account string `json:"account,omitempty"`
+	// AnswerBytes and TransferMS are the size of the machine's answer as it arrived and how long
+	// its frame took from its first bytes to its last at the relay (spec 014 FR-1459); LateMS is
+	// how long after the deadline a late answer came (outcome OutcomeLate, FR-1458).
+	AnswerBytes int    `json:"answerBytes,omitempty"`
+	TransferMS  int64  `json:"transferMS,omitempty"`
+	LateMS      int64  `json:"lateMS,omitempty"`
+	Account     string `json:"account,omitempty"`
 }
+
+// OutcomeLate is the outcome of a line that holds a machine's answer that came after the relay
+// stopped waiting: the answer Claude never got, under the call's id and time (FR-1458).
+const OutcomeLate = "late"
 
 // wire is Line as written: machine, call_id, and client are null when empty.
 type wire struct {
-	V          int             `json:"v"`
-	Source     string          `json:"source"`
-	Machine    *string         `json:"machine"`
-	Time       string          `json:"time"`
-	Kind       string          `json:"kind"`
-	Tool       string          `json:"tool"`
-	Arguments  json.RawMessage `json:"arguments"`
-	Result     json.RawMessage `json:"result"`
-	IsError    bool            `json:"isError"`
-	DurationMS int64           `json:"durationMS"`
-	CallID     *string         `json:"call_id"`
-	Client     *string         `json:"client"`
-	Outcome    string          `json:"outcome,omitempty"`
-	Session    string          `json:"session,omitempty"`
-	Account    string          `json:"account,omitempty"`
+	V           int             `json:"v"`
+	Source      string          `json:"source"`
+	Machine     *string         `json:"machine"`
+	Time        string          `json:"time"`
+	Kind        string          `json:"kind"`
+	Tool        string          `json:"tool"`
+	Arguments   json.RawMessage `json:"arguments"`
+	Result      json.RawMessage `json:"result"`
+	IsError     bool            `json:"isError"`
+	DurationMS  int64           `json:"durationMS"`
+	CallID      *string         `json:"call_id"`
+	Client      *string         `json:"client"`
+	Outcome     string          `json:"outcome,omitempty"`
+	Session     string          `json:"session,omitempty"`
+	AnswerBytes int             `json:"answerBytes,omitempty"`
+	TransferMS  int64           `json:"transferMS,omitempty"`
+	LateMS      int64           `json:"lateMS,omitempty"`
+	Account     string          `json:"account,omitempty"`
 }
 
 func orNull(s string) *string {
@@ -113,7 +127,8 @@ func (l Line) wire() wire {
 	return wire{
 		V: l.V, Source: l.Source, Machine: orNull(l.Machine), Time: l.Time, Kind: l.Kind, Tool: l.Tool,
 		Arguments: orEmpty(l.Arguments), Result: orEmpty(l.Result), IsError: l.IsError, DurationMS: l.DurationMS,
-		CallID: orNull(l.CallID), Client: orNull(l.Client), Outcome: l.Outcome, Session: l.Session, Account: l.Account,
+		CallID: orNull(l.CallID), Client: orNull(l.Client), Outcome: l.Outcome, Session: l.Session,
+		AnswerBytes: l.AnswerBytes, TransferMS: l.TransferMS, LateMS: l.LateMS, Account: l.Account,
 	}
 }
 
@@ -121,7 +136,8 @@ func (w wire) line() Line {
 	return Line{
 		V: w.V, Source: w.Source, Machine: deref(w.Machine), Time: w.Time, Kind: w.Kind, Tool: w.Tool,
 		Arguments: w.Arguments, Result: w.Result, IsError: w.IsError, DurationMS: w.DurationMS,
-		CallID: deref(w.CallID), Client: deref(w.Client), Outcome: w.Outcome, Session: w.Session, Account: w.Account,
+		CallID: deref(w.CallID), Client: deref(w.Client), Outcome: w.Outcome, Session: w.Session,
+		AnswerBytes: w.AnswerBytes, TransferMS: w.TransferMS, LateMS: w.LateMS, Account: w.Account,
 	}
 }
 
@@ -481,24 +497,39 @@ func (s *Store) Each(accountID, from, to string, fn func(Line) error) (skipped i
 	if s == nil {
 		return 0, nil
 	}
-	if err := checkID(accountID); err != nil {
-		return 0, err
-	}
-	if err := CheckDay(from); err != nil {
-		return 0, err
-	}
-	if err := CheckDay(to); err != nil {
-		return 0, err
-	}
-	dir := filepath.Join(s.o.Dir, accountID)
-	entries, err := os.ReadDir(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
+	dir, days, err := s.days(accountID, from, to)
 	if err != nil {
 		return 0, err
 	}
-	var days []string
+	for _, day := range days {
+		n, err := s.eachInDay(accountID, day, filepath.Join(dir, day+suffix), fn)
+		skipped += n
+		if err != nil {
+			return skipped, err
+		}
+	}
+	return skipped, nil
+}
+
+// days are the account's day files from from to to, oldest first, and their folder.
+func (s *Store) days(accountID, from, to string) (dir string, days []string, err error) {
+	if err := checkID(accountID); err != nil {
+		return "", nil, err
+	}
+	if err := CheckDay(from); err != nil {
+		return "", nil, err
+	}
+	if err := CheckDay(to); err != nil {
+		return "", nil, err
+	}
+	dir = filepath.Join(s.o.Dir, accountID)
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return dir, nil, nil
+	}
+	if err != nil {
+		return "", nil, err
+	}
 	for _, e := range entries {
 		name := e.Name()
 		if !e.Type().IsRegular() || !dayFileRE.MatchString(name) {
@@ -511,14 +542,7 @@ func (s *Store) Each(accountID, from, to string, fn func(Line) error) (skipped i
 		days = append(days, day)
 	}
 	slices.Sort(days)
-	for _, day := range days {
-		n, err := s.eachInDay(accountID, day, filepath.Join(dir, day+suffix), fn)
-		skipped += n
-		if err != nil {
-			return skipped, err
-		}
-	}
-	return skipped, nil
+	return dir, days, nil
 }
 
 // eachInDay reads a day's file twice: first each line's time and place, then, in time order,
@@ -573,20 +597,154 @@ func (s *Store) eachInDay(accountID, day, path string, fn func(Line) error) (ski
 	return skipped, nil
 }
 
-// open reads one stored line; false when it can't be read.
-func (s *Store) open(accountID, day string, b []byte) (Line, bool) {
+// Ref is where one line is in an account's files, to read it again (Read).
+type Ref struct {
+	day string
+	off int64
+	n   int
+}
+
+// Stats is what a Scan read.
+type Stats struct {
+	Lines   int   // lines read
+	Bytes   int64 // bytes of the files read
+	Skipped int   // lines that couldn't be read
+}
+
+// Scan calls fn with each of the account's lines from the day from to the day to (as Each), in
+// the order they were written, which is not quite time order, reading and opening each line
+// once, and with where it is. A problem report read a busy day's file four times through Each,
+// each opening every line twice: 1.9 s of a report, more on the hosted relay (measured
+// 2026-11-29). It never changes a file.
+func (s *Store) Scan(accountID, from, to string, fn func(Ref, Line) error) (Stats, error) {
+	var st Stats
+	if s == nil {
+		return st, nil
+	}
+	dir, days, err := s.days(accountID, from, to)
+	if err != nil || len(days) == 0 {
+		return st, err
+	}
+	for _, day := range days {
+		if err := s.scanDay(accountID, day, filepath.Join(dir, day+suffix), &st, fn); err != nil {
+			return st, err
+		}
+	}
+	return st, nil
+}
+
+func (s *Store) scanDay(accountID, day, path string, st *Stats, fn func(Ref, Line) error) error {
+	f, err := os.Open(path) //nolint:gosec // the relay's own folder, an ID checked by days
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	r := bufio.NewReaderSize(f, 64<<10)
+	var off int64
+	for {
+		b, rerr := r.ReadBytes('\n')
+		st.Bytes += int64(len(b))
+		if len(bytes.TrimSpace(b)) > 0 {
+			if l, ok := s.open(accountID, day, b); ok {
+				st.Lines++
+				if err := fn(Ref{day: day, off: off, n: len(b)}, l); err != nil {
+					return err
+				}
+			} else {
+				st.Skipped++
+			}
+		}
+		off += int64(len(b))
+		if errors.Is(rerr, io.EOF) {
+			return nil
+		}
+		if rerr != nil {
+			return rerr
+		}
+	}
+}
+
+// Read calls fn with the lines at refs, which a Scan of the same account gave, in the order
+// given; a line that can't be read again is skipped.
+func (s *Store) Read(accountID string, refs []Ref, fn func(Line) error) error {
+	if s == nil || len(refs) == 0 {
+		return nil
+	}
+	if err := checkID(accountID); err != nil {
+		return err
+	}
+	files := map[string]*os.File{}
+	defer func() {
+		for _, f := range files {
+			_ = f.Close()
+		}
+	}()
+	for _, rf := range refs {
+		if CheckDay(rf.day) != nil || rf.day == "" {
+			continue
+		}
+		f := files[rf.day]
+		if f == nil {
+			var err error
+			f, err = os.Open(filepath.Join(s.o.Dir, accountID, rf.day+suffix)) //nolint:gosec // the relay's own folder, IDs checked above
+			if err != nil {
+				return err
+			}
+			files[rf.day] = f
+		}
+		b := make([]byte, rf.n)
+		if _, err := f.ReadAt(b, rf.off); err != nil {
+			return err
+		}
+		l, ok := s.open(accountID, rf.day, b)
+		if !ok {
+			continue
+		}
+		if err := fn(l); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// sealedPrefix and sealedSuffix enclose a stored line as encode writes it.
+var (
+	sealedPrefix = []byte(`{"v":1,"sealed":"`)
+	sealedSuffix = []byte(`"}`)
+)
+
+// unseal is the sealed bytes of a stored line: decoded directly for the line as encode writes
+// it, through encoding/json otherwise.
+func unseal(b []byte) ([]byte, bool) {
+	t := bytes.TrimSpace(b)
+	if bytes.HasPrefix(t, sealedPrefix) && bytes.HasSuffix(t, sealedSuffix) {
+		enc := t[len(sealedPrefix) : len(t)-len(sealedSuffix)]
+		out := make([]byte, base64.StdEncoding.DecodedLen(len(enc)))
+		if n, err := base64.StdEncoding.Decode(out, enc); err == nil {
+			return out[:n], true
+		}
+	}
 	var outer struct {
 		V      int    `json:"v"`
 		Sealed []byte `json:"sealed"`
 	}
 	if json.Unmarshal(b, &outer) != nil || outer.V != Version {
+		return nil, false
+	}
+	return outer.Sealed, true
+}
+
+// open reads one stored line; false when it can't be read.
+func (s *Store) open(accountID, day string, b []byte) (Line, bool) {
+	sealed, ok := unseal(b)
+	if !ok {
 		return Line{}, false
 	}
 	n := s.aead.NonceSize()
-	if len(outer.Sealed) < n+s.aead.Overhead() {
+	if len(sealed) < n+s.aead.Overhead() {
 		return Line{}, false
 	}
-	plain, err := s.aead.Open(nil, outer.Sealed[:n], outer.Sealed[n:], aad(accountID, day))
+	plain, err := s.aead.Open(nil, sealed[:n], sealed[n:], aad(accountID, day))
 	if err != nil {
 		return Line{}, false
 	}
