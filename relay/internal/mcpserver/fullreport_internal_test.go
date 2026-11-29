@@ -24,7 +24,7 @@ func TestFitLeavesOutOldestFirstAndKeepsTheNewestPicture(t *testing.T) {
 	}
 	calls = append(calls, map[string]any{"tool": "browser_act", "result": []any{map[string]any{"type": "text", "text": "clicked"}}})
 	tree := map[string]any{"format": 3, "summary": "s", "calls": calls}
-	b, err := fit(tree, 1_000_000)
+	b, _, err := fit(tree, 1_000_000, nil)
 	require.NoError(t, err)
 	assert.LessOrEqual(t, len(b), 1_000_000)
 	var out struct {
@@ -93,10 +93,41 @@ func TestPrivateNamesAreWholeWords(t *testing.T) {
 // private names, are used for blanking and never sent.
 // Validates: FR-1448
 func TestTakePrivate(t *testing.T) {
-	secrets, private, cleaned := takePrivate(json.RawMessage(`{"private":["sams-mbp.local","sam"],"secrets":["typed-9x"],"pages":[{"name":"pk4m2","secrets":["hunter2x"]}]}`))
+	secrets, private, cleaned := takePrivate(json.RawMessage(`{"private":["sams-mbp.local","sam"],"secrets":["typed-9x"],"pages":[{"name":"pk4m2","secrets":["hunter2x"]}],`+
+		`"calls":[{"call_id":"call_A","result":[{"type":"text","text":"vault-value-41"}]},{"call_id":"call_B","result":[{"type":"text","text":"hosts"}]}]}`), []string{"call_A"})
+	assert.NotContains(t, string(cleaned), "vault-value-41", "the machine's copy of an answer that read a secret store")
+	assert.Contains(t, string(cleaned), "hosts", "another answer stays")
 	assert.Equal(t, []string{"typed-9x", "hunter2x"}, secrets)
 	assert.NotContains(t, string(cleaned), "typed-9x")
 	assert.Equal(t, []string{"sams-mbp.local", "sam"}, private)
 	assert.NotContains(t, string(cleaned), "hunter2x")
 	assert.NotContains(t, string(cleaned), "sams-mbp")
+}
+
+// A report over a busy day spent most of its time scrubbing answers it then left out
+// (2026-11-29): the oldest answers go before the report is scrubbed, by their sizes, and the
+// newest picture stays.
+// Validates: FR-1450, FR-1457
+func TestOldAnswersGoBeforeScrubbing(t *testing.T) {
+	text := func(s string) json.RawMessage {
+		b, _ := json.Marshal([]map[string]any{{"type": "text", "text": s}})
+		return b
+	}
+	img, _ := json.Marshal([]map[string]any{{"type": "image", "mimeType": "image/png", "data": strings.Repeat("A", 300_000)}})
+	r := reports.Report{}
+	for i := range 20 {
+		r.Calls = append(r.Calls, reports.Call{Tool: "browser_look", Result: text(strings.Repeat("x", 100_000) + string(rune('a'+i)))})
+	}
+	r.Calls[15].Result = img
+	n := leaveOutOldAnswers(&r, 900_000)
+	assert.Positive(t, n)
+	assert.Nil(t, r.Calls[0].Result, "the oldest answer went")
+	assert.Equal(t, "size", r.Calls[0].LeftOut)
+	assert.NotNil(t, r.Calls[15].Result, "the newest picture stays")
+	assert.NotNil(t, r.Calls[19].Result, "the newest answer stays")
+	size := 0
+	for _, c := range r.Calls {
+		size += len(c.Result)
+	}
+	assert.LessOrEqual(t, size, 900_000)
 }

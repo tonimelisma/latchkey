@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,8 +12,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/tonimelisma/latchkey/relay/agentproto"
 	"github.com/tonimelisma/latchkey/relay/internal/hub"
@@ -25,6 +24,10 @@ import (
 
 // DefaultPartDeadline is how long the relay waits for a machine's part (FR-1443).
 const DefaultPartDeadline = 10 * time.Second
+
+// DefaultReportBuild is how long building a report may take besides waiting for the machines'
+// parts before the feedback tool answers anyway (FR-1457).
+const DefaultReportBuild = 10 * time.Second
 
 const (
 	// chatLookBack is how far back other sessions of the same chat are looked for (FR-1441).
@@ -54,24 +57,7 @@ var (
 	secretParts = []string{"password", "passwd", "token", "secret", "apikey", "api_key", "authorization", "cookie", "credential", "private_key"}
 	// bearerLike finds a credential written into text (a header in a shell command).
 	bearerLike = regexp.MustCompile(`(?i)\b(bearer|basic|token)\s+[A-Za-z0-9._~+/=-]{16,}`)
-	// secretInText finds secrets in any text of the report, answers included (cat .env, a
-	// credentials file, a header in a command): the value after a secret's name, a credential
-	// after its scheme, cloud keys, and private key blocks (security review 2026-11-25).
-	secretInText = []*regexp.Regexp{
-		regexp.MustCompile(`(?i)((?:password|passwd|pwd|passphrase|token|secret|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|authorization|cookie|session[_-]?id)["']?\s*[:=]\s*["']?)([^\s"'&,;<>]{4,})`),
-		regexp.MustCompile(`(?i)(\b(?:bearer|basic)\s+)([A-Za-z0-9._~+/=-]{12,})`),
-		regexp.MustCompile(`()\b((?:AKIA|ASIA)[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|xox[abpr]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9_-]{20,})\b`),
-		regexp.MustCompile(`()(-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----)`),
-	}
 )
-
-// blankSecrets replaces the secrets secretInText finds in s, keeping the names before them.
-func blankSecrets(s string) string {
-	for _, re := range secretInText {
-		s = re.ReplaceAllString(s, "${1}(blanked)")
-	}
-	return s
-}
 
 func secretKey(k string) bool {
 	if secretKeys[k] {
@@ -93,77 +79,12 @@ type chat struct {
 	how      string
 	pages    []string
 	from, to time.Time
+	// read is what reading the trace took (the report's log line).
+	read trace.Stats
 }
 
 // maxChatCalls bounds how many of the chat's calls a report holds (the newest).
 const maxChatCalls = 500
-
-// chatOf reads the account's trace for the chat the request came in on (FR-1441). The first
-// pass keeps no answers, only what joins sessions; the second reads the chat's lines in full, so
-// a report never holds the account's whole day in memory (security review 2026-11-25).
-func (s *Server) chatOf(userID, session, client string, now time.Time) chat {
-	c := chat{from: now, to: now, how: "session"}
-	if s.opts.Traces == nil {
-		return c
-	}
-	at := func(l trace.Line) time.Time { t, _ := time.Parse(time.RFC3339Nano, l.Time); return t }
-	if session == "" {
-		return s.appCalls(userID, client, now, at)
-	}
-	from := now.Add(-chatLookBack).UTC().Format(trace.DayFormat)
-	to := now.UTC().Format(trace.DayFormat)
-	type head struct {
-		session string
-		page    string   // the page its arguments name
-		made    []string // the page names Latchkey's answer gives in its first line
-		at      time.Time
-	}
-	var heads []head
-	_, err := s.opts.Traces.Each(userID, from, to, func(l trace.Line) error {
-		if l.Kind == trace.KindAction && l.Session != "" {
-			heads = append(heads, head{session: l.Session, page: argPage(l.Arguments), made: answerPages(l.Result), at: at(l)})
-		}
-		return nil
-	})
-	if err != nil {
-		s.opts.Logger.Warn("report: the trace couldn't be read", "user", userID, "err", err)
-	}
-	in := map[string]bool{session: true}
-	pages := map[string]bool{}
-	for range 8 { // the chat's own session, then each earlier one that worked in one of its pages
-		for _, h := range heads {
-			if in[h.session] {
-				if h.page != "" {
-					pages[h.page] = true
-				}
-				for _, p := range h.made {
-					pages[p] = true
-				}
-			}
-		}
-		grew := false
-		for _, h := range heads {
-			if !in[h.session] && h.page != "" && pages[h.page] && now.Sub(h.at) <= chatLookBack {
-				in[h.session], grew = true, true
-			}
-		}
-		if !grew {
-			break
-		}
-	}
-	_, _ = s.opts.Traces.Each(userID, from, to, func(l trace.Line) error {
-		if l.Kind == trace.KindAction && in[l.Session] {
-			c.calls = append(c.calls, l)
-			if len(c.calls) > maxChatCalls {
-				c.calls = c.calls[1:]
-			}
-		}
-		return nil
-	})
-	c.sessions = len(in)
-	s.finishChat(&c, userID, pages, now, at)
-	return c
-}
 
 // appLookBack is how far back a client without sessions has its calls taken (FR-1441).
 const appLookBack = 2 * time.Hour
@@ -173,63 +94,134 @@ const appLookBack = 2 * time.Hour
 // reports of 2026-11-26/27 came with under a minute of log).
 const minSpan = 15 * time.Minute
 
-// appCalls is the chat of a client without sessions (the protocol of 2026-07-28, which claude.ai
-// and Claude Code use): the calls of the same Claude app, also without a session, in the last
-// appLookBack, and the pages they used (FR-1441). Other chats of that app may be among them,
-// which the report says.
-func (s *Server) appCalls(userID, client string, now time.Time, at func(trace.Line) time.Time) chat {
-	name := client
-	if name == "" {
-		name = "a Claude app that gives no name"
+// head is what the scan keeps of an action line: what joins sessions and where to read it.
+type head struct {
+	ref     trace.Ref
+	session string
+	client  string
+	page    string   // the page its arguments name
+	made    []string // the page names Latchkey's answer gives in its first line
+	at      time.Time
+}
+
+// chatOf reads the account's trace for the chat the request came in on (FR-1441), in one scan
+// of its files: of each call only what joins sessions and where it is, then the chat's own
+// lines read again in full, so a report never holds the account's whole day in memory
+// (security review 2026-11-25) and reads it once (2026-11-29).
+//
+// With a session, the chat is that session and each earlier one in chatLookBack that worked in
+// one of its pages. Without one (the protocol of 2026-07-28, which claude.ai and Claude Code
+// use), it is the calls of the same Claude app, also without a session, in the last
+// appLookBack, which the report says may include other chats of that app.
+func (s *Server) chatOf(userID, session, client string, now time.Time) chat {
+	c := chat{from: now, to: now, how: "session"}
+	if s.opts.Traces == nil {
+		return c
 	}
-	c := chat{from: now, to: now, how: fmt.Sprintf("app: this Claude app (%s) gives no session, so these are its calls of the last %d hours; other chats of the same app may be among them", name, int(appLookBack.Hours()))}
-	since := now.Add(-appLookBack)
-	pages := map[string]bool{}
-	_, err := s.opts.Traces.Each(userID, since.UTC().Format(trace.DayFormat), now.UTC().Format(trace.DayFormat), func(l trace.Line) error {
-		if l.Kind != trace.KindAction || l.Session != "" || l.Client != client || at(l).Before(since) {
-			return nil
+	at := func(l trace.Line) time.Time { t, _ := time.Parse(time.RFC3339Nano, l.Time); return t }
+	since := now.Add(-chatLookBack)
+	if session == "" {
+		since = now.Add(-appLookBack)
+		name := client
+		if name == "" {
+			name = "a Claude app that gives no name"
 		}
-		c.calls = append(c.calls, l)
-		if len(c.calls) > maxChatCalls {
-			c.calls = c.calls[1:]
+		c.how = fmt.Sprintf("app: this Claude app (%s) gives no session, so these are its calls of the last %d hours; other chats of the same app may be among them", name, int(appLookBack.Hours()))
+	}
+	var heads []head
+	var events []trace.Line
+	st, err := s.opts.Traces.Scan(userID, since.UTC().Format(trace.DayFormat), now.UTC().Format(trace.DayFormat), func(ref trace.Ref, l trace.Line) error {
+		t := at(l)
+		switch {
+		case t.Before(since):
+		case l.Kind == trace.KindEvent:
+			events = append(events, l)
+		case l.Kind == trace.KindAction:
+			heads = append(heads, head{ref: ref, session: l.Session, client: l.Client, page: argPage(l.Arguments), made: answerPages(l.Result), at: t})
 		}
 		return nil
 	})
+	c.read = st
 	if err != nil {
 		s.opts.Logger.Warn("report: the trace couldn't be read", "user", userID, "err", err)
 	}
-	for _, l := range c.calls {
-		if p := argPage(l.Arguments); p != "" {
-			pages[p] = true
+	pages := map[string]bool{}
+	var mine []head
+	if session == "" {
+		for _, h := range heads {
+			if h.session == "" && h.client == client {
+				mine = append(mine, h)
+			}
 		}
-		for _, p := range answerPages(l.Result) {
+		c.sessions = 0
+	} else {
+		in := map[string]bool{session: true}
+		for range 8 { // the chat's own session, then each earlier one that worked in one of its pages
+			for _, h := range heads {
+				if in[h.session] {
+					if h.page != "" {
+						pages[h.page] = true
+					}
+					for _, p := range h.made {
+						pages[p] = true
+					}
+				}
+			}
+			grew := false
+			for _, h := range heads {
+				if h.session != "" && !in[h.session] && h.page != "" && pages[h.page] {
+					in[h.session], grew = true, true
+				}
+			}
+			if !grew {
+				break
+			}
+		}
+		for _, h := range heads {
+			if in[h.session] {
+				mine = append(mine, h)
+			}
+		}
+		c.sessions = len(in)
+	}
+	sort.SliceStable(mine, func(i, j int) bool { return mine[i].at.Before(mine[j].at) })
+	if len(mine) > maxChatCalls {
+		mine = mine[len(mine)-maxChatCalls:]
+	}
+	refs := make([]trace.Ref, 0, len(mine))
+	for _, h := range mine {
+		refs = append(refs, h.ref)
+		if h.page != "" {
+			pages[h.page] = true
+		}
+		for _, p := range h.made {
 			pages[p] = true
 		}
 	}
-	s.finishChat(&c, userID, pages, now, at)
-	return c
-}
-
-// finishChat orders the chat's calls, sets the span its logs cover (from its first call, and at
-// least minSpan before the report), and adds the trace's events of that span and the pages.
-func (s *Server) finishChat(c *chat, userID string, pages map[string]bool, now time.Time, at func(trace.Line) time.Time) {
-	sort.SliceStable(c.calls, func(i, j int) bool { return at(c.calls[i]).Before(at(c.calls[j])) })
-	if len(c.calls) > 0 {
-		c.from = at(c.calls[0])
+	if err := s.opts.Traces.Read(userID, refs, func(l trace.Line) error {
+		c.calls = append(c.calls, l)
+		return nil
+	}); err != nil {
+		s.opts.Logger.Warn("report: the trace couldn't be read", "user", userID, "err", err)
+	}
+	// The span the logs cover: from the chat's first call, and at least minSpan before the report.
+	if len(mine) > 0 {
+		c.from = mine[0].at
 	}
 	if earliest := now.Add(-minSpan); c.from.After(earliest) {
 		c.from = earliest
 	}
-	_, _ = s.opts.Traces.Each(userID, c.from.UTC().Format(trace.DayFormat), now.UTC().Format(trace.DayFormat), func(l trace.Line) error {
-		if l.Kind == trace.KindEvent && !at(l).Before(c.from) {
-			c.events = append(c.events, l)
+	for _, e := range events {
+		if !at(e).Before(c.from) {
+			c.events = append(c.events, e)
 		}
-		return nil
-	})
+	}
+	sort.SliceStable(c.events, func(i, j int) bool { return at(c.events[i]).Before(at(c.events[j])) })
 	for p := range pages {
 		c.pages = append(c.pages, p)
 	}
 	sort.Strings(c.pages)
+	return c
 }
 
 // argPage is the page a call's arguments name, "" for none.
@@ -294,20 +286,24 @@ type partResult struct {
 	part     json.RawMessage
 }
 
+func (s *Server) partDeadline() time.Duration {
+	if s.opts.PartDeadline > 0 {
+		return s.opts.PartDeadline
+	}
+	return DefaultPartDeadline
+}
+
 // askParts asks each involved machine for its part, all at once, each for at most the part
 // deadline (FR-1443, Constitution II). The order of the answers is the order of ms.
 func (s *Server) askParts(ctx context.Context, ms []machine, reportID string, c chat, now time.Time) []partResult {
 	out := make([]partResult, len(ms))
 	var callIDs []string
 	for _, l := range c.calls {
-		if l.CallID != "" {
+		if l.CallID != "" && !slices.Contains(callIDs, l.CallID) { // a late answer's line repeats its call's id
 			callIDs = append(callIDs, l.CallID)
 		}
 	}
-	deadline := s.opts.PartDeadline
-	if deadline <= 0 {
-		deadline = DefaultPartDeadline
-	}
+	deadline := s.partDeadline()
 	args, _ := json.Marshal(agentproto.ReportPartArgs{
 		Report: reportID, Since: c.from.Add(-time.Minute).UnixMilli(), Until: now.UnixMilli(),
 		CallIDs: callIDs, Pages: c.pages, MaxBytes: agentproto.MaxReportPartBytes,
@@ -325,7 +321,7 @@ func (s *Server) askParts(ctx context.Context, ms []machine, reportID string, c 
 		wg.Add(1)
 		go func(i int, deviceID string) {
 			defer wg.Done()
-			res, err := s.hub.CallWithID(ctx, deviceID, agentproto.NewCallID(), "", agentproto.ReportPartTool, args, deadline, nil)
+			res, _, err := s.hub.CallWithID(ctx, deviceID, agentproto.NewCallID(), agentproto.ReportPartTool, args, deadline, hub.CallOptions{})
 			switch {
 			case errors.Is(err, hub.ErrTimeout):
 				out[i].note = fmt.Sprintf("didn't answer within %d seconds", int(deadline.Seconds()))
@@ -363,12 +359,32 @@ func firstText(content json.RawMessage) string {
 	return ""
 }
 
+// phases times the steps of building a report and counts what each one handled, for the one log
+// line a report ends with: feedback took 24 to 68 s in real use (2026-11-29) and nothing said
+// where. Wall-clock time, not the server's clock, which a test may stop.
+type phases struct {
+	first, last time.Time
+	attrs       []any
+}
+
+func newPhases() *phases { now := time.Now(); return &phases{first: now, last: now} }
+
+// done ends the phase name: its time in ms, then the counts given.
+func (p *phases) done(name string, counts ...any) {
+	now := time.Now()
+	p.attrs = append(p.attrs, name+"_ms", now.Sub(p.last).Milliseconds())
+	p.attrs = append(p.attrs, counts...)
+	p.last = now
+}
+
 // fullReport adds everything for the chat to r (format 3) and gives the plaintext of the report
 // and of its small version (FR-1440 to FR-1451).
-func (s *Server) fullReport(ctx context.Context, userID string, req *mcp.CallToolRequest,
-	ms []machine, named []string, r reports.Report, now time.Time,
+func (s *Server) fullReport(ctx context.Context, userID, session, client string,
+	ms []machine, named []string, r reports.Report, now time.Time, ph *phases,
 ) (full, small []byte, err error) {
-	c := s.chatOf(userID, sessionOf(req), surface(req), now)
+	c := s.chatOf(userID, session, client, now)
+	ph.done("trace", "trace_lines", c.read.Lines, "trace_bytes", c.read.Bytes, "calls", len(c.calls),
+		"events", len(c.events), "pages", len(c.pages))
 	inv, wasNamed := involved(ms, named, c)
 	r.Format = 3
 	r.Machines = nil
@@ -393,23 +409,41 @@ func (s *Server) fullReport(ctx context.Context, userID string, req *mcp.CallToo
 		r.Calls = append(r.Calls, reports.Call{
 			Time: l.Time, Tool: l.Tool, Machine: label(l.Machine), CallID: l.CallID, Arguments: l.Arguments,
 			Result: l.Result, IsError: l.IsError, DurationMS: l.DurationMS, Outcome: l.Outcome,
+			AnswerBytes: l.AnswerBytes, TransferMS: l.TransferMS, LateMS: l.LateMS,
 		})
 	}
 	if s.opts.Traces == nil {
 		r.LeftOut = append(r.LeftOut, "the chat's calls: this relay keeps no trace")
 	}
 	for _, e := range c.events {
-		r.RelayLog = append(r.RelayLog, e.Time+" EVENT "+e.Tool+": "+trimJSONString(e.Result))
+		about := ""
+		if m := label(e.Machine); m != "" {
+			about = " (" + m + ")"
+		}
+		r.RelayLog = append(r.RelayLog, e.Time+" EVENT "+e.Tool+about+": "+trimJSONString(e.Result))
 	}
 	for _, l := range s.opts.RelayLog.Lines(userID, c.from.Add(-time.Minute)) {
+		// An event is in the trace too: its EVENT line above stands for it (reports of 2026-11-29
+		// had each connection event twice).
+		if l.Event && s.opts.Traces != nil {
+			continue
+		}
 		r.RelayLog = append(r.RelayLog, l.Time.Format("2006-01-02T15:04:05.000Z")+" "+l.Text)
 	}
 	sort.Strings(r.RelayLog) // both start with the time
+	ph.done("relay_log", "log_lines", len(r.RelayLog))
+	partBytes, answered := 0, 0
 	for i, p := range s.askParts(ctx, inv, r.ID, c, now) {
 		r.Parts = append(r.Parts, reports.Part{Machine: r.Machines[i].Label, Answered: p.answered, Note: p.note, Part: p.part})
+		partBytes += len(p.part)
+		if p.answered {
+			answered++
+		}
 	}
+	ph.done("parts", "machines", len(inv), "answered", answered, "part_bytes", partBytes)
 
-	secrets := secretsIn(r.Calls)
+	cmdSecrets, cmdCalls := blankSecretCommands(r.Calls)
+	secrets := append(secretsIn(r.Calls), cmdSecrets...)
 	names := map[string]string{}
 	for _, m := range ms {
 		names[m.Device.Name] = label(m.Device.Name)
@@ -423,7 +457,7 @@ func (s *Server) fullReport(ctx context.Context, userID string, req *mcp.CallToo
 	// What a machine said must go (FR-1448, FR-1449): values typed into its pages' password and
 	// code fields, and its private names. Taken out of the part before anything is sealed.
 	for i := range r.Parts {
-		typed, private, cleaned := takePrivate(r.Parts[i].Part)
+		typed, private, cleaned := takePrivate(r.Parts[i].Part, cmdCalls)
 		secrets = append(secrets, typed...)
 		for _, p := range private {
 			names[p] = "(private)"
@@ -432,21 +466,32 @@ func (s *Server) fullReport(ctx context.Context, userID string, req *mcp.CallToo
 	}
 	sort.Slice(secrets, func(i, j int) bool { return len(secrets[i]) > len(secrets[j]) })
 
+	limit := reports.MaxSealed - sizeMargin
+	counts := map[string]int{}
+	if n := leaveOutOldAnswers(&r, limit); n > 0 {
+		counts[leftOutAnswer] = n
+	}
+	ph.done("trim", "trimmed", counts[leftOutAnswer])
 	tree, err := toTree(r)
 	if err != nil {
 		return nil, nil, err
 	}
+	ph.done("tree")
 	tree = scrubTree(tree, newScrubber(secrets, names))
-	full, err = fit(tree.(map[string]any), reports.MaxSealed-sizeMargin)
+	ph.done("scrub", "secrets", len(secrets), "names", len(names))
+	full, fs, err := fit(tree.(map[string]any), limit, counts)
+	ph.done("fit", "fit_marshals", fs.marshals, "fit_left_out", fs.leftOut, "bytes", len(full))
 	if err != nil {
 		return nil, nil, err
 	}
 	small, err = smallVersion(tree.(map[string]any))
+	ph.done("small", "small_bytes", len(small))
 	return full, small, err
 }
 
-// takePrivate takes a part's "private" names and its pages' "secrets" out of it.
-func takePrivate(part json.RawMessage) (secrets, private []string, cleaned json.RawMessage) {
+// takePrivate takes a part's "private" names and its pages' "secrets" out of it, and the
+// machine's copy of the answers of the calls named (calls that read a secret store).
+func takePrivate(part json.RawMessage, blankCalls []string) (secrets, private []string, cleaned json.RawMessage) {
 	var p map[string]any
 	if len(part) == 0 || json.Unmarshal(part, &p) != nil {
 		return nil, nil, part
@@ -468,6 +513,13 @@ func takePrivate(part json.RawMessage) (secrets, private []string, cleaned json.
 		if m, ok := pg.(map[string]any); ok {
 			secrets = append(secrets, strs(m["secrets"])...)
 			delete(m, "secrets")
+		}
+	}
+	for _, c := range asList(p["calls"]) {
+		if m, ok := c.(map[string]any); ok && m["result"] != nil {
+			if id, _ := m["call_id"].(string); slices.Contains(blankCalls, id) {
+				m["result"] = []any{map[string]any{"type": "text", "text": secretCommandNote}}
+			}
 		}
 	}
 	b, err := json.Marshal(p)
@@ -544,6 +596,7 @@ func toTree(v any) (any, error) {
 type scrubber struct {
 	exact *strings.Replacer
 	names []*regexp.Regexp
+	keys  []string // each name's foldKey, to look for it before its regexp runs
 	label []string
 }
 
@@ -570,6 +623,7 @@ func newScrubber(secrets []string, names map[string]string) *scrubber {
 			pat += `\b`
 		}
 		sc.names = append(sc.names, regexp.MustCompile(`(?i)`+pat))
+		sc.keys = append(sc.keys, foldKey(k))
 		sc.label = append(sc.label, names[k])
 	}
 	return sc
@@ -579,10 +633,22 @@ func wordChar(b byte) bool {
 	return b == '_' || (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
 }
 
+// text scrubs one string. A name's regexp runs only on a text that holds the name, ignoring
+// case as the regexp does (foldKey): run over every text, the names' regexps took seconds of a
+// report over a busy day (measured 2026-11-29).
 func (sc *scrubber) text(s string) string {
 	s = blankSecrets(sc.exact.Replace(s))
+	if len(sc.names) == 0 {
+		return s
+	}
+	key := foldKey(s)
 	for i, re := range sc.names {
-		s = re.ReplaceAllLiteralString(s, sc.label[i])
+		if !strings.Contains(key, sc.keys[i]) {
+			continue
+		}
+		if r := re.ReplaceAllLiteralString(s, sc.label[i]); r != s {
+			s, key = r, foldKey(r)
+		}
 	}
 	return s
 }
@@ -622,11 +688,15 @@ func scrubAt(v any, sc *scrubber, key, where string, parent map[string]any) any 
 // fit marshals the report, leaving out its oldest parts until it is at most limit bytes
 // (FR-1450): answers of the oldest calls first (the newest call with a picture last), then the
 // machines' traces, the oldest log lines, page sources, page records, screenshots.
-func fit(t map[string]any, limit int) ([]byte, error) {
+func fit(t map[string]any, limit int, counts map[string]int) ([]byte, fitStats, error) {
+	var st fitStats
 	base := asList(t["left_out"])
-	counts := map[string]int{}
+	if counts == nil {
+		counts = map[string]int{}
+	}
 	// The oldest answers go in one pass, by their sizes, before the step by step below
 	// (security review 2026-11-25: marshalling 5 MB once per call left out costs too much).
+	st.marshals++
 	if whole, err := json.Marshal(t); err == nil && len(whole) > limit {
 		over := len(whole) - limit
 		calls := asList(t["calls"])
@@ -646,23 +716,85 @@ func fit(t map[string]any, limit int) ([]byte, error) {
 			delete(m, "result")
 			m["left_out"] = "size"
 			over -= len(b)
-			counts["the answer of an older call"]++
+			counts[leftOutAnswer]++
+			st.leftOut++
 		}
 	}
 	for {
 		if len(counts) > 0 {
 			t["left_out"] = append(slices.Clone(base), summarize(counts)...)
 		}
+		st.marshals++
 		b, err := json.Marshal(t)
 		if err != nil || len(b) <= limit {
-			return b, err
+			return b, st, err
 		}
 		step, ok := trimOnce(t)
 		if !ok {
-			return nil, fmt.Errorf("the report is still %d bytes after leaving out everything that can be", len(b))
+			return nil, st, fmt.Errorf("the report is still %d bytes after leaving out everything that can be", len(b))
 		}
 		counts[step]++
+		st.leftOut++
 	}
+}
+
+// leftOutAnswer names, in a report's left_out, the answers of older calls left out for size.
+const leftOutAnswer = "the answer of an older call"
+
+// leaveOutOldAnswers leaves out the answers of the oldest calls, by their sizes, until what the
+// report holds would fit in limit (FR-1450), and gives how many it left out. It runs before the
+// report is scrubbed: scrubbing answers that were then left out was most of a report's time
+// over a busy day (2026-11-29). The newest call with a picture keeps its answer; fit leaves out
+// what still doesn't fit, as the sizes here are of the answers before they are scrubbed.
+func leaveOutOldAnswers(r *reports.Report, limit int) int {
+	size := 64<<10 + len(r.Summary) + len(r.Details) // the report's own fields, generously
+	for _, c := range r.Calls {
+		size += len(c.Arguments) + len(c.Result) + 200
+	}
+	for _, p := range r.Parts {
+		size += len(p.Part) + len(p.Note)
+	}
+	for _, l := range r.RelayLog {
+		size += len(l) + 4
+	}
+	keep := -1
+	for i := len(r.Calls) - 1; i >= 0; i-- {
+		if !bytes.Contains(r.Calls[i].Result, []byte(`"image"`)) {
+			continue
+		}
+		var content []struct {
+			Type string `json:"type"`
+		}
+		_ = json.Unmarshal(r.Calls[i].Result, &content)
+		if slices.ContainsFunc(content, func(c struct {
+			Type string `json:"type"`
+		},
+		) bool {
+			return c.Type == "image"
+		}) {
+			keep = i
+			break
+		}
+	}
+	n := 0
+	for i := range r.Calls {
+		if size <= limit {
+			break
+		}
+		if i == keep || r.Calls[i].Result == nil {
+			continue
+		}
+		size -= len(r.Calls[i].Result)
+		r.Calls[i].Result, r.Calls[i].LeftOut = nil, "size"
+		n++
+	}
+	return n
+}
+
+// fitStats is what fit did, for the report's log line.
+type fitStats struct {
+	marshals int // whole-report marshals
+	leftOut  int // things left out
 }
 
 func asList(v any) []any {
@@ -718,7 +850,7 @@ func trimOnce(t map[string]any) (string, bool) {
 		if m, ok := c.(map[string]any); ok && m["result"] != nil && i != keep {
 			delete(m, "result")
 			m["left_out"] = "size"
-			return "the answer of an older call", true
+			return leftOutAnswer, true
 		}
 	}
 	parts := asList(t["parts"])

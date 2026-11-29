@@ -26,7 +26,7 @@ import (
 
 // fullEnv is a relay with traces, the relay's log ring, and a stand-in intake that refuses
 // bodies over maxBody with 413, as an intake from before 5 MB reports does (0: no limit).
-func fullEnv(t *testing.T, partDeadline time.Duration, maxBody int) (*env, *fakeIntake, *reportlog.Ring, string) {
+func fullEnv(t *testing.T, partDeadline time.Duration, maxBody int, tweak ...func(*mcpserver.Options)) (*env, *fakeIntake, *reportlog.Ring, string) {
 	t.Helper()
 	pub, priv, err := reports.GenerateKey()
 	require.NoError(t, err)
@@ -53,11 +53,16 @@ func fullEnv(t *testing.T, partDeadline time.Duration, maxBody int) (*env, *fake
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 	ring := reportlog.New(nil)
-	e := setupWith(t, mcpserver.Options{
+	opts := mcpserver.Options{
 		Traces: ts, RelayLog: ring, PartDeadline: partDeadline,
 		Logger:  slog.New(ring.Wrap(slog.DiscardHandler)),
 		Reports: mcpserver.ReportsOptions{IntakeURL: srv.URL, DeveloperKey: pk, Client: srv.Client(), WorkBits: 4},
-	})
+	}
+	for _, f := range tweak {
+		f(&opts)
+	}
+	e := setupWith(t, opts)
+	e.traces = ts
 	return e, intake, ring, priv
 }
 
@@ -277,4 +282,34 @@ func TestReportWithoutASessionCarriesTheAppsCalls(t *testing.T) {
 	assert.Contains(t, ch["how"], "Anthropic/ClaudeAI", "says whose calls they are")
 	assert.Contains(t, string(all), "shutting down", "FR-1442a: the relay's own starts and stops")
 	assert.Contains(t, string(all), "api/checkout", "the Mac was asked for the page the calls used")
+}
+
+// feedback took 24 to 68 s in real use (2026-11-29); Constitution II: it answers within its
+// deadline whatever is slow, and a report that takes longer is still queued once it is built,
+// with the part that came late.
+// Validates: FR-1457
+func TestFeedbackAnswersWithinItsDeadline(t *testing.T) {
+	e, intake, _, priv := fullEnv(t, 5*time.Second, 0, func(o *mcpserver.Options) { o.ReportDeadline = 300 * time.Millisecond })
+	go e.ms.SendReports(ctx(t))
+	sharingMac(t, e, 2*time.Second, partAnswer)
+	cs := e.client(stateful, nil)
+	for _, name := range []string{"browser_look", "logins_fill"} {
+		_, err := cs.CallTool(ctx(t), &mcp.CallToolParams{Name: name, Arguments: map[string]any{"page": "pk4m2"}})
+		require.NoError(t, err)
+	}
+	start := time.Now()
+	res, err := cs.CallTool(ctx(t), &mcp.CallToolParams{Name: "feedback", Arguments: map[string]any{
+		"summary": "The page came up signed out", "details": "opened the dashboard",
+	}})
+	took := time.Since(start)
+	require.NoError(t, err)
+	require.False(t, res.IsError, text(t, res))
+	assert.Less(t, took, 1500*time.Millisecond, "answered at its deadline, not after the 2 s part")
+	assert.Contains(t, text(t, res), "fb_")
+	assert.Empty(t, intake.received(), "not queued yet when the answer went")
+
+	r := openOne(t, intake, priv)
+	parts, _ := r["parts"].([]any)
+	require.Len(t, parts, 1)
+	assert.Equal(t, true, parts[0].(map[string]any)["answered"], "the part that came after the deadline is in it")
 }
