@@ -46,11 +46,14 @@ researched and the recommendation built (2026-11-29). Research and both measurem
   - `kept` when only the session storage holds it, and the page has no `window.opener` (a window
     a page opened starts with a copy of its opener's session storage);
   - `no` otherwise.
-- `TabSurvey.pick` takes a `kept` tab only at the tab's place, never for closing. When more than
-  one surveyed tab carries the mark (yes or kept, as with a duplicated tab), it takes none.
+- `TabSurvey.pick` takes a `kept` tab only at the tab's place, only while the window has as many
+  tabs as before (a duplicate whose original was closed changes the count; automated security
+  review of the change), and never for closing. When more than one surveyed tab carries the mark
+  (yes or kept, as with a duplicated tab), it takes none.
 - The acting script's own check accepts `kept` only when `locate` passes `kept` in its address
   list, which it never does for closing.
-- The screenshot's switch back to the owner's front tab accepts `kept` as well.
+- The screenshot's switch back to the owner's front tab accepts `kept` as well: it only restores
+  the tab the owner had in front, and refusing it would leave the owner's view changed.
 - A storage that throws or was replaced gives `no`, as before.
 - The token stays in that tab's session storage until the tab closes: a random value, invisible
   to the owner, and a new one for each pick.

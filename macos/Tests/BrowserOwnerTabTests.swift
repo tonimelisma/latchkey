@@ -197,6 +197,19 @@ import Testing
         other.windows[0].tabs[1].kept = kept
         await #expect(throws: SafariBrowser.Failure.tabGone) { _ = try await c.closeWorking() }
         #expect(other.ownerTabs.count == 2, "the tab stays open")
+
+        // Known only by the session mark while the window's tab count changed: lost.
+        let third = FakeSafariTabs()
+        let d = browser(third)
+        try await d.pick("10.2")
+        _ = try await d.read(offset: 0)
+        third.clickThenElsewhere = "https://news.example.com/next"
+        _ = try await d.click("e1")
+        let k = third.windows[0].tabs[1].kept
+        third.windows[0].tabs[1].mark = nil
+        third.windows[0].tabs[1].kept = k
+        third.ownerOpens("https://mail.example.com/new")
+        await #expect(throws: SafariBrowser.Failure.tabGone) { _ = try await d.read(offset: 0) }
     }
 
     /// FR-429a: what the tab's session storage can't vouch for is still left alone: the tab sent

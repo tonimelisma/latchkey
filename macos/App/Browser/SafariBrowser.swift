@@ -98,10 +98,11 @@ struct TabSurvey: Equatable {
         if s.rows.filter({ $0.marked || $0.kept }).count > 1 { return nil }
         if let r = s.rows.first(where: { $0.index == t.index }) {
             if r.marked { return r.index }
-            // A later page of the tab's origin (FR-429a), at its place only, and never for
-            // closing: a tab is closed only on its page's own mark, so nothing the owner typed
-            // in another tab is lost.
-            if r.kept && !closing { return r.index }
+            // A later page of the tab's origin (FR-429a), at its place only, while the window has
+            // as many tabs (a copy of the tab, duplicated and its original closed, changes the
+            // count; automated security review 2026-11-29), and never for closing: a tab is
+            // closed only on its page's own mark, so nothing the owner typed in another is lost.
+            if r.kept && !closing && s.count == t.count { return r.index }
             if navigating && r.loading && s.count == t.count { return r.index }
             // A tab of Claude's own whose page went elsewhere (a redirect after the load's limit
             // took its mark; Bank A, 2026-11-21): still the tab at its place while the window has as

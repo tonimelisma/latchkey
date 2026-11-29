@@ -140,7 +140,7 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
   list the tabs again (2026-11-03). [verified]
 - **FR-429a** A later page of the same origin in the tab Claude works in (the site's next page, a
   reload) shall still be that tab, known by Latchkey's mark in the tab's session storage, at its
-  place only, never in a window a page opened, never when another tab carries the mark too, and
+  place only, while its window has as many tabs, never in a window a page opened, never when another tab carries the mark too, and
   never for closing (ADR 0208, 2026-11-29). [verified]
 - **FR-430** While the Mac is locked (FR-420), Claude's own page shall stay in Latchkey's own
   browser, and the Owner's tabs shall still be listed, picked, and used through Safari while
