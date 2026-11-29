@@ -38,7 +38,8 @@ Decision record: [ADR 0163](../adr/0163-tests.md).
 
 ## D7. Everything for that chat (FR-1440 to FR-1456; 2026-11-25)
 
-Decision record: [ADR 0164](../adr/0164-everything-for-that-chat.md).
+Decision record: [ADR 0164](../adr/0164-everything-for-that-chat.md), amended by
+[ADR 0204](../adr/0204-a-closed-page-stays-in-reports-for-30-minutes-and-a-sites-cookie-changes-in-a-row-are-one-line.md).
 
 ## D8. Fast reports that show what happened (FR-1457 to FR-1460; 2026-11-29)
 
@@ -56,7 +57,9 @@ the trace, one log line per report with each phase's time.
 - V (self-hostable): relays and the intake are both self-hostable; operators choose where
   reports go.
 - VI (store the minimum): no readable report anywhere but the developer's session; the relay
-  holds sealed bytes for at most 7 days; page records and the relay's log ring are memory only.
+  holds sealed bytes for at most 7 days; page records (a closed page's for 30 minutes,
+  [ADR 0204](../adr/0204-a-closed-page-stays-in-reports-for-30-minutes-and-a-sites-cookie-changes-in-a-row-are-one-line.md))
+  and the relay's log ring are memory only.
 - VII (test-first): D6, written first.
 - VIII (simplicity): one new small program; the standard library's HPKE.
 - IX (open): no new dependencies.

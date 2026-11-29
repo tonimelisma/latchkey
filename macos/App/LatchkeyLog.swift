@@ -33,7 +33,7 @@ enum LatchkeyLog {
 
     static func entry(
         source: Source?, fallback: @escaping Source, zone: @escaping @Sendable () -> TimeZone = { .current },
-        version: String = "?"
+        version: String = "?", beforeReading: @escaping @Sendable () async -> Void = {}
     ) -> ToolEntry {
         ToolEntry(
             tool: .make(
@@ -51,7 +51,11 @@ enum LatchkeyLog {
                     "lines": .integerParam("How many of the newest lines (default \(defaultLines), up to \(maxLines))"),
                     "category": .enumParam(categories, "Only lines of this kind"),
                 ], readOnly: true),
-            handler: { args in answer(args, source: source, fallback: fallback, zone: zone(), version: version) })
+            handler: { args in
+                // Lines held back to merge repeats are written first (CookieWatch.Bursts).
+                await beforeReading()
+                return answer(args, source: source, fallback: fallback, zone: zone(), version: version)
+            })
     }
 
     static func answer(
