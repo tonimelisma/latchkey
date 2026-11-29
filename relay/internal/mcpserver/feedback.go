@@ -71,6 +71,10 @@ var feedbackTool = &mcp.Tool{
 				"type": "array", "items": map[string]any{"type": "string"},
 				"description": "Every machine the problem involved, by name as the machines tool lists them; empty only when none was",
 			},
+			"pages": map[string]any{
+				"type": "array", "items": map[string]any{"type": "string"},
+				"description": "The names of the pages this chat used (like \"pk4m2\"), so the report leaves out other chats' pages; empty when it used none",
+			},
 			// Chats that started before 2026-11-24 still send the single name.
 			"machine": map[string]any{"type": "string", "description": "One machine it was about; use machines instead"},
 		},
@@ -152,7 +156,7 @@ func (s *Server) fileFeedback(userID string) mcp.ToolHandler {
 			// is slow (FR-1457, Constitution II); a report that takes longer is queued when it is
 			// built. The build outlives the request, so it doesn't take the request's cancellation.
 			built := make(chan error, 1)
-			session := sessionOf(req)
+			session, claimed := sessionOf(req), claimedPages(req)
 			go func() {
 				// Its own goroutine, out of net/http's recovery: a panic is logged, not the relay's end.
 				defer func() {
@@ -161,7 +165,7 @@ func (s *Server) fileFeedback(userID string) mcp.ToolHandler {
 						built <- fmt.Errorf("building the report failed: %v", p)
 					}
 				}()
-				built <- s.queueReport(context.WithoutCancel(ctx), userID, session, client, ms, named, r, start)
+				built <- s.queueReport(context.WithoutCancel(ctx), userID, session, client, claimed, ms, named, r, start)
 			}()
 			timer := time.NewTimer(s.reportDeadline())
 			defer timer.Stop()
@@ -198,13 +202,13 @@ func (s *Server) reportDeadline() time.Duration {
 }
 
 // queueReport builds, seals and queues one report, and logs what each phase took.
-func (s *Server) queueReport(ctx context.Context, userID, session, client string, ms []machine, named []string,
+func (s *Server) queueReport(ctx context.Context, userID, session, client string, claimed []string, ms []machine, named []string,
 	r reports.Report, start time.Time,
 ) error {
 	ph := newPhases()
 	// Everything for the chat (FR-1440 to FR-1451), and the small version for an older intake
 	// (FR-1451); both sealed, the relay keeps neither readable.
-	full, small, err := s.fullReport(ctx, userID, session, client, ms, named, r, start, ph)
+	full, small, err := s.fullReport(ctx, userID, session, client, claimed, ms, named, r, start, ph)
 	var sealed, sealedSmall []byte
 	if err == nil {
 		sealed, err = reports.SealRaw(s.opts.Reports.DeveloperKey, full)

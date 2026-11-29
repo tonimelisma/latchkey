@@ -143,7 +143,7 @@ func TestMeasureFeedbackOnABusyDay(t *testing.T) {
 		content, _ := json.Marshal([]map[string]any{{"type": "text", "text": text}})
 		return &agentproto.Result{ID: call.ID, Content: content}
 	}
-	app := e.namedClient(stateless, "Anthropic/ClaudeAI")
+	app := e.namedClient("Anthropic/ClaudeAI")
 	fillTrace(t, ts, e.user.ID, "Anthropic/ClaudeAI", time.Now(), 100, 400)
 
 	start := time.Now()
