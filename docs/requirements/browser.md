@@ -532,6 +532,11 @@ the sign-in came back unchanged without a word.
   or not, memory pressure, and Safari's process and how long it has run; and the answer to Claude
   shall say when the lid is closed (2026-11-29: macOS's own log showed the lid had just closed,
   no display on, the Mac unlocked; Latchkey's said none of it). [verified]
+- **FR-494a** While the Mac's lid is closed, each script an app answers shall be one line of
+  Latchkey's log (category app) saying the app, how long the script took, and the Mac's state in
+  FR-494's words, so one run with the lid closed shows when Safari answered as well as when it
+  didn't, with and without an external display on (issue #21: whether a closed lid with no
+  display on should count as a locked Mac, FR-430, waits on that run). [verified]
 - **FR-495** `browser_look tabs` shall answer with Safari's tabs even when the tab Claude works
   in doesn't answer: finding that tab again shall wait at most 5 seconds, and when it doesn't
   answer in that time, no tab is marked as Claude's (problem reports 2026-11-29: "listing tabs
@@ -583,7 +588,7 @@ script).
 Issues #26 and #27: eBay's check page and Amazon's check box at sign-in stopped Latchkey's
 browser, and Claude was told nothing of why. Such a step (a CAPTCHA, "verify you are human", a
 challenge page) asks whoever is at the browser to show they are a person; Latchkey never does it
-for anyone, solves it or gets around it, and says so ([ADR 0217](../adr/0217-a-check-that-the-person-is-human-is-left-to-the-person.md)).
+for anyone, solves it or gets around it, and says so ([ADR 0223](../adr/0217-a-check-that-the-person-is-human-is-left-to-the-person.md)).
 
 - **FR-499** When a page Claude reads or acts on, in Latchkey's own browser or a Safari tab,
   shows a check that the person is human (a frame of a known CAPTCHA or challenge widget that

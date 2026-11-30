@@ -126,6 +126,37 @@ import Testing
         }
     }
 
+    /// Issue #21: whether a closed lid with no display on should count as a locked Mac needs the
+    /// answers with the lid closed as well as the hangs. With the lid closed each answer is one line
+    /// with the Mac's state (an external display on or not); with it open, none.
+    // Validates: FR-494a
+    @Test func withTheLidClosedEachAnswerIsLoggedWithTheMacsState() async throws {
+        let asked = Asked()
+        asked.release()
+        let closed = MacConditions(
+            lidClosed: true, activeDisplays: 1, onlineDisplays: 1, locked: false, memoryPressure: 1, appPID: 4242,
+            appRunning: .seconds(90))
+        for lid in [true, false] {
+            let events = EventLog()
+            var r = runner(asked, gate: AutomationChecks(), limit: .seconds(10), state: closed)
+            r.lidClosed = { lid }
+            r.log = events
+            #expect(try await r.run(Self.script, []) == "ran")
+            let lines = events.shown(category: "app", limit: 10).map(\.result)
+            if lid {
+                #expect(lines.count == 1, "\(lines)")
+                let line = lines.first ?? ""
+                #expect(line.hasPrefix("com.example.wedged answered Latchkey's script in "), "\(line)")
+                #expect(
+                    line.hasSuffix(
+                        "(lid closed; 1 of 1 displays on; unlocked; memory pressure normal; the app is process 4242, running 1 minute)"
+                    ), "\(line)")
+            } else {
+                #expect(lines.isEmpty, "nothing logged with the lid open: \(lines)")
+            }
+        }
+    }
+
     /// Latchkey's log says when the lid closes and opens (the reports' Mac's log didn't).
     // Validates: FR-673
     @Test func theLidIsSaidInLatchkeysLog() {
