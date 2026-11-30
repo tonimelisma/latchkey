@@ -9,7 +9,7 @@ Issue #22: in Latchkey's own browser, a control of another site's frame (`f1e3`,
 a click and a hover; choosing in a list, scrolling and attaching files there were refused (FR-498),
 because their scripts run in the page's world and find the control by the `data-latchkey`
 attribute, which Latchkey doesn't write into other sites' frames. An embedded form (a payment form's
-country list, a document upload) needs them. Requirement: FR-499.
+country list, a document upload) needs them. Requirement: FR-499b.
 
 ## Decision drivers
 
@@ -62,7 +62,7 @@ world's globals are tested to name nothing.)
 choosing (and the list's options when one isn't there), scrolling a part, attaching a file read back
 by the frame, saving refused, a dialog the frame's list shows, an old reference in a new frame
 page, and no attribute of Latchkey's in the frame's page, with elements named `__lkFrame` and
-`refs` in it (FR-498, FR-499).
+`refs` in it (FR-498, FR-499b).
 
 ## Retirement proof
 

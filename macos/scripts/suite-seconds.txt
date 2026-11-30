@@ -13,6 +13,7 @@
 1 DeadlineTests
 79 FencedBuildTests
 26 HeldDialogTests
+17 HumanCheckTests
 42 LeftoversTests
 4 LevelChangeTests
 29 LockedBrowserActionTests

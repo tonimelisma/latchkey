@@ -514,6 +514,12 @@ the sign-in came back unchanged without a word.
   text or an address): in the call's activity entry, sent with the call in a problem report's
   machine part; and for a browser call that took over 5 seconds, reached its limit, or ended after
   it, as one line of Latchkey's log (category browser), which latchkey_log shows. [verified]
+- **FR-492a** An action in a Safari tab shall find the tab with one survey of Safari's tabs for
+  its scripts before Claude's action and one after it (each script still checks, in the same
+  script, that the tab is Claude's before it runs, FR-429), and the page a click's answer is
+  compared with (to say nothing changed) shall be read as it is, without waiting for the page's
+  own work (issue #17: a click in an owner's tab took a survey before each of about a dozen
+  scripts and waited for the page's work twice, 8.8 s in the sandbox Mac). [verified]
 - **FR-493** Latchkey shall ask macOS's Automation check for an app once at a time: a call while
   a check is in flight shall share it and its answer, and a call after that check has gone
   unanswered past the script's limit shall be answered at once, saying how long the check has
@@ -571,13 +577,13 @@ the frame nor its checkbox, so Claude had nothing to click. Latchkey's real clic
   20 seconds. A date, time or colour field there isn't typed into. Everything typed into such a
   frame is blanked in a problem report (the frame controls whatever would say it isn't a secret).
   Every other action on such a control (a save, logins_fill; choosing, scrolling and files are
-  FR-499's) shall do nothing and say what Latchkey does there; and no key shall be pressed, and no typing start, for
+  FR-499b's) shall do nothing and say what Latchkey does there; and no key shall be pressed, and no typing start, for
   a control of the page or with no control named while the focus is in another site's frame
   (after a click there, or a Tab or the page's own script that moved it there). Typing into the
   page isn't checked again per character: a page that moves the focus while Claude types takes
   that text however it likes, and a saved sign-in goes through logins_fill, which checks every
   character's frame (spec 013 FR-1377). [verified]
-- **FR-499** Choosing in a list, scrolling, and attaching files on a control in another site's
+- **FR-499b** Choosing in a list, scrolling, and attaching files on a control in another site's
   frame (issue #22) shall work as on the page (FR-435, FR-436, FR-437), by the same scripts run in
   that frame in Latchkey's frames world, with the control found only in that world's own list
   (never by an attribute or anything the page or frame can set), in the frame WebKit knows by the
@@ -589,6 +595,25 @@ that ignore script-driven clicks; and FR-464 there: an element in a closed menu 
 marked, but a mouse can't reach what doesn't show, so a click on it says to open the menu first
 (the menu's button now gets a real click, which GitHub's "More options" didn't get from a
 script).
+
+### A check that the person is human (2026-11-29)
+
+Issues #26 and #27: eBay's check page and Amazon's check box at sign-in stopped Latchkey's
+browser, and Claude was told nothing of why. Such a step (a CAPTCHA, "verify you are human", a
+challenge page) asks whoever is at the browser to show they are a person; Latchkey never does it
+for anyone, solves it or gets around it, and says so ([ADR 0217](../adr/0217-a-check-that-the-person-is-human-is-left-to-the-person.md)).
+
+- **FR-499** When a page Claude reads or acts on, in Latchkey's own browser or a Safari tab,
+  shows a check that the person is human (a frame of a known CAPTCHA or challenge widget that
+  shows, at least 30 × 30 points, but not reCAPTCHA's invisible badge; a CAPTCHA picture or field,
+  or a press-and-hold box; or, on a page of at most 3,000 characters, a title or text such as
+  "verify you are human", "pardon our interruption" or "enter the characters you see"), the
+  answer shall say first, in Latchkey's words, that the page asks the person to show they are
+  human, naming the check, that Latchkey doesn't do that step for anyone, and that the person
+  should do it themselves in their own browser. [verified]
+- **FR-499a** A click or hover on a control inside such a check's frame, or in a frame inside one,
+  shall do nothing and say the same (supersedes FR-497 there; ADR 0211's Cloudflare click).
+  [verified]
 
 Amended by spec 013 FR-1350 to FR-1355 (decided 2026-11-21): for a site Latchkey holds a saved
 password for, while Sign-in is On, FR-441, FR-442 and FR-457 copy none of Safari's cookies (nor a

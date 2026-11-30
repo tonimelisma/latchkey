@@ -38,11 +38,11 @@ import Testing
         </body>
         """
 
-    static func page(port: UInt16) -> String {
+    static func page(port: UInt16, path: String = "/embed") -> String {
         """
         <title>Shop</title>
         <body style="margin:0">
-        <iframe src="http://localhost:\(port)/embed" style="display:block;border:0;width:360px;height:120px"></iframe>
+        <iframe src="http://localhost:\(port)\(path)" style="display:block;border:0;width:360px;height:120px"></iframe>
         <script>addEventListener('message', function (ev) { document.title = ev.data; });</script>
         </body>
         """
@@ -78,7 +78,7 @@ import Testing
         return "\(error)"
     }
 
-    // Validates: FR-499
+    // Validates: FR-499b
     @Test func anOptionIsChosenInAListOfAnotherSitesFrame() async throws {
         let server = try await OneFileServer.start(type: "text/html", body: Data(Self.controls.utf8))
         defer { server.stop() }
@@ -96,7 +96,7 @@ import Testing
         }
     }
 
-    // Validates: FR-499
+    // Validates: FR-499b
     @Test func aPartOfAnotherSitesFrameIsScrolled() async throws {
         let server = try await OneFileServer.start(type: "text/html", body: Data(Self.controls.utf8))
         defer { server.stop() }
@@ -109,7 +109,7 @@ import Testing
         #expect(try await title(b, startsWith: "scrolled") == "scrolled true")
     }
 
-    // Validates: FR-499
+    // Validates: FR-499b
     @Test func aFileIsAttachedToAFieldOfAnotherSitesFrame() async throws {
         let server = try await OneFileServer.start(type: "text/html", body: Data(Self.controls.utf8))
         defer { server.stop() }
@@ -140,7 +140,7 @@ import Testing
 
     /// Security review 2026-11-29: the frame's change handler asks a question: the answer says the
     /// dialog is waiting (as on the page), not that the frame didn't answer.
-    // Validates: FR-499
+    // Validates: FR-499b
     @Test func aDialogTheFramesListShowsIsSaid() async throws {
         let server = try await OneFileServer.start(type: "text/html", body: Data(Self.controls.utf8))
         defer { server.stop() }
@@ -160,7 +160,7 @@ import Testing
 
     /// Security review 2026-11-29: a reference from the frame's earlier page names nothing once
     /// the frame shows a new one, and nothing of Latchkey's is written into the frame's page.
-    // Validates: FR-499
+    // Validates: FR-499b
     @Test func anOldReferenceInANewFramePageNamesNothingAndNothingIsWritten() async throws {
         let server = try await OneFileServer.start(type: "text/html", body: Data(Self.controls.utf8))
         defer { server.stop() }
@@ -177,5 +177,28 @@ import Testing
         // The frame tells how many of Latchkey's attributes its page carries: none.
         _ = try await b.run("document.querySelector('iframe').contentWindow.postMessage('dump', '*'); 'ok'")
         #expect(try await title(b, startsWith: "attrs=") == "attrs=0")
+    }
+
+    /// FR-499a: in a check that the person is human (here a frame at Cloudflare's challenge
+    /// path), nothing is chosen, scrolled or attached either.
+    // Validates: FR-499a
+    @Test func nothingIsDoneInAHumanCheckFrame() async throws {
+        let server = try await OneFileServer.start(type: "text/html", body: Data(Self.controls.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        _ = try await b.open(
+            html: Self.page(port: server.port, path: "/cdn-cgi/challenge-platform/h/b/turnstile"), base: served(server))
+        let size = try #require(await control(b, "Size"))
+        await #expect {
+            _ = try await b.choose(size.ref, options: ["Medium"])
+        } throws: { error in
+            Self.said(error).contains("show they are human")
+        }
+        let inside = try #require(await control(b, "Inside"))
+        await #expect(throws: SafariBrowser.Failure.self) {
+            _ = try await b.scroll(inside.ref, direction: "down", amount: 100)
+        }
+        #expect(try await b.read(offset: 0).title == "Shop", "nothing reached the frame")
     }
 }

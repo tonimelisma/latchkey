@@ -1179,12 +1179,12 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         acting || actedUntil.map { ContinuousClock.now < $0 } == true
     }
 
-    private func page(offset: Int) async throws -> PageScripts.Page {
+    private func page(offset: Int, waiting: Bool = true) async throws -> PageScripts.Page {
         if let file {  // FR-452: nothing to read; the answer says what it is (`fileNote`)
             let name = URL(string: file.address)?.lastPathComponent ?? ""
             return PageScripts.Page(title: name, url: file.address, total: 0, text: "", elements: [])
         }
-        if offset == 0 { await PageScripts.quiet { try await script(PageScripts.changes) } }
+        if offset == 0, waiting { await PageScripts.quiet { try await script(PageScripts.changes) } }
         var p: PageScripts.Page
         do {
             p = try PageScripts.decode(
@@ -1208,6 +1208,12 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         for i in OtherFrames.unreached(frames) {
             let f = frames[i]
             let host = f.info.securityOrigin.host.lowercased()
+            // FR-499: the frame's address, for recognizing a check that the person is human (never
+            // shown): kept when the frame shows at least 30 x 30, or when it couldn't be read (so a
+            // page can't hide a check behind frames that use up the time).
+            let address = String((f.info.request.url?.absoluteString ?? "").prefix(500))
+            var keep = true
+            defer { if keep, !address.isEmpty, p.frames.count < 40 { p.frames.append(address) } }
             let left = deadline - ContinuousClock.now
             guard left > .zero, p.elements.count < 400 else {
                 seen.append(
@@ -1237,6 +1243,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                     "host": .string(host), "size": .string("\(Int(listing.w))x\(Int(listing.h))"),
                     "controls": .number(Double(listing.elements.count)),
                 ]))
+            keep = listing.w >= 30 && listing.h >= 30
             // A frame too small to show anything (an ad script's 1x1) adds nothing.
             guard listing.w >= 2, listing.h >= 2 else { continue }
             for var e in listing.elements.prefix(400 - p.elements.count) {
@@ -1305,6 +1312,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             let i = frames.firstIndex(where: { $0.id == id }), i > 0
         else { throw SafariBrowser.Failure.elementMissing(ref) }
         let host = frames[i].info.securityOrigin.host.lowercased()
+        // FR-499a: nothing is clicked or hovered in a check that the person is human, nor in a
+        // frame inside one.
+        try refuseInHumanCheck(frames, i, ref)
         let json = try await inFrame(
             RealInput.spot(ref, lookup: OtherFrames.lookup(ref)), frames[i].info, within: try left())
         guard let at = try? JSONDecoder().decode(RealInput.Spot.self, from: Data(json.utf8)) else {
@@ -1517,6 +1527,13 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     func read(offset: Int) async throws -> PageScripts.Page {
         guard web != nil else { throw SafariBrowser.Failure.noWindow }
         return try await page(offset: offset)
+    }
+
+    /// The page as it is now, without waiting for its own work (FR-492a): what an action's
+    /// answer is compared with.
+    func current() async throws -> PageScripts.Page {
+        guard web != nil else { throw SafariBrowser.Failure.noWindow }
+        return try await page(offset: 0, waiting: false)
     }
 
     func click(_ ref: String, answer: DialogAnswer = DialogAnswer()) async throws -> PageScripts.Page {
@@ -2297,6 +2314,23 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         return f.securityOrigin.host.lowercased()
     }
 
+    /// FR-499a: nothing is done in a check that the person is human, nor in a frame inside one:
+    /// frame `i` and every frame around it, by the frame's address and WebKit's own origin for it
+    /// (whatever the address says).
+    private func refuseInHumanCheck(_ frames: [OtherFrames.Frame], _ i: Int, _ ref: String) throws {
+        var up: Int? = i
+        while let k = up, k > 0 {
+            let origin = "https://" + frames[k].info.securityOrigin.host + "/"
+            if let w = HumanCheck.widget(of: frames[k].info.request.url?.absoluteString ?? "")
+                ?? HumanCheck.widget(of: origin).flatMap({ $0.path.isEmpty ? $0 : nil })
+            {
+                EventLog.shared.record(.browser, "Refused an action in \(w.name)'s frame (FR-499a)")
+                throw SafariBrowser.Failure.failed(HumanCheck.refusal(ref, w.name))
+            }
+            up = frames[k].parent
+        }
+    }
+
     /// The frame a reference of another site's frame is in, as WebKit has it now (by the lasting
     /// number this page gave it); `elementMissing` when that frame is gone.
     private func otherFrame(_ ref: String) async throws -> WKFrameInfo {
@@ -2307,9 +2341,11 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             throw SafariBrowser.Failure.failed("WebKit didn't say which frames the page has in time; nothing was done.")
         }
         guard let id = frameNumbers.first(where: { $0.value == number })?.key,
-            let f = frames.dropFirst().first(where: { $0.id == id })
+            let i = frames.firstIndex(where: { $0.id == id }), i > 0
         else { throw SafariBrowser.Failure.elementMissing(ref) }
-        return f.info
+        // FR-499a: choosing, scrolling and files aren't done in a check either.
+        try refuseInHumanCheck(frames, i, ref)
+        return frames[i].info
     }
 
     /// A file fetched in the page, as in Safari (FR-438). A page that is itself a file (FR-452) has
