@@ -15,6 +15,16 @@ extension PageScripts {
             if (!e) return 'missing';
             """
 
+    /// The element a reference of another site's frame names, in the frames world of that frame
+    /// (`OtherFrames.world`): only from the world's own map, only while it is in the frame's page
+    /// (issue #22). Nothing of the page's (no attribute, no global it could set) decides it.
+    private static let frameTarget = """
+        var S = Object.prototype.hasOwnProperty.call(window, '__lkFrame') ? window.__lkFrame : null;
+        var e = a.ref && S && S.refs ? (S.refs[String(a.ref)] || null) : null;
+        if (e && !e.isConnected) e = null;
+        if (!e) return 'missing';
+        """
+
     private static func json(_ object: [String: Any]) -> String {
         let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data("{}".utf8)
         return literal(String(decoding: data, as: UTF8.self))
@@ -224,15 +234,15 @@ extension PageScripts {
     /// all the way). A wheel event goes first, for pages that scroll themselves (maps, carousels);
     /// unless the page takes it, the script scrolls. Answers "ok" and, on a second line, JSON:
     /// the position, the most it can be, and the part showing.
-    static func scroll(_ ref: String?, direction: String, amount: Int?) -> String {
+    /// `inFrame`: `ref` is a control of another site's frame, and the script runs in that frame
+    /// (issue #22); the page's part is then the frame's own.
+    static func scroll(_ ref: String?, direction: String, amount: Int?, inFrame: Bool = false) -> String {
         var args: [String: Any] = ["dir": direction]
         if let ref { args["ref"] = ref }
         if let amount { args["amount"] = amount }
         return """
             (function (a) {
-              \(deep)
-              var e = null;
-              if (a.ref) { e = __lkFind('[data-latchkey=' + JSON.stringify(String(a.ref)) + ']'); if (!e) return 'missing'; }
+              \(inFrame ? frameTarget : deep + "\n  var e = null;\n  if (a.ref) { e = __lkFind('[data-latchkey=' + JSON.stringify(String(a.ref)) + ']'); if (!e) return 'missing'; }")
               var page = document.scrollingElement || document.documentElement, s = page;
               for (var n = e; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
                 var st = getComputedStyle(n);
@@ -288,9 +298,9 @@ extension PageScripts {
     /// or an item of a list the page builds itself (role listbox, menu, or combobox: the item whose
     /// text matches is clicked). Answers "ok" and the chosen texts (JSON) on a second line, or
     /// "nooption" and, on a second line, the texts there are (JSON, at most 50).
-    static func choose(_ ref: String, options: [String]) -> String {
+    static func choose(_ ref: String, options: [String], inFrame: Bool = false) -> String {
         """
-        (function (a) { \(target)
+        (function (a) { \(inFrame ? frameTarget : target)
           function clean(s) { return String(s || '').replace(/\\s+/g, ' ').trim(); }
           function matches(o, want) { return clean(o.text || o.textContent) === clean(want) || o.value === want || clean(o.label) === clean(want); }
           if (e.tagName === 'SELECT') {
@@ -341,12 +351,12 @@ extension PageScripts {
     /// (base64). Answers "ok" and, on a second line, JSON: "field" or "dropped", and the count the
     /// field now holds; "notfile" for an element that is neither; "single" when a field takes
     /// one file and more were given.
-    static func attach(_ ref: String, files: [Attachment]) -> String {
+    static func attach(_ ref: String, files: [Attachment], inFrame: Bool = false) -> String {
         let list: [[String: Any]] = files.map {
             ["name": $0.name, "type": $0.type, "b64": $0.data.base64EncodedString()]
         }
         return """
-            (function (a) { \(target)
+            (function (a) { \(inFrame ? frameTarget : target)
               var dt = new DataTransfer();
               a.files.forEach(function (f) {
                 var bin = atob(f.b64), u = new Uint8Array(bin.length);

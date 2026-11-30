@@ -582,13 +582,19 @@ the frame nor its checkbox, so Claude had nothing to click. Latchkey's real clic
   isn't pressed when the frame doesn't say what has the focus. Typing and keys there take at most
   20 seconds. A date, time or colour field there isn't typed into. Everything typed into such a
   frame is blanked in a problem report (the frame controls whatever would say it isn't a secret).
-  Every other action on such a control (choosing, scrolling, files, a save, logins_fill) shall do
-  nothing and say what Latchkey does there; and no key shall be pressed, and no typing start, for
+  Every other action on such a control (a save, logins_fill; choosing, scrolling and files are
+  FR-499b's) shall do nothing and say what Latchkey does there; and no key shall be pressed, and no typing start, for
   a control of the page or with no control named while the focus is in another site's frame
   (after a click there, or a Tab or the page's own script that moved it there). Typing into the
   page isn't checked again per character: a page that moves the focus while Claude types takes
   that text however it likes, and a saved sign-in goes through logins_fill, which checks every
   character's frame (spec 013 FR-1377). [verified]
+- **FR-499b** Choosing in a list, scrolling, and attaching files on a control in another site's
+  frame (issue #22) shall work as on the page (FR-435, FR-436, FR-437), by the same scripts run in
+  that frame in Latchkey's frames world, with the control found only in that world's own list
+  (never by an attribute or anything the page or frame can set), in the frame WebKit knows by the
+  lasting number the reference carries; scrolling a control's part scrolls within the frame.
+  Nothing is written into the frame's page for it. Amends FR-498 for these three. [verified]
 
 Amends FR-402, FR-433, FR-434 and FR-440 for Latchkey's own browser, and the edge case of sites
 that ignore script-driven clicks; and FR-464 there: an element in a closed menu stays listed and

@@ -124,10 +124,10 @@ import Testing
         #expect(after.title == "Passed", "\(after.title)")
     }
 
-    /// FR-498: a reference in another site's frame takes a click, a hover, typing and keys; the
-    /// actions whose scripts run in the page's own world (here scrolling) say so and do nothing.
+    /// FR-498: a reference in another site's frame takes a click, a hover, typing, keys and the
+    /// actions of FR-499b; saving from it says so and does nothing.
     // Validates: FR-498
-    @Test func scrollingInAnotherSitesFrameIsRefusedAndSaysWhatWorks() async throws {
+    @Test func savingFromAnotherSitesFrameIsRefusedAndSaysWhatWorks() async throws {
         let server = try await OneFileServer.start(type: "text/html", body: Data(Self.check.utf8))
         defer { server.stop() }
         let b = LockedBrowser()
@@ -135,7 +135,7 @@ import Testing
         _ = try await b.open(html: Self.challenge(port: server.port), base: served(server))
         let check = try #require(await readUntilCheck(b))
         await #expect {
-            _ = try await b.scroll(check.ref, direction: "down", amount: nil)
+            _ = try await b.fetchFile(ref: check.ref, url: nil, maxBytes: 1000)
         } throws: { error in
             Self.said(error).contains("another site's frame") && Self.said(error).contains("click")
         }
