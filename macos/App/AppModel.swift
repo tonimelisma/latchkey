@@ -794,11 +794,26 @@ final class AppModel {
 
     var needsAppControl: Bool { Permissions.scriptedApps.contains { needsControl(of: $0) } }
 
-    func checkAppControl() async {
+    /// The apps macOS couldn't answer for (they weren't running): they keep the state remembered
+    /// from their last answer.
+    @discardableResult
+    func checkAppControl() async -> [String] {
+        var unanswered: [String] = []
         for app in Permissions.scriptedApps {
             let state = await Permissions.automation(of: app, ask: false)
-            if let state { setControl(app, state) }
+            if let state { setControl(app, state) } else { unanswered.append(app) }
         }
+        return unanswered
+    }
+
+    /// FR-623a: the apps Ask Now opens hidden to ask macOS again: those macOS couldn't answer for
+    /// now, unless never asked (Ask Now asks those anyway). A remembered "allowed" may be stale: the
+    /// Owner may have turned the app off since, which macOS says only while the app runs (issue
+    /// #28: Mail allowed once, then turned off and quit, and Ask Now said nothing was off).
+    nonisolated static func askAgainOpening(
+        unanswered: [String], remembered: [String: Permissions.Automation]
+    ) -> [String] {
+        unanswered.filter { (remembered[$0] ?? .notAsked) != .notAsked }
     }
 
     /// Opens the app in the background if needed, then lets macOS ask the Owner.
@@ -918,6 +933,11 @@ final class AppModel {
         defer { allowingAll = false }
         event(.permissions, "Allow All: started")
         await checkApprovals()
+        for app in Self.askAgainOpening(unanswered: await checkAppControl(), remembered: appControl) {
+            let state = await Permissions.automationOpening(app)
+            event(.permissions, "Allow All: asked again about \(app): \(state.map { "\($0)" } ?? "unknown")")
+            if let state { setControl(app, state) }
+        }
         if notifications == .notAsked { await allowNotifications() }
         if contactsStatus == .notDetermined { await allowContacts() }
         if calendarStatus == .notDetermined { await allowEvents(.events) }

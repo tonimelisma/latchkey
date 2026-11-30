@@ -72,7 +72,7 @@ func pairedName(ctx context.Context, p *e2erelay.Private) (string, error) {
 
 func macCmd(args []string) error {
 	fs := flag.NewFlagSet("mac", flag.ContinueOnError)
-	checks := fs.String("checks", "core,files,shell,browser", "comma-separated checks to run (from e2e pick)")
+	checks := fs.String("checks", "core,files,shell,browser", "comma-separated checks to run (from e2e run)")
 	derived := fs.String("derived-data", "", "xcodebuild's derived data with a build-for-testing (then test-without-building)")
 	if err := fs.Parse(args); err != nil {
 		return err

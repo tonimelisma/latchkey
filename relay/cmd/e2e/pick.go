@@ -4,7 +4,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"os"
 	"os/exec"
 	"sort"
 	"strings"
@@ -12,33 +11,46 @@ import (
 	"github.com/tonimelisma/latchkey/relay/internal/evals"
 )
 
-// pickCmd prints what the changed files select and, on GitHub, writes the job outputs
-// linux, mac (true/false) and linux_checks, mac_checks (comma-separated) (FR-1500, FR-1502).
+// pickCmd prints what the changed files select (FR-1500), without running anything: a try of
+// what `e2e run` would run.
 func pickCmd(args []string) error {
 	fs := flag.NewFlagSet("pick", flag.ContinueOnError)
-	base := fs.String("base", "", "git ref to compare with (the pull request's base); empty: select everything")
-	mapPath := fs.String("map", "e2e/capabilities.json", "the path map")
-	files := fs.String("files", "", "comma-separated changed files instead of git (for a try)")
+	base, mapPath, files := selectionFlags(fs)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	m, err := evals.LoadMap(*mapPath)
+	_, err := selectedChecks(*mapPath, *base, *files)
+	return err
+}
+
+// selectionFlags declares the flags that say which files changed: -base, -map and -files.
+func selectionFlags(fs *flag.FlagSet) (base, mapPath, files *string) {
+	base = fs.String("base", "", "git ref to compare with (the pull request's base); empty: select everything")
+	mapPath = fs.String("map", "e2e/capabilities.json", "the path map")
+	files = fs.String("files", "", "comma-separated changed files instead of git (for a try)")
+	return base, mapPath, files
+}
+
+// selectedChecks returns, and prints, what the changed files select: the files given, else the
+// diff of base...HEAD, else everything (pushes to main).
+func selectedChecks(mapPath, base, files string) (evals.Selection, error) {
+	m, err := evals.LoadMap(mapPath)
 	if err != nil {
-		return err
+		return evals.Selection{}, err
 	}
 	var changed []string
 	switch {
-	case *files != "":
-		changed = strings.Split(*files, ",")
-	case *base != "":
+	case files != "":
+		changed = strings.Split(files, ",")
+	case base != "":
 		top, err := exec.CommandContext(context.Background(), "git", "rev-parse", "--show-toplevel").Output()
 		if err != nil {
-			return fmt.Errorf("git: %w", err)
+			return evals.Selection{}, fmt.Errorf("git: %w", err)
 		}
 		out, err := exec.CommandContext(context.Background(), "git", "-C", strings.TrimSpace(string(top)), //nolint:gosec // a ref from the workflow, passed as one argument
-			"diff", "--name-only", *base+"...HEAD").Output()
+			"diff", "--name-only", base+"...HEAD").Output()
 		if err != nil {
-			return fmt.Errorf("git diff %s...HEAD: %w", *base, err)
+			return evals.Selection{}, fmt.Errorf("git diff %s...HEAD: %w", base, err)
 		}
 		changed = strings.Fields(string(out))
 	default:
@@ -57,17 +69,7 @@ func pickCmd(args []string) error {
 	for _, n := range names {
 		fmt.Printf("skipped on GitHub, weekly run only: %s (%s)\n", n, sel.Skipped[n])
 	}
-	if out := os.Getenv("GITHUB_OUTPUT"); out != "" {
-		f, err := os.OpenFile(out, os.O_APPEND|os.O_WRONLY, 0) //nolint:gosec // GitHub's own output file
-		if err != nil {
-			return err
-		}
-		defer func() { _ = f.Close() }()
-		_, err = fmt.Fprintf(f, "linux=%t\nmac=%t\nlinux_checks=%s\nmac_checks=%s\n",
-			sel.Has("linux"), sel.Has("mac"), strings.Join(sel.Checks["linux"], ","), strings.Join(sel.Checks["mac"], ","))
-		return err
-	}
-	return nil
+	return sel, nil
 }
 
 func orNone(s []string) string {
