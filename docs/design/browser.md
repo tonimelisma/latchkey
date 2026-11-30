@@ -72,8 +72,11 @@ Decision record: [ADR 0074](../adr/0074-real-mouse-and-keyboard-in-latchkeys-own
 
 browser_look and browser_act run inside `BrowserCapability.bounded` (`Browser/BrowserCall.swift`):
 27 s from the call's arrival (its `CallSteps` clock, started in `RunningCalls.start`) on
-`CallLimit.clock`, then the call is cancelled and answered with the step chain still
-running and whether a step marked `acts` had begun. Steps come from `CallSteps`
+`CallLimit.clock`; at the limit the steps still running and whether a step marked `acts` had
+begun are read first (`Deadline.first`'s `givingUp`, which also closes the call to acting
+steps), then the work is cancelled, so work that ends when cancelled can't end its steps before
+the answer names them ([ADR 0226](../adr/0226-a-calls-answer-at-its-limit-reads-its-steps-before-the-work-is-cancelled.md)),
+and the call is answered with that step chain. Steps come from `CallSteps`
 (`App/CallSteps.swift`), a task-local list `AppModel.handle` sets around every call: Safari's
 scripts are named in `SafariBrowser.call` (`Script.stepName`: tab survey, do JavaScript, tab pick,
 …) inside the named page script (click script, typing script, reading the page, page stamp),

@@ -33,8 +33,18 @@ extension BrowserCapability {
         let clock = CallLimit.clock
         // Counted from the call's arrival (its steps' clock), not from here.
         let limit = max(CallLimit.limit - steps.elapsed, .seconds(1))
+        // Read at the moment the call stops waiting, before its work is cancelled: work that ends
+        // when cancelled ends its steps, and the answer names the step that was running.
+        let atLimit = AtLimit()
         let result = await CallSteps.$current.withValue(steps) {
-            await Deadline.first(within: limit, clock: clock) {
+            await Deadline.first(
+                within: limit, clock: clock,
+                givingUp: {
+                    ended.markLate()
+                    // Closed to acting steps before the answer is made: what it says stays true.
+                    atLimit.set(acted: steps.closeActing(), running: steps.running())
+                }
+            ) {
                 let r = await body()
                 if ended.late {
                     EventLog.shared.record(
@@ -54,10 +64,10 @@ extension BrowserCapability {
             }
             return result
         }
-        ended.markLate()
-        // Closed to acting steps before the answer is made: what it says stays true.
-        let acted = steps.closeActing()
-        let running = steps.running()
+        // Never without the hook today; if it were, read now (an acting step is still refused).
+        let taken = atLimit.value
+        let acted = taken?.acted ?? steps.closeActing()
+        let running = taken?.running ?? steps.running()
         let cancelled = Task.isCancelled
         EventLog.shared.record(
             .browser,
@@ -97,6 +107,16 @@ extension BrowserCapability {
             then = "Nothing was changed."
         }
         return "\(why)\(what). \(then)"
+    }
+
+    /// What the call's steps were when it stopped waiting.
+    private final class AtLimit: @unchecked Sendable {
+        private let lock = NSLock()
+        private var taken: (acted: Bool, running: [(step: CallSteps.Step, for: Duration)])?
+        func set(acted: Bool, running: [(step: CallSteps.Step, for: Duration)]) {
+            lock.withLock { taken = (acted: acted, running: running) }
+        }
+        var value: (acted: Bool, running: [(step: CallSteps.Step, for: Duration)])? { lock.withLock { taken } }
     }
 
     /// Whether the call was already answered at its limit when its work ended.
