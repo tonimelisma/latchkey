@@ -349,8 +349,9 @@ func (s *sandbox) setupNamesWhatIsOff() error {
 		_ = openApp()
 		_, _ = s.waitOnline()
 	}()
-	// Mail quit first: with Mail running, macOS kept answering "allowed" after the database
-	// changed (the image starts Mail once, 2026-11-27); a fresh question reads the change.
+	// Mail quit first, as an owner's Mail often is: macOS answers about an app only while it runs,
+	// so Ask Now has to open it to ask again (issue #28: the image starts Mail once, so Latchkey
+	// remembers it allowed, and Ask Now kept that memory; spec 001 FR-623a).
 	_ = osa(`tell application "Mail" to quit`)
 	if !waitFor(15*time.Second, func() bool {
 		out, err := osaOut(`return application id "com.apple.mail" is running`)
@@ -395,7 +396,9 @@ end tell`); err != nil {
 		note, err = osaOut(latchkeyTextScript, "turned off for Latchkey earlier")
 		return err == nil && strings.Contains(note, "Mail was turned off for Latchkey earlier")
 	}) {
-		return fmt.Errorf("setup's note doesn't name Mail as turned off: %q (%w)", note, err)
+		// What was on screen then, for a run where setup's window was gone (seen once, 2026-11-29).
+		shown, _ := osaOut(`tell application "System Events" to return ((count of windows of process "Latchkey") as text) & " Latchkey windows; in front: " & (name of first process whose frontmost is true)`)
+		return fmt.Errorf("setup's note doesn't name Mail as turned off: %q (%w); %s", note, err, shown)
 	}
 	step("setup: with Mail's control turned off, Ask Now said so, named where to turn it on, and opened Automation settings")
 	return nil
