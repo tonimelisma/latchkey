@@ -138,7 +138,9 @@ import Testing
             appRunning: .seconds(90))
         for lid in [true, false] {
             let events = EventLog()
-            var r = runner(asked, gate: AutomationChecks(), limit: .seconds(10), state: closed)
+            // A real osascript that must answer: the limit isn't what is tested, so it is one a
+            // busy runner fits in (14.9 s on GitHub's Mac runner, 2026-11-30, against 10 s).
+            var r = runner(asked, gate: AutomationChecks(), limit: .seconds(60), state: closed)
             r.lidClosed = { lid }
             r.log = events
             #expect(try await r.run(Self.script, []) == "ran")
