@@ -251,7 +251,16 @@ actor SafariBrowser {
     /// Why the last tab was lost (`locate`), for tests and problem reports; memory only.
     private(set) var lostBecause = ""
 
+    /// FR-492a: the tab as this action's last survey found it, for the action's next scripts:
+    /// each script checks the tab again itself before it runs (`guardArguments`), so a second
+    /// survey only repeated that check (issue #17: about a dozen surveys per click, each a second
+    /// Apple Event round). Cleared at each action's start, once Claude's action ran (the page may
+    /// have moved on), when the tab moved or a script failed, and after `surveyKept`.
+    private var surveyed: (found: Found, window: String, token: String, at: ContinuousClock.Instant)?
+    private let surveyKept: Duration = .seconds(5)
+
     private func beginAction(mayNavigate: Bool = false) {
+        surveyed = nil
         lostPick = false
         navigatedThisAction = false
         noteTaken = false
@@ -336,9 +345,17 @@ actor SafariBrowser {
         return try await readPage(offset: offset)
     }
 
-    private func readPage(offset: Int) async throws -> PageScripts.Page {
+    /// The page as it is now, without waiting for its own work: what an action's answer is
+    /// compared with (FR-492a; issue #17: the wait took about 2.3 s before every click). A page
+    /// still changing then reads as changed, never as "nothing changed".
+    func current() async throws -> PageScripts.Page {
+        beginAction()
+        return try await readPage(offset: 0, waiting: false)
+    }
+
+    private func readPage(offset: Int, waiting: Bool = true) async throws -> PageScripts.Page {
         // Safari answers no script while locked: waiting would only add a timeout (FR-430).
-        if offset == 0, !isLocked() { await PageScripts.quiet { try await javaScript(PageScripts.changes) } }
+        if offset == 0, waiting, !isLocked() { await PageScripts.quiet { try await javaScript(PageScripts.changes) } }
         do {
             return try PageScripts.decode(
                 try await javaScript(PageScripts.read(offset: offset), step: "reading the page"))
@@ -666,6 +683,7 @@ actor SafariBrowser {
         // typedSecrets stay: the chat's calls that typed them can still go into a report while
         // this page lives (security review 2026-11-25).
         picked = nil
+        surveyed = nil
         claudesTab = false
         pickedUnmarked = nil
         navigation = nil
@@ -902,18 +920,38 @@ actor SafariBrowser {
         // Safari's tabs may move between finding the tab and using it: the script checks again
         // before acting, and Latchkey finds the tab again once.
         for attempt in 1...2 {
-            let found = try await locate()
-            if found.waiting { throw Failure.dialogWaiting }
+            let found: Found
+            if attempt == 1, let kept = surveyed, kept.window == picked?.window, kept.token == picked?.tab.token,
+                ContinuousClock.now - kept.at < surveyKept
+            {
+                found = kept.found
+            } else {
+                surveyed = nil
+                found = try await locate()
+                surveyed = (found, found.window, found.tab.token, ContinuousClock.now)
+            }
+            if found.waiting {
+                surveyed = nil
+                throw Failure.dialogWaiting
+            }
             do {
                 let file = try ScriptFile(
                     answering + PageScripts.tabMark(found.tab.token) + PageScripts.inTab(code), alwaysFile: privately)
                 defer { file.remove() }
-                let out = try await call(
-                    Script.tabJavaScript,
-                    guardArguments(found) + [
-                        file.argument, PageScripts.takeDestination, acting ? "yes" : "no", taking,
-                    ],
-                    acts: acts)
+                let out: String
+                do {
+                    out = try await call(
+                        Script.tabJavaScript,
+                        guardArguments(found) + [
+                            file.argument, PageScripts.takeDestination, acting ? "yes" : "no", taking,
+                        ],
+                        acts: acts)
+                } catch {
+                    surveyed = nil
+                    throw error
+                }
+                // Claude's action may have sent the page on: the next script finds the tab anew.
+                if acts || acting { surveyed = nil }
                 var parts = out.split(separator: "\n", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
                 if parts.count > 2 { heard(parts.remove(at: 2)) }
                 // The site to compare a note with is the one the tab showed before the script.
