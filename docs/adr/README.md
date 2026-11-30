@@ -236,3 +236,4 @@ saying so. New decisions get the next number.
 | [0226](0226-a-calls-answer-at-its-limit-reads-its-steps-before-the-work-is-cancelled.md) | issue #46 | A call's answer at its limit reads its steps before the work is cancelled |
 | [0227](0227-a-state-change-while-the-connection-opens-goes-out-once-it-is-open.md) | issue #44 | A state change while the connection opens goes out once it is open |
 | [0228](0228-web-content-in-latchkeys-own-browser-loads-plain-http-as-safari-does.md) | issue #34 | Web content in Latchkey's own browser loads plain HTTP as Safari does |
+| [0229](0229-a-plain-http-file-latchkey-saves-comes-through-a-web-view.md) | issue #54 | A plain-HTTP file Latchkey saves itself comes through a web view |
