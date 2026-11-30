@@ -121,6 +121,15 @@ refused. Why: Cloudflare's "Verify you are human" is in such a frame, in closed 
 ([research](../research/2026-11-29-cloudflare-challenge.md)). Decision record:
 [ADR 0211](../adr/0211-other-sites-frames-in-latchkeys-own-browser.md).
 
+## D20. One tab survey per action in a Safari tab (FR-492a, 2026-11-29)
+
+`SafariBrowser.javaScriptInTab` reuses the action's last survey of Safari's tabs (`surveyed`)
+until Claude's acting script ran, the tab moved, a script failed, or 2 s passed; each script
+still checks the tab itself before it runs. A click compares its answer with the page read as it
+is (`current()`), with no wait for the page's own work first. Why: issue #17 (a click in an
+owner's tab 8.8 s in the sandbox Mac, 5.5 s after). Decision record:
+[ADR 0218](../adr/0218-one-tab-survey-per-action-and-no-wait-before-a-clicks-comparison.md).
+
 ## Testing
 
 A stand-in script runner answers like Safari: open, read (page JSON), click, type, missing

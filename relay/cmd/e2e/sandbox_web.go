@@ -93,6 +93,9 @@ func startWebPages(ctx context.Context, marker string) (*webPages, error) {
 	mux.HandleFunc("/next", page(`<!doctype html><title>Next</title><h1>Next page marker `+marker+`</h1><a href="/">Home</a>`))
 	mux.HandleFunc("/other", page(`<!doctype html><title>Other</title><h1>Other site marker `+marker+`</h1><a href="/next">Onwards</a>`))
 	mux.HandleFunc("/owner", page(`<!doctype html><title>Owner page</title><h1>Owner page marker `+marker+`</h1><a href="/next">Owner link</a>`))
+	// One of the owner's pages for safari-owner-tab-times: a button that changes the page, not the address.
+	mux.HandleFunc("/tap", page(`<!doctype html><title>Tap page</title><h1>Tap page marker `+marker+`</h1>
+<button onclick="var c=document.getElementById('c'); c.textContent='taps '+(parseInt(c.textContent.slice(5),10)+1)">Tap once</button><p id="c">taps 0</p><div style="height:3000px">Below</div>`))
 	mux.HandleFunc("/search", page(`<!doctype html><title>Results</title><p>Results</p>`))
 	// A page that keeps its script busy (safari-busy-tab): 20 s spins with a moment between, so a
 	// script of Latchkey's waits; it says when it started with a request for /busy-started.
