@@ -180,7 +180,7 @@ enum OtherFrames {
 
     /// A reference of an element in another site's frame: "f" with the frame's number in this
     /// page, then "e" and the element's (like "f1e3"); the page's own are "e3".
-    static func frameNumber(_ ref: String) -> Int? {
+    nonisolated static func frameNumber(_ ref: String) -> Int? {
         guard ref.hasPrefix("f"), let e = ref.firstIndex(of: "e"), e > ref.index(after: ref.startIndex),
             let n = Int(ref[ref.index(after: ref.startIndex)..<e]),
             Int(ref[ref.index(after: e)...]) != nil
@@ -417,6 +417,43 @@ enum OtherFrames {
     /// presses keys on): "ok", or "missing".
     static func focusScript(_ ref: String) -> String {
         "(function () { \(element(ref)) if (!e) return 'missing'; if (e.focus) e.focus(); return 'ok'; })()"
+    }
+
+    /// "ok" while the element is in the frame's page, else "missing".
+    static func exists(_ ref: String) -> String {
+        "(function () { \(element(ref)) return e ? 'ok' : 'missing'; })()"
+    }
+
+    /// Issue #22 (spec 013 FR-1379): names the element for the sign-in scripts in a frame of the
+    /// saved site, as they name fields on the page (`data-latchkey`); only in such a frame (the
+    /// caller checked the frame's site), never another site's. "ok", or "missing".
+    static func nameField(_ ref: String) -> String {
+        "(function () { \(element(ref)) if (!e) return 'missing'; e.setAttribute('data-latchkey', \(PageScripts.literal(ref))); return 'ok'; })()"
+    }
+
+    /// Takes the one element of the frame's page a sign-in script named `ref` (its
+    /// `data-latchkey`, also inside shadow roots) into this world's list, so the verified click
+    /// (FR-497) can reach it: "ok", or "missing" / "several" when not exactly one carries it.
+    static func adopt(_ ref: String) -> String {
+        // nosemgrep: latchkey-page-script-literal -- splices in literal(ref) only.
+        """
+        (function (ref) {
+          var S = Object.prototype.hasOwnProperty.call(window, '__lkFrame') ? window.__lkFrame : null;
+          if (!S || !S.refs) return 'missing';
+          var found = [], roots = 0;
+          (function walk(root) {
+            if (++roots > 200) return;
+            var all = root.querySelectorAll('*');
+            for (var j = 0; j < all.length; j++) {
+              if (all[j].getAttribute('data-latchkey') === ref) found.push(all[j]);
+              if (all[j].shadowRoot) walk(all[j].shadowRoot);
+            }
+          })(document);
+          if (found.length !== 1) return found.length ? 'several' : 'missing';
+          S.refs[ref] = found[0];
+          return 'ok';
+        })(\(PageScripts.literal(ref)))
+        """
     }
 
     /// Whether the frame's focus is on the element (through shadow roots, closed ones too):
