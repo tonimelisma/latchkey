@@ -29,6 +29,37 @@ struct DeadlineTests {
         #expect(await answer.value == nil)
         held.release()
     }
+
+    /// Issue #13: work shielded from a cancelled caller runs uncancelled and is waited for.
+    // Validates: FR-1378
+    @Test func shieldedWorkRunsForACancelledCaller() async {
+        let held = HeldAnswer()
+        let caller = Task {
+            await Deadline.shielded(within: .seconds(60)) { () async -> Bool? in
+                _ = await held.answer()
+                return !Task.isCancelled
+            }
+        }
+        caller.cancel()
+        try? await Task.sleep(for: .milliseconds(100))
+        held.release()
+        #expect(await caller.value == true, "the work ran to its end, not cancelled")
+    }
+
+    /// And a shielded wait still ends at its own limit, for a cancelled caller too.
+    // Validates: FR-1378
+    @Test func shieldedWorkEndsAtItsLimit() async {
+        let clock = ManualClock()
+        let held = HeldAnswer()
+        let caller = Task {
+            await Deadline.shielded(within: .seconds(10), clock: clock) { () async -> Int? in await held.answer() }
+        }
+        caller.cancel()
+        #expect(await clock.waitForSleepers(1), "the limit's sleep started")
+        clock.advance(by: .seconds(10))
+        #expect(await caller.value == nil)
+        held.release()
+    }
 }
 
 /// Work that answers 1 only once the test releases it, whatever cancellation says.
