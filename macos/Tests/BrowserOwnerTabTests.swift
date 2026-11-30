@@ -71,6 +71,29 @@ import Testing
         #expect(fake.windows[0].tabs[0].scriptsRun == 0, "the other tab untouched")
     }
 
+    /// Issue #17: every script of a call found the tab again with a survey of its own, a second
+    /// Apple Event round each time (a click in an owner's tab: about a dozen surveys, 5 to 8 s in
+    /// the sandbox Mac). One survey finds the tab for the call's scripts until Claude's action
+    /// ran; one more after it (the page may have moved on). Each script still checks the tab
+    /// before it runs (FR-429).
+    // Validates: FR-492a
+    @Test func aCallSurveysTheTabsOnceBeforeItsActionAndOnceAfter() async throws {
+        let fake = FakeSafariTabs()
+        let b = browser(fake)
+        try await b.pick("10.2")
+        let before = fake.scripts.count
+        _ = try await b.click("e1")
+        let surveys = fake.scripts.dropFirst(before).filter { $0 == SafariBrowser.Script.tabSurvey }.count
+        #expect(surveys <= 2, "\(surveys) surveys for one click")
+        let read = fake.scripts.count
+        _ = try await b.read(offset: 0)
+        #expect(fake.scripts.dropFirst(read).filter { $0 == SafariBrowser.Script.tabSurvey }.count == 1)
+        // A tab moved before the next call is found again by its mark (FR-429).
+        fake.ownerCloses(tab: 1)
+        _ = try await b.read(offset: 0)
+        #expect(await b.working() == "10.1")
+    }
+
     /// 2026-11-01: a link to another site keeps the tab: the address comes from Latchkey's own
     /// click script, not a note the page wrote.
     // Validates: FR-429

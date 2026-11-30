@@ -122,12 +122,30 @@ click for a field, `focus()` in the frames world otherwise), and keys go only wh
 `OtherFrames.focus(of:)` names that frame by WebKit's lasting number and the frame's focus is on
 the element (`frameFocusLost`, [ADR 0220](../adr/0220-typing-and-keys-in-other-sites-frames.md)).
 Choosing, scrolling and files on such a
-reference (FR-499): `PageScripts.choose`, `scroll`, `attach` with `inFrame`, which find the control
+reference (FR-499b): `PageScripts.choose`, `scroll`, `attach` with `inFrame`, which find the control
 in the frames world's own map, run in that frame by `LockedBrowser.actInFrame`
 ([ADR 0221](../adr/0221-choosing-scrolling-and-files-in-other-sites-frames.md)). Other actions on
 such a reference are refused. Why: Cloudflare's "Verify you are human" is in such a frame, in closed shadow roots
 ([research](../research/2026-11-29-cloudflare-challenge.md)). Decision record:
 [ADR 0211](../adr/0211-other-sites-frames-in-latchkeys-own-browser.md).
+
+## D19. A check that the person is human is left to the person (FR-499b, FR-499a, 2026-11-29)
+
+`HumanCheck` (`Browser/HumanCheck.swift`) names the check a page shows, from the addresses of the
+frames that show (`PageScripts.read`'s `frames`, and in Latchkey's own browser the frames of
+WebKit's frame tree, `LockedBrowser.addOtherFrames`), elements only such checks have
+(`checks`), and on a short page its title and text. `PageScripts.answer` then says first that
+the person has to do this step in their own browser; `LockedBrowser.frameSpot` refuses a click or
+hover inside a check's widget frame. Nothing is solved or skipped. Why: issues #26 and #27.
+Decision record: [ADR 0217](../adr/0217-a-check-that-the-person-is-human-is-left-to-the-person.md).
+## D20. One tab survey per action in a Safari tab (FR-492a, 2026-11-29)
+
+`SafariBrowser.javaScriptInTab` reuses the action's last survey of Safari's tabs (`surveyed`)
+until Claude's acting script ran, the tab moved, a script failed, or 2 s passed; each script
+still checks the tab itself before it runs. A click compares its answer with the page read as it
+is (`current()`), with no wait for the page's own work first. Why: issue #17 (a click in an
+owner's tab 8.8 s in the sandbox Mac, 5.5 s after). Decision record:
+[ADR 0218](../adr/0218-one-tab-survey-per-action-and-no-wait-before-a-clicks-comparison.md).
 
 ## Testing
 

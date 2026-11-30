@@ -125,7 +125,7 @@ import Testing
     }
 
     /// FR-498: a reference in another site's frame takes a click, a hover, typing, keys and the
-    /// actions of FR-499; saving from it says so and does nothing.
+    /// actions of FR-499b; saving from it says so and does nothing.
     // Validates: FR-498
     @Test func savingFromAnotherSitesFrameIsRefusedAndSaysWhatWorks() async throws {
         let server = try await OneFileServer.start(type: "text/html", body: Data(Self.check.utf8))
