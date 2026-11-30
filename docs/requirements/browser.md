@@ -526,6 +526,41 @@ the sign-in came back unchanged without a word.
   answer in that time, no tab is marked as Claude's (problem reports 2026-11-29: "listing tabs
   shouldn't need every tab to answer"; the list itself runs no script in any page). [verified]
 
+### Other sites' frames in Latchkey's own browser (2026-11-29)
+
+The bug behind it (problem reports 2026-11-29, 0.8.266): a site behind Cloudflare's managed
+challenge stayed on "Performing security verification" in Latchkey's own browser, while Safari,
+signed in, passed. The challenge asks a fresh visitor to tick "Verify you are human" in a frame
+of challenges.cloudflare.com that the page keeps in a closed shadow root; Latchkey listed neither
+the frame nor its checkbox, so Claude had nothing to click. Latchkey's real click passes it
+([research](../research/2026-11-29-cloudflare-challenge.md)).
+
+- **FR-496** The list of what is on a page of Latchkey's own browser shall also list the controls
+  that show in frames of other sites, and in frames inside those (a page's own reading reaches
+  only frames of its own site), and their text at the start of the page, each control marked "(in
+  a frame of <site>)" with the frame's site as WebKit names it, and with a reference of its own
+  (like f1e3) that names that element only while that page is in the frame; also inside closed
+  shadow roots. A frame showing nothing (smaller than 2 × 2 points) adds nothing; at most 10
+  frames, 40 controls each and 400 controls in all are listed, and a frame that doesn't answer
+  within 2 seconds (4 for all) is left out (Constitution II). Nothing is written into such a
+  frame's page to do so (no attribute, no global the page can see). [verified]
+- **FR-497** A click or hover on such a control shall be a real mouse's (FR-478, FR-482) at its
+  middle, carried out to the page through each frame's place in its parent, and made only when
+  the frame is what the parent shows at that point (and isn't hidden or see-through there), and
+  WebKit itself delivered the pointer's move into that frame at that point onto that element;
+  with the pointer there, the frame's place is checked again before the press (the page sees the
+  pointer come and could draw over the frame), and after it the frame must have taken the press
+  at the element. Otherwise nothing is clicked, or the answer says the press went elsewhere, and
+  says why (something drawn over the frame, a frame hidden, several frames alike, the frame gone,
+  the pointer reaching elsewhere; security review 2026-11-29). [verified]
+- **FR-498** Any other action on a control in another site's frame (typing, keys, choosing,
+  scrolling, files, a save, logins_fill) shall do nothing and say that Latchkey clicks and hovers
+  there; and no key shall be pressed, and no typing start, while the focus is in another site's
+  frame (after a click there, or a Tab or the page's own script that moved it there). Typing isn't
+  checked again per character: a page that moves the focus while Claude types takes that text
+  however it likes, and a saved sign-in goes through logins_fill, which checks every character's
+  frame (spec 013 FR-1377). [verified]
+
 Amends FR-402, FR-433, FR-434 and FR-440 for Latchkey's own browser, and the edge case of sites
 that ignore script-driven clicks; and FR-464 there: an element in a closed menu stays listed and
 marked, but a mouse can't reach what doesn't show, so a click on it says to open the menu first

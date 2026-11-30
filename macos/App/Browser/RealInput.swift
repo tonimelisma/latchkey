@@ -159,15 +159,22 @@ enum RealInput {
         var filled: Bool?
         /// A date or time field: typed into after `focus()`, not clicked (FR-484).
         var dateField: Bool?
+        /// The inside of the window the element is in (its frame's, for one in a frame): how
+        /// another site's frame is told apart in its parent (`OtherFrames.place`).
+        var vw: Double?
+        var vh: Double?
     }
 
     /// The script that answers a `Spot` (JSON) for `ref`. `scroll`: scroll it into view first.
-    static func spot(_ ref: String, scroll: Bool = true) -> String {
-        // nosemgrep: latchkey-page-script-literal -- besides literal() and the fixed `deep`, only a Bool.
+    /// `lookup`: how the element is found, when not by the page's reference attribute (in
+    /// another site's frame, `OtherFrames.lookup`); it sets `e`, and may set `climb` false.
+    static func spot(_ ref: String, scroll: Bool = true, lookup: String? = nil) -> String {
+        // nosemgrep: latchkey-page-script-literal -- besides literal(), the fixed `deep` and Latchkey's own lookup, only a Bool.
         """
         (function (ref, scroll) {
           \(PageScripts.deep)
-          var e = __lkFind('[data-latchkey=' + JSON.stringify(ref) + ']');
+          var climb = true;
+          \(lookup ?? "var e = __lkFind('[data-latchkey=' + JSON.stringify(ref) + ']');")
           if (!e) return JSON.stringify({ missing: true });
           var tag = e.tagName.toLowerCase(), type = (e.getAttribute('type') || (tag === 'input' ? 'text' : '')).toLowerCase();
           var kind = tag + (tag === 'input' ? ':' + type : '');
@@ -180,6 +187,7 @@ enum RealInput {
           out.field = !!((tag === 'input' && texty) || tag === 'textarea' || e.isContentEditable);
           out.filled = out.field ? !!(e.isContentEditable ? (e.textContent || '').length : String(e.value || '').length) : false;
           var win = e.ownerDocument.defaultView;
+          out.vw = win.innerWidth; out.vh = win.innerHeight;
           function box() {
             var rs = e.getClientRects();
             for (var i = 0; i < rs.length; i++) if (rs[i].width > 0 && rs[i].height > 0) return rs[i];
@@ -198,7 +206,7 @@ enum RealInput {
           var x = (left + right) / 2, y = (top + bottom) / 2;
           // Into the top page's coordinates through frames of the same site.
           var w = win;
-          while (w !== w.parent) {
+          while (climb && w !== w.parent) {
             var fe = null;
             try { fe = w.frameElement; } catch (z) { fe = null; }
             if (!fe) break;
@@ -329,9 +337,15 @@ enum RealInput {
     /// A click as a mouse makes it: the pointer moves there, presses, and lets go; then waits for
     /// the page to take the release (FR-485).
     static func click(at p: NSPoint, in view: WKWebView) async {
+        await move(to: p, in: view)
+        await press(at: p, in: view)
+    }
+
+    /// The button pressed and let go where the pointer is (`move` brought it there); then waits
+    /// for the page to take the release (FR-485).
+    static func press(at p: NSPoint, in view: WKWebView) async {
         guard let window = view.window else { return }
         let before = await count(view, "up")
-        await move(to: p, in: view)
         if let e = mouse(.leftMouseDown, p, window, clicks: 1) { view.mouseDown(with: e) }
         try? await Task.sleep(for: .milliseconds(60))
         if let e = mouse(.leftMouseUp, p, window, clicks: 1) { view.mouseUp(with: e) }
@@ -502,7 +516,9 @@ enum RealInput {
 
     /// Runs `code` in the input world, at most `within` (Constitution II: a page held on a
     /// dialog never answers).
-    static func evaluate(_ view: WKWebView, _ code: String, within: Duration = .seconds(5)) async -> String? {
+    static func evaluate(
+        _ view: WKWebView, _ code: String, within: Duration = .seconds(5), in world: WKContentWorld = world
+    ) async -> String? {
         await Deadline.first(within: within) { @MainActor @Sendable in
             await withCheckedContinuation { (c: CheckedContinuation<String?, Never>) in
                 view.evaluateJavaScript(code, in: nil, in: world) { result in

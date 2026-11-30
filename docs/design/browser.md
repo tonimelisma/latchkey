@@ -106,6 +106,21 @@ With the lid closed and no display on, Safari's main thread stopped for minutes,
 
 Decision record: [ADR 0210](../adr/0210-one-automation-check-at-a-time-and-the-macs-state-when-safari-hangs.md).
 
+## D18. Other sites' frames in Latchkey's own browser (FR-496 to FR-498, 2026-11-29)
+
+`OtherFrames` (`Browser/OtherFrames.swift`) reads the frames the page's own reading can't reach
+(another origin, or inside one) through WebKit's frame tree (`_frames:`), in a world of
+Latchkey's that sees closed shadow roots (`latchkey-frames`), after the page's own reading in
+`LockedBrowser.page(offset:)`: controls with references `f<frame>e<n>`, kept in that world, never
+written into the frame's page; labels end with the frame's site as WebKit names it. Click and
+hover on such a reference: `RealInput.spot` in the frame, then the frame's place found in each
+parent (`OtherFrames.place`: size and origin, and what the parent shows there) up to the page,
+then the pointer moves there and the press is made only when WebKit's own move reached the frame
+at the element's point (`OtherFrames.moveRecorder`). Other actions on such a reference are
+refused. Why: Cloudflare's "Verify you are human" is in such a frame, in closed shadow roots
+([research](../research/2026-11-29-cloudflare-challenge.md)). Decision record:
+[ADR 0211](../adr/0211-other-sites-frames-in-latchkeys-own-browser.md).
+
 ## Testing
 
 A stand-in script runner answers like Safari: open, read (page JSON), click, type, missing
