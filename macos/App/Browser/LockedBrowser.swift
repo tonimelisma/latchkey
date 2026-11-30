@@ -1179,12 +1179,12 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         acting || actedUntil.map { ContinuousClock.now < $0 } == true
     }
 
-    private func page(offset: Int) async throws -> PageScripts.Page {
+    private func page(offset: Int, waiting: Bool = true) async throws -> PageScripts.Page {
         if let file {  // FR-452: nothing to read; the answer says what it is (`fileNote`)
             let name = URL(string: file.address)?.lastPathComponent ?? ""
             return PageScripts.Page(title: name, url: file.address, total: 0, text: "", elements: [])
         }
-        if offset == 0 { await PageScripts.quiet { try await script(PageScripts.changes) } }
+        if offset == 0, waiting { await PageScripts.quiet { try await script(PageScripts.changes) } }
         var p: PageScripts.Page
         do {
             p = try PageScripts.decode(
@@ -1471,6 +1471,13 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     func read(offset: Int) async throws -> PageScripts.Page {
         guard web != nil else { throw SafariBrowser.Failure.noWindow }
         return try await page(offset: offset)
+    }
+
+    /// The page as it is now, without waiting for its own work (FR-492a): what an action's
+    /// answer is compared with.
+    func current() async throws -> PageScripts.Page {
+        guard web != nil else { throw SafariBrowser.Failure.noWindow }
+        return try await page(offset: 0, waiting: false)
     }
 
     func click(_ ref: String, answer: DialogAnswer = DialogAnswer()) async throws -> PageScripts.Page {

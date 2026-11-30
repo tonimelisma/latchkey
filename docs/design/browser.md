@@ -130,6 +130,14 @@ WebKit's frame tree, `LockedBrowser.addOtherFrames`), elements only such checks 
 the person has to do this step in their own browser; `LockedBrowser.frameSpot` refuses a click or
 hover inside a check's widget frame. Nothing is solved or skipped. Why: issues #26 and #27.
 Decision record: [ADR 0217](../adr/0217-a-check-that-the-person-is-human-is-left-to-the-person.md).
+## D20. One tab survey per action in a Safari tab (FR-492a, 2026-11-29)
+
+`SafariBrowser.javaScriptInTab` reuses the action's last survey of Safari's tabs (`surveyed`)
+until Claude's acting script ran, the tab moved, a script failed, or 2 s passed; each script
+still checks the tab itself before it runs. A click compares its answer with the page read as it
+is (`current()`), with no wait for the page's own work first. Why: issue #17 (a click in an
+owner's tab 8.8 s in the sandbox Mac, 5.5 s after). Decision record:
+[ADR 0218](../adr/0218-one-tab-survey-per-action-and-no-wait-before-a-clicks-comparison.md).
 
 ## Testing
 

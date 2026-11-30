@@ -375,12 +375,14 @@ enum BrowserCapability {
                         let p: PageScripts.Page
                         let l = try await route(browser, own)
                         let a = try answer(args)
+                        // The page as it is, to say when the click changed nothing (FR-492a: no
+                        // wait for the page's own work first).
                         let before: PageScripts.Page?
                         if let l {
-                            before = try? await l.read(offset: 0)
+                            before = try? await l.current()
                             p = try await l.click(ref, answer: a)
                         } else {
-                            before = try? await here(browser).read(offset: 0)
+                            before = try? await here(browser).current()
                             p = try await here(browser).click(ref, answer: a)
                         }
                         let note = before.map { PageScripts.unchanged($0, p) } == true ? PageScripts.unchangedNote : ""
