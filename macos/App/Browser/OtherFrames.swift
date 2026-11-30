@@ -180,7 +180,7 @@ enum OtherFrames {
 
     /// A reference of an element in another site's frame: "f" with the frame's number in this
     /// page, then "e" and the element's (like "f1e3"); the page's own are "e3".
-    static func frameNumber(_ ref: String) -> Int? {
+    nonisolated static func frameNumber(_ ref: String) -> Int? {
         guard ref.hasPrefix("f"), let e = ref.firstIndex(of: "e"), e > ref.index(after: ref.startIndex),
             let n = Int(ref[ref.index(after: ref.startIndex)..<e]),
             Int(ref[ref.index(after: e)...]) != nil
@@ -421,6 +421,70 @@ enum OtherFrames {
         "(function () { \(element(ref)) if (!e) return 'missing'; if (e.focus) e.focus(); return 'ok'; })()"
     }
 
+    /// "yes" while this frame has the page's focus, as WebKit says (`Document.prototype.hasFocus`,
+    /// by the prototype so the frame's page can't stand in for it), else "no".
+    static let hasPageFocus =
+        "(function () { try { return Document.prototype.hasFocus.call(document) ? 'yes' : 'no'; } catch (x) { return 'no'; } })()"
+
+    /// "ok" while the element is in the frame's page, else "missing".
+    static func exists(_ ref: String) -> String {
+        "(function () { \(element(ref)) return e ? 'ok' : 'missing'; })()"
+    }
+
+    /// Issue #22 (spec 013 FR-1379): names the element for the sign-in scripts in a frame of the
+    /// saved site, as they name fields on the page (`data-latchkey`); only in such a frame (the
+    /// caller checked the frame's site), never another site's. "ok"; "missing"; "several" when
+    /// another element of the frame already carries that name (security review 2026-11-29: the
+    /// scripts would take the first, a decoy).
+    static func nameField(_ ref: String) -> String {
+        // nosemgrep: latchkey-page-script-literal -- splices in literal(ref) only.
+        """
+        (function (ref) {
+          \(element(ref))
+          if (!e) return 'missing';
+          var n = 0, roots = 0;
+          (function walk(root) {
+            if (++roots > 200) return;
+            var all = root.querySelectorAll('*');
+            for (var j = 0; j < all.length; j++) {
+              if (all[j] !== e && all[j].getAttribute('data-latchkey') === ref) n++;
+              if (all[j].shadowRoot) walk(all[j].shadowRoot);
+            }
+          })(document);
+          if (n) return 'several';
+          e.setAttribute('data-latchkey', ref);
+          return 'ok';
+        })(\(PageScripts.literal(ref)))
+        """
+    }
+
+    /// Takes the one element of the frame's page a sign-in script named `ref` (its
+    /// `data-latchkey`, also inside shadow roots) into this world's list, so the verified click
+    /// (FR-497) can reach it: "ok", or "missing" / "several" when not exactly one carries it.
+    /// `token`: this fill's own mark (`data-latchkey-fill`, stamped by `fillPlan`), which the
+    /// element must carry too.
+    static func adopt(_ ref: String, token: String) -> String {
+        // nosemgrep: latchkey-page-script-literal -- splices in literal(ref) only.
+        """
+        (function (ref, token) {
+          var S = Object.prototype.hasOwnProperty.call(window, '__lkFrame') ? window.__lkFrame : null;
+          if (!S || !S.refs) return 'missing';
+          var found = [], roots = 0;
+          (function walk(root) {
+            if (++roots > 200) return;
+            var all = root.querySelectorAll('*');
+            for (var j = 0; j < all.length; j++) {
+              if (all[j].getAttribute('data-latchkey') === ref && all[j].getAttribute('data-latchkey-fill') === token) found.push(all[j]);
+              if (all[j].shadowRoot) walk(all[j].shadowRoot);
+            }
+          })(document);
+          if (found.length !== 1) return found.length ? 'several' : 'missing';
+          S.refs[ref] = found[0];
+          return 'ok';
+        })(\(PageScripts.literal(ref)), \(PageScripts.literal(token)))
+        """
+    }
+
     /// Whether the frame's focus is on the element (through shadow roots, closed ones too):
     /// "yes", "no", or "missing".
     /// "yes" only while this frame is the one with the page's focus (WebKit's own
@@ -443,6 +507,6 @@ enum OtherFrames {
     /// The answer for an action on a reference in another site's frame that Latchkey doesn't do
     /// there (FR-498).
     static func onlyPointer(_ ref: String) -> String {
-        "\(ref) is in another site's frame: there Latchkey clicks, hovers, types, presses keys, chooses in lists, scrolls and attaches files (browser_act with \(ref)); it doesn't save, run scripts or sign in there. Nothing was done."
+        "\(ref) is in another site's frame: there Latchkey clicks, hovers, types, presses keys, chooses in lists, scrolls and attaches files (browser_act with \(ref)); it doesn't save or run scripts there, and types a saved sign-in only into a frame of that sign-in's site. Nothing was done."
     }
 }

@@ -573,6 +573,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         dialogs = []
         frameNumbers = [:]
         frameStarts = [:]
+        signInFrames = [:]
         framesSeen = []
         finished?.resume(returning: false)
         finished = nil
@@ -1256,16 +1257,17 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         framesSeen = seen
     }
 
-    /// Runs a script in one frame, in `OtherFrames.world`, as text, within `within`.
-    private func inFrame(_ code: String, _ frame: WKFrameInfo, within: Duration = .seconds(10)) async throws
-        -> String
-    {
+    /// Runs a script in one frame, in `world` (`OtherFrames.world` unless said), as text, within
+    /// `within`.
+    private func inFrame(
+        _ code: String, _ frame: WKFrameInfo, within: Duration = .seconds(10), world: WKContentWorld = OtherFrames.world
+    ) async throws -> String {
         if let h = held { throw SafariBrowser.Failure.dialogHeld(page: name, kind: h.kind, message: h.message) }
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
         nonisolated(unsafe) let info = frame
         let r: Result<String, SafariBrowser.Failure>? = await Deadline.first(within: within) { @MainActor @Sendable in
             await withCheckedContinuation { (c: CheckedContinuation<Result<String, SafariBrowser.Failure>, Never>) in
-                w.evaluateJavaScript(code, in: info, in: OtherFrames.world) { result in
+                w.evaluateJavaScript(code, in: info, in: world) { result in
                     switch result {
                     case .success(let v): c.resume(returning: .success((v as? String) ?? ""))
                     case .failure(let e):
@@ -1291,8 +1293,10 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// the point in the frame.
     /// `typing`: for typing or keys (issue #22), where a date, time or colour field is refused
     /// with its own words (the script that sets one in the page doesn't run in such a frame).
-    private func frameSpot(_ ref: String, typing: Bool = false) async throws -> FrameTarget {
-        guard let number = OtherFrames.frameNumber(ref), let w = web else {
+    /// `frameOf`: the reference whose frame the element is in, when `ref` is a name a sign-in
+    /// script gave a field of that frame (`OtherFrames.adopt`).
+    private func frameSpot(_ ref: String, typing: Bool = false, frameOf: String? = nil) async throws -> FrameTarget {
+        guard let number = OtherFrames.frameNumber(frameOf ?? ref), let w = web else {
             throw SafariBrowser.Failure.elementMissing(ref)
         }
         // One budget for the whole climb, and at most 8 frames deep (Constitution II).
@@ -1391,10 +1395,10 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// delivered that move into the element's frame, at the element's point and onto the element
     /// (`OtherFrames.moveRecorder`, `reached`), is anything more done: else the frame isn't where
     /// it was found, and nothing is pressed. Answers the point and what to check the press by.
-    private func pointAtFrameElement(_ ref: String, _ w: WKWebView, typing: Bool = false) async throws
-        -> FrameTarget
-    {
-        var target = try await frameSpot(ref, typing: typing)
+    private func pointAtFrameElement(
+        _ ref: String, _ w: WKWebView, typing: Bool = false, frameOf: String? = nil
+    ) async throws -> FrameTarget {
+        var target = try await frameSpot(ref, typing: typing, frameOf: frameOf)
         _ = try await inFrame(OtherFrames.forgetMove, target.frame)
         let p = RealInput.windowPoint(target.x, target.y, in: w)
         await RealInput.move(to: p, in: w)
@@ -1419,9 +1423,11 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// the press; then the frame must have taken the press at the element. When it didn't, the
     /// press reached something else of the page, and the answer says so.
     @discardableResult
-    private func clickFrameElement(_ ref: String, _ w: WKWebView, typing: Bool = false) async throws -> FrameTarget {
-        let at = try await pointAtFrameElement(ref, w, typing: typing)
-        let again = try await frameSpot(ref, typing: typing)
+    private func clickFrameElement(
+        _ ref: String, _ w: WKWebView, typing: Bool = false, frameOf: String? = nil
+    ) async throws -> FrameTarget {
+        let at = try await pointAtFrameElement(ref, w, typing: typing, frameOf: frameOf)
+        let again = try await frameSpot(ref, typing: typing, frameOf: frameOf)
         guard abs(RealInput.windowPoint(again.x, again.y, in: w).x - at.point.x) <= 1.5,
             abs(RealInput.windowPoint(again.x, again.y, in: w).y - at.point.y) <= 1.5
         else {
@@ -1908,9 +1914,18 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// page's next code box after it), else typing stops. The secret goes only as key events to
     /// this page's view, and is never logged. Answers what `fillField` answers (JSON), and
     /// `{ step: "covered", is }` when something is drawn over the field.
-    func fillReal(ref: String, kind: String, value: String, host: String) async throws -> String {
-        // Spec 013: a saved sign-in is never typed into another site's frame.
-        try pointerOnly(ref)
+    /// `framesHost`: for a field of a frame the page's reading can't reach, the scheme and host to
+    /// type on given the origins from that frame up to the page (`PageScripts.fillHost(_:frames:)`),
+    /// nil when the saved sign-in doesn't fill there.
+    func fillReal(
+        ref: String, kind: String, value: String, host: String,
+        framesHost: ([(scheme: String, host: String)]) -> (scheme: String, host: String)? = { _ in nil }
+    ) async throws -> String {
+        // Spec 013 DL-316: never into another site's frame; a frame of the same site is
+        // `fillRealInFrame`'s (issue #22).
+        if OtherFrames.frameNumber(ref) != nil {
+            return try await fillRealInFrame(ref: ref, kind: kind, value: value, framesHost: framesHost)
+        }
         begin(DialogAnswer())
         defer { end() }
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
@@ -2084,6 +2099,268 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         return try SafariBrowser.detail(
             try await bounded(PageScripts.fillPaste(refs: refs, value: value, host: host), world: Self.signInWorld),
             ref: ref)
+    }
+
+    /// Issue #22 (spec 013 FR-1379): a saved sign-in typed into a field of a frame of the saved
+    /// site that the page's reading can't reach (another origin of the same site, like
+    /// login.example.com in www.example.com). The frame and every frame between it and the page
+    /// must be https on the sign-in's site, as WebKit names their origins (never the page's word);
+    /// else nothing is typed (`othersite`). Then as `fillReal`, every step in that frame: the
+    /// field is named for the sign-in scripts there (its reference written on it, as on the page:
+    /// the frame is the saved site's own), the sign-in scripts check it there with the frame's
+    /// scheme and host, each field gets FR-497's verified click, and before every character WebKit
+    /// must say that very frame has the focus (the frame's own focus stays on the field when the
+    /// page takes it) and the frame's focus must be on the field; after it, the character must
+    /// have gone into that field on that host. The frame is emptied with the page (`clearSignIn`).
+    private func fillRealInFrame(
+        ref: String, kind: String, value: String,
+        framesHost: ([(scheme: String, host: String)]) -> (scheme: String, host: String)?
+    ) async throws -> String {
+        begin(DialogAnswer())
+        defer { end() }
+        guard let w = web else { throw SafariBrowser.Failure.noWindow }
+        guard file == nil, pageScripts, let number = OtherFrames.frameNumber(ref) else {
+            throw SafariBrowser.Failure.elementMissing(ref)
+        }
+        guard let frames = await OtherFrames.tree(of: w) else {
+            throw SafariBrowser.Failure.failed(
+                "WebKit didn't say which frames the page has in time; nothing was typed.")
+        }
+        guard let id = frameNumbers.first(where: { $0.value == number })?.key,
+            let i = frames.firstIndex(where: { $0.id == id }), i > 0
+        else { throw SafariBrowser.Failure.elementMissing(ref) }
+        // The frame, every frame around it, and the page itself (security review 2026-11-29: the
+        // page may have gone to another site since the call read its address).
+        var chain: [(scheme: String, host: String)] = []
+        var at: Int? = i
+        while let j = at {
+            let o = frames[j].info.securityOrigin
+            chain.append((o.protocol.lowercased(), o.host.lowercased()))
+            at = frames[j].parent
+        }
+        let pageAddress = w.url?.absoluteString
+        let frameHost = frames[i].info.securityOrigin.host.lowercased()
+        // FR-499a: a check that the person is human gets nothing typed.
+        try refuseInHumanCheck(frames, i, ref)
+        guard let (scheme, host) = framesHost(chain), Self.secureScheme(scheme) else {
+            EventLog.shared.record(
+                .browser,
+                "A saved sign-in wasn't typed into a frame of \(frameHost): it, or a frame around it, isn't https on the saved site"
+            )
+            return #"{"step":"othersite"}"#
+        }
+        let frame = frames[i].info
+        struct Plan: Decodable {
+            struct Field: Decodable {
+                var ref: String
+                var count: Int
+            }
+            var step: String
+            var fields: [Field]?
+            var follow: Bool?
+            var ref: String?
+        }
+        func signIn(_ code: String) async throws -> String {
+            try SafariBrowser.detail(try await inFrame(code, frame, world: Self.signInWorld), ref: ref)
+        }
+        func run(_ code: String) async throws -> Plan? {
+            try? JSONDecoder().decode(Plan.self, from: Data(try await signIn(code).utf8))
+        }
+        let unheld = #"{"step":"unheld"}"#
+        let named = try await inFrame(OtherFrames.nameField(ref), frame)
+        guard named == "ok" else {
+            if named == "missing" { throw SafariBrowser.Failure.elementMissing(ref) }
+            return #"{"step":"unheld","why":"another element of the frame carries the field's reference"}"#
+        }
+        let token = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        let planText = try await signIn(
+            PageScripts.fillPlan(ref: ref, kind: kind, length: value.count, host: host, token: token, scheme: scheme))
+        let until = ContinuousClock.now + .seconds(20)
+        guard let plan = try? JSONDecoder().decode(Plan.self, from: Data(planText.utf8)) else { return unheld }
+        guard plan.step == "plan", let fields = plan.fields, !fields.isEmpty else { return planText }
+        // From here the frame may hold what is typed: emptied with the page (FR-1311).
+        signInFrames[id] = host
+        let follow = plan.follow == true
+        let chars = Array(value)
+        var covered: String?
+        var why = ""
+        var typedCount = 0
+        func safe(_ r: String) -> String {
+            r.range(of: #"^(f[0-9]{1,4}e[0-9]{1,5}|e[0-9]{1,5}|lkf[a-z0-9]{1,10})$"#, options: .regularExpression)
+                != nil
+                ? r : "the field"
+        }
+        func when(_ n: Int) -> String { n == 0 ? "before the first character" : "partway through" }
+        func mark(_ r: String) async throws -> String {
+            try await inFrame(RealInput.markField(r, token: token), frame, world: RealInput.world)
+        }
+        let typed: Bool = try await active {
+            var from = 0
+            for f in fields {
+                let part = chars[min(from, chars.count)..<min(from + f.count, chars.count)]
+                from += f.count
+                // The 20 s cover each field's set-up too (Constitution II).
+                guard ContinuousClock.now < until else {
+                    why = "the typing's 20 s ran out \(when(typedCount))"
+                    return false
+                }
+                // The field in the frames world's own list, for the verified click (FR-497): the
+                // one element with that reference and this fill's token.
+                guard try await self.inFrame(OtherFrames.adopt(f.ref, token: token), frame) == "ok" else {
+                    why = "\(safe(f.ref)) couldn't be found alone in \(host)'s frame"
+                    return false
+                }
+                let probe = try await self.frameSpot(f.ref, frameOf: ref)
+                // Drawn over: the click would land on something else, which must never get a secret.
+                if let c = probe.at.covered {
+                    covered = c
+                    return false
+                }
+                let t = try await self.clickFrameElement(f.ref, w, frameOf: ref)
+                var current = f.ref
+                let marked = try await mark(current)
+                guard marked == "ok" else {
+                    let said =
+                        [
+                            "several": "another element carries this fill's mark",
+                            "notfocused": "it doesn't have the focus",
+                        ][
+                            marked] ?? "it is gone"
+                    why = "after the click on \(safe(current)), it couldn't be marked (\(said))"
+                    return false
+                }
+                let first = try await run(
+                    PageScripts.fillFocus(ref: current, kind: kind, host: host, follow: false, scheme: scheme))
+                guard first?.step == "same" else {
+                    why = "after the click on \(safe(current)), the focus isn't on it"
+                    return false
+                }
+                if t.at.filled == true, let back = RealInput.stroke(for: try PageScripts.Key("Backspace")) {
+                    _ = NSApp.sendAction(#selector(NSText.selectAll(_:)), to: w, from: nil)
+                    await RealInput.press(back, in: w)
+                }
+                for ch in part {
+                    if Task.isCancelled || ContinuousClock.now > until {
+                        why = "the typing's 20 s ran out \(when(typedCount))"
+                        return false
+                    }
+                    // The page is still where it was, by WebKit's own address.
+                    guard w.url?.absoluteString == pageAddress else {
+                        why = "\(when(typedCount)), the page went to another address"
+                        return false
+                    }
+                    // WebKit's own word, in Latchkey's world of this very frame, that it has the
+                    // page's focus (the frame's activeElement stays on the field when the page
+                    // takes it); asked of the frame, not the frame tree, which a busy Mac answers
+                    // late (CI, 2026-11-30).
+                    guard try await self.inFrame(OtherFrames.hasPageFocus, frame, within: .seconds(5)) == "yes" else {
+                        why = "\(when(typedCount)), the focus left \(host)'s frame"
+                        return false
+                    }
+                    let now = try await run(
+                        PageScripts.fillFocus(
+                            ref: current, kind: kind, host: host, follow: follow, token: token, scheme: scheme))
+                    if now?.step == "next", let next = now?.ref {
+                        current = next
+                        guard try await mark(current) == "ok" else {
+                            why = "the page's next code box \(safe(current)) couldn't be marked"
+                            return false
+                        }
+                    } else if now?.step != "same" {
+                        why = "\(when(typedCount)), the focus moved off the field in \(host)'s frame"
+                        return false
+                    }
+                    if !"\n\r\t".contains(ch), let k = RealInput.stroke(for: ch) {
+                        guard await RealInput.press(k, in: w) else {
+                            why =
+                                "the page didn't take a key within \(RealInput.stepLimit.components.seconds) s, \(when(typedCount))"
+                            return false
+                        }
+                    } else if !(await RealInput.insert(String(ch), in: w)) {
+                        why = "the page didn't take the keys before a character typed as text, \(when(typedCount))"
+                        return false
+                    }
+                    let went = await RealInput.lastTarget(w)
+                    guard went?.ref == "field", went?.host == host, kind != "password" || went?.type == "password"
+                    else {
+                        let place =
+                            went.map { t in
+                                (t.ref == "field" ? "into the field" : "into another element")
+                                    + (t.host == host ? "" : " outside \(host)'s frame")
+                                    + (kind == "password" && t.type != "password" ? " that isn't a password field" : "")
+                            } ?? "where Latchkey wasn't told"
+                        why = "a character went \(place), \(when(typedCount))"
+                        return false
+                    }
+                    typedCount += 1
+                }
+            }
+            return true
+        }
+        if let covered {
+            let data = (try? JSONEncoder().encode(["step": "covered", "is": covered])) ?? Data(unheld.utf8)
+            return String(decoding: data, as: UTF8.self)
+        }
+        guard typed else {
+            let data = (try? JSONEncoder().encode(["step": "unheld", "why": why])) ?? Data(unheld.utf8)
+            return String(decoding: data, as: UTF8.self)
+        }
+        let refs = fields.map(\.ref)
+        let heldText = try await signIn(PageScripts.fillHeld(refs: refs, value: value, host: host, scheme: scheme))
+        if heldText.contains("\"filled\"") || refs.count < 2 { return heldText }
+        return try await signIn(PageScripts.fillPaste(refs: refs, value: value, host: host, scheme: scheme))
+    }
+
+    /// The frames (by WebKit's lasting number) a sign-in typed into this page, with the host it
+    /// typed on: emptied with it.
+    private var signInFrames: [UInt64: String] = [:]
+
+    /// Only https for a saved sign-in in a release build; tests of the frame path, which have no
+    /// https server, give the local server's scheme in a debug build (security review 2026-11-29).
+    static func secureScheme(_ scheme: String) -> Bool {
+        #if DEBUG
+            return scheme == "https:" || scheme == "http:"
+        #else
+            return scheme == "https:"
+        #endif
+    }
+
+    /// Empties what logins_fill typed (`PageScripts.clearSignIn`, FR-1311): in every frame of
+    /// the page it typed into that is still there on the host it typed on (issue #22), then in
+    /// the page, as `signInScript` answers. Throws when such a frame didn't say it was emptied
+    /// (security review 2026-11-29: the answer said "emptied" while the frame held the password);
+    /// a frame gone, or now on another host, has no field of the sign-in's left.
+    func clearSignIn() async throws -> (detail: String, page: PageScripts.Page, address: String) {
+        if !signInFrames.isEmpty {
+            guard let w = web, let frames = await OtherFrames.tree(of: w, within: .seconds(4)) else {
+                throw SafariBrowser.Failure.failed("WebKit didn't say in time which frames the page has.")
+            }
+            var unsure = false
+            for f in frames.dropFirst() {
+                guard let typedOn = signInFrames[f.id] else { continue }
+                if f.info.securityOrigin.host.lowercased() != typedOn {
+                    signInFrames[f.id] = nil
+                    continue
+                }
+                let said = try? await inFrame(
+                    PageScripts.clearSignIn, f.info, within: .seconds(3), world: Self.signInWorld)
+                if said?.hasPrefix("ok") == true { signInFrames[f.id] = nil } else { unsure = true }
+            }
+            let present = Set(frames.map(\.id))
+            signInFrames = signInFrames.filter { present.contains($0.key) }
+            if unsure {
+                _ = try? await signInScript(PageScripts.clearSignIn, navigates: false)
+                throw SafariBrowser.Failure.failed("A frame the sign-in typed into didn't say it was emptied.")
+            }
+        }
+        return try await signInScript(PageScripts.clearSignIn, navigates: false)
+    }
+
+    /// Whether a reference of another site's frame names a control that is there now (a sign-in's
+    /// press, checked before anything is typed).
+    func hasFrameControl(_ ref: String) async -> Bool {
+        guard let f = try? await otherFrame(ref) else { return false }
+        return (try? await inFrame(OtherFrames.exists(ref), f)) == "ok"
     }
 
     // MARK: the real mouse and keyboard (FR-478 to FR-485)
