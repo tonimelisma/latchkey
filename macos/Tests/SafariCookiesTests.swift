@@ -66,6 +66,8 @@ import Testing
         let http = SafariCookies.httpCookie(cookies[0])
         #expect(http?.isSecure == true && http?.isHTTPOnly == true && http?.domain == ".example.com")
         #expect(http?.sameSitePolicy == .sameSiteLax, "never sent with another site's requests")
+        // FR-421b, security review 2026-11-30: never over plain HTTP, whatever Safari's flag.
+        #expect(SafariCookies.httpCookie(cookies[1])?.isSecure == true, "a copy is always Secure")
     }
 
     // Validates: FR-420

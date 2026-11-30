@@ -32,11 +32,11 @@ import WebKit
     }
 
     static func cookie(
-        _ domain: String, _ name: String = "sid", _ value: String = "v1", expires: Date? = nil, httpOnly: Bool = true
+        _ domain: String, _ name: String = "sid", _ value: String = "v1", expires: Date? = nil, httpOnly: Bool = true,
+        secure: Bool = true
     ) -> HTTPCookie {
-        var p: [HTTPCookiePropertyKey: Any] = [
-            .domain: domain, .path: "/", .name: name, .value: value, .secure: "TRUE",
-        ]
+        var p: [HTTPCookiePropertyKey: Any] = [.domain: domain, .path: "/", .name: name, .value: value]
+        if secure { p[.secure] = "TRUE" }
         if let expires { p[.expires] = expires }
         if httpOnly { p[HTTPCookiePropertyKey("HttpOnly")] = "TRUE" }
         return HTTPCookie(properties: p)!
@@ -110,6 +110,19 @@ import WebKit
         let c = try #require(again.kept().first)
         #expect(c.name == "sid" && c.value == "secret-v" && c.domain == "a.test" && c.isSecure && c.isHTTPOnly)
         #expect(c.expiresDate == later)
+    }
+
+    /// Security review 2026-11-30 (FR-421b, ADR 0228): a cookie without Secure may have come in a
+    /// plain-HTTP answer, an attacker's, so it is never kept as the Owner's sign-in.
+    // Validates: FR-421b
+    @Test func aCookieWithoutSecureIsNotKept() throws {
+        let (s, _, _) = try Self.sessions()
+        let later = Self.imported.addingTimeInterval(86400)
+        s.keep([
+            Self.cookie("a.test", "planted", "x", expires: later, secure: false),
+            Self.cookie("a.test", "sid", "v", expires: later),
+        ])
+        #expect(s.kept().map(\.name) == ["sid"])
     }
 
     /// decided 2026-11-22 ("Decide fresh each time"): a site that fell back under the old sign-in

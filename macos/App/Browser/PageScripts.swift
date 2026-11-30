@@ -423,6 +423,21 @@ enum PageScripts {
         """
     }
 
+    /// The address the element `ref` would send its form to when pressed (its `formaction`, else
+    /// its form's action), as JSON in the detail; "" when it is in no form.
+    static func pressSends(_ ref: String) -> String {
+        "(function () { \(find(ref)) var f = e.form || null;"
+            + " var a = e.hasAttribute && e.hasAttribute('formaction') ? e.formAction : (f ? f.action : '');"
+            + " return 'ok\\t' + JSON.stringify({ sends: String(a || '') }); })()"
+    }
+
+    /// Whether `pressSends`'s detail names a plain-HTTP address.
+    static func sendsInTheClear(_ detail: String) -> Bool {
+        struct Sends: Decodable { var sends: String }
+        guard let s = try? JSONDecoder().decode(Sends.self, from: Data(detail.utf8)) else { return false }
+        return URL(string: s.sends)?.scheme?.lowercased() == "http"
+    }
+
     static func find(_ ref: String) -> String {
         deep
             + "var e = __lkFind('[data-latchkey=' + JSON.stringify(\(literal(ref))) + ']'); if (!e) return 'missing';"

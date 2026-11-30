@@ -132,6 +132,27 @@ import Testing
         #expect(pw.activity == "Typed the saved password for a.test (ann), then pressed e3")
     }
 
+    /// Security review 2026-11-30 (FR-421b, ADR 0228): Latchkey's own browser now loads plain
+    /// HTTP, so a button whose form goes to a plain-HTTP address would send the password in the
+    /// clear: nothing is typed.
+    // Validates: FR-421b
+    @Test func aFormThatSendsToPlainHTTPGetsNothingTyped() async throws {
+        let s = try setup()
+        defer { s.own.closeAll() }
+        let html = Self.onePage().replacingOccurrences(
+            of: "<form id=\"f\">", with: "<form id=\"f\" action=\"http://a.test/session\" method=\"post\">")
+        let p = try await s.own.open(html: html, base: Self.base)
+        let r = await call(s, p, ["field": .string("e2"), "fill": .string("password"), "press": .string("e3")])
+        #expect(r.isError && r.plainText.contains("plain-HTTP"), "\(r.plainText)")
+        #expect(try await run(s, p, "document.querySelector('[name=pw]').value") == "", "nothing typed")
+        #expect(try await run(s, p, "String(window.seen || 0)") == "0", "nothing pressed")
+        let own = Self.onePage().replacingOccurrences(
+            of: "<form id=\"f\">", with: "<form id=\"f\" action=\"/session\">")
+        let q = try await s.own.open(html: own, base: Self.base)
+        let ok = await call(s, q, ["field": .string("e2"), "fill": .string("password"), "press": .string("e3")])
+        #expect(!ok.isError, "an https form still fills: \(ok.plainText)")
+    }
+
     /// FR-1327: every fill is in the activity log with the site, the user name, what was typed
     /// (and where a code came from), the button and the browser; never the secret.
     // Validates: FR-1327

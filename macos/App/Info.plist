@@ -32,6 +32,11 @@
 	<string>Latchkey uses Notes, Messages, Safari, and Mail to change notes, send messages, and open web pages when you ask Claude to, and to archive sign-in code emails after use.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Commands Claude runs on this Mac can reach printers, routers, and other devices on your network.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<true/>
+	</dict>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_latchkey-check._tcp</string>

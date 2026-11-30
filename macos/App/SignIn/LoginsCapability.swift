@@ -393,11 +393,19 @@ enum LoginsCapability {
         // can only be the page going on by itself (review 2026-11-22: a wrong reference must not
         // count as sent and clean up the code's message).
         if !press.isEmpty {
+            let sends: String
             do {
-                _ = try await run("(function () { \(PageScripts.find(press)) return 'ok\\t{}'; })()")
+                sends = try await run(PageScripts.pressSends(press)).detail
             } catch SafariBrowser.Failure.elementMissing {
                 return .text(
                     "There's no \(press) on the page to press, so nothing was typed. Read the page again with browser_look.",
+                    isError: true)
+            }
+            // A secret goes only over https (ADR 0228): a form that would send it to a plain-HTTP
+            // address is refused. The page can only make this refuse, never make it type.
+            if PageScripts.sendsInTheClear(sends) {
+                return .text(
+                    "The \(press) sends the form to a plain-HTTP address, so nothing was typed: Latchkey sends sign-ins only over https.",
                     isError: true)
             }
         }

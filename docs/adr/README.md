@@ -228,3 +228,4 @@ saying so. New decisions get the next number.
 | [0218](0218-one-tab-survey-per-action-and-no-wait-before-a-clicks-comparison.md) | issue #17 | One tab survey per action, and no wait before a click's comparison |
 | [0219](0219-ask-now-asks-again-about-apps-that-are-closed.md) | issue #28 | Ask Now asks again about apps that are closed |
 | [0223](0223-answers-with-the-lid-closed-are-logged-and-the-routing-waits-for-one-run.md) | #21 | Answers with the lid closed are logged, and the routing waits for one run |
+| [0228](0228-web-content-in-latchkeys-own-browser-loads-plain-http-as-safari-does.md) | issue #34 | Web content in Latchkey's own browser loads plain HTTP as Safari does |
