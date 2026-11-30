@@ -405,8 +405,9 @@ the Mac's trace lived in one database a migration could rewrite. Formats: `docs/
   and when it starts again with 2 GiB or more free. It shall never delete traces to make room
   (decided 2026-11-15: "a few screenshots might delete days of traces"). [verified]
 - **FR-685** The relay's operator shall be able to export an account's trace with a command
-  (`relay trace export <email>`, optionally from and to a day), and a signed-in account shall be
-  able to download its own whole trace from its account page. [verified]
+  (`relay trace export <email> <reason>`, optionally from and to a day, recorded as FR-195a says),
+  and a signed-in account shall be able to download its own whole trace from its account page.
+  [verified]
 - **FR-686** Every export (the Mac's Export…, a Linux server's `latchkey activity export`, the
   relay's two) shall write the same line format, so traces from every side can be put together
   and a call's relay line joined to its machine line by the call id. [verified]
@@ -807,6 +808,11 @@ So that a stolen account or a rogue connector shows up in the Owner's inbox at o
   address and list the blocked ones. Each command shall say in one line what it did, shall
   report failure to the program that ran it, and shall be recorded with who ran it, what it did,
   and when. [verified]
+- **FR-195a** Every operator command that reads an account's content (today `relay trace export`)
+  shall require a reason and, before it writes out any of that content, shall record in the same
+  operator log (FR-195, FR-199) who ran it, what it read (the command and the days), when, the
+  account it was about, and the reason. When the record can't be written, the command shall
+  export nothing and report failure (decided 2026-11-30, issue #59). [verified]
 - **FR-196** When an account is suspended, the relay shall end every browser sign-in of the
   account, refuse sign-in and recovery for it with a plain message (naming the contact address
   when one is set), remove every Claude app's access and refuse the connector, and close the

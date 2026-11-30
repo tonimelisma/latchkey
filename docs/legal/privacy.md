@@ -128,8 +128,10 @@ restarts.
   not about you.
 - A list of blocked email addresses, if we blocked any because of abuse, with when and why.
 - A record of what we did to an account (suspending it, lifting a suspension, deleting it,
-  blocking its address): the email address, what was done, the reason given, who did it, and
-  when. Kept for one year, also when the account is gone.
+  blocking its address, exporting its full activity): the email address, what was done (for an
+  export, which days), the reason given, who did it, and when. We can't export an account's full
+  activity without giving a reason, and every export is recorded. Kept for one year, also when
+  the account is gone.
 - Counters that limit abuse: how many requests came from a network address, for an account, or
   for an email address in the last minutes. They are held in memory only and are gone when the
   relay restarts.
@@ -293,7 +295,7 @@ Every table is in [data-model.md](../design/data-model.md) (Constitution VI,
 | Problem reports: off by default, contents, blanking and labels, sealed to the developer, 7 days on the relay, until dispositioned at the intake | `report_outbox`; the intake | FR-1400 to FR-1403, FR-1412, FR-1413, FR-1414, FR-1424, FR-1441 to FR-1449; [design/feedback-intake.md](../design/feedback-intake.md) |
 | Log lines for reports: 500 per account, 24 hours, memory only | the relay's log ring | FR-1442; `relay/internal/reportlog/reportlog.go` |
 | Relay keys, encrypted | `relay_keys` | FR-186, FR-188 |
-| Blocked addresses; operator's record, one year | `blocked_emails`, `operator_log` | FR-195, FR-197, FR-199, [ADR 0015](../adr/0015-operator-commands-in-the-relay-binary-the-running-relay.md) |
+| Blocked addresses; operator's record (exports included, with a required reason), one year | `blocked_emails`, `operator_log` | FR-195, FR-197, FR-199, FR-195a, [ADR 0015](../adr/0015-operator-commands-in-the-relay-binary-the-running-relay.md) |
 | Abuse counters in memory | in memory only | [data-model.md](../design/data-model.md), "In memory only" |
 | Access log, 30 days, without cookies, tokens, codes | the web server in front of the relay | [self-hosting.md](../self-hosting.md); [ADR 0030](../adr/0030-the-hosted-relays-server-locked-down-and-watched.md) |
 | Each machine's own log stays on it | the machines | FR-026, FR-680 |

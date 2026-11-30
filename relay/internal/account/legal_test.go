@@ -102,7 +102,7 @@ func TestPrivacyPolicyNamesEveryStoredTable(t *testing.T) {
 // The policy says what the relay keeps of tool calls, how long things are kept, and the rest the
 // directory policy asks for: collection, use, retention, contact.
 //
-// Validates: FR-630, FR-685, FR-688
+// Validates: FR-195a, FR-630, FR-685, FR-688
 func TestPrivacyPolicyCoversWhatItMust(t *testing.T) {
 	policy := legalPage(t, "/privacy")
 	for _, want := range []string{
@@ -114,17 +114,19 @@ func TestPrivacyPolicyCoversWhatItMust(t *testing.T) {
 		"Anthropic",                                                                            // Claude is someone else's service
 		"30 days",                                                                              // notes of approvals, access log
 		"until you delete your account. Nothing in them is deleted because of its age", // FR-630
-		"15 minutes",                // emailed codes
-		"Delete account",            // deletion
-		"do not sell",               // sharing
-		"advertising",               //
-		"under 18",                  // children
-		"California",                // rights, in general terms
-		"European",                  //
-		"relay-owner@example.org",   // how to ask
-		"14 days",                   // backups
-		"one year",                  // operator log
-		"We may change this policy", // changes
+		"15 minutes",                  // emailed codes
+		"Delete account",              // deletion
+		"do not sell",                 // sharing
+		"advertising",                 //
+		"under 18",                    // children
+		"California",                  // rights, in general terms
+		"European",                    //
+		"relay-owner@example.org",     // how to ask
+		"14 days",                     // backups
+		"one year",                    // operator log
+		"exporting its full activity", // FR-195a: the operator's export is recorded
+		"every export is recorded",    //
+		"We may change this policy",   // changes
 	} {
 		assert.Contains(t, policy, want)
 	}

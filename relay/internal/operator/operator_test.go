@@ -170,35 +170,74 @@ func TestTraceExport(t *testing.T) {
 		}
 		return ids
 	}
-	out, err := e.run("trace", "export", "Owner@Example.com")
+	out, err := e.run("trace", "export", "Owner@Example.com", "abuse", "report")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"call_14", "call_15", "call_16"}, tools(out))
 	assert.JSONEq(t, `{"v":1,"source":"relay","machine":"Mac","time":"2026-11-14T12:00:00.000Z","kind":"action",
 		"tool":"shell_run","arguments":{"command":"date"},"result":[{"type":"text","text":"ok"}],"isError":false,
 		"durationMS":0,"call_id":"call_14","client":null,"outcome":"ok","account":"owner@example.com"}`, strings.Split(out, "\n")[0])
-	out, err = e.run("trace", "export", "owner@example.com", "--from", "2026-11-15")
+	out, err = e.run("trace", "export", "owner@example.com", "abuse", "report", "--from", "2026-11-15")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"call_15", "call_16"}, tools(out))
-	out, err = e.run("trace", "export", "owner@example.com", "--to", "2026-11-15", "--from", "2026-11-15")
+	out, err = e.run("trace", "export", "owner@example.com", "abuse", "report", "--to", "2026-11-15", "--from", "2026-11-15")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"call_15"}, tools(out))
-	out, err = e.run("trace", "export", "owner@example.com", "--from=2026-11-16")
+	out, err = e.run("trace", "export", "owner@example.com", "abuse", "report", "--from=2026-11-16")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"call_16"}, tools(out))
 	assert.Empty(t, e.errOut.String())
 
 	// Lines that can't be read are left out and counted on standard error.
 	require.NoError(t, os.WriteFile(filepath.Join(e.traces.Dir(), u.ID, "2026-11-17.trace"), []byte("cut sh"), 0o600))
-	out, err = e.run("trace", "export", "owner@example.com")
+	out, err = e.run("trace", "export", "owner@example.com", "abuse", "report")
 	require.NoError(t, err)
 	assert.Len(t, tools(out), 3)
 	assert.Contains(t, e.errOut.String(), "1 line couldn't be read and was left out")
 
 	// An account with no trace exports nothing, and that is no error.
 	e.user("zed@example.com")
-	out, err = e.run("trace", "export", "zed@example.com")
+	out, err = e.run("trace", "export", "zed@example.com", "abuse", "report")
 	require.NoError(t, err)
 	assert.Empty(t, out)
+}
+
+// FR-195a: reading an account's content is recorded like changing it: the export needs a reason,
+// and the operator log says who read which account, when, why and which days, before any line
+// is written. Without a reason nothing is exported and nothing is recorded.
+//
+// Validates: FR-195a, FR-685
+func TestTraceExportIsRecorded(t *testing.T) {
+	e := setup(t)
+	u := e.user("owner@example.com")
+	e.traces.Append(u.ID, time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC), trace.Event("mac_connected", "app 1.0", "Mac"))
+
+	out, err := e.run("trace", "export", "owner@example.com")
+	require.ErrorIs(t, err, operator.ErrUsage, "a reason is required")
+	assert.Empty(t, out)
+	out, err = e.run("trace", "export", "owner@example.com", "--from", "2026-11-15")
+	require.ErrorIs(t, err, operator.ErrUsage, "a reason is required with days too")
+	assert.Empty(t, out)
+	log, err := e.store.OperatorLogAfter(context.Background(), 0)
+	require.NoError(t, err)
+	assert.Empty(t, log, "nothing exported, nothing recorded")
+
+	out, err = e.run("trace", "export", "Owner@Example.com", "abuse", "report", "12", "--from", "2026-11-15")
+	require.NoError(t, err)
+	assert.Contains(t, out, `"tool":"mac_connected"`)
+	entry := e.lastLog()
+	assert.Equal(t, "alex", entry.Actor, "who")
+	assert.Equal(t, store.OpTraceExport, entry.Action, "what")
+	assert.Equal(t, t0, entry.At, "when")
+	assert.Equal(t, "owner@example.com", entry.Email, "which account")
+	assert.Equal(t, u.ID, entry.UserID)
+	assert.Equal(t, "abuse report 12 (days from 2026-11-15)", entry.Detail, "why, and which days")
+
+	_, err = e.run("trace", "export", "owner@example.com", "--to=2026-11-16", "support", "request")
+	require.NoError(t, err)
+	assert.Equal(t, "support request (days up to 2026-11-16)", e.lastLog().Detail)
+	_, err = e.run("trace", "export", "owner@example.com", "court", "order")
+	require.NoError(t, err)
+	assert.Equal(t, "court order (all days)", e.lastLog().Detail)
 }
 
 func TestBlockUnblockAndList(t *testing.T) {
@@ -312,11 +351,11 @@ func TestFailures(t *testing.T) {
 		"list with extra words":    {"account", "list", "all"},
 		"trace alone":              {"trace"},
 		"trace export no address":  {"trace", "export"},
-		"trace export no account":  {"trace", "export", "nobody@example.com"},
+		"trace export no account":  {"trace", "export", "nobody@example.com", "abuse"},
+		"trace export no reason":   {"trace", "export", "owner@example.com"},
 		"trace export bad day":     {"trace", "export", "owner@example.com", "--from", "15.11.2026"},
 		"trace export no day":      {"trace", "export", "owner@example.com", "--to"},
 		"trace export odd flag":    {"trace", "export", "owner@example.com", "--since", "2026-11-15"},
-		"trace export two emails":  {"trace", "export", "owner@example.com", "zed@example.com"},
 		"trace unknown":            {"trace", "import", "owner@example.com"},
 		"nothing":                  {},
 	}
@@ -333,5 +372,5 @@ func TestFailures(t *testing.T) {
 	_, err = e.run("acount", "list")
 	require.ErrorIs(t, err, operator.ErrUsage)
 	assert.Contains(t, operator.Usage, "account suspend <email> [reason]")
-	assert.Contains(t, operator.Usage, "trace export <email> [--from YYYY-MM-DD] [--to YYYY-MM-DD]")
+	assert.Contains(t, operator.Usage, "trace export <email> <reason> [--from YYYY-MM-DD] [--to YYYY-MM-DD]")
 }

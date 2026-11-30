@@ -45,7 +45,8 @@ full. In short:
   refused requests).
 - **The content of tool calls.** The relay keeps the full content of every tool call made
   through it, what Claude asked and what the machine answered, encrypted with a key that we
-  hold. We can read it.
+  hold. We can read it. Reading it takes a command that needs a reason, and we record each time
+  we do, as below.
 - **The web server's access log**, for 30 days: network addresses and the web addresses
   requested.
 
@@ -75,8 +76,8 @@ Depending on what we find, we can:
 - **Lift a suspension or a block,** if we got it wrong. The person then signs in again and has to
   approve Claude again.
 
-We record every one of these actions, with the reason we gave, who did it and when, and keep
-that record for one year.
+We record every one of these actions, and every time we read an account's tool-call content,
+with the reason we gave, who did it and when, and keep that record for one year.
 
 We don't change anything on anyone's machines, and we don't read, copy or keep anything from
 them beyond what the relay already stores.
@@ -131,15 +132,15 @@ holiday.
 | Block an address; its account is suspended | FR-197 |
 | Delete the account like Delete account | FR-195, FR-045, FR-687 |
 | Lift: sign in and approve Claude again | FR-196; `account unsuspend` |
-| Every action recorded with reason, actor and time, one year | FR-195, FR-199, [ADR 0015](../adr/0015-operator-commands-in-the-relay-binary-the-running-relay.md) |
+| Every action, and every read of tool-call content, recorded with reason, actor and time, one year | FR-195, FR-199, FR-195a, [ADR 0015](../adr/0015-operator-commands-in-the-relay-binary-the-running-relay.md) |
 
 ### Decisions only the owner can make
 
 - **When the operator reads tool-call content.** The code lets the operator export any account's
   full activity at any time. This draft says only that we can. The owner should decide whether to
-  promise more, for example "only when investigating a specific report, and we record that we
-  did", which today would be a promise kept by practice: the export is not recorded in the
-  operator's record (`operator_log` records commands that change something).
+  promise more, for example "only when investigating a specific report". The recording half is
+  kept by the code: the export requires a reason and is recorded in the operator's record before
+  anything is exported (FR-195a, [ADR 0231](../adr/0231-an-operator-command-that-reads-an-accounts-content-is-recorded.md)).
 - The placeholders above.
 - Whether this page is served by the relay (a code change: a template and route like
   `/terms`), or its text is folded into the terms.
