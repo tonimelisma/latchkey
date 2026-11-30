@@ -393,6 +393,6 @@ enum OtherFrames {
     /// The answer for an action other than a click or hover on a reference in another site's
     /// frame (FR-498).
     static func onlyPointer(_ ref: String) -> String {
-        "\(ref) is in another site's frame: there Latchkey clicks and hovers (browser_act click or hover with \(ref)); it doesn't type, choose, scroll or run scripts in it. Nothing was done."
+        "\(ref) is in another site's frame: there Latchkey clicks, hovers, chooses in lists, scrolls and attaches files (browser_act with \(ref)); it doesn't type, save or run scripts in it. Nothing was done."
     }
 }

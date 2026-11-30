@@ -1,0 +1,132 @@
+import Foundation
+import Testing
+
+@testable import Latchkey
+
+/// Issue #22: choosing in a list, scrolling, and attaching files on a control of another site's
+/// frame in Latchkey's own browser (spec 005 FR-498). The page is at 127.0.0.1 and the frame at
+/// localhost, another site to the browser; the frame tells the page each trusted-or-not change
+/// it sees, and the page shows it in its title. Real WebKit views; no site on the network.
+@MainActor @Suite struct RegressionOtherSiteFrameActionsTests {
+    /// A frame of another site with a list, a part that scrolls (with a button in it), and a
+    /// file field.
+    static let controls = """
+        <title>Embed</title>
+        <body style="margin:0">
+        <select id="size" aria-label="Size"><option>Small</option><option>Medium</option><option>Large</option></select>
+        <div id="box" style="height:40px;width:200px;overflow:auto"><div style="height:400px"><button>Inside</button></div></div>
+        <input id="doc" type="file" aria-label="Your document">
+        <script>
+        document.getElementById('size').addEventListener('change', function (ev) { top.postMessage('size=' + ev.target.value, '*'); });
+        document.getElementById('box').addEventListener('scroll', function (ev) { top.postMessage('scrolled ' + (ev.target.scrollTop > 0), '*'); });
+        document.getElementById('doc').addEventListener('change', function (ev) {
+          var f = ev.target.files;
+          if (!f.length) return;
+          var r = new FileReader();
+          r.onload = function () { top.postMessage('files=' + f.length + ' ' + f[0].name + ' ' + r.result, '*'); };
+          r.readAsText(f[0]);
+        });
+        </script>
+        </body>
+        """
+
+    static func page(port: UInt16) -> String {
+        """
+        <title>Shop</title>
+        <body style="margin:0">
+        <iframe src="http://localhost:\(port)/embed" style="display:block;border:0;width:360px;height:120px"></iframe>
+        <script>addEventListener('message', function (ev) { document.title = ev.data; });</script>
+        </body>
+        """
+    }
+
+    func served(_ server: OneFileServer) -> URL { URL(string: "http://127.0.0.1:\(server.port)/")! }
+
+    /// The frame's control labelled `label`, once the frame has loaded, at most 10 s.
+    func control(_ b: LockedBrowser, _ label: String) async throws -> PageScripts.Element? {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while ContinuousClock.now < deadline {
+            let p = try await b.read(offset: 0)
+            if let e = p.elements.first(where: { $0.label.hasPrefix(label) && $0.ref.hasPrefix("f") }) { return e }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        return nil
+    }
+
+    /// The page's title once it starts with `wanted`, else the last one seen, at most 5 s.
+    func title(_ b: LockedBrowser, startsWith wanted: String) async throws -> String {
+        var seen = ""
+        let deadline = ContinuousClock.now + .seconds(5)
+        while ContinuousClock.now < deadline {
+            seen = try await b.read(offset: 0).title
+            if seen.hasPrefix(wanted) { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return seen
+    }
+
+    static func said(_ error: any Error) -> String {
+        if case .failed(let m)? = error as? SafariBrowser.Failure { return m }
+        return "\(error)"
+    }
+
+    // Validates: FR-499
+    @Test func anOptionIsChosenInAListOfAnotherSitesFrame() async throws {
+        let server = try await OneFileServer.start(type: "text/html", body: Data(Self.controls.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        _ = try await b.open(html: Self.page(port: server.port), base: served(server))
+        let size = try #require(await control(b, "Size"), "the frame's list isn't listed")
+        let r = try await b.choose(size.ref, options: ["Medium"])
+        #expect(r.detail.contains("Medium"), "\(r.detail)")
+        #expect(try await title(b, startsWith: "size=") == "size=Medium")
+        await #expect {
+            _ = try await b.choose(size.ref, options: ["Huge"])
+        } throws: { error in
+            Self.said(error).contains("Small") && Self.said(error).contains("Large")
+        }
+    }
+
+    // Validates: FR-499
+    @Test func aPartOfAnotherSitesFrameIsScrolled() async throws {
+        let server = try await OneFileServer.start(type: "text/html", body: Data(Self.controls.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        _ = try await b.open(html: Self.page(port: server.port), base: served(server))
+        let inside = try #require(await control(b, "Inside"))
+        let r = try await b.scroll(inside.ref, direction: "down", amount: 100)
+        #expect(r.detail.contains("\"element\":true"), "\(r.detail)")
+        #expect(try await title(b, startsWith: "scrolled") == "scrolled true")
+    }
+
+    // Validates: FR-499
+    @Test func aFileIsAttachedToAFieldOfAnotherSitesFrame() async throws {
+        let server = try await OneFileServer.start(type: "text/html", body: Data(Self.controls.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        _ = try await b.open(html: Self.page(port: server.port), base: served(server))
+        let doc = try #require(await control(b, "Your document"))
+        let file = PageScripts.Attachment(name: "note.txt", type: "text/plain", data: Data("hello".utf8))
+        _ = try await b.attach(doc.ref, files: [file])
+        #expect(try await title(b, startsWith: "files=") == "files=1 note.txt hello")
+    }
+
+    /// Saving a file from another site's frame stays refused (FR-498).
+    // Validates: FR-498
+    @Test func savingFromAnotherSitesFrameIsRefused() async throws {
+        let server = try await OneFileServer.start(type: "text/html", body: Data(Self.controls.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        _ = try await b.open(html: Self.page(port: server.port), base: served(server))
+        let inside = try #require(await control(b, "Inside"))
+        await #expect {
+            _ = try await b.fetchFile(ref: inside.ref, url: nil, maxBytes: 1000)
+        } throws: { error in
+            Self.said(error).contains("another site's frame")
+        }
+    }
+}

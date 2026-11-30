@@ -2066,7 +2066,11 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     func scroll(_ ref: String?, direction: String, amount: Int?) async throws
         -> (detail: String, page: PageScripts.Page)
     {
-        try pointerOnly(ref)
+        if let ref, OtherFrames.frameNumber(ref) != nil {
+            return try await actInFrame(
+                PageScripts.scroll(ref, direction: direction, amount: amount, inFrame: true), ref: ref,
+                mayNavigate: false, answer: DialogAnswer())
+        }
         return try await act(
             PageScripts.scroll(ref, direction: direction, amount: amount), ref: ref ?? "", mayNavigate: false,
             answer: DialogAnswer())
@@ -2075,15 +2079,56 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     func choose(_ ref: String, options: [String], answer: DialogAnswer = DialogAnswer()) async throws
         -> (detail: String, page: PageScripts.Page)
     {
-        try pointerOnly(ref)
+        if OtherFrames.frameNumber(ref) != nil {
+            return try await actInFrame(
+                PageScripts.choose(ref, options: options, inFrame: true), ref: ref, mayNavigate: true, answer: answer)
+        }
         return try await act(PageScripts.choose(ref, options: options), ref: ref, mayNavigate: true, answer: answer)
     }
 
     func attach(_ ref: String, files: [PageScripts.Attachment], answer: DialogAnswer = DialogAnswer()) async throws
         -> (detail: String, page: PageScripts.Page)
     {
-        try pointerOnly(ref)
+        if OtherFrames.frameNumber(ref) != nil {
+            return try await actInFrame(
+                PageScripts.attach(ref, files: files, inFrame: true), ref: ref, mayNavigate: true, answer: answer)
+        }
         return try await act(PageScripts.attach(ref, files: files), ref: ref, mayNavigate: true, answer: answer)
+    }
+
+    /// Issue #22 (FR-498): an action script (choosing, scrolling, files) on a control of another
+    /// site's frame, run in that frame in the frames world (`OtherFrames.world`), where the
+    /// control is found in the world's own map: the page's scripts can't see or change the script
+    /// or what it answers, and nothing is written into the frame's page. The frame is the one
+    /// WebKit knows by the lasting number the reference carries. As on the page these are scripts,
+    /// not the mouse: no pointer goes over the page, so nothing of the page can be clicked by them.
+    private func actInFrame(_ code: String, ref: String, mayNavigate: Bool, answer: DialogAnswer) async throws
+        -> (detail: String, page: PageScripts.Page)
+    {
+        begin(answer)
+        defer { end() }
+        guard let w = web else { throw SafariBrowser.Failure.noWindow }
+        let before = w.url?.absoluteString
+        let frame = try await otherFrame(ref)
+        let detail = try SafariBrowser.detail(
+            try await CallSteps.step("action script", acts: true) { try await inFrame(code, frame) }, ref: ref)
+        if mayNavigate { await settle(from: before) }
+        return (detail, try await page(offset: 0))
+    }
+
+    /// The frame a reference of another site's frame is in, as WebKit has it now (by the lasting
+    /// number this page gave it); `elementMissing` when that frame is gone.
+    private func otherFrame(_ ref: String) async throws -> WKFrameInfo {
+        guard let number = OtherFrames.frameNumber(ref), let w = web else {
+            throw SafariBrowser.Failure.elementMissing(ref)
+        }
+        guard let frames = await OtherFrames.tree(of: w) else {
+            throw SafariBrowser.Failure.failed("WebKit didn't say which frames the page has in time; nothing was done.")
+        }
+        guard let id = frameNumbers.first(where: { $0.value == number })?.key,
+            let f = frames.dropFirst().first(where: { $0.id == id })
+        else { throw SafariBrowser.Failure.elementMissing(ref) }
+        return f.info
     }
 
     /// A file fetched in the page, as in Safari (FR-438). A page that is itself a file (FR-452) has
