@@ -363,6 +363,13 @@ the next run:
   allowed, so Ask Now has nothing to name. Tried, without change: quitting Mail first;
   restarting macOS's permission daemon (a plain `killall tccd` is ignored on macOS 26,
   `killall -9` restarts it). Stopped there after two fixes (CLAUDE.md); open.
+  Found 2026-11-29 (issue #28): macOS's database was right; Latchkey wasn't asking it. macOS
+  answers whether Latchkey may control an app only while the app runs; the image's warm-up ran
+  Mail while Latchkey ran, so Latchkey remembered Mail's control as allowed (its
+  `appControlAllowed` setting held `com.apple.mail` in the copy), and with Mail quit Ask Now kept
+  that memory and asked nothing. On the earlier image Mail had never run, so it was "never
+  asked" and Ask Now opened it and asked. Fixed: Ask Now asks again, opening the app hidden
+  (spec 001 FR-623a).
 - Seen, not changed (the maintainer's call): a press on a Finder sidebar row selects it, as decided
   (2026-11-23), but Finder opens a folder only on a click, so the window keeps showing the old
   folder. Accessibility's "AXOpen" on the row's cell opens it (tried in the test Mac).

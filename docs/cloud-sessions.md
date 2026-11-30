@@ -101,7 +101,7 @@ person running the session asks for); started with `claude --cloud` it has none.
   environment, above). Report contents stay
   in the session's output.
 - End to end and evals (spec 015): `e2e.yml`'s `e2e-linux` and the Mac build's job 3 run the
-  checks the changed files select (`relay/e2e/capabilities.json`) with a real MCP client through
+  checks the changed files select with `make -C relay e2e`, the command a session runs, (`relay/e2e/capabilities.json`) with a real MCP client through
   a private relay; the checks are reported, not required. Tool descriptions aren't compared
   with saved copies (the snapshots were removed, decided 2026-11-26). Docker Hub refuses this VM's pulls (rate limit), so the
   Linux check runs on GitHub, not here. Eval results a local session sent (`make -C macos
