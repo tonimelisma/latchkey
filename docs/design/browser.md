@@ -100,6 +100,9 @@ With the lid closed and no display on, Safari's main thread stopped for minutes,
   it has run). `Unanswered.lidClosed` lets the answer say "The Mac's lid is closed".
 - **The tab list.** `SafariBrowser.listTabs` finds Claude's tab again through `Deadline.first`
   with `relocateLimit` (5 s). When that runs out, the list comes back with no tab marked.
+  - A finding that answers after it was abandoned, or after another pick, changes nothing
+    (`locate` checks cancellation and the pick's token after its survey).
+  - The mark goes on only when the list's window has as many tabs as the finding saw.
 
 Decision record: [ADR 0210](../adr/0210-one-automation-check-at-a-time-and-the-macs-state-when-safari-hangs.md).
 

@@ -79,7 +79,9 @@ FR-673 ([requirements/core.md](../requirements/core.md)); Constitution II and X;
   - Only Latchkey's own words and numbers.
 - The answer to Claude says "The Mac's lid is closed" when it is (`Unanswered.lidClosed`).
 - `SafariBrowser.listTabs` finds Claude's tab again within 5 s (`relocateLimit`); otherwise the
-  list comes back with no tab marked as Claude's.
+  list comes back with no tab marked as Claude's. A finding that answers late changes nothing,
+  and the mark needs the list's window to have as many tabs as the finding saw (security review
+  2026-11-29).
 - The Mac reads the lid with every state it sends (each heartbeat, about every 15 s) and logs each
   change. The relay's state line says "lid closed", and a report's machine has `lid`.
 
