@@ -567,6 +567,25 @@ marked, but a mouse can't reach what doesn't show, so a click on it says to open
 (the menu's button now gets a real click, which GitHub's "More options" didn't get from a
 script).
 
+### A check that the person is human (2026-11-29)
+
+Issues #26 and #27: eBay's check page and Amazon's check box at sign-in stopped Latchkey's
+browser, and Claude was told nothing of why. Such a step (a CAPTCHA, "verify you are human", a
+challenge page) asks whoever is at the browser to show they are a person; Latchkey never does it
+for anyone, solves it or gets around it, and says so ([ADR 0214](../adr/0214-a-check-that-the-person-is-human-is-left-to-the-person.md)).
+
+- **FR-499** When a page Claude reads or acts on, in Latchkey's own browser or a Safari tab,
+  shows a check that the person is human (a frame of a known CAPTCHA or challenge widget that
+  shows, at least 30 × 30 points, but not reCAPTCHA's invisible badge; a CAPTCHA picture or field,
+  or a press-and-hold box; or, on a page of at most 3,000 characters, a title or text such as
+  "verify you are human", "pardon our interruption" or "enter the characters you see"), the
+  answer shall say first, in Latchkey's words, that the page asks the person to show they are
+  human, naming the check, that Latchkey doesn't do that step for anyone, and that the person
+  should do it themselves in their own browser. [verified]
+- **FR-499a** A click or hover on a control inside such a check's frame, or in a frame inside one,
+  shall do nothing and say the same (supersedes FR-497 there; ADR 0211's Cloudflare click).
+  [verified]
+
 Amended by spec 013 FR-1350 to FR-1355 (decided 2026-11-21): for a site Latchkey holds a saved
 password for, while Sign-in is On, FR-441, FR-442 and FR-457 copy none of Safari's cookies (nor a
 wider domain's that would reach it), FR-455 and FR-459 keep the page in Latchkey's own browser,

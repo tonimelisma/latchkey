@@ -121,6 +121,16 @@ refused. Why: Cloudflare's "Verify you are human" is in such a frame, in closed 
 ([research](../research/2026-11-29-cloudflare-challenge.md)). Decision record:
 [ADR 0211](../adr/0211-other-sites-frames-in-latchkeys-own-browser.md).
 
+## D19. A check that the person is human is left to the person (FR-499, FR-499a, 2026-11-29)
+
+`HumanCheck` (`Browser/HumanCheck.swift`) names the check a page shows, from the addresses of the
+frames that show (`PageScripts.read`'s `frames`, and in Latchkey's own browser the frames of
+WebKit's frame tree, `LockedBrowser.addOtherFrames`), elements only such checks have
+(`checks`), and on a short page its title and text. `PageScripts.answer` then says first that
+the person has to do this step in their own browser; `LockedBrowser.frameSpot` refuses a click or
+hover inside a check's widget frame. Nothing is solved or skipped. Why: issues #26 and #27.
+Decision record: [ADR 0214](../adr/0214-a-check-that-the-person-is-human-is-left-to-the-person.md).
+
 ## Testing
 
 A stand-in script runner answers like Safari: open, read (page JSON), click, type, missing
