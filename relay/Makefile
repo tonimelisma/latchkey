@@ -89,6 +89,7 @@ script-tests:
 	cd .. && scripts/tests/eval_scripts_test.sh
 	cd .. && scripts/tests/sandbox_test.sh
 	cd .. && scripts/tests/stage_test.sh
+	cd .. && scripts/tests/ci_tested_tree_test.sh
 
 # Every security check; the deploy script and CI run it.
 security: tidy-check vuln secrets semgrep shellcheck deps
