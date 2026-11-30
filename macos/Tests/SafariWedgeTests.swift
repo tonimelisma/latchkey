@@ -80,7 +80,10 @@ import Testing
             if !answered { try await Task.sleep(for: .milliseconds(10)) }
         }
         #expect(answered, "the late answer ends the wait")
-        #expect(try await r.run(Self.script, []) == "ran")
+        // The next call through the same gate, with a script limit a busy runner's first real
+        // osascript fits in (main's CI, 2026-11-30: 3.2 s against the 400 ms meant for the hung
+        // check above).
+        #expect(try await runner(asked, gate: gate, limit: .seconds(20)).run(Self.script, []) == "ran")
         #expect(asked.checks == 2)
     }
 
@@ -120,6 +123,37 @@ import Testing
             #expect(u.lidClosed)
             let text = BrowserCapability.unanswered(u)
             #expect(text.contains("The Mac's lid is closed"), "\(text)")
+        }
+    }
+
+    /// Issue #21: whether a closed lid with no display on should count as a locked Mac needs the
+    /// answers with the lid closed as well as the hangs. With the lid closed each answer is one line
+    /// with the Mac's state (an external display on or not); with it open, none.
+    // Validates: FR-494a
+    @Test func withTheLidClosedEachAnswerIsLoggedWithTheMacsState() async throws {
+        let asked = Asked()
+        asked.release()
+        let closed = MacConditions(
+            lidClosed: true, activeDisplays: 1, onlineDisplays: 1, locked: false, memoryPressure: 1, appPID: 4242,
+            appRunning: .seconds(90))
+        for lid in [true, false] {
+            let events = EventLog()
+            var r = runner(asked, gate: AutomationChecks(), limit: .seconds(10), state: closed)
+            r.lidClosed = { lid }
+            r.log = events
+            #expect(try await r.run(Self.script, []) == "ran")
+            let lines = events.shown(category: "app", limit: 10).map(\.result)
+            if lid {
+                #expect(lines.count == 1, "\(lines)")
+                let line = lines.first ?? ""
+                #expect(line.hasPrefix("com.example.wedged answered Latchkey's script in "), "\(line)")
+                #expect(
+                    line.hasSuffix(
+                        "(lid closed; 1 of 1 displays on; unlocked; memory pressure normal; the app is process 4242, running 1 minute)"
+                    ), "\(line)")
+            } else {
+                #expect(lines.isEmpty, "nothing logged with the lid open: \(lines)")
+            }
         }
     }
 

@@ -25,13 +25,19 @@ FR-498 (rewritten).
 
 ## Considered options
 
-### Real keys, after a checked focus: WebKit's focused frame by its lasting number, and the element in the frame's world (chosen)
+### Real keys, after a checked focus, asked of the frame itself in Latchkey's world (chosen)
 
-- Good: the same real keys as on the page; the frame is identified by WebKit (`_isFocused` over
-  the frame tree, `_handle.frameID`), the element by the frames world's own map, so the page can't
-  make Latchkey type into a frame or element it chose; nothing is written into the frame's page.
-- Bad: one more private WebKit name in the path (`_isFocused`, already used by FR-498's guard);
-  where WebKit lacks it, focus can't be told and typing in frames is refused (fails closed).
+- Good: the same real keys as on the page; the frame is the one WebKit knows by the reference's
+  lasting number (`_handle.frameID`), and in Latchkey's isolated world there WebKit's own
+  `Document.prototype.hasFocus` says whether it has the page's focus and the world's own map
+  says the element, so the page can't make Latchkey type into a frame or element it chose;
+  nothing is written into the frame's page; one script per check, answered at once.
+- Bad: a frame that doesn't answer stops the typing (5 s).
+
+### WebKit's focused frame from its frame tree (`_isFocused`) before every key
+
+- Bad: on GitHub's Mac runner the tree (`_frames:`) didn't answer within 5 s, so keys were refused
+  at random (CI, 2026-11-30); it stays the guard for keys with no frame control named (FR-498).
 - Failure modes: the page or frame moves the focus mid-typing: the character on its way may land
   where the focus went (the browser's own order); nothing after it goes, and the answer says how
   many went.
@@ -50,9 +56,9 @@ FR-498 (rewritten).
 `LockedBrowser.type` and `press` on a frame reference: `focusFrameElement` runs `RealInput.spot`
 in the frame (`frameSpot`, which refuses a date, time or colour field there with its own words);
 a field gets FR-497's verified click (`clickFrameElement`), anything else `focus()` from the
-frames world (`OtherFrames.focusScript`); then `frameFocusLost`: `OtherFrames.focus(of:)` must be
-`.frame(id:)` of that very frame, and `OtherFrames.holdsFocus` (through closed shadow roots) must
-say the frame's focus is on the element (read with `OtherFrames.activeElement`, the prototypes'
+frames world (`OtherFrames.focusScript`); then `frameFocusLost`: `OtherFrames.holdsFocus`, run in that
+very frame, must say WebKit gives it the page's focus (`hasFocus`) and its focus is on the element
+(through closed shadow roots) (read with `OtherFrames.activeElement`, the prototypes'
 getters, so a frame's `<img name=activeElement>` can't answer). Typing: the text is always kept to
 be blanked in a problem report (the frame controls every attribute that would say it isn't a
 secret); Select All when filled; then per character `frameFocusLost` and one real key; Enter only
