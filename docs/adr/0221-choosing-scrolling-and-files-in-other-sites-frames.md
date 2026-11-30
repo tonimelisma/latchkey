@@ -47,7 +47,7 @@ only while connected). `LockedBrowser.choose`, `scroll` and `attach` on a frame 
 `inFrame` (10 s), and answers as `act` does; a dialog the frame's script showed meanwhile is
 answered as held (`dialogHeld`), as on the page. The answer and the activity log name the frame's
 site (`frameSite`): a chosen option or an attached file goes to that site, not the page's.
-Saving (download) and scripts in such frames stay refused. (Security review 2026-11-29: the dialog
+Saving (download) and scripts in such frames stay refused, and none of these is done in a check that the person is human (FR-499a, `refuseInHumanCheck`, shared with clicks and hovers). (Security review 2026-11-29: the dialog
 was said as "the frame didn't answer"; the log named only the page's site; elements named like the
 world's globals are tested to name nothing.)
 
@@ -62,7 +62,7 @@ world's globals are tested to name nothing.)
 choosing (and the list's options when one isn't there), scrolling a part, attaching a file read back
 by the frame, saving refused, a dialog the frame's list shows, an old reference in a new frame
 page, and no attribute of Latchkey's in the frame's page, with elements named `__lkFrame` and
-`refs` in it (FR-498, FR-499b).
+`refs` in it, and nothing done in a human check's frame (FR-498, FR-499b, FR-499a).
 
 ## Retirement proof
 
