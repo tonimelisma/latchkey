@@ -219,5 +219,6 @@ saying so. New decisions get the next number.
 | [0209](0209-browser-calls-answer-by-their-own-limit-and-keep-their-steps.md) | problem reports 2026-11-28 | Browser calls answer by their own limit and keep their steps |
 | [0210](0210-one-automation-check-at-a-time-and-the-macs-state-when-safari-hangs.md) | problem reports 2026-11-29 | One Automation check at a time, and the Mac's state when Safari hangs |
 | [0211](0211-other-sites-frames-in-latchkeys-own-browser.md) | problem reports 2026-11-29 | Other sites' frames in Latchkey's own browser |
+| [0212](0212-release-runs-are-found-by-the-tested-commit-in-their-title.md) | issue #4 | Release runs are found by the tested commit in their title |
 | [0213](0213-the-linux-check-is-e2e-linux.md) | issue #2 | The Linux check is `e2e linux`, on the one private relay (amends 0175) |
 | [0214](0214-the-60-s-cap-stays-below-claudes-documented-tool-call-limit.md) | #1, #5 | The 60 s cap stays below Claude's documented tool-call limit |
