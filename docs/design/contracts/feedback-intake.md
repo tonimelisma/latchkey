@@ -57,6 +57,8 @@ list name the same report; the intake's own id (`rep_…`) only addresses the st
 at the time, without `named`. Never a machine's name. Format 1 reports (before 2026-11-24) had
 one machine's `machine_version`, `system` and `screen` at the top level instead, filled only
 when Claude named it or it was the only machine; the developer's command reads both.
+A Mac's machine also has `lid`, `closed` or `open`, when the Mac has a lid and said which (FR-673,
+2026-11-29), next to `screen`.
 
 Format 3 (2026-11-25, FR-1440 to FR-1451) adds, after `reporter`:
 
@@ -114,7 +116,8 @@ The `result` has one text content whose text is the part's JSON, at most `max_by
   "pages": [{
     "name": "p4k2", "where": "own" | "safari", "address": "…", "title": "…",
     "source": "<html>…</html>", "source_cut": false,
-    "cookies": ["name", …],
+    "cookies": [{"name": "…", "domain": "…"}, …],
+    "storage": {"local": [{"key": "…", "size": 0}, …], "session": […]},
     "drawing": {"visibility": "visible", "hidden": false, "focus": false, "frames_half_second": 30,
                 "window": "1280x800", "screen": "1512x982", "mac_locked": true, "display_asleep": false},
     "record": [{"time": "…", "kind": "load|response|request|error|blocked|visibility", "address": "…",
@@ -125,6 +128,12 @@ The `result` has one text content whose text is the part's JSON, at most `max_by
   "notes": ["page p9zz isn't open any more"]
 }
 ```
+
+A page's `cookies` are those of its registered site (its other hosts' too, such as a sign-in
+host), by name and domain, never a value. `storage` (Latchkey's own browser only) lists the
+page's local and session storage keys, at most 100 each and each cut to 100 characters, with
+each value's length in characters, never a value; a storage the page may not use is
+`"unreadable (SecurityError)"` (the error's name) instead of a list.
 
 A call's `steps` (spec 005 FR-492, Mac only, optional) are the steps it took, in start order:
 Latchkey's own fixed name, `at` (ms from the call's arrival), `ms` (absent while it still ran

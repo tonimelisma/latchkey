@@ -103,6 +103,93 @@ import WebKit
         #expect(page["cookies"] != nil)
     }
 
+    /// FR-1447 (a school site's problem report of 2026-11-29: a site that keeps its sign-in in its storage and in
+    /// a cookie of its sign-in host came back signed out, and the report showed neither): the
+    /// site's cookies, its other hosts' too, each with its domain, and the page's stored keys with
+    /// their sizes; never a value.
+    // Validates: FR-1447
+    @Test func thePagesStorageAndItsSitesCookiesAreNamedWithoutValues() async throws {
+        let data = WKWebsiteDataStore.nonPersistent()
+        let b = LockedBrowser(store: data)
+        defer { b.discard() }
+        _ = try await b.open(html: "<p>Dashboard</p>", base: URL(string: "https://app.shop.example/")!)
+        _ = try await b.run(
+            "localStorage.setItem('persist:app', 'stored-token-31' + 'x'.repeat(985)); sessionStorage.setItem('tab', 'tab-value-8'); 1"
+        )
+        let store = data.httpCookieStore
+        for (domain, name, value) in [
+            ("auth.shop.example", "session_security", "cookie-value-77"), (".shop.example", "seen", "cookie-value-78"),
+            ("other.example", "elsewhere", "cookie-value-79"),
+        ] {
+            let c = try #require(
+                HTTPCookie(properties: [.domain: domain, .path: "/", .name: name, .value: value, .secure: "TRUE"]))
+            await store.setCookie(c)
+        }
+        let described = await b.describe(name: "pk4m3", macLocked: false, displayAsleep: false, step: .seconds(30))
+        guard case .object(let page) = described else {
+            Issue.record("not an object")
+            return
+        }
+        let text = JSONValue.object(page).jsonText
+        for secret in ["stored-token-31", "tab-value-8", "cookie-value-77", "cookie-value-78", "cookie-value-79"] {
+            #expect(!text.contains(secret), "\(secret) is never in a report")
+        }
+        #expect(
+            page["cookies"]
+                == .array([
+                    .object(["name": .string("seen"), "domain": .string(".shop.example")]),
+                    .object(["name": .string("session_security"), "domain": .string("auth.shop.example")]),
+                ]), "\(page["cookies"].map { JSONValue.array([$0]).jsonText } ?? "none")")
+        #expect(
+            page["storage"]
+                == .object([
+                    "local": .array([.object(["key": .string("persist:app"), "size": .number(1000)])]),
+                    "session": .array([.object(["key": .string("tab"), "size": .number(11)])]),
+                ]), "\(page["storage"].map { JSONValue.array([$0]).jsonText } ?? "none")")
+    }
+
+    /// Security review 2026-11-29: storage a page may not use (an opaque origin throws on reading
+    /// it) and a key cut inside an emoji each lost the whole snapshot (source, drawing, title).
+    // Validates: FR-1447
+    @Test func unreadableStorageOrAnOddKeyKeepsTheRestOfThePage() async throws {
+        let sandboxed = LockedBrowser()
+        defer { sandboxed.discard() }
+        _ = try await sandboxed.open(html: "<p>Opaque page</p>", base: URL(string: "about:blank")!)
+        guard
+            case .object(let a) = await sandboxed.describe(
+                name: "pk4m4", macLocked: false, displayAsleep: false, step: .seconds(30))
+        else {
+            Issue.record("not an object")
+            return
+        }
+        #expect(a["source"] != nil, "\(JSONValue.object(a).jsonText.prefix(400))")
+        if case .object(let s)? = a["storage"] {
+            #expect(s["local"] == .string("unreadable (SecurityError)"), "\(JSONValue.object(s).jsonText)")
+        } else {
+            Issue.record("no storage: \(JSONValue.object(a).jsonText.prefix(400))")
+        }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        _ = try await b.open(html: "<p>Emoji keys</p>", base: URL(string: "https://emoji.example/")!)
+        _ = try await b.run("localStorage.setItem('k'.repeat(99) + '\\u{1F600}', 'v'); 1")
+        guard
+            case .object(let e) = await b.describe(
+                name: "pk4m5", macLocked: false, displayAsleep: false, step: .seconds(30))
+        else {
+            Issue.record("not an object")
+            return
+        }
+        #expect(e["source"] != nil, "\(JSONValue.object(e).jsonText.prefix(400))")
+        #expect(
+            e["storage"]
+                == .object([
+                    "local": .array([
+                        .object(["key": .string(String(repeating: "k", count: 99) + "\u{1F600}"), "size": .number(1)])
+                    ]),
+                    "session": .array([]),
+                ]), "\(e["storage"].map { JSONValue.array([$0]).jsonText } ?? "none")")
+    }
+
     /// Request addresses keep their query's names, never its values.
     // Validates: FR-1446
     @Test func addressesLoseTheirQueryValues() {

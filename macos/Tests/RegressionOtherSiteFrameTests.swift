@@ -12,7 +12,7 @@ import Testing
 /// it, so Claude had nothing to click. A real click of Latchkey's own mouse on the checkbox
 /// passed the challenge in under a second. Here the page is at 127.0.0.1 and its check in a frame
 /// of localhost (another site to the browser), drawn the same way, and only a trusted click counts.
-/// Spec 005 FR-493 to FR-495. Real WebKit views; no site on the network is reached.
+/// Spec 005 FR-496 to FR-498. Real WebKit views; no site on the network is reached.
 @MainActor @Suite struct RegressionOtherSiteFrameTests {
     /// The check, as Cloudflare's frame draws it: a checkbox in a closed shadow root; a click a
     /// script made doesn't count.
@@ -69,6 +69,7 @@ import Testing
             <body style="margin:0">
             <h1>Performing security verification</h1>
             <div id="host" style="width:600px;height:80px;margin-left:100px"></div>
+            <input id="q" aria-label="Search box">
             \(over)
             <script>
             var r = document.getElementById('host').attachShadow({ mode: 'closed' });
@@ -76,6 +77,11 @@ import Testing
             f.src = 'http://localhost:\(port)/challenge';
             f.style.cssText = 'border:0;\(size)';
             r.appendChild(f);
+            // The page's own script moves the focus into the frame: on the key x, or (once asked)
+            // as soon as its field gets the focus.
+            var q = document.getElementById('q');
+            q.addEventListener('keydown', function (ev) { if (ev.key === 'x') f.focus(); });
+            q.addEventListener('focus', function () { if (window.stealOnFocus) setTimeout(function () { f.focus(); }, 0); });
             window.reloadCheck = function () { f.src = 'http://localhost:\(port)/challenge?again'; return 'ok'; };
             addEventListener('message', function (ev) { document.title = ev.data === 'human' ? 'Passed' : 'Refused ' + ev.data; });
             \(trap)
@@ -103,7 +109,7 @@ import Testing
         return nil
     }
 
-    // Validates: FR-493, FR-494
+    // Validates: FR-496, FR-497
     @Test func theCheckInAnotherSitesFrameIsListedAndAClickOfTheMousePassesIt() async throws {
         let server = try await OneFileServer.start(type: "text/html", body: Data(Self.check.utf8))
         defer { server.stop() }
@@ -118,9 +124,9 @@ import Testing
         #expect(after.title == "Passed", "\(after.title)")
     }
 
-    /// FR-495: a reference in another site's frame takes a click and a hover; typing there says so
+    /// FR-498: a reference in another site's frame takes a click and a hover; typing there says so
     /// and types nothing.
-    // Validates: FR-495
+    // Validates: FR-498
     @Test func typingIntoAnotherSitesFrameIsRefusedAndSaysWhatWorks() async throws {
         let server = try await OneFileServer.start(type: "text/html", body: Data(Self.check.utf8))
         defer { server.stop() }
@@ -137,9 +143,9 @@ import Testing
         #expect(hovered.page.title == "Just a moment...")
     }
 
-    /// FR-494: something of the page drawn over the frame at the check takes no click meant for
+    /// FR-497: something of the page drawn over the frame at the check takes no click meant for
     /// the check: nothing is clicked, and the answer says what is there.
-    // Validates: FR-494
+    // Validates: FR-497
     @Test func aClickIsNotMadeWhenThePageDrawsOverTheFrame() async throws {
         let server = try await OneFileServer.start(type: "text/html", body: Data(Self.check.utf8))
         defer { server.stop() }
@@ -156,9 +162,9 @@ import Testing
         #expect(page.title == "Just a moment...", "\(page.title)")
     }
 
-    /// FR-493: a reference names the element it was given to: once the frame shows a new page,
+    /// FR-496: a reference names the element it was given to: once the frame shows a new page,
     /// the old reference reaches nothing in it.
-    // Validates: FR-493
+    // Validates: FR-496
     @Test func aReferenceFromTheFramesEarlierPageReachesNothing() async throws {
         let server = try await OneFileServer.start(type: "text/html", body: Data(Self.check.utf8))
         defer { server.stop() }
@@ -176,7 +182,7 @@ import Testing
     }
 
     /// A frame too small to show anything (an ad script's 1×1 frame) adds nothing to the list.
-    // Validates: FR-493
+    // Validates: FR-496
     @Test func aFrameThatShowsNothingAddsNothing() async throws {
         let server = try await OneFileServer.start(type: "text/html", body: Data(Self.check.utf8))
         defer { server.stop() }
@@ -189,8 +195,8 @@ import Testing
     }
 
     /// Security review 2026-11-29: after a click in another site's frame the focus is in it; keys
-    /// then aren't pressed there (FR-495).
-    // Validates: FR-495
+    /// then aren't pressed there (FR-498).
+    // Validates: FR-498
     @Test func keysAfterAClickInAnotherSitesFrameAreNotPressedThere() async throws {
         let server = try await OneFileServer.start(type: "text/html", body: Data(Self.check.utf8))
         defer { server.stop() }
@@ -207,8 +213,8 @@ import Testing
     }
 
     /// Security review 2026-11-29: a frame the page makes see-through isn't clicked, though it
-    /// is what the page has at that point (FR-494).
-    // Validates: FR-494
+    /// is what the page has at that point (FR-497).
+    // Validates: FR-497
     @Test func aFrameThePageMakesSeeThroughIsNotClicked() async throws {
         let server = try await OneFileServer.start(type: "text/html", body: Data(Self.check.utf8))
         defer { server.stop() }
@@ -228,7 +234,7 @@ import Testing
     /// page for the frame (it passes over the page first): the click meant for the frame isn't made, or, if the
     /// cover came only as the button went down, the answer says the press went elsewhere. The
     /// check is never passed by a press the page redirected, and nothing is taken for it.
-    // Validates: FR-494
+    // Validates: FR-497
     @Test func aCoverPutUpAsThePointerComesTakesNoClickMeantForTheFrame() async throws {
         let server = try await OneFileServer.start(type: "text/html", body: Data(Self.edgeCheck.utf8))
         defer { server.stop() }
@@ -240,5 +246,43 @@ import Testing
         let title = try await b.read(offset: 0).title
         #expect(title != "Passed", "\(title)")
         #expect(title != "Cover took it", "the press was made though the cover was found first: \(title)")
+    }
+
+    /// Commit review 2026-11-29: the page's own script moves the focus into another site's frame
+    /// on a key; the next key isn't pressed there (FR-498).
+    // Validates: FR-498
+    @Test func aKeyIsNotPressedOnceThePageMovesTheFocusIntoAnotherSitesFrame() async throws {
+        let server = try await OneFileServer.start(type: "text/html", body: Data(Self.check.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        let page = try await b.open(html: Self.challenge(port: server.port), base: served(server))
+        let field = try #require(page.elements.first { $0.label == "Search box" }, "\(page.elements)")
+        _ = try #require(await readUntilCheck(b))
+        await #expect {
+            _ = try await b.press([try PageScripts.Key("x"), try PageScripts.Key("y")], ref: field.ref)
+        } throws: { error in
+            Self.said(error).contains("the focus is in another site's frame")
+                && Self.said(error).contains("Pressed before: x")
+        }
+    }
+
+    /// Commit review 2026-11-29: the page moves the focus into another site's frame as its field
+    /// gets it; typing doesn't start (FR-498).
+    // Validates: FR-498
+    @Test func typingDoesntStartWhenThePageMovesTheFocusIntoAnotherSitesFrame() async throws {
+        let server = try await OneFileServer.start(type: "text/html", body: Data(Self.check.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        let page = try await b.open(html: Self.challenge(port: server.port), base: served(server))
+        let field = try #require(page.elements.first { $0.label == "Search box" }, "\(page.elements)")
+        _ = try #require(await readUntilCheck(b))
+        _ = try await b.run("window.stealOnFocus = true; 'ok'")
+        await #expect {
+            _ = try await b.type(field.ref, text: "hello", submit: false)
+        } throws: { error in
+            Self.said(error).contains("Nothing was typed")
+        }
     }
 }

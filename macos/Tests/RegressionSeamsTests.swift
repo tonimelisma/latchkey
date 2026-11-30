@@ -13,7 +13,7 @@ import Testing
     /// the owner's screen during use. Such a script is refused before osascript runs (FR-623).
     // Validates: FR-623
     @Test func aScriptForAnAppMacOSHasntAskedAboutIsNeverRun() async {
-        let runner = OSAScriptRunner(app: "com.apple.Notes", automation: { _ in .notAsked })
+        let runner = OSAScriptRunner(app: "com.apple.Notes", automation: { _ in .notAsked }, checks: AutomationChecks())
         await #expect(throws: ScriptError.notAllowed) {
             _ = try await runner.run("return \"ran\"", [])
         }

@@ -142,7 +142,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// The sites whose Safari cookies this page has taken (by host), so a page going back and forth
     /// doesn't take them again.
     private var taken: Set<String> = []
-    /// Other sites' frames (FR-493): each frame's number in this page's references, by WebKit's
+    /// Other sites' frames (FR-496): each frame's number in this page's references, by WebKit's
     /// lasting number for the frame, and the number its next new page's references start at,
     /// so a reference never names an element of a later page in the frame.
     private var frameNumbers: [UInt64: Int] = [:]
@@ -317,7 +317,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             InputSignal.Handler(signal), contentWorld: RealInput.world, name: RealInput.handlerName)
         // The Owner's clipboard stays out of the page's reach (`RealInput.noClipboard`).
         config.userContentController.addUserScript(RealInput.clipboardScript)
-        // FR-494: where WebKit's own pointer reached each frame, checked before a click there.
+        // FR-497: where WebKit's own pointer reached each frame, checked before a click there.
         config.userContentController.addUserScript(OtherFrames.moveScript)
         let w = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: config)
         w.navigationDelegate = self
@@ -609,6 +609,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                     o["source_cut"] = .bool(src.count > PageRecord.maxSource)
                 }
                 if let t = page["title"] { o["title"] = t }
+                if let s = page["storage"] { o["storage"] = s }
             } else {
                 notes.append("the page's source couldn't be read within \(step)")
             }
@@ -626,17 +627,25 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         d["display_asleep"] = .bool(displayAsleep)
         d["window_on_screen"] = .bool(false)  // Latchkey's own window never comes on screen (FR-467)
         o["drawing"] = .object(d)
+        // The site's cookies, also those of its other hosts (a sign-in host sets its own: the
+        // a school site's problem report of 2026-11-29), each with its domain; never a value.
         if let host = w.url?.host()?.lowercased() {
             let all = await Self.holding(w.configuration.websiteDataStore.httpCookieStore) ?? []
-            let names = Set(all.filter { Self.covers($0.domain, host) }.map(\.name)).sorted()
-            o["cookies"] = .array(names.map { .string($0) })
+            let site = PublicSuffix.registrable(host)
+            let named = Set(
+                all.compactMap { c -> [String]? in
+                    let bare = c.domain.hasPrefix(".") ? String(c.domain.dropFirst()) : c.domain
+                    return PublicSuffix.registrable(bare.lowercased()) == site ? [c.name, c.domain] : nil
+                }
+            ).sorted { ($0[0], $0[1]) < ($1[0], $1[1]) }
+            o["cookies"] = .array(named.map { .object(["name": .string($0[0]), "domain": .string($0[1])]) })
         }
         o["record"] = .array(
             record.events.map { e in
                 (try? JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(e))) ?? .null
             })
         o["record_dropped"] = .number(Double(record.dropped))
-        // FR-493: other sites' frames as the last reading found them (host, size, controls listed).
+        // FR-496: other sites' frames as the last reading found them (host, size, controls listed).
         o["other_frames"] = .array(framesSeen)
         o["closed_shadow_roots_seen"] = .bool(OtherFrames.seesClosedShadowRoots)
         if held == nil {
@@ -1170,7 +1179,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         return p
     }
 
-    /// FR-493: the controls of other sites' frames that show, after the page's own, each marked
+    /// FR-496: the controls of other sites' frames that show, after the page's own, each marked
     /// with the frame's site as WebKit names it (never as the page says), and at the start of the
     /// page their text. At most 10 frames, 40 controls each, 400 in all; 2 s per frame, 4 s in all:
     /// a frame that doesn't answer is left out (Constitution II).
@@ -1251,7 +1260,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         }
     }
 
-    /// FR-494: where a person would click `ref`, an element of another site's frame: its point in
+    /// FR-497: where a person would click `ref`, an element of another site's frame: its point in
     /// the frame (`RealInput.spot` there, with the same checks as on the page), then that point
     /// carried out frame by frame, each frame found in its parent and checked to be what the
     /// parent shows there (`OtherFrames.place`). Answers the point on the page, the frame, and
@@ -1331,7 +1340,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         return (x, y, frames[i].info, host, local)
     }
 
-    /// FR-494: the pointer moves to the element's point on the page, and only when WebKit itself
+    /// FR-497: the pointer moves to the element's point on the page, and only when WebKit itself
     /// delivered that move into the element's frame, at the element's point and onto the element
     /// (`OtherFrames.moveRecorder`, `reached`), is anything more done: else the frame isn't where
     /// it was found, and nothing is pressed. Answers the point and what to check the press by.
@@ -1356,7 +1365,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         return (p, target.frame, target.host, target.local)
     }
 
-    /// FR-494: the click on an element of another site's frame. With the pointer on it, the
+    /// FR-497: the click on an element of another site's frame. With the pointer on it, the
     /// frame's place is found again (the page may have drawn something over the frame as the
     /// pointer came: its own pointer events see it arrive) and must be where the pointer is; then
     /// the press; then the frame must have taken the press at the element. When it didn't, the
@@ -1383,7 +1392,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         }
     }
 
-    /// FR-495: an action other than a click or a hover on a reference in another site's frame.
+    /// FR-498: an action other than a click or a hover on a reference in another site's frame.
     private func pointerOnly(_ ref: String?) throws {
         if let ref, OtherFrames.frameNumber(ref) != nil {
             throw SafariBrowser.Failure.failed(OtherFrames.onlyPointer(ref))
@@ -1432,7 +1441,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
         let before = w.url?.absoluteString
         // FR-478: a real mouse's click; the browser itself follows a link or sends a form.
-        // FR-494: in another site's frame, pressed only where WebKit's pointer reached it.
+        // FR-497: in another site's frame, pressed only where WebKit's pointer reached it.
         if OtherFrames.frameNumber(ref) != nil {
             try await active { try await self.clickFrameElement(ref, w) }
         } else {
@@ -1481,6 +1490,16 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 if text.isEmpty, let back = RealInput.stroke(for: try PageScripts.Key("Backspace")) {
                     await RealInput.press(back, in: w)
                 }
+            }
+            // FR-498: typing doesn't start with the focus in another site's frame (the click
+            // reached the page's field, but the page's own script may have moved the focus). Not
+            // asked per character: keys go one after another without a wait, and a page that
+            // moves the focus while Claude types takes that text however it likes. A saved
+            // sign-in is logins_fill's, which checks every character's frame.
+            if await RealInput.evaluate(w, OtherFrames.focusInOtherFrame, in: OtherFrames.world) != "" {
+                throw SafariBrowser.Failure.failed(
+                    "Nothing was typed: the focus is in another site's frame, where Latchkey clicks and hovers but doesn't type. Read the page with browser_look."
+                )
             }
             let typed = await RealInput.type(text, in: w)
             // Never on out of order (a character after keys the page hadn't taken lands before
@@ -1614,12 +1633,11 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 let at = try await self.spot(ref)
                 try await self.focusField(ref, at, w)
             }
-            for (n, (k, s)) in strokes.enumerated() {
-                // FR-495: no key goes into another site's frame (a click there leaves the focus
-                // in it, and Tab can move it there); asked before the first key and after a Tab.
-                if n == 0 || strokes[n - 1].0.key == "Tab",
-                    await RealInput.evaluate(w, OtherFrames.focusInOtherFrame, in: OtherFrames.world) != ""
-                {
+            for (k, s) in strokes {
+                // FR-498: no key goes into another site's frame (a click there leaves the focus
+                // in it; Tab, or the page's own script on a key, can move it there): asked before
+                // every key. Keys come a few at a time, so this costs little.
+                if await RealInput.evaluate(w, OtherFrames.focusInOtherFrame, in: OtherFrames.world) != "" {
                     throw SafariBrowser.Failure.failed(
                         "\(Self.keyName(k)) isn't pressed: the focus is in another site's frame, where Latchkey clicks and hovers but doesn't press keys. Click a field of the page first."
                             + (did.isEmpty ? "" : " Pressed before: \(did.joined(separator: ", ")).")

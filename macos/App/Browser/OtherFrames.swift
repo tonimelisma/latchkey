@@ -1,6 +1,6 @@
 import WebKit
 
-/// Other sites' frames in a page of Latchkey's own browser (spec 005 FR-493 to FR-495; ADR 0210).
+/// Other sites' frames in a page of Latchkey's own browser (spec 005 FR-496 to FR-498; ADR 0211).
 /// A page's own scripts can't read a frame of another site, and a frame in a closed shadow root
 /// can't even be found from the page: Cloudflare's "Verify you are human" is both (problem
 /// reports 2026-11-29), so Latchkey listed nothing of it and Claude had nothing to click, though
@@ -40,7 +40,7 @@ enum OtherFrames {
     /// In every frame, in this world, before the page's own scripts: where the last pointer move
     /// that WebKit itself delivered (trusted) reached the frame, in its own coordinates. Read
     /// before a click, so the click is made only where WebKit's hit testing put the pointer into
-    /// that very frame at that very point (FR-494). The page can't stop it: it is the first
+    /// that very frame at that very point (FR-497). The page can't stop it: it is the first
     /// listener on the window while capturing, in a world the page can't reach.
     /// And where the last trusted press (mousedown) reached the frame, checked after a click
     /// (the page could put something over the frame between the check and the press). Globals
@@ -350,7 +350,7 @@ enum OtherFrames {
 
     /// Whether the focus is inside a frame the page's own scripts can't read (another site's,
     /// through closed shadow roots too): "frame", else "". Keys then would go into another site's
-    /// frame (FR-495).
+    /// frame (FR-498).
     static let focusInOtherFrame = """
         (function () {
           var a = document.activeElement;
@@ -369,7 +369,7 @@ enum OtherFrames {
         """
 
     /// The answer for an action other than a click or hover on a reference in another site's
-    /// frame (FR-495).
+    /// frame (FR-498).
     static func onlyPointer(_ ref: String) -> String {
         "\(ref) is in another site's frame: there Latchkey clicks and hovers (browser_act click or hover with \(ref)); it doesn't type, choose, scroll or run scripts in it. Nothing was done."
     }

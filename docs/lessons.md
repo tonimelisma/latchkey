@@ -32,9 +32,15 @@ deleted here. Path-specific rules learned on the Mac app and the relay live in `
   with `strings.Index` first, and run the pattern anchored there (`internal/mcpserver/blank.go`).
 - "Stuck on a bot check" can be a check Claude can't see: Cloudflare's "Verify you are human" is
   in another site's frame inside closed shadow roots, which a page's own scripts never reach, so
-  the list showed nothing to click (2026-11-29, ADR 0210). Before blaming a site, measure the
+  the list showed nothing to click (2026-11-29, ADR 0211). Before blaming a site, measure the
   view's signals against Safari's and list what a person would see; a `cf_clearance` that comes
   with the challenge's own reload (about 2 minutes) isn't a pass.
+
+- When another app stops answering Latchkey, read macOS's own log of that Mac first
+  (`/usr/bin/log show`; zsh's `log` is a builtin): an app's main thread that stopped shows as a
+  silence on its main thread while its other threads go on. Safari's "Automation check didn't
+  answer" of 2026-11-29 was the lid closing with no display on, which no Latchkey log said
+  (research 2026-11-29). Default-level lines are gone within hours, so read it the same day.
 
 ## Open problems
 

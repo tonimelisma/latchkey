@@ -135,6 +135,9 @@ paths:
   `Permissions.automation` (setup views in tests held all 8 threads that way, 2026-11-03).
   Behind a continuation it still has no limit: the check before each Safari script held a locked
   tab list past the relay's 30 s (2026-11-17). Bound such calls with `Deadline.first`.
+  `Deadline.first` stops the wait, not the call: an abandoned `AEDeterminePermissionToAutomateTarget`
+  keeps its thread until the app answers (minutes, with Safari's main thread stopped by a closed
+  lid, 2026-11-29). Ask it only through `AutomationChecks`, which keeps one per app in flight.
 - Tests run side by side (`parallelizable` in project.yml, 2026-10-29): a test needs its own
   folders and stand-ins (no shared static state), and a wait for something the system does
   (a process gone, a file event, output arriving) looks repeatedly up to a few seconds instead

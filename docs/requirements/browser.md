@@ -509,6 +509,22 @@ the sign-in came back unchanged without a word.
   text or an address): in the call's activity entry, sent with the call in a problem report's
   machine part; and for a browser call that took over 5 seconds, reached its limit, or ended after
   it, as one line of Latchkey's log (category browser), which latchkey_log shows. [verified]
+- **FR-493** Latchkey shall ask macOS's Automation check for an app once at a time: a call while
+  a check is in flight shall share it and its answer, and a call after that check has gone
+  unanswered past the script's limit shall be answered at once, saying how long the check has
+  gone unanswered and that nothing was done. When the check answers at last, Latchkey's log shall
+  say after how long (problem reports 2026-11-29, 0.8.266: with Safari's main thread stopped,
+  three calls in a row each waited the check's whole 25 s, and each left a thread blocked in
+  it). [verified]
+- **FR-494** When macOS's Automation check or a script for Safari doesn't answer in time,
+  Latchkey's log line shall also give the Mac's state: the lid, how many displays are on, locked
+  or not, memory pressure, and Safari's process and how long it has run; and the answer to Claude
+  shall say when the lid is closed (2026-11-29: macOS's own log showed the lid had just closed,
+  no display on, the Mac unlocked; Latchkey's said none of it). [verified]
+- **FR-495** `browser_look tabs` shall answer with Safari's tabs even when the tab Claude works
+  in doesn't answer: finding that tab again shall wait at most 5 seconds, and when it doesn't
+  answer in that time, no tab is marked as Claude's (problem reports 2026-11-29: "listing tabs
+  shouldn't need every tab to answer"; the list itself runs no script in any page). [verified]
 
 ### Other sites' frames in Latchkey's own browser (2026-11-29)
 
@@ -519,7 +535,7 @@ of challenges.cloudflare.com that the page keeps in a closed shadow root; Latchk
 the frame nor its checkbox, so Claude had nothing to click. Latchkey's real click passes it
 ([research](../research/2026-11-29-cloudflare-challenge.md)).
 
-- **FR-493** The list of what is on a page of Latchkey's own browser shall also list the controls
+- **FR-496** The list of what is on a page of Latchkey's own browser shall also list the controls
   that show in frames of other sites, and in frames inside those (a page's own reading reaches
   only frames of its own site), and their text at the start of the page, each control marked "(in
   a frame of <site>)" with the frame's site as WebKit names it, and with a reference of its own
@@ -528,7 +544,7 @@ the frame nor its checkbox, so Claude had nothing to click. Latchkey's real clic
   frames, 40 controls each and 400 controls in all are listed, and a frame that doesn't answer
   within 2 seconds (4 for all) is left out (Constitution II). Nothing is written into such a
   frame's page to do so (no attribute, no global the page can see). [verified]
-- **FR-494** A click or hover on such a control shall be a real mouse's (FR-478, FR-482) at its
+- **FR-497** A click or hover on such a control shall be a real mouse's (FR-478, FR-482) at its
   middle, carried out to the page through each frame's place in its parent, and made only when
   the frame is what the parent shows at that point (and isn't hidden or see-through there), and
   WebKit itself delivered the pointer's move into that frame at that point onto that element;
@@ -537,10 +553,13 @@ the frame nor its checkbox, so Claude had nothing to click. Latchkey's real clic
   at the element. Otherwise nothing is clicked, or the answer says the press went elsewhere, and
   says why (something drawn over the frame, a frame hidden, several frames alike, the frame gone,
   the pointer reaching elsewhere; security review 2026-11-29). [verified]
-- **FR-495** Any other action on a control in another site's frame (typing, keys, choosing,
+- **FR-498** Any other action on a control in another site's frame (typing, keys, choosing,
   scrolling, files, a save, logins_fill) shall do nothing and say that Latchkey clicks and hovers
-  there; and keys shall not be pressed while the focus is in another site's frame (after a click
-  there, or a Tab that moved it there). [verified]
+  there; and no key shall be pressed, and no typing start, while the focus is in another site's
+  frame (after a click there, or a Tab or the page's own script that moved it there). Typing isn't
+  checked again per character: a page that moves the focus while Claude types takes that text
+  however it likes, and a saved sign-in goes through logins_fill, which checks every character's
+  frame (spec 013 FR-1377). [verified]
 
 Amends FR-402, FR-433, FR-434 and FR-440 for Latchkey's own browser, and the edge case of sites
 that ignore script-driven clicks; and FR-464 there: an element in a closed menu stays listed and

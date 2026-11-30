@@ -1,4 +1,4 @@
-# 0210. Other sites' frames in Latchkey's own browser
+# 0211. Other sites' frames in Latchkey's own browser
 
 - Status: accepted
 - Date: 2026-11-29
@@ -17,7 +17,7 @@ only frames of the page's own site, through open shadow roots, so neither the fr
 checkbox was listed, and Claude had nothing to click. Unclicked, the challenge reloads itself after
 about two minutes; the `cf_clearance` the report saw near the close came with that reload.
 
-Requirements: FR-493, FR-494, FR-495 ([requirements/browser.md](../requirements/browser.md)); FR-478
+Requirements: FR-496, FR-497, FR-498 ([requirements/browser.md](../requirements/browser.md)); FR-478
 and FR-482 (real mouse); Constitution IV and X.
 
 ## Decision drivers
@@ -69,7 +69,7 @@ and FR-482 (real mouse); Constitution IV and X.
   element is kept in the world's own map (never an attribute), and a new page in the frame
   numbers on from where the last one stopped, so an old reference names nothing. Each control's
   label ends "(in a frame of <site>)" with the site from WebKit's `WKSecurityOrigin`. A frame
-  smaller than 2 × 2 adds nothing (FR-493).
+  smaller than 2 × 2 adds nothing (FR-496).
 - A click or hover on such a reference (`LockedBrowser.frameSpot`, `pointAtFrameElement`):
   `RealInput.spot` runs in the frame (same refusals and "drawn over" note as on the page, in the
   frame's own coordinates); then, frame by frame up to the page, `OtherFrames.place` finds the
@@ -82,13 +82,15 @@ and FR-482 (real mouse); Constitution IV and X.
   (`OtherFrames.reached`). With the pointer there the frame's place is found again (the page sees
   the pointer pass over it and could draw over the frame as it leaves), then the press; after it,
   the frame must have taken the trusted mousedown at the element, or the answer says the press
-  went to something else of the page. Each refusal goes to the browser log (FR-494; security
+  went to something else of the page. Each refusal goes to the browser log (FR-497; security
   review 2026-11-29). The world's globals are read only as the window's own properties, so an
   element named like one (DOM clobbering) reads as nothing.
 - Every other action on such a reference (typing, keys, select, scroll, attach, a save,
-  logins_fill) is refused with what does work (`OtherFrames.onlyPointer`, FR-495); keys aren't
+  logins_fill) is refused with what does work (`OtherFrames.onlyPointer`, FR-498); no key is
   pressed while the focus is in another site's frame (`OtherFrames.focusInOtherFrame`, asked in
-  the world before the first key and after each Tab).
+  the world before every key), and typing doesn't start there. Typing isn't asked again per
+  character (keys go without a wait between them): a page that moves the focus while Claude types
+  takes the text anyway, and secrets go through logins_fill's per-character check.
 - A problem report's page part says what the last reading found in other sites' frames
   (`other_frames`: site, size, controls listed, or why not) and whether the world sees closed
   shadow roots.
@@ -108,8 +110,8 @@ and FR-482 (real mouse); Constitution IV and X.
 
 `macos/Tests/RegressionOtherSiteFrameTests.swift`: a page at 127.0.0.1 with its check in a frame
 of localhost in a closed shadow root, the checkbox in a closed root of its own, passing only a
-trusted click (FR-493, FR-494); a page drawn over the frame gets no click (FR-494); typing there is
-refused (FR-495); an old reference reaches nothing; a 1 × 1 frame adds nothing.
+trusted click (FR-496, FR-497); a page drawn over the frame gets no click (FR-497); typing there is
+refused (FR-498); an old reference reaches nothing; a 1 × 1 frame adds nothing.
 
 ## Retirement proof
 

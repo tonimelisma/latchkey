@@ -278,6 +278,9 @@ func machineFacts(m machine, named bool) reports.Machine {
 	if m.State != nil && m.State.ScreenLocked != nil {
 		f.Screen = map[bool]string{true: "locked", false: "unlocked"}[*m.State.ScreenLocked]
 	}
+	if m.State != nil && m.State.LidClosed != nil { // FR-673
+		f.Lid = map[bool]string{true: "closed", false: "open"}[*m.State.LidClosed]
+	}
 	return f
 }
 

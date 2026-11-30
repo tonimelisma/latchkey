@@ -83,7 +83,30 @@ and the page's saves. A wait that polls (a load, a script's result, a download, 
 work) is one folded step. `ScriptError.timedOut(Unanswered)` says which step of a script didn't
 answer and after how long. Decision record: [ADR 0209](../adr/0209-browser-calls-answer-by-their-own-limit-and-keep-their-steps.md).
 
-## D17. Other sites' frames in Latchkey's own browser (FR-493 to FR-495, 2026-11-29)
+## D17. One Automation check at a time, and the Mac's state (FR-493 to FR-495, 2026-11-29)
+
+With the lid closed and no display on, Safari's main thread stopped for minutes, and
+`AEDeterminePermissionToAutomateTarget` waited on it ([research](../research/2026-11-29-safari-apple-event-wedge.md)).
+
+- **One check at a time.** `OSAScriptRunner` asks `AutomationChecks` (`App/AutomationChecks.swift`)
+  instead of asking macOS itself. It holds one check in flight per app.
+  - A call shares that check until the check is the script's limit old.
+  - A call after that is answered at once (`Unanswered.earlier`, with the check's age as
+    `after`).
+  - The blocked check clears itself when it finally returns, and logs its time when it took over
+    3 s.
+- **The Mac's state.** A hung check, or a script past its limit, logs the Mac's state with it
+  (`MacConditions.now`: lid, displays on, locked, memory pressure, the app's process and how long
+  it has run). `Unanswered.lidClosed` lets the answer say "The Mac's lid is closed".
+- **The tab list.** `SafariBrowser.listTabs` finds Claude's tab again through `Deadline.first`
+  with `relocateLimit` (5 s). When that runs out, the list comes back with no tab marked.
+  - A finding that answers after it was abandoned, or after another pick, changes nothing
+    (`locate` checks cancellation and the pick's token after its survey).
+  - The mark goes on only when the list's window has as many tabs as the finding saw.
+
+Decision record: [ADR 0210](../adr/0210-one-automation-check-at-a-time-and-the-macs-state-when-safari-hangs.md).
+
+## D18. Other sites' frames in Latchkey's own browser (FR-496 to FR-498, 2026-11-29)
 
 `OtherFrames` (`Browser/OtherFrames.swift`) reads the frames the page's own reading can't reach
 (another origin, or inside one) through WebKit's frame tree (`_frames:`), in a world of
@@ -96,7 +119,7 @@ then the pointer moves there and the press is made only when WebKit's own move r
 at the element's point (`OtherFrames.moveRecorder`). Other actions on such a reference are
 refused. Why: Cloudflare's "Verify you are human" is in such a frame, in closed shadow roots
 ([research](../research/2026-11-29-cloudflare-challenge.md)). Decision record:
-[ADR 0210](../adr/0210-other-sites-frames-in-latchkeys-own-browser.md).
+[ADR 0211](../adr/0211-other-sites-frames-in-latchkeys-own-browser.md).
 
 ## Testing
 

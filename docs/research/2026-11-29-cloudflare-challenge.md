@@ -8,8 +8,8 @@ report added that Latchkey's log showed the site set `cf_clearance` in Claude's 
 the moment the page was closed, and asked whether the check clears by itself. Rule (CLAUDE.md):
 what works in Safari and not here is Latchkey's bug; find what the view does differently.
 
-The decision is [ADR 0210](../adr/0210-other-sites-frames-in-latchkeys-own-browser.md);
-requirements FR-493 to FR-495.
+The decision is [ADR 0211](../adr/0211-other-sites-frames-in-latchkeys-own-browser.md);
+requirements FR-496 to FR-498.
 
 ## Method
 

@@ -157,7 +157,7 @@ enum NotesCapability {
         case .notAllowed:
             "Latchkey isn't allowed to control Notes. The Mac's owner can allow it in Latchkey's Settings → Permissions."
         case .timedOut(let u) where !u.scriptRan:
-            "macOS's Automation check for Notes didn't answer within \(u.waited), so nothing was changed."
+            "macOS's Automation check for Notes \(u.checkWords), so nothing was changed."
         case .timedOut(let u):
             "Notes didn't answer within \(u.waited). The change may or may not have happened; check with notes_read."
         case .failed(let message): "Notes reported an error: \(message)"

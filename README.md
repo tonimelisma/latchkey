@@ -164,7 +164,9 @@ apps. It works in the background instead.
   stays signed in): Claude signs in there with a password Latchkey has saved, or moves the page
   into a Safari tab of its own when the site needs your Safari sign-in; your own Safari tabs (Claude reads
   and acts in them in the background when you ask; Safari mostly stops answering while the Mac
-  is locked); looking at the screen; computer control; handing your sign-ins over from
+  is locked, and was seen to stop with the lid closed and no display on even before the Mac
+  locked itself; once it hasn't answered, Claude hears so at once, and every answer from the Mac
+  says when the lid is closed); looking at the screen; computer control; handing your sign-ins over from
   Passwords (you click Export, and approve with Touch ID).
 - **Computer control is the one exception to "never in your way":** it uses the real mouse and
   keyboard, so you'll see it. It's there for when you ask Claude to use the computer. Exporting
