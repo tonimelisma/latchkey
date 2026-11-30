@@ -57,6 +57,9 @@ users: [README](../README.md).
 - [Decisions](adr/README.md): one ADR per decision; ADR 0001 is the constitution. The rows of the
   retired dated decision log are ADRs 0182 to 0200, one per area, each row with its alias `DL-NNN`.
 - [Lessons](lessons.md): rules learned the hard way, and problems still open.
+- Legal drafts for the hosted relay, not in effect until the owner approves them
+  ([ADR 0230](adr/0230-the-hosted-relays-legal-texts-are-drafts-in-the-repository.md)):
+  [terms](legal/terms.md), [privacy policy](legal/privacy.md), [abuse policy](legal/abuse.md).
 
 ## Research
 
