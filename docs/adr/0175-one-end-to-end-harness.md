@@ -37,7 +37,8 @@ The design it belongs to: [design/test-strategy.md](../design/test-strategy.md).
   pins a tool's description.)
 - On main, `ci.yml`'s Mac jobs skips the tests when the merged tree is the one a pull request's
   `mac` job passed (an artifact `mac-tested-<tree>`, 7 days); it still builds in job 0 to save
-  the compilation cache (decided 2026-11-26: "Skip if identical").
+  the compilation cache (decided 2026-11-26: "Skip if identical"). Replaced by
+  [ADR 0224](0224-ci-tests-a-tree-once.md): every slow job skips a tree that passed `CI gate`.
 
 ## Confirmation
 

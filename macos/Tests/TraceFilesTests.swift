@@ -38,10 +38,25 @@ enum LogBeforeFiles {
     }
 
     /// Writes `entries` as those versions did, chained, and returns the newest entry's record.
+    /// `dir` gets the database as a version that has quit leaves it: closed, one file. SwiftData
+    /// closes its connection when it gets to it, and that close moves what its write-ahead log
+    /// holds into the database (issue #45: the files changed under a test that checks nothing
+    /// touches them), so the entries are written in a folder of their own and copied out whole.
     @MainActor static func write(_ entries: [Activity], key: SymmetricKey, to dir: URL) throws -> Data {
-        let reader = ActivityReader(files: TraceFiles(folder: dir.appending(path: "unused")), key: key)
-        let container = try ModelContainer(
-            for: SealedActivity.self, configurations: ModelConfiguration(url: dir.appending(path: TraceStore.fileName)))
+        let writing = try TraceTests.scratch()
+        defer { try? FileManager.default.removeItem(at: writing) }
+        let record = try write(entries, key: key, open: writing.appending(path: TraceStore.fileName))
+        let db = try SQLite.openReadOnly(writing.appending(path: TraceStore.fileName))
+        defer { SQLite.close(db) }
+        _ = try SQLite.rows(db, "VACUUM INTO ?", bind: [.text(dir.appending(path: TraceStore.fileName).path)])
+        return record
+    }
+
+    /// Writes `entries` into a SwiftData database at `url`, left open.
+    @MainActor private static func write(_ entries: [Activity], key: SymmetricKey, open url: URL) throws -> Data {
+        let reader = ActivityReader(
+            files: TraceFiles(folder: url.deletingLastPathComponent().appending(path: "unused")), key: key)
+        let container = try ModelContainer(for: SealedActivity.self, configurations: ModelConfiguration(url: url))
         var previous = ActivityReader.chainStart
         for (i, a) in entries.enumerated() {
             let seq = i + 1
@@ -206,7 +221,7 @@ enum LogBeforeFiles {
         let record = try LogBeforeFiles.write(old, key: try keys.loadOrCreate(), to: dir)
         let latest = MemoryLatestEntry(.found(record))
         let database = try Self.bytes(dir)
-        #expect(database.keys.contains(TraceStore.fileName))
+        #expect(database.keys.sorted() == [TraceStore.fileName], "closed, as a version that quit left it")
 
         do {
             let trace = try TraceStore(directory: dir, keys: keys, latest: latest)
