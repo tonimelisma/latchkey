@@ -38,4 +38,4 @@ release:
 ## check: the end-to-end check: a private relay, a pretend Mac, and this program in a Debian
 ## container installed with install.sh, driven by a real MCP client
 check:
-	cd ../relay && go run ./cmd/linuxcheck -docker
+	cd ../relay && go run ./cmd/e2e linux
