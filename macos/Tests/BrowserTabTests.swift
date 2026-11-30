@@ -261,6 +261,8 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
                     answer = "started"  // Claude's script, started as an async function (FR-470)
                 } else if js.contains("if (r.state === 'running')") {
                     answer = #"{"state":"done","value":"ok"}"#  // and what it gave
+                } else if js.contains("JSON.stringify({ sends:") {
+                    answer = #"ok\#t{"sends":""}"#  // logins_fill's look at where the button sends (no form)
                 } else {
                     answer = "ok"
                 }
