@@ -27,12 +27,20 @@ struct Unanswered: Equatable, Sendable {
 
     var step: Step
     var after: Duration
+    /// The Automation check was asked for an earlier call and still hadn't answered (FR-493).
+    var earlier = false
+    /// The Mac's lid was closed when the step didn't answer (FR-494).
+    var lidClosed = false
 
     /// Whether any of the script reached the app.
     var scriptRan: Bool { step != .automationCheck }
 
     /// "25.0 seconds".
     var waited: String { CallSteps.secondsWords(after) }
+
+    /// What macOS's Automation check did: "didn't answer within 25.0 seconds", or, for a check an
+    /// earlier call asked (FR-493), "hasn't answered for 62.0 seconds".
+    var checkWords: String { earlier ? "hasn't answered for \(waited)" : "didn't answer within \(waited)" }
 }
 
 /// Runs scripts in `osascript`, so a stuck app can be abandoned at the deadline (an in-process
@@ -46,38 +54,44 @@ struct OSAScriptRunner: ScriptRunner {
     var timeout: Duration = .seconds(25)
     /// macOS's Automation answer for `app` (a stand-in in tests).
     var automation: @Sendable (String) async -> Permissions.Automation? = { await Permissions.automationOpening($0) }
+    /// One Automation check at a time per app (FR-493); tests pass their own.
+    var checks: AutomationChecks = .shared
+    /// The Mac's state, said when the app doesn't answer (FR-494).
+    var conditions: @Sendable (String) -> MacConditions = { MacConditions.now(app: $0) }
 
     func run(_ script: String, _ args: [String]) async throws -> String {
         let clock = ContinuousClock()
         let start = clock.now
         var left = timeout
         if let app {
-            // The permission check asks macOS, which may wait on the app itself: while the Mac is
-            // locked a napping Safari held it past the relay's 30 s before the script's own limit
-            // began (2026-11-17). So it shares the script's limit.
-            // An unknown answer (nil) still runs the script, as before; only no answer stops it.
+            // The permission check asks macOS, which waits on the app itself: while the Mac is
+            // locked a napping Safari held it past the relay's 30 s (2026-11-17), and with the lid
+            // closed and no display on, a Safari whose main thread had stopped held it for minutes
+            // (2026-11-29). So it shares the script's limit, and one check per app is in flight
+            // (FR-493). An unknown answer (nil) still runs the script, as before; only no answer
+            // stops it.
             let answer = try await CallSteps.step("Automation check") {
-                let answer = await Deadline.first(
-                    within: timeout,
-                    { [automation] () async -> Permissions.Automation?? in .some(await automation(app)) })
+                let answer = await checks.check(app, within: timeout, automation)
                 // Cancelled (the call's own limit, the relay): Latchkey stopped waiting, not macOS.
                 if Task.isCancelled { throw CancellationError() }
                 return answer
             }
-            guard let answer else {
-                let spent = clock.now - start
-                EventLog.shared.record(
-                    .permissions,
-                    "The Automation check for \(app) didn't answer within \(CallSteps.seconds(spent)); the script didn't run",
-                    error: true)
-                throw ScriptError.timedOut(Unanswered(step: .automationCheck, after: spent))
+            switch answer {
+            case .unanswered(let after, let earlier):
+                let state = conditions(app)
+                let what =
+                    earlier
+                    ? "The Automation check for \(app), asked \(CallSteps.seconds(after)) ago for an earlier call, still hasn't answered"
+                    : "The Automation check for \(app) didn't answer within \(CallSteps.seconds(after))"
+                // FR-494: the Mac's state with it, as macOS's log showed it and Latchkey's didn't.
+                EventLog.shared.record(.permissions, "\(what); the script didn't run (\(state.line))", error: true)
+                throw ScriptError.timedOut(
+                    Unanswered(
+                        step: .automationCheck, after: after, earlier: earlier, lidClosed: state.lidClosed == true))
+            case .answered(let a):
+                if a == .notAsked { throw ScriptError.notAllowed }
             }
-            if answer == .notAsked { throw ScriptError.notAllowed }
-            let spent = clock.now - start
-            if spent > .seconds(3) {
-                EventLog.shared.record(.permissions, "The Automation check for \(app) took \(CallSteps.seconds(spent))")
-            }
-            left = max(timeout - spent, .seconds(2))
+            left = max(timeout - (clock.now - start), .seconds(2))
         }
         let lines = script.split(separator: "\n", omittingEmptySubsequences: false).flatMap { ["-e", String($0)] }
         let r: ProcessResult
@@ -92,16 +106,28 @@ struct OSAScriptRunner: ScriptRunner {
         // click cut off by the relay was kept as "Safari reported a problem: …CancellationError",
         // 2026-11-28).
         if Task.isCancelled { throw CancellationError() }
-        if r.timedOut { throw ScriptError.timedOut(Unanswered(step: .script, after: clock.now - start)) }
+        if r.timedOut { throw unanswered(.script, after: clock.now - start) }
         guard r.status == 0 else {
             let message = r.errorText
             if message.contains("-1743") { throw ScriptError.notAllowed }
-            if message.contains("-1712") {
-                throw ScriptError.timedOut(Unanswered(step: .appleEvent, after: clock.now - start))
-            }
+            if message.contains("-1712") { throw unanswered(.appleEvent, after: clock.now - start) }
             throw ScriptError.failed(message)
         }
         return r.outputText
+    }
+
+    /// A script that ran out of time, logged with the Mac's state (FR-494).
+    private func unanswered(_ step: Unanswered.Step, after: Duration) -> ScriptError {
+        var u = Unanswered(step: step, after: after)
+        if let app {
+            let state = conditions(app)
+            u.lidClosed = state.lidClosed == true
+            let what =
+                step == .script ? "didn't finish Latchkey's script" : "didn't answer one of the script's Apple Events"
+            EventLog.shared.record(
+                .app, "\(app) \(what) within \(CallSteps.seconds(after)) (\(state.line))", error: true)
+        }
+        return ScriptError.timedOut(u)
     }
 }
 

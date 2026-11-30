@@ -117,6 +117,7 @@ type Machine struct {
 	Version string `json:"version,omitempty"`
 	System  string `json:"system,omitempty"`
 	Screen  string `json:"screen,omitempty"` // "locked" or "unlocked"; Macs only
+	Lid     string `json:"lid,omitempty"`    // "closed" or "open"; Macs with a lid only (FR-673)
 }
 
 // PublicKey reads a developer public key written as base64 (as GenerateKey gives it).

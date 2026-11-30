@@ -223,15 +223,20 @@ actor SafariBrowser {
     /// the Mac didn't answer).
     private let lockedScripts: (any ScriptRunner)?
     private let isLocked: @Sendable () -> Bool
+    /// How long the tab list waits to find Claude's tab again before it answers without marking it
+    /// (FR-495).
+    private let relocateLimit: Duration
 
     init(
         scripts: any ScriptRunner, settleLimit: Duration = .seconds(15), lockedScripts: (any ScriptRunner)? = nil,
-        isLocked: @escaping @Sendable () -> Bool = { SystemScreen().isLocked() }
+        isLocked: @escaping @Sendable () -> Bool = { SystemScreen().isLocked() },
+        relocateLimit: Duration = .seconds(5)
     ) {
         self.scripts = scripts
         self.settleLimit = settleLimit
         self.lockedScripts = lockedScripts
         self.isLocked = isLocked
+        self.relocateLimit = relocateLimit
     }
 
     /// For tests: as if Claude last used the tab, and last navigated it, `seconds` earlier.
@@ -626,8 +631,21 @@ actor SafariBrowser {
         var list = SafariTabList(try await call(Script.allTabs, []))
         // While locked each script may wait 12 s: finding the tab again would put the list past the
         // relay's 30 s (feedback report 2026-11-17); the tab it was at is marked then.
-        if picked != nil, !isLocked() { _ = try? await locate() }
-        let working = picked.map { ($0.window, $0.tab.index) }
+        var working = picked.map { ($0.window, $0.tab.index) }
+        if picked != nil, !isLocked() {
+            // FR-495: finding the tab again runs a script in its page, so a page that doesn't
+            // answer waits only `relocateLimit`, and the list comes back without the mark
+            // (problem reports 2026-11-29).
+            let found = await Deadline.first(within: relocateLimit) { () async -> Bool? in await self.relocated() }
+            // Marked only when the list's window has as many tabs as the finding saw: a tab opened
+            // in between moved Claude's, and the older list has another tab at its new place
+            // (security review 2026-11-29).
+            working =
+                found == true
+                ? picked.flatMap { p in
+                    list.windows.first { $0.id == p.window }?.tabs.count == p.tab.count ? (p.window, p.tab.index) : nil
+                } : nil
+        }
         for w in list.windows.indices {
             for t in list.windows[w].tabs.indices {
                 let here = (list.windows[w].id, list.windows[w].tabs[t].index)
@@ -636,6 +654,9 @@ actor SafariBrowser {
         }
         return list
     }
+
+    /// Whether the picked tab was found again (for the tab list, FR-495).
+    private func relocated() async -> Bool { (try? await locate()) != nil }
 
     /// The tab Claude works in, as the list names it ("4213.2"), or nil.
     func working() -> String? { picked.map { "\($0.window).\($0.tab.index)" } }
@@ -779,7 +800,9 @@ actor SafariBrowser {
     /// A driver of its own for a Safari tab of Claude's (FR-455): the same scripts and limits, its
     /// own tab, so pages of different chats never share one.
     nonisolated func sibling() -> SafariBrowser {
-        SafariBrowser(scripts: scripts, settleLimit: settleLimit, lockedScripts: lockedScripts, isLocked: isLocked)
+        SafariBrowser(
+            scripts: scripts, settleLimit: settleLimit, lockedScripts: lockedScripts, isLocked: isLocked,
+            relocateLimit: relocateLimit)
     }
 
     /// The address of the page Claude works in, as last seen.
@@ -955,6 +978,11 @@ actor SafariBrowser {
             try await call(
                 Script.tabSurvey,
                 [window, String(t.index), t.address, PageScripts.tabCheck(t.token), loading.joined(separator: "\n")]))
+        // An abandoned finding (the tab list's limit, a cancelled call), or a pick made while it
+        // ran: the answer is about a pick that is no longer Claude's, so it changes nothing
+        // (security review 2026-11-29).
+        if Task.isCancelled { throw CancellationError() }
+        guard picked?.window == window, picked?.tab.token == t.token else { throw Failure.moved }
         guard
             let index = TabSurvey.pick(
                 survey, remembered: t, navigating: !loading.isEmpty, claudes: claudesTab, closing: !navigating)

@@ -57,6 +57,8 @@ list name the same report; the intake's own id (`rep_…`) only addresses the st
 at the time, without `named`. Never a machine's name. Format 1 reports (before 2026-11-24) had
 one machine's `machine_version`, `system` and `screen` at the top level instead, filled only
 when Claude named it or it was the only machine; the developer's command reads both.
+A Mac's machine also has `lid`, `closed` or `open`, when the Mac has a lid and said which (FR-673,
+2026-11-29), next to `screen`.
 
 Format 3 (2026-11-25, FR-1440 to FR-1451) adds, after `reporter`:
 

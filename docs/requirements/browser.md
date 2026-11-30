@@ -509,6 +509,22 @@ the sign-in came back unchanged without a word.
   text or an address): in the call's activity entry, sent with the call in a problem report's
   machine part; and for a browser call that took over 5 seconds, reached its limit, or ended after
   it, as one line of Latchkey's log (category browser), which latchkey_log shows. [verified]
+- **FR-493** Latchkey shall ask macOS's Automation check for an app once at a time: a call while
+  a check is in flight shall share it and its answer, and a call after that check has gone
+  unanswered past the script's limit shall be answered at once, saying how long the check has
+  gone unanswered and that nothing was done. When the check answers at last, Latchkey's log shall
+  say after how long (problem reports 2026-11-29, 0.8.266: with Safari's main thread stopped,
+  three calls in a row each waited the check's whole 25 s, and each left a thread blocked in
+  it). [verified]
+- **FR-494** When macOS's Automation check or a script for Safari doesn't answer in time,
+  Latchkey's log line shall also give the Mac's state: the lid, how many displays are on, locked
+  or not, memory pressure, and Safari's process and how long it has run; and the answer to Claude
+  shall say when the lid is closed (2026-11-29: macOS's own log showed the lid had just closed,
+  no display on, the Mac unlocked; Latchkey's said none of it). [verified]
+- **FR-495** `browser_look tabs` shall answer with Safari's tabs even when the tab Claude works
+  in doesn't answer: finding that tab again shall wait at most 5 seconds, and when it doesn't
+  answer in that time, no tab is marked as Claude's (problem reports 2026-11-29: "listing tabs
+  shouldn't need every tab to answer"; the list itself runs no script in any page). [verified]
 
 Amends FR-402, FR-433, FR-434 and FR-440 for Latchkey's own browser, and the edge case of sites
 that ignore script-driven clicks; and FR-464 there: an element in a closed menu stays listed and

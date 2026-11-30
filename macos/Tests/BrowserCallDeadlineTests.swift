@@ -25,7 +25,7 @@ import Testing
             automation: { _ in
                 try? await Task.sleep(for: .seconds(3600))
                 return nil
-            })
+            }, checks: AutomationChecks())
         let own = OwnPages(cookies: { [] })
         defer { own.closeAll() }
         let r = await tools(runner, own: own)["browser_look"]!.handler(.object(["tab": .string("10.2")]))

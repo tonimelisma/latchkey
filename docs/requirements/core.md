@@ -664,6 +664,11 @@ So that a stolen account or a rogue connector shows up in the Owner's inbox at o
   signed out). [verified]
 - **FR-672** The Mac's activity log shall hold an event each time the Mac is locked or unlocked
   (FR-633), so Claude can read from Latchkey's log when it happened (decided 2026-11-15). [verified]
+- **FR-673** The Mac shall read its lid with every state it sends the relay and keep an event in
+  its activity log each time the lid closes or opens; the line of the Mac's state (FR-065) shall
+  say "lid closed" while it is, and a problem report's machine shall say "closed" or "open"
+  (2026-11-29: Safari stopped answering with the lid closed while the Mac was kept awake and
+  unlocked, and the line said only "unlocked"). [verified]
 - **FR-074** A development or test build of the app shall be a different app from the installed
   one in macOS's eyes: it shall not share the installed app's settings, stored pairing and keys,
   privacy permissions, or keep-awake helper, and shall not receive the installed app's links

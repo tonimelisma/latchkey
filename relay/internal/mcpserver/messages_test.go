@@ -197,6 +197,14 @@ func TestStatusLine(t *testing.T) {
 	locked = false
 	assert.Equal(t, n+" (Mac): online · 64% battery, on battery power · keep-awake on · unlocked", statusLine(n, store.KindMac, s))
 
+	// FR-673: a closed lid, said when the Mac says so; an open lid or a Mac without one says nothing.
+	closed := true
+	s.LidClosed = &closed
+	assert.Equal(t, n+" (Mac): online · 64% battery, on battery power · keep-awake on · unlocked · lid closed", statusLine(n, store.KindMac, s))
+	closed = false
+	assert.Equal(t, n+" (Mac): online · 64% battery, on battery power · keep-awake on · unlocked", statusLine(n, store.KindMac, s))
+	s.LidClosed = nil
+
 	// A Linux server: its uptime, never battery or keep-awake (spec 010 plan D5).
 	up := int64(12*24*3600 + 3600)
 	assert.Equal(t, "homeserver (Linux): online · up 12 days", statusLine("homeserver", store.KindLinux, &agentproto.State{UptimeS: &up}))
