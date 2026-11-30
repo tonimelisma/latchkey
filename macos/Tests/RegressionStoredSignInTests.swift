@@ -94,9 +94,10 @@ import WebKit
         return .init(status: "404 Not Found")
     }
 
-    /// The page's title once it is one of `titles`, or the last seen after 10 s.
+    /// The page's title once it is one of `titles`, or the last seen after 30 s (GitHub's Mac runner
+    /// took over 10 s for the sign-in's three loads and four calls, 2026-11-29).
     func title(_ b: LockedBrowser, oneOf titles: [String]) async throws -> String {
-        let deadline = ContinuousClock.now + .seconds(10)
+        let deadline = ContinuousClock.now + .seconds(30)
         var seen = ""
         while ContinuousClock.now < deadline {
             seen = try await b.run("document.title")
