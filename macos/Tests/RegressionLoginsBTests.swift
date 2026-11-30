@@ -89,3 +89,89 @@ import Testing
         #expect(!again.isError, "\(again.plainText)")
     }
 }
+
+/// Issue #13 (security review of #12): a logins_fill in a Safari tab of Claude's that the relay
+/// cancels after the typing (its deadline, the connection ending) still empties what it typed.
+/// Safari's scripts run in `osascript`, which `ProcessCommands.launch` ends at once in a cancelled
+/// task, so a clean-up run in the call's own task never reached the page.
+@MainActor @Suite struct RegressionLoginsCancelledTests {
+    /// Plays `osascript` around FakeSafariTabs: a script started in a cancelled task is ended
+    /// before it reaches Safari; the fill script (the one holding the secret) answers that it
+    /// typed; the press waits until the call is cancelled.
+    final class CancellingSafari: ScriptRunner, @unchecked Sendable {
+        let tabs = FakeSafariTabs()
+        let secret: String
+        private let lock = NSLock()
+        private var pressingNow = false
+        private var clearedNow = false
+        var pressing: Bool { lock.withLock { pressingNow } }
+        var cleared: Bool { lock.withLock { clearedNow } }
+
+        init(secret: String) { self.secret = secret }
+
+        func run(_ script: String, _ args: [String]) async throws -> String {
+            if Task.isCancelled { throw CancellationError() }
+            guard script == SafariBrowser.Script.tabJavaScript, args.count > 5 else {
+                return try await tabs.run(script, args)
+            }
+            var given = args
+            given[5] = Self.code(args[5])
+            let code = given[5]
+            if code.contains("e.click()"), !args[5].hasPrefix(SafariBrowser.fileMark) {
+                lock.withLock { pressingNow = true }
+                try await Task.sleep(for: .seconds(60))  // ended by the call's cancellation
+            }
+            var out = try await tabs.run(script, given)
+            if code.contains(PageScripts.clearSignIn) { lock.withLock { clearedNow = true } }
+            if code.contains(secret) {
+                // The fill script's own answer, as Safari gives it after typing.
+                var lines = out.split(separator: "\n", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
+                let both = try JSONDecoder().decode([String].self, from: Data(lines[3].utf8))
+                let typed = [#"ok\#t{"step":"filled"}"#, both[1]]
+                lines[3] = String(data: try JSONEncoder().encode(typed), encoding: .utf8)!
+                out = lines.joined(separator: "\n")
+            }
+            return out
+        }
+
+        /// The script itself, also when it came in a private script file.
+        static func code(_ arg: String) -> String {
+            guard arg.hasPrefix(SafariBrowser.fileMark) else { return arg }
+            let path = String(arg.dropFirst(SafariBrowser.fileMark.count))
+            return (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+        }
+    }
+
+    // Validates: FR-1378
+    @Test func aFillCancelledAfterTheTypingStillEmptiesTheField() async throws {
+        let login = SavedSignIn(title: "Shop", site: "shop.example", user: "ann", password: "pw-shop-13", otp: nil)
+        let store = SignInStore(vault: MemoryVault())
+        try store.replace(with: [login], at: Date(timeIntervalSince1970: 1_800_000_000))
+        let safari = CancellingSafari(secret: login.password)
+        let own = OwnPages(cookies: { [] }, isLocked: { false }, record: { _ in })
+        defer { own.closeAll() }
+        let browser = SafariBrowser(scripts: safari, settleLimit: .seconds(3))
+        let look = BrowserCapability.readTools(browser: browser, own: own).first { $0.tool.name == "browser_look" }!
+        let shown = await look.handler(
+            .object(["url": .string("https://www.shop.example/login"), "show_in_safari": .bool(true)]))
+        #expect(!shown.isError, "\(shown.content.jsonText)")
+        let page = try #require(SignInRoutingTests.pageName(shown.content.jsonText), "\(shown.content.jsonText)")
+        let fill = LoginsCapability.fill(store: store, own: own)
+        let call = Task {
+            await fill.handler(
+                .object([
+                    "page": .string(page), "field": .string("e2"), "fill": .string("password"),
+                    "press": .string("e3"),
+                ]))
+        }
+        let deadline = ContinuousClock.now + .seconds(30)
+        while !safari.pressing, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(safari.pressing, "the password was typed and the press began")
+        call.cancel()  // the relay gives up on the call
+        let r = await call.value
+        #expect(r.isError, "\(r.plainText)")
+        #expect(safari.cleared, "the field was emptied although the call was cancelled: \(r.plainText)")
+        #expect(r.plainText.contains("cancelled"), "said as Latchkey's own stop: \(r.plainText)")
+        #expect(!r.plainText.contains(login.password))
+    }
+}

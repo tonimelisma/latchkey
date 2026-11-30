@@ -176,6 +176,11 @@ interface another app can read (`docs/research/2026-11-20-sign-in.md`), so the o
   call ends (spec 005 FR-483). In the Owner's Safari tabs typing stays the page script, which
   already gives a keyboard's order. (decided 2026-11-25, "Real mouse/keyboard events"; a parent portal,
   2026-11-25.) [verified]
+- **FR-1378** What a logins_fill typed shall be emptied (FR-1311, FR-1371) also when the call is
+  cancelled after the typing (the relay's deadline, the connection ending): the emptying runs
+  apart from the call's cancellation, which would end a Safari tab's script before it reached
+  the page, within 10 seconds of its own; the answer then says Latchkey stopped the call, and
+  says the field was emptied only when it was (issue #13, security review of #12). [verified]
 - **FR-1371** Signing in shall be Claude's: Claude reads the page and decides what it shows (a
   sign-in form, a code step, a check, signed in, refused) and which buttons to press, with the
   browser tools; Latchkey only types a saved value into the field Claude names (decided

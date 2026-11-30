@@ -33,6 +33,7 @@ Decision record: [ADR 0149](../adr/0149-the-tools.md).
 ## D6. Typing into a page (FR-1321, FR-1328, FR-1371, FR-1372, FR-1311)
 
 Decision record: [ADR 0150](../adr/0150-typing-into-a-page.md).
+Emptying a cancelled fill (FR-1378): [ADR 0214](../adr/0214-a-cancelled-fill-still-empties-what-it-typed.md).
 
 ## D7. Retries and the log (FR-1324 withdrawn, FR-1327)
 
