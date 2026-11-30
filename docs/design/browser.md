@@ -116,7 +116,12 @@ written into the frame's page; labels end with the frame's site as WebKit names 
 hover on such a reference: `RealInput.spot` in the frame, then the frame's place found in each
 parent (`OtherFrames.place`: size and origin, and what the parent shows there) up to the page,
 then the pointer moves there and the press is made only when WebKit's own move reached the frame
-at the element's point (`OtherFrames.moveRecorder`). Choosing, scrolling and files on such a
+at the element's point (`OtherFrames.moveRecorder`). Typing and keys on such a reference
+(`LockedBrowser.typeInFrame`, `press`): the focus is put there (`focusFrameElement`: the verified
+click for a field, `focus()` in the frames world otherwise), and keys go only while
+`OtherFrames.focus(of:)` names that frame by WebKit's lasting number and the frame's focus is on
+the element (`frameHasFocus`, [ADR 0216](../adr/0216-typing-and-keys-in-other-sites-frames.md)).
+Choosing, scrolling and files on such a
 reference (FR-499): `PageScripts.choose`, `scroll`, `attach` with `inFrame`, which find the control
 in the frames world's own map, run in that frame by `LockedBrowser.actInFrame`
 ([ADR 0217](../adr/0217-choosing-scrolling-and-files-in-other-sites-frames.md)). Other actions on

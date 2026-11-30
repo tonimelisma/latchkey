@@ -348,12 +348,18 @@ enum OtherFrames {
         return "Nothing was clicked: \(host)'s frame with \(ref) isn't on the page any more. Read the page again."
     }
 
-    /// The site of the frame the page's own reading can't reach that has the focus, as WebKit
-    /// itself says which frame has it (`WKFrameInfo._isFocused`, WebKit's; no public name); nil
-    /// when the focus is in the page or a frame of its own. Keys then would go into another site's
-    /// frame (FR-498). Where WebKit doesn't say, the page is asked in this world
-    /// (`focusInOtherFrame`), and an unknown answer counts as such a frame (fails closed).
-    static func focusedFrame(of view: WKWebView) async -> String? {
+    /// Where the focus is, as WebKit itself says which frame has it (`WKFrameInfo._isFocused`,
+    /// WebKit's; no public name): in the page or a frame of its own, in one frame the page's
+    /// reading can't reach (WebKit's lasting number for it and its site), or unknown: where WebKit
+    /// doesn't say, the page is asked in this world (`focusInOtherFrame`), and a frame found that
+    /// way can't be told from another.
+    enum Focus: Equatable {
+        case page
+        case frame(id: UInt64, host: String)
+        case unknown
+    }
+
+    static func focus(of view: WKWebView) async -> Focus {
         let focused = Selector(("_isFocused"))
         if let frames = await tree(of: view), let first = frames.first, first.info.responds(to: focused),
             let method = class_getInstanceMethod(Swift.type(of: first.info), focused)
@@ -363,26 +369,38 @@ enum OtherFrames {
             // Every such frame, however many: a cap here would let a page hide the focused one
             // behind enough others (security review 2026-11-30). Only WebKit's list is read.
             for i in unreached(frames, most: .max) where get(frames[i].info, focused) {
-                return frames[i].info.securityOrigin.host.lowercased()
+                return .frame(id: frames[i].id, host: frames[i].info.securityOrigin.host.lowercased())
             }
-            return nil
+            return .page
         }
         let said = await RealInput.evaluate(view, focusInOtherFrame, in: world)
-        return said == "" ? nil : "another site"
+        return said == "" ? .page : .unknown
+    }
+
+    /// The site of the frame the page's own reading can't reach that has the focus; nil when the
+    /// focus is in the page or a frame of its own. Keys then would go into another site's frame,
+    /// which Claude didn't name (FR-498). An unknown answer counts as such a frame (fails closed).
+    static func focusedFrame(of view: WKWebView) async -> String? {
+        switch await focus(of: view) {
+        case .page: return nil
+        case .frame(_, let host): return host
+        case .unknown: return "another site"
+        }
     }
 
     /// Whether the focus is inside a frame the page's own scripts can't read (another site's,
     /// through closed shadow roots too): "frame", else "".
     static let focusInOtherFrame = """
         (function () {
-          var a = document.activeElement;
+          \(OtherFrames.activeElement)
+          var a = active(document);
           for (var k = 0; k < 20 && a; k++) {
-            if (a.shadowRoot && a.shadowRoot.activeElement) { a = a.shadowRoot.activeElement; continue; }
+            if (a.shadowRoot && active(a.shadowRoot)) { a = active(a.shadowRoot); continue; }
             if (a.tagName === 'IFRAME' || a.tagName === 'FRAME') {
               var d = null;
               try { d = a.contentDocument; } catch (z) { d = null; }
               if (!d) return 'frame';
-              if (d.activeElement) { a = d.activeElement; continue; }
+              if (active(d)) { a = active(d); continue; }
             }
             break;
           }
@@ -390,9 +408,33 @@ enum OtherFrames {
         })()
         """
 
-    /// The answer for an action other than a click or hover on a reference in another site's
-    /// frame (FR-498).
+    /// The element `ref` names in this world of its frame, as `e`: nil when it is gone.
+    private static func element(_ ref: String) -> String {
+        "var S = Object.prototype.hasOwnProperty.call(window, '__lkFrame') ? window.__lkFrame : null; var e = (S && S.refs && S.refs[\(PageScripts.literal(ref))]) || null; if (e && !e.isConnected) e = null;"
+    }
+
+    /// Moves the frame's focus to the element as Tab would (a button, a link, a checkbox Claude
+    /// presses keys on): "ok", or "missing".
+    static func focusScript(_ ref: String) -> String {
+        "(function () { \(element(ref)) if (!e) return 'missing'; if (e.focus) e.focus(); return 'ok'; })()"
+    }
+
+    /// Whether the frame's focus is on the element (through shadow roots, closed ones too):
+    /// "yes", "no", or "missing".
+    static func holdsFocus(_ ref: String) -> String {
+        "(function () { \(element(ref)) if (!e) return 'missing'; \(activeElement) var a = active(document); for (var k = 0; k < 20 && a && a.shadowRoot && active(a.shadowRoot); k++) a = active(a.shadowRoot); return a === e ? 'yes' : 'no'; })()"
+    }
+
+    /// `active(root)`: the focused element of a document or shadow root by the prototypes' own
+    /// getters: an element the page names `activeElement` (`<img name=activeElement>`, which a
+    /// document's named properties put over the getter) reads as nothing of the page's choosing
+    /// (security review 2026-11-29).
+    static let activeElement =
+        "function active(r) { var D = Object.getOwnPropertyDescriptor(Document.prototype, 'activeElement'), R = Object.getOwnPropertyDescriptor(ShadowRoot.prototype, 'activeElement'); try { return D.get.call(r); } catch (x) { try { return R.get.call(r); } catch (y) { return null; } } }"
+
+    /// The answer for an action on a reference in another site's frame that Latchkey doesn't do
+    /// there (FR-498).
     static func onlyPointer(_ ref: String) -> String {
-        "\(ref) is in another site's frame: there Latchkey clicks, hovers, chooses in lists, scrolls and attaches files (browser_act with \(ref)); it doesn't type, save or run scripts in it. Nothing was done."
+        "\(ref) is in another site's frame: there Latchkey clicks, hovers, types, presses keys, chooses in lists, scrolls and attaches files (browser_act with \(ref)); it doesn't save, run scripts or sign in there. Nothing was done."
     }
 }
