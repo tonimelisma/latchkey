@@ -728,14 +728,22 @@ enum BrowserCapability {
             acted
             ? "Claude's action may already have happened: read the page with browser_look before doing it again."
             : "It was only reading, so nothing was done to the page."
-        return switch u.step {
-        case .automationCheck:
-            "macOS's Automation check for Safari didn't answer within \(u.waited), so Latchkey didn't send its script and nothing was done in Safari. Try again in a moment."
-        case .script:
-            "Safari didn't finish Latchkey's script within \(u.waited), so Latchkey stopped it. \(then)"
-        case .appleEvent:
-            "Safari didn't answer one of Latchkey's Apple Events within \(u.waited) (AppleScript error -1712), so the script stopped. \(then)"
-        }
+        // FR-494: the Mac's state as it is, for Claude to judge (Safari stopped answering with the
+        // lid closed and no display on, 2026-11-29).
+        let lid = u.lidClosed ? " The Mac's lid is closed." : ""
+        let text =
+            switch u.step {
+            case .automationCheck where u.earlier:
+                // FR-493: asked for an earlier call and still unanswered, so this call didn't wait.
+                "macOS's Automation check for Safari \(u.checkWords) (it was asked for an earlier call), so Latchkey didn't send its script and nothing was done in Safari. Safari answers no script until it answers that check."
+            case .automationCheck:
+                "macOS's Automation check for Safari \(u.checkWords), so Latchkey didn't send its script and nothing was done in Safari. Try again in a moment."
+            case .script:
+                "Safari didn't finish Latchkey's script within \(u.waited), so Latchkey stopped it. \(then)"
+            case .appleEvent:
+                "Safari didn't answer one of Latchkey's Apple Events within \(u.waited) (AppleScript error -1712), so the script stopped. \(then)"
+            }
+        return text + lid
     }
 
     /// An error from Latchkey's own browser (WebKit, where Claude's pages are) is named as that,

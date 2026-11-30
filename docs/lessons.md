@@ -31,6 +31,12 @@ deleted here. Path-specific rules learned on the Mac app and the relay live in `
   key=value secret pattern, 50 s of a 58 s `feedback`, 2026-11-29). Find where a match can start
   with `strings.Index` first, and run the pattern anchored there (`internal/mcpserver/blank.go`).
 
+- When another app stops answering Latchkey, read macOS's own log of that Mac first
+  (`/usr/bin/log show`; zsh's `log` is a builtin): an app's main thread that stopped shows as a
+  silence on its main thread while its other threads go on. Safari's "Automation check didn't
+  answer" of 2026-11-29 was the lid closing with no display on, which no Latchkey log said
+  (research 2026-11-29). Default-level lines are gone within hours, so read it the same day.
+
 ## Open problems
 
 - 312 requirements have no tagged test yet ([#75](https://github.com/tonimelisma/latchkey/issues/75)).

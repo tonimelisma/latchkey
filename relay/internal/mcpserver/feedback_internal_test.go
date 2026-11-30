@@ -43,3 +43,20 @@ func TestReportMachines(t *testing.T) {
 		assert.NotContains(t, m.Kind+m.Version+m.System+m.Screen, "home-server", "never a machine's name")
 	}
 }
+
+// A report says when a Mac's lid was closed (FR-673): Safari stopped answering Apple Events with
+// the lid closed while the Mac was kept awake and unlocked (2026-11-29), and the report said only
+// "unlocked".
+// Validates: FR-673
+func TestReportMachineLid(t *testing.T) {
+	unlocked, closed, open := false, true, false
+	mac := machine{
+		Online: true, Device: store.Device{Name: "Sam's MacBook", Kind: store.KindMac, AppVersion: "0.8.270", OSVersion: "27.0"},
+		State: &agentproto.State{ScreenLocked: &unlocked, LidClosed: &closed},
+	}
+	assert.Equal(t, "closed", machineFacts(mac, true).Lid)
+	mac.State.LidClosed = &open
+	assert.Equal(t, "open", machineFacts(mac, true).Lid)
+	mac.State.LidClosed = nil
+	assert.Empty(t, machineFacts(mac, true).Lid, "a Mac without a lid says nothing")
+}

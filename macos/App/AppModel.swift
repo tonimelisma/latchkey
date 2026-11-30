@@ -537,6 +537,17 @@ final class AppModel {
         }
     }
 
+    /// The state for the relay, with each change of the lid kept in Latchkey's log (FR-673): read
+    /// with every state sent, the heartbeat's too (every 15 s).
+    func stateNow() -> AgentState {
+        let s = agentState
+        if let closed = s.lidClosed, lidChanges.changed(closed) { event(.power, LidState.line(closed: closed)) }
+        return s
+    }
+
+    /// The lid last logged (FR-673).
+    private let lidChanges = Changes<Bool>()
+
     /// The keep-awake line last logged (FR-620).
     private let keepAwakeChanges = Changes<String>()
     /// Retries after keep-awake failed to take effect, since the last success.
@@ -547,6 +558,9 @@ final class AppModel {
     /// Read as it is each time (the heartbeat too), so the relay's line is never long behind.
     var agentState: AgentState {
         var s = power.agentState(keepAwake: keepAwake)
+        // FR-673: the lid as it is now; `power` is read only when the power source changes, and a
+        // closed lid went unsaid while Safari stopped answering (2026-11-29).
+        s.lidClosed = PowerReader.lidClosed()
         s.screenLocked = SystemScreen().isLocked()  // FR-671
         s.shareReports = shareReports  // spec 014 FR-1403
         return s
@@ -1215,7 +1229,7 @@ final class AppModel {
         lastError = nil
         let hooks = ConnectionHooks(
             state: { [weak self] in
-                await MainActor.run { self?.agentState } ?? PowerReader.read().agentState(keepAwake: .offUser)
+                await MainActor.run { self?.stateNow() } ?? PowerReader.read().agentState(keepAwake: .offUser)
             },
             tools: { [weak self] in await MainActor.run { self?.capabilities.tools } ?? [] },
             call: { [weak self] call in await self?.handle(call) ?? .text("The app is shutting down.", isError: true) },

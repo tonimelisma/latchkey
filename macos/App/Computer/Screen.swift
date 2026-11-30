@@ -95,6 +95,16 @@ enum ScreenLock {
     }
 }
 
+/// What Latchkey's log says of the lid (FR-673): with it closed and no display on, Safari stopped
+/// answering before the Mac locked itself (2026-11-29).
+enum LidState {
+    static func line(closed: Bool) -> String {
+        closed
+            ? "The Mac's lid is closed: with no display on, the owner's Safari may not answer"
+            : "The Mac's lid is open"
+    }
+}
+
 /// Plain reasons the screen can't be used now (FR-504); nil when it can.
 /// A sleeping display is never woken (decided 2026-11-02: Latchkey doesn't get around the Mac's
 /// idle lock, lid open or closed; waking it reset the idle time, so Claude's looks could keep an

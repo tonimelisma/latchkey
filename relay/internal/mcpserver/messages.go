@@ -166,6 +166,10 @@ func statusLine(name, kind string, s *agentproto.State) string {
 			line += " · unlocked"
 		}
 	}
+	// FR-673: with the lid closed the owner's Safari may not answer (2026-11-29), so Claude hears it.
+	if s.LidClosed != nil && *s.LidClosed {
+		line += " · lid closed"
+	}
 	if s.PowerSource == agentproto.PowerBattery && !s.Charging && s.BatteryPercent <= lowBatteryWarning {
 		line += " · battery low: the Mac goes to sleep at 15%"
 	}

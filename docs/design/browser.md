@@ -83,6 +83,26 @@ and the page's saves. A wait that polls (a load, a script's result, a download, 
 work) is one folded step. `ScriptError.timedOut(Unanswered)` says which step of a script didn't
 answer and after how long. Decision record: [ADR 0209](../adr/0209-browser-calls-answer-by-their-own-limit-and-keep-their-steps.md).
 
+## D17. One Automation check at a time, and the Mac's state (FR-493 to FR-495, 2026-11-29)
+
+With the lid closed and no display on, Safari's main thread stopped for minutes, and
+`AEDeterminePermissionToAutomateTarget` waited on it ([research](../research/2026-11-29-safari-apple-event-wedge.md)).
+
+- **One check at a time.** `OSAScriptRunner` asks `AutomationChecks` (`App/AutomationChecks.swift`)
+  instead of asking macOS itself. It holds one check in flight per app.
+  - A call shares that check until the check is the script's limit old.
+  - A call after that is answered at once (`Unanswered.earlier`, with the check's age as
+    `after`).
+  - The blocked check clears itself when it finally returns, and logs its time when it took over
+    3 s.
+- **The Mac's state.** A hung check, or a script past its limit, logs the Mac's state with it
+  (`MacConditions.now`: lid, displays on, locked, memory pressure, the app's process and how long
+  it has run). `Unanswered.lidClosed` lets the answer say "The Mac's lid is closed".
+- **The tab list.** `SafariBrowser.listTabs` finds Claude's tab again through `Deadline.first`
+  with `relocateLimit` (5 s). When that runs out, the list comes back with no tab marked.
+
+Decision record: [ADR 0210](../adr/0210-one-automation-check-at-a-time-and-the-macs-state-when-safari-hangs.md).
+
 ## Testing
 
 A stand-in script runner answers like Safari: open, read (page JSON), click, type, missing

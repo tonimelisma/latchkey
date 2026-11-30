@@ -77,6 +77,7 @@ Dated research behind the designs, findings as of their dates:
   - [2026-11-23-feedback-intake](research/2026-11-23-feedback-intake.md)
   - [2026-11-24-e2e-evals](research/2026-11-24-e2e-evals.md)
   - [2026-11-25-test-strategy](research/2026-11-25-test-strategy.md)
+  - [2026-11-29-safari-apple-event-wedge](research/2026-11-29-safari-apple-event-wedge.md)
 - [Best practices](best-practices.md) for an app like Latchkey, checked against it.
 - [Screen states](screen-states.md): what works locked, unlocked and with the lid closed.
 
