@@ -271,7 +271,7 @@ Format: EARS ("When <trigger>, the <system> shall <response>"). IDs are stable; 
   couldn't answer for at that moment (the app wasn't running) and that isn't "never asked",
   opening the app hidden as its script would, so an app turned off since its last answer is
   named as turned off (issue #28: Mail, allowed while it ran once, was turned off and quit, and
-  Ask Now said nothing was off; [ADR 0216](../adr/0216-ask-now-asks-again-about-apps-that-are-closed.md)). [verified]
+  Ask Now said nothing was off; [ADR 0219](../adr/0219-ask-now-asks-again-about-apps-that-are-closed.md)). [verified]
 - **FR-624** When macOS's periodic screen question ("continue to allow", about once a month) is
   due for Latchkey and the Owner is at the Mac (the keyboard or pointer used within the last
   minute, the screen unlocked), the app shall take one throwaway screenshot, so that macOS asks
