@@ -59,7 +59,8 @@ End to end and evals (spec 015; `relay/cmd/e2e`, run in `relay/`):
 
 Hosted relay: new versions ship by themselves after a merge (`relay-image.yml` publishes the
 image and signs it with cosign, keyless; hosts that verify the signature pull it). The hosted
-relay's server and its deployment live outside this repository.
+relay's server and its deployment are documented in the private repository `tonimelisma/pilvi`
+(CLAUDE.md, "Production").
 Operator commands run inside the relay's container: `docker exec latchkey-relay /relay account
 list | account suspend <email> [reason] | account unsuspend <email> | account delete <email> |
 block <email> [reason] | unblock <email> | block list`; `relay reset-keys --confirm` (relay
