@@ -509,6 +509,12 @@ the sign-in came back unchanged without a word.
   text or an address): in the call's activity entry, sent with the call in a problem report's
   machine part; and for a browser call that took over 5 seconds, reached its limit, or ended after
   it, as one line of Latchkey's log (category browser), which latchkey_log shows. [verified]
+- **FR-492a** An action in a Safari tab shall find the tab with one survey of Safari's tabs for
+  its scripts before Claude's action and one after it (each script still checks, in the same
+  script, that the tab is Claude's before it runs, FR-429), and the page a click's answer is
+  compared with (to say nothing changed) shall be read as it is, without waiting for the page's
+  own work (issue #17: a click in an owner's tab took a survey before each of about a dozen
+  scripts and waited for the page's work twice, 8.8 s in the sandbox Mac). [verified]
 - **FR-493** Latchkey shall ask macOS's Automation check for an app once at a time: a call while
   a check is in flight shall share it and its answer, and a call after that check has gone
   unanswered past the script's limit shall be answered at once, saying how long the check has
