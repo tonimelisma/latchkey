@@ -305,13 +305,12 @@ Every table is in [data-model.md](../design/data-model.md) (Constitution VI,
 The relay serves `relay/internal/account/templates/privacy.html`. This draft is that text with
 these changes, which go into the template (and `LegalEffectiveDate`) when the owner approves:
 
-- **Problem reports are described as they are now.** The template says a report holds what went
-  wrong and the machines' versions and screen state. Since spec 014's D7 and D8 a report also
-  holds the chat's tool calls with their arguments and answers, the relay's log lines, each
-  machine's log and its record of the calls, and on a Mac each page's record (FR-1441 to
-  FR-1449). The template understates this; fixing it is the most important change here.
-- Problem reports' life at the developer's intake (until dispositioned, FR-1424) and the
-  in-memory log ring (FR-1442) are added.
+- Problem reports: no difference. The template's report paragraph was brought up to date ahead
+  of this review (FR-1454a, [ADR 0232](../adr/0232-the-served-privacy-policy-describes-problem-reports-as-they-are.md)):
+  the chat's tool calls with their arguments and answers, the relay's log lines, each machine's
+  log and its record of the calls, on a Mac each page's record (FR-1441 to FR-1449), the
+  intake's retention (FR-1424) and the in-memory log ring (FR-1442). Only `[DEVELOPER NAME]` is
+  new here.
 - That the operator holds the key to the full activity and can export it (FR-685) is said
   plainly, not only "whoever runs the server holds that key".
 - The suspension fields in `users` are named.

@@ -267,6 +267,14 @@ plainly"; "Always record, memory only"; "5 MB, screenshots included"; "Hidden wo
   plainly"), and the explanation of FR-1402 shall say in plain words that reports include the
   chat's tool calls with their answers, Latchkey's logs, and the pages the chat used, with
   passwords, codes, and cookie values left out. [verified]
+- **FR-1454a** The privacy policy the relay serves shall describe a shared report as it is: what
+  went wrong, the machines' versions and screen state, the chat's tool calls with what Claude
+  sent and got back, the relay's log lines about the account, each machine's log and its record
+  of the calls, and on a Mac each page's record; that passwords and codes are blanked and names
+  replaced by labels; that the relay keeps it at most 7 days (FR-1414) and the intake until the
+  developer has dealt with it (FR-1424); and that the relay keeps its last 500 log lines per
+  account for at most 24 hours, in memory only (FR-1442) (decided 2026-11-30, issue #60).
+  [verified]
 
 Amended 2026-11-25: FR-1411 (the report's calls hold what the tools answered, which may include
 message or email text; FR-1448 and FR-1449 still hold), FR-1412 (FR-1440 to FR-1449 add to it),

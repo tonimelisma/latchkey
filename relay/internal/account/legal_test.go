@@ -134,6 +134,30 @@ func TestPrivacyPolicyCoversWhatItMust(t *testing.T) {
 	}
 }
 
+// FR-1454a: the policy describes a shared problem report as it is: the chat's calls with what
+// Claude sent and got back, the relay's and the machines' logs, the pages' records; how long the
+// relay and the developer's intake keep it; and the in-memory log lines kept to build one.
+//
+// Validates: FR-1454a
+func TestPrivacyPolicyDescribesProblemReports(t *testing.T) {
+	policy := legalPage(t, "/privacy")
+	for _, want := range []string{
+		"the tool calls of that chat, with what Claude sent and what it got back", // FR-1441, FR-1454
+		"the relay's own log lines about your account",                            // FR-1442
+		"each machine's Latchkey log and its own record of those calls",           // FR-1444
+		"a record of each web page the chat used",                                 // FR-1446, FR-1447
+		"passwords and codes Claude handled are blanked out",                      // FR-1448
+		"replaced by labels", // FR-1449
+		"at most 7 days",     // FR-1414
+		"until the developer has dealt with it, and then deletes it",                  // FR-1424
+		"last 500 log lines about each account, for at most 24 hours, in memory only", // FR-1442
+	} {
+		assert.Contains(t, policy, want)
+	}
+	assert.NotContains(t, policy, "without your passwords, codes, or other private details",
+		"a report is not described as holding only what went wrong")
+}
+
 func TestTermsCoverWhatTheyMust(t *testing.T) {
 	terms := legalPage(t, "/terms")
 	for _, want := range []string{
