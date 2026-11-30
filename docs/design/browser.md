@@ -150,6 +150,19 @@ is (`current()`), with no wait for the page's own work first. Why: issue #17 (a 
 owner's tab 8.8 s in the sandbox Mac, 5.5 s after). Decision record:
 [ADR 0218](../adr/0218-one-tab-survey-per-action-and-no-wait-before-a-clicks-comparison.md).
 
+## D21. Plain HTTP in Latchkey's own browser (FR-421b, 2026-11-30)
+
+The app's Info.plist sets `NSAppTransportSecurity` › `NSAllowsArbitraryLoadsInWebContent`: web
+content in Latchkey's own browser loads plain-HTTP sites by name as Safari does (a router's,
+printer's or NAS's page, an intranet site), while the app's own connections (the relay,
+Sparkle's feed, Latchkey's own fetches) keep App Transport Security's defaults. What Latchkey
+carries into a page stays off plain HTTP: every copy of Safari's cookies is `Secure`, only
+`Secure` cookies are kept as Latchkey's own sign-ins, and logins_fill types only on an HTTPS page
+of the saved site, never when the button it presses sends its form to a plain-HTTP address
+(`PageScripts.pressSends`), and from the moment it types, for 90 s, no frame of the page may go
+to plain HTTP (`LockedBrowser.refusePlainHTTP`, in the navigation delegate, redirects included). Why: issue #34. Decision record:
+[ADR 0228](../adr/0228-web-content-in-latchkeys-own-browser-loads-plain-http-as-safari-does.md).
+
 ## Testing
 
 A stand-in script runner answers like Safari: open, read (page JSON), click, type, missing

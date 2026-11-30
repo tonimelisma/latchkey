@@ -398,16 +398,28 @@ enum LoginsCapability {
         // can only be the page going on by itself (review 2026-11-22: a wrong reference must not
         // count as sent and clean up the code's message).
         if !press.isEmpty {
+            let sends: String
             do {
                 if case .own(let l) = target, OtherFrames.frameNumber(press) != nil {
                     // A button of a frame (a sign-in frame's own Sign in), in that frame's list.
                     guard await l.hasFrameControl(press) else { throw SafariBrowser.Failure.elementMissing(press) }
+                    // Where a frame's form goes is left to the navigation guard (`refusePlainHTTP`),
+                    // which stops a plain-HTTP navigation of any frame.
+                    sends = #"{"sends":""}"#
                 } else {
-                    _ = try await run("(function () { \(PageScripts.find(press)) return 'ok\\t{}'; })()")
+                    sends = try await run(PageScripts.pressSends(press)).detail
                 }
             } catch SafariBrowser.Failure.elementMissing {
                 return .text(
                     "There's no \(press) on the page to press, so nothing was typed. Read the page again with browser_look.",
+                    isError: true)
+            }
+            // A secret goes only over https (FR-421b, ADR 0228): a button whose form says it goes
+            // to a plain-HTTP address gets nothing typed. An early answer only: in Latchkey's own
+            // browser the navigation itself is stopped (`refusePlainHTTP`), whatever the page does.
+            if !PageScripts.pressSendsSafely(sends) {
+                return .text(
+                    "The \(press) sends the form to a plain-HTTP address (or Latchkey couldn't tell where), so nothing was typed: Latchkey sends sign-ins only over https.",
                     isError: true)
             }
         }
@@ -434,6 +446,9 @@ enum LoginsCapability {
             let detail: String
             switch target {
             case .own(let l):
+                // A secret goes only over https (FR-421b): from now until well after the press and
+                // the emptying, the page can't go to plain HTTP, the form's own address included.
+                await MainActor.run { l.refusePlainHTTP(for: .seconds(90)) }
                 // Spec 013 FR-1377: real keys in Latchkey's own browser.
                 detail = try await l.fillReal(
                     ref: field, kind: kind, value: value, host: fillHost,

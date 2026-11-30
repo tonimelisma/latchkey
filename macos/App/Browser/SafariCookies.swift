@@ -94,7 +94,10 @@ enum SafariCookies {
         var p: [HTTPCookiePropertyKey: Any] = [
             .domain: c.domain, .name: c.name, .path: c.path, .value: c.value, .expires: c.expires,
         ]
-        if c.secure { p[.secure] = "TRUE" }
+        // Every copy is Secure, whatever Safari's flag: Latchkey's own browser loads plain HTTP
+        // (FR-421b) but has none of the HSTS Safari learned, so a page a network attacker
+        // redirected to http:// must not carry the Owner's session (security review 2026-11-30).
+        p[.secure] = "TRUE"
         if c.httpOnly { p[HTTPCookiePropertyKey("HttpOnly")] = "TRUE" }
         // The file doesn't keep a cookie's SameSite; without one WebKit would send it with requests
         // other sites start. Lax: sent when Claude opens a page, not with another site's forms

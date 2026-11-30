@@ -14,8 +14,8 @@ import WebKit
 ///
 /// Here that site runs on this Mac: the app and its sign-in host are two servers on 127.0.0.1 at
 /// two ports, so two origins of one site, as the report's two hosts were (names under
-/// `.localhost` would be closer, but App Transport Security refuses them over plain HTTP, and a
-/// test can't make a certificate WebKit trusts). With redux-persist's own storage test and write,
+/// `.localhost` over HTTPS would be closer, but a test can't make a certificate WebKit trusts).
+/// With redux-persist's own storage test and write,
 /// a sign-in that goes to the sign-in host and back, and a dashboard that needs both the stored
 /// token and the sign-in host's cookie. The page is loaded again in the same page, as Claude did.
 /// Spec 005 FR-421a (one store, in memory, for all of Claude's pages), spec 014 FR-1447.

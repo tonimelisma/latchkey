@@ -423,6 +423,28 @@ enum PageScripts {
         """
     }
 
+    /// The address the element `ref` would send its form to when pressed (its `formaction`, else
+    /// its form's action), as JSON in the detail; "" when it is in no form. Read with the DOM's
+    /// own getters, so a form field named "action" or a page's own getter can't stand in.
+    static func pressSends(_ ref: String) -> String {
+        "(function () { \(find(ref))"
+            + " var p = e instanceof HTMLButtonElement ? HTMLButtonElement.prototype"
+            + " : e instanceof HTMLInputElement ? HTMLInputElement.prototype : null;"
+            + " function get(proto, o, n) { var d = proto && Object.getOwnPropertyDescriptor(proto, n);"
+            + " return d && d.get ? d.get.call(o) : null; }"
+            + " var f = p ? get(p, e, 'form') : null, a = '';"
+            + " if (p && Element.prototype.hasAttribute.call(e, 'formaction')) a = get(p, e, 'formAction');"
+            + " else if (f) a = get(HTMLFormElement.prototype, f, 'action');"
+            + " return 'ok\\t' + JSON.stringify({ sends: String(a || '') }); })()"
+    }
+
+    /// Whether `pressSends`'s detail names no plain-HTTP address; false when it can't be read.
+    static func pressSendsSafely(_ detail: String) -> Bool {
+        struct Sends: Decodable { var sends: String }
+        guard let s = try? JSONDecoder().decode(Sends.self, from: Data(detail.utf8)) else { return false }
+        return URL(string: s.sends)?.scheme?.lowercased() != "http"
+    }
+
     static func find(_ ref: String) -> String {
         deep
             + "var e = __lkFind('[data-latchkey=' + JSON.stringify(\(literal(ref))) + ']'); if (!e) return 'missing';"

@@ -29,6 +29,7 @@
 6 PageActionScriptTests
 1 PageScriptTests
 1 PasswordsExportCleanupTests
+5 PlainHTTPTests
 9 PublicToolsTests
 10 RegressionBrowserBTests
 1 RegressionBusyInputTests

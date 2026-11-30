@@ -142,6 +142,17 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// The sites whose Safari cookies this page has taken (by host), so a page going back and forth
     /// doesn't take them again.
     private var taken: Set<String> = []
+    /// Until when no frame of the page may go to a plain-HTTP address: a sign-in was typed
+    /// (FR-421b, ADR 0228). Decided from WebKit's own request, also for a redirect.
+    private var plainHTTPRefusedUntil: ContinuousClock.Instant?
+
+    /// logins_fill is about to type a secret: for `time`, any navigation to plain HTTP (the form
+    /// sent, a redirect after it, a script's own navigation) is stopped.
+    func refusePlainHTTP(for time: Duration) {
+        let until = ContinuousClock.now + time
+        if let was = plainHTTPRefusedUntil, was > until { return }
+        plainHTTPRefusedUntil = until
+    }
     /// Other sites' frames (FR-496): each frame's number in this page's references, by WebKit's
     /// lasting number for the frame, and the number its next new page's references start at,
     /// so a reference never names an element of a later page in the frame.
@@ -900,6 +911,13 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         MainActor.assumeIsolated {
             record.loading(navigationAction.request, mainFrame: navigationAction.targetFrame?.isMainFrame ?? true)
             let url = navigationAction.request.url
+            if let until = plainHTTPRefusedUntil, ContinuousClock.now < until, url?.scheme?.lowercased() == "http" {
+                saved(
+                    "The page tried to go to a plain-HTTP address (\(url?.host() ?? "?")) right after a sign-in was typed: Latchkey stopped it, and the page stayed."
+                )
+                decisionHandler(.cancel)
+                return
+            }
             // FR-475, FR-476: a link the page marks to save (`download`, often a blob of its own)
             // is saved, as Safari saves it, and the page stays; without this WebKit went to the
             // file's address, which ended Claude's script (problem report 2026-11-24).

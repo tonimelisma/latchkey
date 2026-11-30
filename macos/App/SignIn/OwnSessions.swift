@@ -153,7 +153,10 @@ final class OwnSessions {
         guard !sites().isEmpty, var c = contents() else { return }
         let before = Dictionary(c.cookies.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
         let at = now()
-        var fresh = all.filter { reaches($0.domain) && !tainted($0.domain) }.compactMap { cookie -> Kept? in
+        // Only Secure cookies: one a plain-HTTP answer set (FR-421b) could be an attacker's,
+        // planted to be kept as the Owner's sign-in (security review 2026-11-30).
+        var fresh = all.filter { $0.isSecure && reaches($0.domain) && !tainted($0.domain) }.compactMap {
+            cookie -> Kept? in
             var k = Kept(cookie, kept: at)
             // An unchanged cookie keeps when it was first kept, for the 14 days of FR-1353.
             if let was = before[k.key], was.value == k.value { k.kept = was.kept }
@@ -171,8 +174,10 @@ final class OwnSessions {
     /// The kept sign-ins to set in a new store: still reaching an own site, not expired.
     func kept() -> [HTTPCookie] {
         let at = now()
-        return (contents()?.cookies ?? []).filter { reaches($0.domain) && !expired($0.expires, kept: $0.kept, at: at) }
-            .compactMap(\.cookie)
+        return (contents()?.cookies ?? []).filter {
+            $0.secure && reaches($0.domain) && !expired($0.expires, kept: $0.kept, at: at)
+        }
+        .compactMap(\.cookie)
     }
 
     private func expired(_ expires: Date?, kept: Date, at: Date) -> Bool {
