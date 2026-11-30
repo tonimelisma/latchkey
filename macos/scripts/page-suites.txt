@@ -9,6 +9,7 @@ BrowserSavedFilesTests
 BrowserToolTests
 CookieWatchTests
 HeldDialogTests
+HumanCheckTests
 LockedBrowserActionTests
 LockedBrowserTests
 LockedSafariTests
