@@ -438,7 +438,7 @@ import Testing
         await #expect {
             _ = try await b.press([try PageScripts.Key("j"), try PageScripts.Key("k")], ref: name.ref)
         } throws: { error in
-            Self.said(error).contains("the focus left") && Self.said(error).contains("Pressed before: j")
+            Self.said(error).contains("the focus isn't on") && Self.said(error).contains("Pressed before: j")
         }
         // The j itself lands where the frame put the focus as it came (the browser's own
         // order); k is never pressed.

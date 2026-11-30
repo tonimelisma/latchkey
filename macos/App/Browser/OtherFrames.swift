@@ -361,7 +361,9 @@ enum OtherFrames {
 
     static func focus(of view: WKWebView) async -> Focus {
         let focused = Selector(("_isFocused"))
-        if let frames = await tree(of: view), let first = frames.first, first.info.responds(to: focused),
+        // 5 s: a busy runner's frame tree took over 2 s (CI, 2026-11-29), and no answer refuses.
+        if let frames = await tree(of: view, within: .seconds(5)), let first = frames.first,
+            first.info.responds(to: focused),
             let method = class_getInstanceMethod(Swift.type(of: first.info), focused)
         {
             typealias Get = @convention(c) (AnyObject, Selector) -> Bool

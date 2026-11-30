@@ -50,14 +50,14 @@ FR-498 (rewritten).
 `LockedBrowser.type` and `press` on a frame reference: `focusFrameElement` runs `RealInput.spot`
 in the frame (`frameSpot`, which refuses a date, time or colour field there with its own words);
 a field gets FR-497's verified click (`clickFrameElement`), anything else `focus()` from the
-frames world (`OtherFrames.focusScript`); then `frameHasFocus`: `OtherFrames.focus(of:)` must be
+frames world (`OtherFrames.focusScript`); then `frameFocusLost`: `OtherFrames.focus(of:)` must be
 `.frame(id:)` of that very frame, and `OtherFrames.holdsFocus` (through closed shadow roots) must
 say the frame's focus is on the element (read with `OtherFrames.activeElement`, the prototypes'
 getters, so a frame's `<img name=activeElement>` can't answer). Typing: the text is always kept to
 be blanked in a problem report (the frame controls every attribute that would say it isn't a
-secret); Select All when filled; then per character `frameHasFocus` and one real key; Enter only
-after `frameHasFocus` again; at most 20 s. Keys: per key, the one-line list check asks the frame
-(no answer refuses a key that opens a menu), then `frameHasFocus` right before the key; at most
+secret); Select All when filled; then per character `frameFocusLost` and one real key; Enter only
+after `frameFocusLost` again; at most 20 s. Keys: per key, the one-line list check asks the frame
+(no answer refuses a key that opens a menu), then `frameFocusLost` right before the key; at most
 20 s. The security review of 2026-11-29 found that one check before the typing let a page that
 takes the focus on the frame's first character get the rest of a card number
 (`thePageTakingTheFocusMidTypingGetsNoneOfTheText` was red so: the page's field held
@@ -85,5 +85,5 @@ WebKit gives a public way to send keys into a given frame, or ADR 0211 is retire
 
 ## Reversal plan
 
-Remove the frame branches of `type` and `press` and `focusFrameElement`/`frameHasFocus`; `pointerOnly`
+Remove the frame branches of `type` and `press` and `focusFrameElement`/`frameFocusLost`; `pointerOnly`
 refuses them again.
