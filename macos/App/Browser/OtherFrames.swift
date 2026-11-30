@@ -360,7 +360,9 @@ enum OtherFrames {
         {
             typealias Get = @convention(c) (AnyObject, Selector) -> Bool
             let get = unsafeBitCast(method_getImplementation(method), to: Get.self)
-            for i in unreached(frames, most: 100) where get(frames[i].info, focused) {
+            // Every such frame, however many: a cap here would let a page hide the focused one
+            // behind enough others (security review 2026-11-30). Only WebKit's list is read.
+            for i in unreached(frames, most: .max) where get(frames[i].info, focused) {
                 return frames[i].info.securityOrigin.host.lowercased()
             }
             return nil
