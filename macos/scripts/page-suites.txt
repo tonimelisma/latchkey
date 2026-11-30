@@ -19,6 +19,7 @@ OwnSessionsBrowserTests
 OwnSessionsTests
 PageActionScriptTests
 PageScriptTests
+PlainHTTPTests
 PublicToolsTests
 RegressionBrowserBTests
 RegressionBusyInputTests
