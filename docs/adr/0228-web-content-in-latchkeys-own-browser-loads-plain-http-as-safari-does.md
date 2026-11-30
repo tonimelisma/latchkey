@@ -93,5 +93,5 @@ true, with the three fixes of the security review above.
   and checks the app's own `URLSession` still refuses it; `SafariCookiesTests`,
   `OwnSessionsTests.aCookieWithoutSecureIsNotKept` and
   `SignInFillTests.aFormThatSendsToPlainHTTPGetsNothingTyped` hold the review's fixes.
-- A file Latchkey saves itself with `fetchDirect` from a plain-HTTP name still fails under ATS;
-  filed as a follow-up issue.
+- A file Latchkey saves itself with `fetchDirect` from a plain-HTTP name still fails under ATS
+  here: issue #54, decided in ADR 0229 (saved through a web view).

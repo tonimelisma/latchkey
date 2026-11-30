@@ -115,7 +115,9 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
   sign-in in local storage and in a cookie of its sign-in host stays signed in, locked or not and
   for a site Latchkey signs in to itself (issue #19). [verified]
 - **FR-421b** Latchkey's own browser shall open a site by name over plain HTTP, as Safari does,
-  while the app's own connections keep refusing plain HTTP to a name, and shall never send over
+  and a file Latchkey saves itself from such an address shall come as a download of a web view of
+  its own (issue #54), while the app's own connections keep refusing plain HTTP to a name, and
+  shall never send over
   plain HTTP a copy of Safari's cookies, a kept sign-in of its own, or a secret logins_fill typed
   (issue #34, ADR 0228; a plain-HTTP site that needs the Owner's Safari session opens signed
   out). [verified]

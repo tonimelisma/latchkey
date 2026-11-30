@@ -25,6 +25,59 @@ import WebKit
         #expect(server.seen.contains { $0.host.hasPrefix("printer.localhost") }, "\(server.seen.map(\.host))")
     }
 
+    /// Issue #54: a file Latchkey saves itself (one the page may not fetch: another site's)
+    /// from a plain-HTTP name comes as Safari would get it, without the Owner's cookies (each
+    /// copy of them is Secure), not refused by App Transport Security.
+    // Validates: FR-421b
+    @Test func latchkeySavesAFileFromAPlainHTTPName() async throws {
+        let server = try await RoutedServer.start { r in
+            r.path == "/missing"
+                ? .init(status: "404 Not Found", body: "no")
+                : .init(
+                    headers: ["Content-Type: text/plain", "Content-Disposition: attachment; filename=\"toner.txt\""],
+                    body: "Toner 40%")
+        }
+        defer { server.stop() }
+        let cookie = HTTPCookie(properties: [
+            .domain: "files.localhost", .path: "/", .name: "sid", .value: "secret", .secure: "TRUE",
+        ])!
+        let got = try await BrowserDownloads.fetchDirect(
+            "http://files.localhost:\(server.port)/report", cookies: [cookie])
+        defer { try? FileManager.default.removeItem(at: got.file) }
+        #expect(try String(contentsOf: got.file, encoding: .utf8) == "Toner 40%")
+        #expect(got.type?.hasPrefix("text/plain") == true, "\(String(describing: got.type))")
+        #expect(got.disposition?.contains("toner.txt") == true)
+        #expect(got.final == "http://files.localhost:\(server.port)/report")
+        #expect(server.seen.allSatisfy { !$0.cookie }, "no cookie over plain HTTP")
+        let missing = await #expect(throws: SafariBrowser.Failure.self) {
+            _ = try await BrowserDownloads.fetchDirect("http://files.localhost:\(server.port)/missing", cookies: [])
+        }
+        #expect("\(String(describing: missing))".contains("answered 404"), "\(String(describing: missing))")
+        // Over the limit by its length: refused before it arrives.
+        await #expect(throws: SafariBrowser.Failure.self) {
+            _ = try await PlainHTTPFetch.fetch(URL(string: "http://files.localhost:\(server.port)/report")!, limit: 3)
+        }
+    }
+
+    /// A file that never finishes arriving is given up at the limit, with nothing left behind
+    /// (Constitution II).
+    // Validates: FR-421b
+    @Test func aPlainHTTPFileThatNeverEndsIsGivenUpAtTheLimit() async throws {
+        let server = try await HangingServerC.start(start: Data("Toner".utf8), promised: 1000)
+        defer { server.stop() }
+        let before = Self.staged()
+        await #expect(throws: (any Error).self) {
+            _ = try await PlainHTTPFetch.fetch(
+                URL(string: "http://files.localhost:\(server.port)/report")!, limit: 1_000_000, within: .seconds(1))
+        }
+        #expect(Self.staged() == before, "no partial file is left")
+    }
+
+    nonisolated static func staged() -> Set<String> {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: NSTemporaryDirectory())) ?? []
+        return Set(names.filter { $0.hasPrefix("latchkey-fetch-") })
+    }
+
     /// The setting is for web content only: the app's own connections (the relay, updates) still
     /// refuse plain HTTP to a name.
     // Validates: FR-421b

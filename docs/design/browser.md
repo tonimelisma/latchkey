@@ -155,7 +155,11 @@ owner's tab 8.8 s in the sandbox Mac, 5.5 s after). Decision record:
 The app's Info.plist sets `NSAppTransportSecurity` › `NSAllowsArbitraryLoadsInWebContent`: web
 content in Latchkey's own browser loads plain-HTTP sites by name as Safari does (a router's,
 printer's or NAS's page, an intranet site), while the app's own connections (the relay,
-Sparkle's feed, Latchkey's own fetches) keep App Transport Security's defaults. What Latchkey
+Sparkle's feed) keep App Transport Security's defaults. A file Latchkey saves itself
+(`BrowserDownloads.fetchDirect`, one the page may not fetch) from a plain-HTTP address comes as
+a download of a web view of its own (`PlainHTTPFetch`: a store in memory, no cookies, the same
+limits), as `URLSession` can't reach it
+([ADR 0229](../adr/0229-a-plain-http-file-latchkey-saves-comes-through-a-web-view.md)). What Latchkey
 carries into a page stays off plain HTTP: every copy of Safari's cookies is `Secure`, only
 `Secure` cookies are kept as Latchkey's own sign-ins, and logins_fill types only on an HTTPS page
 of the saved site, never when the button it presses sends its form to a plain-HTTP address
