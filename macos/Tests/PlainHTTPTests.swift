@@ -49,8 +49,13 @@ import WebKit
         #expect(got.disposition?.contains("toner.txt") == true)
         #expect(got.final == "http://files.localhost:\(server.port)/report")
         #expect(server.seen.allSatisfy { !$0.cookie }, "no cookie over plain HTTP")
-        await #expect(throws: (any Error).self) {
+        let missing = await #expect(throws: SafariBrowser.Failure.self) {
             _ = try await BrowserDownloads.fetchDirect("http://files.localhost:\(server.port)/missing", cookies: [])
+        }
+        #expect("\(String(describing: missing))".contains("answered 404"), "\(String(describing: missing))")
+        // Over the limit by its length: refused before it arrives.
+        await #expect(throws: SafariBrowser.Failure.self) {
+            _ = try await PlainHTTPFetch.fetch(URL(string: "http://files.localhost:\(server.port)/report")!, limit: 3)
         }
     }
 

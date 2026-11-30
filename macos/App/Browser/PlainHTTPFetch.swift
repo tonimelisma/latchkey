@@ -19,11 +19,21 @@ final class PlainHTTPFetch: NSObject, WKDownloadDelegate {
     private var staging: URL?
     private let finished = Ending()
     private var refusal: String?
+    private let limit: Int
+
+    private init(limit: Int) { self.limit = limit }
+
+    /// Ends the save with what Claude is told, before anything more arrives.
+    private func refuse(_ said: String, _ download: WKDownload?) {
+        refusal = said
+        download?.cancel { _ in }
+        finished.end(CancellationError())
+    }
 
     /// Fetches `url` into a temporary file within `within`; throws when the site answers an
     /// error, the file is over `limit` bytes, or it doesn't arrive in time.
     static func fetch(_ url: URL, limit: Int, within: Duration = .seconds(20)) async throws -> Got {
-        let fetch = PlainHTTPFetch()
+        let fetch = PlainHTTPFetch(limit: limit)
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         let view = WKWebView(frame: .zero, configuration: config)
@@ -31,6 +41,17 @@ final class PlainHTTPFetch: NSObject, WKDownloadDelegate {
         let download = await view.startDownload(using: URLRequest(url: url, timeoutInterval: 15))
         download.delegate = fetch
         let ending = fetch.finished
+        // A file that grows past the limit while it arrives (no length given) is stopped then.
+        let watch = Task { @MainActor [weak download] in
+            while !Task.isCancelled, let download {
+                if download.progress.completedUnitCount > Int64(limit) {
+                    fetch.refuse("The file is over \(limit / 1_000_000) MB; Latchkey saves at most that.", download)
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+        }
+        defer { watch.cancel() }
         let done: Result<Void, any Error>? = await Deadline.first(within: within) {
             do {
                 try await ending.wait()
@@ -39,10 +60,12 @@ final class PlainHTTPFetch: NSObject, WKDownloadDelegate {
                 return .failure(error)
             }
         }
+        withExtendedLifetime(view) {}  // the view lives until the download has ended
         guard let done else {
             download.cancel { _ in }
             fetch.finished.end(CancellationError())  // the wait ends with it
             fetch.removeStaging()
+            if let refusal = fetch.refusal { throw SafariBrowser.Failure.failed(refusal) }
             throw SafariBrowser.Failure.failed(
                 "The file didn't arrive within \(within.components.seconds) seconds; nothing was saved.")
         }
@@ -106,13 +129,29 @@ final class PlainHTTPFetch: NSObject, WKDownloadDelegate {
         MainActor.assumeIsolated {
             self.response = response
             if let status = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) {
-                refusal = "The site answered \(status) for \(response.url?.host() ?? "the file"); nothing was saved."
-                return completionHandler(nil)
+                completionHandler(nil)
+                return refuse(
+                    "The site answered \(status) for \(response.url?.host() ?? "the file"); nothing was saved.", nil)
+            }
+            if response.expectedContentLength > Int64(limit) {
+                completionHandler(nil)
+                return refuse(
+                    "The file is \(response.expectedContentLength / 1_000_000) MB; Latchkey saves at most \(limit / 1_000_000) MB.",
+                    nil)
             }
             let file = FileManager.default.temporaryDirectory.appending(path: "latchkey-fetch-\(UUID().uuidString)")
             staging = file
             completionHandler(file)
         }
+    }
+
+    /// No credentials over plain HTTP: a site that asks for a sign-in (NTLM, Kerberos, a password)
+    /// gets none of the Mac's.
+    nonisolated func download(
+        _ download: WKDownload, didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping @MainActor @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        MainActor.assumeIsolated { completionHandler(.cancelAuthenticationChallenge, nil) }
     }
 
     nonisolated func downloadDidFinish(_ download: WKDownload) {
