@@ -553,13 +553,21 @@ the frame nor its checkbox, so Claude had nothing to click. Latchkey's real clic
   at the element. Otherwise nothing is clicked, or the answer says the press went elsewhere, and
   says why (something drawn over the frame, a frame hidden, several frames alike, the frame gone,
   the pointer reaching elsewhere; security review 2026-11-29). [verified]
-- **FR-498** Any other action on a control in another site's frame (typing, keys, choosing,
-  scrolling, files, a save, logins_fill) shall do nothing and say that Latchkey clicks and hovers
-  there; and no key shall be pressed, and no typing start, while the focus is in another site's
-  frame (after a click there, or a Tab or the page's own script that moved it there). Typing isn't
+- **FR-498** Typing and keys on a control in another site's frame (issue #22) shall go as on
+  the page (FR-480, FR-481): a field gets FR-497's real click (with all its checks), anything
+  else the focus as Tab gives it; Select All first when the field holds something; then a key per
+  character. They go only when WebKit itself says that very frame has the focus (by its lasting
+  number, not its site) and the frame's focus is on that control; keys are checked so before
+  every key, typing before it starts and again before Enter; otherwise nothing more goes, and the
+  answer says the focus left it. A date, time or colour field there isn't typed into. What is
+  typed into a password, code or card field there is blanked in a problem report as on the page.
+  Every other action on such a control (choosing, scrolling, files, a save, logins_fill) shall do
+  nothing and say what Latchkey does there; and no key shall be pressed, and no typing start, for
+  a control of the page or with no control named while the focus is in another site's frame
+  (after a click there, or a Tab or the page's own script that moved it there). Typing isn't
   checked again per character: a page that moves the focus while Claude types takes that text
-  however it likes, and a saved sign-in goes through logins_fill, which checks every character's
-  frame (spec 013 FR-1377). [verified]
+  however it likes, and a saved sign-in goes through logins_fill, which checks every
+  character's frame (spec 013 FR-1377). [verified]
 
 Amends FR-402, FR-433, FR-434 and FR-440 for Latchkey's own browser, and the edge case of sites
 that ignore script-driven clicks; and FR-464 there: an element in a closed menu stays listed and

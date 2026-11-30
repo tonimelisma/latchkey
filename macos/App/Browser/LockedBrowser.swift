@@ -1282,9 +1282,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// carried out frame by frame, each frame found in its parent and checked to be what the
     /// parent shows there (`OtherFrames.place`). Answers the point on the page, the frame, and
     /// the point in the frame.
-    private func frameSpot(_ ref: String) async throws
-        -> (x: Double, y: Double, frame: WKFrameInfo, host: String, local: (x: Double, y: Double))
-    {
+    /// `typing`: for typing or keys (issue #22), where a date, time or colour field is refused
+    /// with its own words (the script that sets one in the page doesn't run in such a frame).
+    private func frameSpot(_ ref: String, typing: Bool = false) async throws -> FrameTarget {
         guard let number = OtherFrames.frameNumber(ref), let w = web else {
             throw SafariBrowser.Failure.elementMissing(ref)
         }
@@ -1311,6 +1311,11 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             throw SafariBrowser.Failure.failed("The frame didn't answer as expected.")
         }
         if at.missing == true { throw SafariBrowser.Failure.elementMissing(ref) }
+        if typing, at.refuse == "date" || at.refuse == "colour" {
+            throw SafariBrowser.Failure.failed(
+                "\(ref) is a date, time or colour field in \(host)'s frame: Latchkey doesn't type into those there (their picker needs the screen). Nothing was typed."
+            )
+        }
         if let why = Self.refused(ref, at) { throw SafariBrowser.Failure.failed(why) }
         if at.hidden == true { throw SafariBrowser.Failure.failed(Self.notShown(ref, at)) }
         guard var x = at.x, var y = at.y, var vw = at.vw, var vh = at.vh else {
@@ -1354,17 +1359,31 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             vw = wh[0]
             vh = wh[1]
         }
-        return (x, y, frames[i].info, host, local)
+        return FrameTarget(x: x, y: y, frame: frames[i].info, host: host, local: local, id: frames[i].id, at: at)
+    }
+
+    /// An element of another site's frame as `frameSpot` found it: its point on the page, the
+    /// frame (and WebKit's lasting number for it), its site, its point in the frame, what the
+    /// frame's spot script said of it, and, once the pointer moved there, the window's point.
+    private struct FrameTarget {
+        var x: Double
+        var y: Double
+        var frame: WKFrameInfo
+        var host: String
+        var local: (x: Double, y: Double)
+        var id: UInt64
+        var at: RealInput.Spot
+        var point = NSPoint.zero
     }
 
     /// FR-497: the pointer moves to the element's point on the page, and only when WebKit itself
     /// delivered that move into the element's frame, at the element's point and onto the element
     /// (`OtherFrames.moveRecorder`, `reached`), is anything more done: else the frame isn't where
     /// it was found, and nothing is pressed. Answers the point and what to check the press by.
-    private func pointAtFrameElement(_ ref: String, _ w: WKWebView) async throws
-        -> (point: NSPoint, frame: WKFrameInfo, host: String, local: (x: Double, y: Double))
+    private func pointAtFrameElement(_ ref: String, _ w: WKWebView, typing: Bool = false) async throws
+        -> FrameTarget
     {
-        let target = try await frameSpot(ref)
+        var target = try await frameSpot(ref, typing: typing)
         _ = try await inFrame(OtherFrames.forgetMove, target.frame)
         let p = RealInput.windowPoint(target.x, target.y, in: w)
         await RealInput.move(to: p, in: w)
@@ -1379,7 +1398,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 "Nothing was clicked: the pointer at \(ref)'s place didn't reach it in \(target.host)'s frame (the page may be moving). Read the page again with browser_look."
             )
         }
-        return (p, target.frame, target.host, target.local)
+        target.point = p
+        return target
     }
 
     /// FR-497: the click on an element of another site's frame. With the pointer on it, the
@@ -1387,9 +1407,10 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// pointer came: its own pointer events see it arrive) and must be where the pointer is; then
     /// the press; then the frame must have taken the press at the element. When it didn't, the
     /// press reached something else of the page, and the answer says so.
-    private func clickFrameElement(_ ref: String, _ w: WKWebView) async throws {
-        let at = try await pointAtFrameElement(ref, w)
-        let again = try await frameSpot(ref)
+    @discardableResult
+    private func clickFrameElement(_ ref: String, _ w: WKWebView, typing: Bool = false) async throws -> FrameTarget {
+        let at = try await pointAtFrameElement(ref, w, typing: typing)
+        let again = try await frameSpot(ref, typing: typing)
         guard abs(RealInput.windowPoint(again.x, again.y, in: w).x - at.point.x) <= 1.5,
             abs(RealInput.windowPoint(again.x, again.y, in: w).y - at.point.y) <= 1.5
         else {
@@ -1407,6 +1428,48 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 "The press meant for \(ref) didn't reach it in \(at.host)'s frame: the page put something else there as the pointer came, and that took the click. Read the page with browser_look to see what changed."
             )
         }
+        return at
+    }
+
+    /// Issue #22: the focus into a control of another site's frame as a person puts it there (a
+    /// field: the real click of FR-497, with all its checks; anything else: as Tab gives it),
+    /// then checked as `frameHasFocus` does. `nothing` starts the refusal ("Nothing was typed").
+    private func focusFrameElement(_ ref: String, _ w: WKWebView, nothing: String) async throws -> FrameTarget {
+        let probe = try await frameSpot(ref, typing: true)
+        let target: FrameTarget
+        if probe.at.field == true {
+            target = try await clickFrameElement(ref, w, typing: true)
+        } else {
+            target = probe
+            try check(try await inFrame(OtherFrames.focusScript(ref), probe.frame), ref: ref)
+        }
+        guard await frameHasFocus(ref, target, w) else {
+            throw SafariBrowser.Failure.failed(
+                "\(nothing): the focus isn't on \(ref) in \(target.host)'s frame (the page or the frame moved it). Read the page with browser_look."
+            )
+        }
+        return target
+    }
+
+    /// Issue #22: keys go into another site's frame only while WebKit itself says that very frame
+    /// has the focus (its lasting number, not its site: another frame of the same site is
+    /// another frame) and the frame's focus is on the element Claude named. A refusal goes to
+    /// the browser log.
+    private func frameHasFocus(_ ref: String, _ t: FrameTarget, _ w: WKWebView) async -> Bool {
+        let focus = await OtherFrames.focus(of: w)
+        let held =
+            focus == .frame(id: t.id, host: t.host) ? try? await inFrame(OtherFrames.holdsFocus(ref), t.frame) : nil
+        if held == "yes" { return true }
+        let why =
+            switch focus {
+            case .page: "the focus was in the page"
+            case .unknown: "WebKit didn't say which frame has the focus"
+            case .frame(let id, _) where id != t.id: "the focus was in another frame"
+            case .frame: "the frame's focus was on another element"
+            }
+        EventLog.shared.record(
+            .browser, "Typing or keys meant for another site's frame (\(t.host)) weren't sent: \(why)")
+        return false
     }
 
     /// FR-498: an action other than a click or a hover on a reference in another site's frame.
@@ -1474,6 +1537,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         begin(answer)
         defer { end() }
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
+        if OtherFrames.frameNumber(ref) != nil { return try await typeInFrame(ref, text: text, submit: submit, w) }
         let before = w.url?.absoluteString
         // Typed into a password or code field: kept to be blanked in a problem report (spec 014
         // FR-1448), asked in the hidden world before typing.
@@ -1515,7 +1579,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             // sign-in is logins_fill's, which checks every character's frame.
             if let site = await OtherFrames.focusedFrame(of: w) {
                 throw SafariBrowser.Failure.failed(
-                    "Nothing was typed: the focus is in another site's frame (\(site)), where Latchkey clicks and hovers but doesn't type. Read the page with browser_look."
+                    "Nothing was typed: the focus is in another site's frame (\(site)), not on \(ref). Read the page with browser_look; to type into the frame's field, name its reference (like f1e2)."
                 )
             }
             let typed = await RealInput.type(text, in: w)
@@ -1525,6 +1589,44 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 throw SafariBrowser.Failure.failed(Self.notTaken(typed.count, of: text.count, submit: submit))
             }
             if submit, let enter = RealInput.stroke(for: try PageScripts.Key("Enter")) {
+                await RealInput.press(enter, in: w)
+            }
+        }
+        if submit { await settle(from: before) }
+        return try await page(offset: 0)
+    }
+
+    /// Issue #22 (FR-498): typing into a field of another site's frame, as on the page (FR-480):
+    /// the frame's field gets the real click of FR-497, Select All when it holds something, then a
+    /// key per character; Enter only while the focus is still on it. Typing starts only when
+    /// WebKit says that frame has the focus and the frame's focus is on that field
+    /// (`frameHasFocus`); it isn't asked again per character, as on the page.
+    private func typeInFrame(_ ref: String, text: String, submit: Bool, _ w: WKWebView) async throws
+        -> PageScripts.Page
+    {
+        let before = w.url?.absoluteString
+        try await active {
+            let t = try await self.focusFrameElement(ref, w, nothing: "Nothing was typed")
+            // Kept to be blanked in a problem report (spec 014 FR-1448) unless the frame says it
+            // isn't a secret field: anything but "no" keeps it (fails closed).
+            let secret = try? await self.inFrame(OtherFrames.secretField(ref), t.frame, within: .seconds(2))
+            if secret != "no" { self.record.typedSecret(text) }
+            if t.at.filled == true {
+                _ = NSApp.sendAction(#selector(NSText.selectAll(_:)), to: w, from: nil)
+                if text.isEmpty, let back = RealInput.stroke(for: try PageScripts.Key("Backspace")) {
+                    await RealInput.press(back, in: w)
+                }
+            }
+            let typed = await RealInput.type(text, in: w)
+            guard typed.taken else {
+                throw SafariBrowser.Failure.failed(Self.notTaken(typed.count, of: text.count, submit: submit))
+            }
+            if submit, let enter = RealInput.stroke(for: try PageScripts.Key("Enter")) {
+                guard await self.frameHasFocus(ref, t, w) else {
+                    throw SafariBrowser.Failure.failed(
+                        "Typed into \(ref), but Enter wasn't pressed: the focus left it in \(t.host)'s frame. Read the page with browser_look."
+                    )
+                }
                 await RealInput.press(enter, in: w)
             }
         }
@@ -1646,23 +1748,42 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         }
         var did: [String] = []
         try await active {
-            if let ref {
+            var frameTarget: FrameTarget?
+            if let ref, OtherFrames.frameNumber(ref) != nil {
+                frameTarget = try await self.focusFrameElement(ref, w, nothing: "No key was pressed")
+            } else if let ref {
                 let at = try await self.spot(ref)
                 try await self.focusField(ref, at, w)
             }
             for (k, s) in strokes {
-                // FR-498: no key goes into another site's frame (a click there leaves the focus
-                // in it; Tab, or the page's own script on a key, can move it there): asked before
-                // every key. Keys come a few at a time, so this costs little.
-                if let site = await OtherFrames.focusedFrame(of: w) {
+                let pressedBefore = did.isEmpty ? "" : " Pressed before: \(did.joined(separator: ", "))."
+                if let t = frameTarget, let ref {
+                    // Issue #22: keys for a control of another site's frame go only while that
+                    // frame, and that control in it, has the focus: asked before every key.
+                    guard await self.frameHasFocus(ref, t, w) else {
+                        throw SafariBrowser.Failure.failed(
+                            "\(Self.keyName(k)) isn't pressed: the focus left \(ref) in \(t.host)'s frame."
+                                + pressedBefore)
+                    }
+                } else if let site = await OtherFrames.focusedFrame(of: w) {
+                    // FR-498: no key goes into another site's frame Claude didn't name (a click
+                    // there leaves the focus in it; Tab, or the page's own script on a key, can
+                    // move it there): asked before every key. Keys come a few at a time, so this
+                    // costs little.
                     throw SafariBrowser.Failure.failed(
-                        "\(Self.keyName(k)) isn't pressed: the focus is in another site's frame (\(site)), where Latchkey clicks and hovers but doesn't press keys. Click a field of the page first."
-                            + (did.isEmpty ? "" : " Pressed before: \(did.joined(separator: ", ")).")
+                        "\(Self.keyName(k)) isn't pressed: the focus is in another site's frame (\(site)), where Latchkey presses keys only for a control Claude names (key with its reference, like f1e2). Click a field of the page first, or name the frame's control."
+                            + pressedBefore
                     )
                 }
                 // FR-484: a one-line list's menu would hold Latchkey up until answered.
                 let opensMenu = ["ArrowUp", "ArrowDown", " ", "Enter"].contains(k.key)
-                if opensMenu, await RealInput.evaluate(w, RealInput.focused) == "select" {
+                let focused: String? =
+                    if let t = frameTarget {
+                        try? await self.inFrame(RealInput.focused, t.frame)
+                    } else {
+                        await RealInput.evaluate(w, RealInput.focused)
+                    }
+                if opensMenu, focused == "select" {
                     throw SafariBrowser.Failure.failed(
                         "\(Self.keyName(k)) isn't pressed in a list or a colour or date field: it would open its menu or picker. Choose with select, or type the value with type."
                     )

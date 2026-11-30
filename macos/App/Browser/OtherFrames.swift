@@ -348,12 +348,18 @@ enum OtherFrames {
         return "Nothing was clicked: \(host)'s frame with \(ref) isn't on the page any more. Read the page again."
     }
 
-    /// The site of the frame the page's own reading can't reach that has the focus, as WebKit
-    /// itself says which frame has it (`WKFrameInfo._isFocused`, WebKit's; no public name); nil
-    /// when the focus is in the page or a frame of its own. Keys then would go into another site's
-    /// frame (FR-498). Where WebKit doesn't say, the page is asked in this world
-    /// (`focusInOtherFrame`), and an unknown answer counts as such a frame (fails closed).
-    static func focusedFrame(of view: WKWebView) async -> String? {
+    /// Where the focus is, as WebKit itself says which frame has it (`WKFrameInfo._isFocused`,
+    /// WebKit's; no public name): in the page or a frame of its own, in one frame the page's
+    /// reading can't reach (WebKit's lasting number for it and its site), or unknown: where WebKit
+    /// doesn't say, the page is asked in this world (`focusInOtherFrame`), and a frame found that
+    /// way can't be told from another.
+    enum Focus: Equatable {
+        case page
+        case frame(id: UInt64, host: String)
+        case unknown
+    }
+
+    static func focus(of view: WKWebView) async -> Focus {
         let focused = Selector(("_isFocused"))
         if let frames = await tree(of: view), let first = frames.first, first.info.responds(to: focused),
             let method = class_getInstanceMethod(Swift.type(of: first.info), focused)
@@ -363,12 +369,23 @@ enum OtherFrames {
             // Every such frame, however many: a cap here would let a page hide the focused one
             // behind enough others (security review 2026-11-30). Only WebKit's list is read.
             for i in unreached(frames, most: .max) where get(frames[i].info, focused) {
-                return frames[i].info.securityOrigin.host.lowercased()
+                return .frame(id: frames[i].id, host: frames[i].info.securityOrigin.host.lowercased())
             }
-            return nil
+            return .page
         }
         let said = await RealInput.evaluate(view, focusInOtherFrame, in: world)
-        return said == "" ? nil : "another site"
+        return said == "" ? .page : .unknown
+    }
+
+    /// The site of the frame the page's own reading can't reach that has the focus; nil when the
+    /// focus is in the page or a frame of its own. Keys then would go into another site's frame,
+    /// which Claude didn't name (FR-498). An unknown answer counts as such a frame (fails closed).
+    static func focusedFrame(of view: WKWebView) async -> String? {
+        switch await focus(of: view) {
+        case .page: return nil
+        case .frame(_, let host): return host
+        case .unknown: return "another site"
+        }
     }
 
     /// Whether the focus is inside a frame the page's own scripts can't read (another site's,
@@ -390,9 +407,32 @@ enum OtherFrames {
         })()
         """
 
-    /// The answer for an action other than a click or hover on a reference in another site's
-    /// frame (FR-498).
+    /// The element `ref` names in this world of its frame, as `e`: nil when it is gone.
+    private static func element(_ ref: String) -> String {
+        "var S = Object.prototype.hasOwnProperty.call(window, '__lkFrame') ? window.__lkFrame : null; var e = (S && S.refs && S.refs[\(PageScripts.literal(ref))]) || null; if (e && !e.isConnected) e = null;"
+    }
+
+    /// Moves the frame's focus to the element as Tab would (a button, a link, a checkbox Claude
+    /// presses keys on): "ok", or "missing".
+    static func focusScript(_ ref: String) -> String {
+        "(function () { \(element(ref)) if (!e) return 'missing'; if (e.focus) e.focus(); return 'ok'; })()"
+    }
+
+    /// Whether the frame's focus is on the element (through shadow roots, closed ones too):
+    /// "yes", "no", or "missing".
+    static func holdsFocus(_ ref: String) -> String {
+        "(function () { \(element(ref)) if (!e) return 'missing'; var a = document.activeElement; for (var k = 0; k < 20 && a && a.shadowRoot && a.shadowRoot.activeElement; k++) a = a.shadowRoot.activeElement; return a === e ? 'yes' : 'no'; })()"
+    }
+
+    /// Whether the element is a password, code or card field (`PageRecord.secretField`'s rule):
+    /// "yes", "no", or "missing". What is typed into it is blanked in a problem report.
+    static func secretField(_ ref: String) -> String {
+        "(function () { \(element(ref)) if (!e) return 'missing'; var t = (e.getAttribute('type') || '').toLowerCase(), auto = e.getAttribute('autocomplete') || ''; return t === 'password' || e.type === 'password' || /(^|\\s)(current-password|new-password|one-time-code|cc-number|cc-csc)(\\s|$)/i.test(auto) ? 'yes' : 'no'; })()"
+    }
+
+    /// The answer for an action on a reference in another site's frame that Latchkey doesn't do
+    /// there (FR-498).
     static func onlyPointer(_ ref: String) -> String {
-        "\(ref) is in another site's frame: there Latchkey clicks and hovers (browser_act click or hover with \(ref)); it doesn't type, choose, scroll or run scripts in it. Nothing was done."
+        "\(ref) is in another site's frame: there Latchkey clicks, hovers, types and presses keys (browser_act click, hover, type or key with \(ref)); it doesn't choose, scroll, attach files, save or sign in there. Nothing was done."
     }
 }
