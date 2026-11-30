@@ -38,7 +38,7 @@ and FR-482 (real mouse); Constitution IV and X.
 - Good: no schema change: the controls come with references (`f1e3`) like the page's own, and
   `click` and `hover` take them; works for any widget in another site's frame (a check, an
   embedded button, a payment form's buttons).
-- Bad: three private WebKit names (`_frames:`, `WKFrameInfo._handle`,
+- Bad: four private WebKit names (`_frames:`, `WKFrameInfo._handle` and `_isFocused`,
   `_WKContentWorldConfiguration` with `+[WKContentWorld _worldWithConfiguration:]`), each looked
   up at run time; typing in such frames isn't covered yet.
 
@@ -87,8 +87,9 @@ and FR-482 (real mouse); Constitution IV and X.
   element named like one (DOM clobbering) reads as nothing.
 - Every other action on such a reference (typing, keys, select, scroll, attach, a save,
   logins_fill) is refused with what does work (`OtherFrames.onlyPointer`, FR-498); no key is
-  pressed while the focus is in another site's frame (`OtherFrames.focusInOtherFrame`, asked in
-  the world before every key), and typing doesn't start there. Typing isn't asked again per
+  pressed while the focus is in another site's frame (`OtherFrames.focusedFrame`: WebKit's own
+  `WKFrameInfo._isFocused` over the frames the page can't reach, asked before every key; where
+  WebKit lacks it, the page asked in the world, failing closed), and typing doesn't start there. Typing isn't asked again per
   character (keys go without a wait between them): a page that moves the focus while Claude types
   takes the text anyway, and secrets go through logins_fill's per-character check.
 - A problem report's page part says what the last reading found in other sites' frames

@@ -348,9 +348,29 @@ enum OtherFrames {
         return "Nothing was clicked: \(host)'s frame with \(ref) isn't on the page any more. Read the page again."
     }
 
+    /// The site of the frame the page's own reading can't reach that has the focus, as WebKit
+    /// itself says which frame has it (`WKFrameInfo._isFocused`, WebKit's; no public name); nil
+    /// when the focus is in the page or a frame of its own. Keys then would go into another site's
+    /// frame (FR-498). Where WebKit doesn't say, the page is asked in this world
+    /// (`focusInOtherFrame`), and an unknown answer counts as such a frame (fails closed).
+    static func focusedFrame(of view: WKWebView) async -> String? {
+        let focused = Selector(("_isFocused"))
+        if let frames = await tree(of: view), let first = frames.first, first.info.responds(to: focused),
+            let method = class_getInstanceMethod(Swift.type(of: first.info), focused)
+        {
+            typealias Get = @convention(c) (AnyObject, Selector) -> Bool
+            let get = unsafeBitCast(method_getImplementation(method), to: Get.self)
+            for i in unreached(frames, most: 100) where get(frames[i].info, focused) {
+                return frames[i].info.securityOrigin.host.lowercased()
+            }
+            return nil
+        }
+        let said = await RealInput.evaluate(view, focusInOtherFrame, in: world)
+        return said == "" ? nil : "another site"
+    }
+
     /// Whether the focus is inside a frame the page's own scripts can't read (another site's,
-    /// through closed shadow roots too): "frame", else "". Keys then would go into another site's
-    /// frame (FR-498).
+    /// through closed shadow roots too): "frame", else "".
     static let focusInOtherFrame = """
         (function () {
           var a = document.activeElement;

@@ -1496,9 +1496,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             // asked per character: keys go one after another without a wait, and a page that
             // moves the focus while Claude types takes that text however it likes. A saved
             // sign-in is logins_fill's, which checks every character's frame.
-            if await RealInput.evaluate(w, OtherFrames.focusInOtherFrame, in: OtherFrames.world) != "" {
+            if let site = await OtherFrames.focusedFrame(of: w) {
                 throw SafariBrowser.Failure.failed(
-                    "Nothing was typed: the focus is in another site's frame, where Latchkey clicks and hovers but doesn't type. Read the page with browser_look."
+                    "Nothing was typed: the focus is in another site's frame (\(site)), where Latchkey clicks and hovers but doesn't type. Read the page with browser_look."
                 )
             }
             let typed = await RealInput.type(text, in: w)
@@ -1637,9 +1637,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 // FR-498: no key goes into another site's frame (a click there leaves the focus
                 // in it; Tab, or the page's own script on a key, can move it there): asked before
                 // every key. Keys come a few at a time, so this costs little.
-                if await RealInput.evaluate(w, OtherFrames.focusInOtherFrame, in: OtherFrames.world) != "" {
+                if let site = await OtherFrames.focusedFrame(of: w) {
                     throw SafariBrowser.Failure.failed(
-                        "\(Self.keyName(k)) isn't pressed: the focus is in another site's frame, where Latchkey clicks and hovers but doesn't press keys. Click a field of the page first."
+                        "\(Self.keyName(k)) isn't pressed: the focus is in another site's frame (\(site)), where Latchkey clicks and hovers but doesn't press keys. Click a field of the page first."
                             + (did.isEmpty ? "" : " Pressed before: \(did.joined(separator: ", ")).")
                     )
                 }
