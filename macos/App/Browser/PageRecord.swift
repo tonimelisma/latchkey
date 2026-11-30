@@ -240,6 +240,21 @@ final class PageRecord {
                 + "type: r.initiatorType, status: r.responseStatus || 0, ms: Math.round(r.duration) || 0, "
                 + "bytes: r.transferSize || 0})),"
             : ""
+        // The page's stored keys with their sizes, never a value (FR-1447): only for Latchkey's own
+        // browser, whose storage is Claude's; an owner's Safari tab keeps its storage to itself.
+        let stored =
+            requests
+            ? ""
+            // Each read is caught on its own (a page that may not use storage throws on reaching it),
+            // and a key is cut by characters, not UTF-16 units (half an emoji isn't valid JSON for
+            // the app): either lost the whole snapshot (security review 2026-11-29).
+            : "storage: (() => { const keys = (name) => { try { const s = window[name]; const out = []; "
+                + "for (let i = 0; i < s.length && out.length < 100; i++) { const k = String(s.key(i)); "
+                + "out.push({key: Array.from(k.slice(0, 200)).slice(0, 100).join(''), "
+                + "size: (s.getItem(k) || '').length}); } "
+                + "return out.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0); "
+                + "} catch (e) { return 'unreadable (' + String((e && e.name) || 'error').slice(0, 40) + ')'; } }; "
+                + "return {local: keys('localStorage'), session: keys('sessionStorage')}; })(),"
         return """
             (() => {
               let source = '';
@@ -267,7 +282,7 @@ final class PageRecord {
                 }
                 source = '<!doctype html>\\n' + c.outerHTML;
               }
-              return JSON.stringify({address: location.href, title: document.title, source: source, \(list)
+              return JSON.stringify({address: location.href, title: document.title, source: source, \(list) \(stored)
                 visibility: document.visibilityState, hidden: document.hidden, focus: document.hasFocus(),
                 window: innerWidth + 'x' + innerHeight, screen: screen.width + 'x' + screen.height});
             })()

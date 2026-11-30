@@ -192,6 +192,25 @@ import Testing
         #expect(own.safariPage(name) != nil, "the same name, now in Safari")
     }
 
+    /// FR-459a (problem report of 2026-11-29): a move into Safari whose new tab doesn't answer
+    /// leaves no tab behind. The tab stayed open under no page name, and Claude found it listed as
+    /// the owner's, though the answer had said nothing was done.
+    // Validates: FR-459a
+    @Test func aMoveWhoseNewTabDoesntAnswerLeavesNoTabBehind() async throws {
+        let fake = FakeSafariTabs()
+        fake.newTabUnanswered = true
+        let own = OwnPages(cookies: { [] }, isLocked: { false })
+        defer { own.closeAll() }
+        let name = try await own.open(html: "<p>Signed out</p>", base: URL(string: "https://www.shop.example/")!)
+        let before = fake.windows[0].tabs.map(\.url)
+        let r = await tools(fake, own: own)["browser_look"]!.handler(
+            .object(["sign_in_again": .bool(true), "page": .string(name)]))
+        #expect(r.isError, "\(r.content.jsonText)")
+        #expect(fake.windows[0].tabs.map(\.url) == before, "no tab of Claude's left behind")
+        #expect(own.safariPage(name) == nil, "the page stays in Latchkey's own browser")
+        #expect(try await own.page(name).run("document.body.innerText").contains("Signed out"))
+    }
+
     /// Spec 013 FR-1374 (decided 2026-11-22: Claude decides, "Decide fresh each time"): a page of a
     /// site Latchkey signs in to itself moves into Safari when Claude asks, while unlocked; the
     /// next page of that site opens in Latchkey's own browser again.
