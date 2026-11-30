@@ -37,7 +37,7 @@ const (
 // that disturb the connection (moved from cmd/maccheck), each leaving the copy as it found it.
 var sandboxOrder = []string{
 	"tools", "files", "shell", "headless-chrome-profile", "browser", "safari",
-	"safari-script-navigation", "safari-busy-tab", "safari-claudes-tab-while-browsing", "safari-relaunch", "notes", "calendar", "reminders", "contacts",
+	"safari-script-navigation", "safari-busy-tab", "safari-claudes-tab-while-browsing", "safari-relaunch", "safari-owner-tab-times", "notes", "calendar", "reminders", "contacts",
 	"contacts-card-with-note", "computer", "computer-sidebar-row", "computer-window-buttons",
 	"maps", "location", "messages", "messages-identical-texts", "mail", "whatsapp", "logins",
 	"front-app-unchanged", "no-permission-prompts", "sweep",
@@ -369,6 +369,7 @@ func (s *sandbox) checkFuncs() map[string]func() error {
 		"safari-busy-tab":                   s.safariBusyTab,
 		"safari-claudes-tab-while-browsing": s.safariClaudesTabWhileBrowsing,
 		"safari-relaunch":                   s.safariRelaunch,
+		"safari-owner-tab-times":            s.safariOwnerTabTimes,
 		"headless-chrome-profile":           s.headlessChromeProfile,
 		"keep-awake-real":                   s.keepAwakeReal,
 		"setup-names-what-is-off":           s.setupNamesWhatIsOff,
