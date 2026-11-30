@@ -557,16 +557,20 @@ the frame nor its checkbox, so Claude had nothing to click. Latchkey's real clic
   the page (FR-480, FR-481): a field gets FR-497's real click (with all its checks), anything
   else the focus as Tab gives it; Select All first when the field holds something; then a key per
   character. They go only when WebKit itself says that very frame has the focus (by its lasting
-  number, not its site) and the frame's focus is on that control; keys are checked so before
-  every key, typing before it starts and again before Enter; otherwise nothing more goes, and the
-  answer says the focus left it. A date, time or colour field there isn't typed into. What is
-  typed into a password, code or card field there is blanked in a problem report as on the page.
+  number, not its site) and the frame's focus is on that control (read by the prototypes' own
+  getters, so an element the frame names `activeElement` can't answer for it); checked before
+  every key and every character typed, and again before Enter (security review 2026-11-29: a page
+  that takes the focus mid-typing got the rest of a card number); otherwise nothing more goes, and
+  the answer says how much went and that the focus left it. A key that could open a list's menu
+  isn't pressed when the frame doesn't say what has the focus. Typing and keys there take at most
+  20 seconds. A date, time or colour field there isn't typed into. Everything typed into such a
+  frame is blanked in a problem report (the frame controls whatever would say it isn't a secret).
   Every other action on such a control (choosing, scrolling, files, a save, logins_fill) shall do
   nothing and say what Latchkey does there; and no key shall be pressed, and no typing start, for
   a control of the page or with no control named while the focus is in another site's frame
-  (after a click there, or a Tab or the page's own script that moved it there). Typing isn't
-  checked again per character: a page that moves the focus while Claude types takes that text
-  however it likes, and a saved sign-in goes through logins_fill, which checks every
+  (after a click there, or a Tab or the page's own script that moved it there). Typing into the
+  page isn't checked again per character: a page that moves the focus while Claude types takes
+  that text however it likes, and a saved sign-in goes through logins_fill, which checks every
   character's frame (spec 013 FR-1377). [verified]
 
 Amends FR-402, FR-433, FR-434 and FR-440 for Latchkey's own browser, and the edge case of sites

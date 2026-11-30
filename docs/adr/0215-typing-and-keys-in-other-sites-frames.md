@@ -20,7 +20,8 @@ FR-498 (rewritten).
 - A key meant for one frame must never go to another, decided from what WebKit itself knows,
   never from the page's word (`.claude/rules/secrets-and-pages.md` 1).
 - Nothing written into another site's page (ADR 0211).
-- Typing on the page isn't checked per character; frames needn't be stricter for plain text.
+- What a frame keeps from its page (a card number) must not flow to the page: a frame is stricter
+  than the page, where typing isn't checked per character.
 
 ## Considered options
 
@@ -31,8 +32,9 @@ FR-498 (rewritten).
   make Latchkey type into a frame or element it chose; nothing is written into the frame's page.
 - Bad: one more private WebKit name in the path (`_isFocused`, already used by FR-498's guard);
   where WebKit lacks it, focus can't be told and typing in frames is refused (fails closed).
-- Failure modes: the page or frame moves the focus mid-typing: the text goes where the focus went,
-  as on the page; keys (checked per key) and Enter (checked again) don't.
+- Failure modes: the page or frame moves the focus mid-typing: the character on its way may land
+  where the focus went (the browser's own order); nothing after it goes, and the answer says how
+  many went.
 
 ### Setting the value from a script in the frame
 
@@ -50,24 +52,31 @@ in the frame (`frameSpot`, which refuses a date, time or colour field there with
 a field gets FR-497's verified click (`clickFrameElement`), anything else `focus()` from the
 frames world (`OtherFrames.focusScript`); then `frameHasFocus`: `OtherFrames.focus(of:)` must be
 `.frame(id:)` of that very frame, and `OtherFrames.holdsFocus` (through closed shadow roots) must
-say the frame's focus is on the element. Typing: the frame's `secretField` answer (failing closed)
-decides whether the text is blanked in a problem report; Select All when filled; real keys; Enter
-only after `frameHasFocus` again. Keys: `frameHasFocus` before every key; the one-line list check
-asks the frame. A refusal goes to the browser log with why (in the page, another frame, another
+say the frame's focus is on the element (read with `OtherFrames.activeElement`, the prototypes'
+getters, so a frame's `<img name=activeElement>` can't answer). Typing: the text is always kept to
+be blanked in a problem report (the frame controls every attribute that would say it isn't a
+secret); Select All when filled; then per character `frameHasFocus` and one real key; Enter only
+after `frameHasFocus` again; at most 20 s. Keys: per key, the one-line list check asks the frame
+(no answer refuses a key that opens a menu), then `frameHasFocus` right before the key; at most
+20 s. The security review of 2026-11-29 found that one check before the typing let a page that
+takes the focus on the frame's first character get the rest of a card number
+(`thePageTakingTheFocusMidTypingGetsNoneOfTheText` was red so: the page's field held
+"111111111111111"). A refusal goes to the browser log with why (in the page, another frame, another
 element, unknown). Keys and typing for a page control, or with no control named, still refuse
 while the focus is in another site's frame.
 
 ## Consequences
 
 - Claude can fill an embedded form's fields in Latchkey's own browser.
-- A page can still take text typed into its frame by moving the focus between characters (as on
-  the page): plain typing isn't a secret's path; logins_fill is.
+- Typing into a frame costs a focus check per character (a frame-tree question and a script in
+  the frame): slower than on the page.
 
 ## Confirmation
 
 `macos/Tests/RegressionOtherSiteFrameTests.swift` (page at 127.0.0.1, frame at localhost):
 `typingIntoAFieldOfAnotherSitesFrameTypesThere`, `keysGoToAControlOfAnotherSitesFrameClaudeNames`,
-`nothingIsTypedWhenThePageTakesTheFocusFromTheFrame`, `scrollingInAnotherSitesFrameIsRefusedAndSaysWhatWorks`,
+`nothingIsTypedWhenThePageTakesTheFocusFromTheFrame`, `thePageTakingTheFocusMidTypingGetsNoneOfTheText`,
+`keysStopWhenTheFocusLeavesTheControlInTheFrame`, `scrollingInAnotherSitesFrameIsRefusedAndSaysWhatWorks`,
 and the earlier FR-498 tests (FR-498).
 
 ## Retirement proof

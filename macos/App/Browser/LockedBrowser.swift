@@ -1598,28 +1598,44 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
 
     /// Issue #22 (FR-498): typing into a field of another site's frame, as on the page (FR-480):
     /// the frame's field gets the real click of FR-497, Select All when it holds something, then a
-    /// key per character; Enter only while the focus is still on it. Typing starts only when
-    /// WebKit says that frame has the focus and the frame's focus is on that field
-    /// (`frameHasFocus`); it isn't asked again per character, as on the page.
+    /// key per character; Enter only while the focus is still on it. Unlike on the page, each
+    /// character goes only after `frameHasFocus` again (security review 2026-11-29: what the frame
+    /// keeps from the page, such as a card number, must not flow to the page when the page moves
+    /// the focus mid-typing), all within 20 s. What is typed there is always kept to be blanked in
+    /// a problem report (the frame controls every attribute that would say it isn't a secret).
     private func typeInFrame(_ ref: String, text: String, submit: Bool, _ w: WKWebView) async throws
         -> PageScripts.Page
     {
         let before = w.url?.absoluteString
+        record.typedSecret(text)
+        let until = ContinuousClock.now + .seconds(20)
         try await active {
             let t = try await self.focusFrameElement(ref, w, nothing: "Nothing was typed")
-            // Kept to be blanked in a problem report (spec 014 FR-1448) unless the frame says it
-            // isn't a secret field: anything but "no" keeps it (fails closed).
-            let secret = try? await self.inFrame(OtherFrames.secretField(ref), t.frame, within: .seconds(2))
-            if secret != "no" { self.record.typedSecret(text) }
             if t.at.filled == true {
                 _ = NSApp.sendAction(#selector(NSText.selectAll(_:)), to: w, from: nil)
                 if text.isEmpty, let back = RealInput.stroke(for: try PageScripts.Key("Backspace")) {
                     await RealInput.press(back, in: w)
                 }
             }
-            let typed = await RealInput.type(text, in: w)
-            guard typed.taken else {
-                throw SafariBrowser.Failure.failed(Self.notTaken(typed.count, of: text.count, submit: submit))
+            var n = 0
+            for ch in text {
+                guard ContinuousClock.now < until else {
+                    throw SafariBrowser.Failure.failed(
+                        "Typing into \(ref) ran out of its 20 seconds (\(t.host)'s frame was slow to answer): \(n) of \(text.count) characters were typed, and nothing more"
+                            + (submit ? "; Enter wasn't pressed." : "."))
+                }
+                guard await self.frameHasFocus(ref, t, w) else {
+                    throw SafariBrowser.Failure.failed(
+                        (n == 0
+                            ? "Nothing was typed" : "\(n) of \(text.count) characters were typed, then nothing more")
+                            + ": the focus isn't on \(ref) in \(t.host)'s frame (the page or the frame moved it). Read the page with browser_look."
+                    )
+                }
+                let typed = await RealInput.type(String(ch), in: w)
+                guard typed.taken else {
+                    throw SafariBrowser.Failure.failed(Self.notTaken(n, of: text.count, submit: submit))
+                }
+                n += 1
             }
             if submit, let enter = RealInput.stroke(for: try PageScripts.Key("Enter")) {
                 guard await self.frameHasFocus(ref, t, w) else {
@@ -1755,8 +1771,14 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 let at = try await self.spot(ref)
                 try await self.focusField(ref, at, w)
             }
+            let until = ContinuousClock.now + .seconds(20)
             for (k, s) in strokes {
                 let pressedBefore = did.isEmpty ? "" : " Pressed before: \(did.joined(separator: ", "))."
+                if frameTarget != nil, ContinuousClock.now > until {
+                    throw SafariBrowser.Failure.failed(
+                        "\(Self.keyName(k)) isn't pressed: the keys ran out of their 20 seconds (the frame was slow to answer)."
+                            + pressedBefore)
+                }
                 if let t = frameTarget, let ref {
                     // Issue #22: keys for a control of another site's frame go only while that
                     // frame, and that control in it, has the focus: asked before every key.
@@ -1779,10 +1801,25 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 let opensMenu = ["ArrowUp", "ArrowDown", " ", "Enter"].contains(k.key)
                 let focused: String? =
                     if let t = frameTarget {
-                        try? await self.inFrame(RealInput.focused, t.frame)
+                        try? await self.inFrame(RealInput.focused, t.frame, within: .seconds(2))
                     } else {
                         await RealInput.evaluate(w, RealInput.focused)
                     }
+                // In another site's frame, a frame that doesn't say counts as a list (fails
+                // closed), and the focus is checked again right before the key (security review
+                // 2026-11-29: the frame could move it during the question).
+                if let t = frameTarget, let ref {
+                    if opensMenu, focused == nil {
+                        throw SafariBrowser.Failure.failed(
+                            "\(Self.keyName(k)) isn't pressed: \(t.host)'s frame didn't say in time what has the focus, and the key could open a list's menu."
+                                + pressedBefore)
+                    }
+                    guard await self.frameHasFocus(ref, t, w) else {
+                        throw SafariBrowser.Failure.failed(
+                            "\(Self.keyName(k)) isn't pressed: the focus left \(ref) in \(t.host)'s frame."
+                                + pressedBefore)
+                    }
+                }
                 if opensMenu, focused == "select" {
                     throw SafariBrowser.Failure.failed(
                         "\(Self.keyName(k)) isn't pressed in a list or a colour or date field: it would open its menu or picker. Choose with select, or type the value with type."

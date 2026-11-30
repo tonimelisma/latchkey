@@ -299,22 +299,27 @@ import Testing
         ['name', 'pin'].forEach(function (id) {
           var x = document.getElementById(id);
           x.addEventListener('input', function (ev) { if (ev.isTrusted) top.postMessage(id + '=' + (id === 'pin' ? x.value.length : x.value), '*'); });
-          x.addEventListener('keydown', function (ev) { if (ev.isTrusted && ev.key === 'Enter') top.postMessage(id + ' enter', '*'); });
+          x.addEventListener('keydown', function (ev) {
+            if (ev.isTrusted && ev.key === 'Enter') top.postMessage(id + ' enter', '*');
+            // The frame's own script moves its focus on the key j.
+            if (ev.isTrusted && ev.key === 'j') document.getElementById(id === 'name' ? 'pin' : 'name').focus();
+          });
         });
         </script>
         </body>
         """
 
     /// The shop's page at 127.0.0.1 with the form in a frame of localhost. `stealFocus`: the page
-    /// takes the focus back into its own field whenever the frame gets it.
-    static func shop(port: UInt16, stealFocus: Bool = false) -> String {
+    /// takes the focus back into its own field whenever the frame gets it; `stealOnInput`: as
+    /// soon as the frame tells it a character came.
+    static func shop(port: UInt16, stealFocus: Bool = false, stealOnInput: Bool = false) -> String {
         """
         <title>Checkout</title>
         <body style="margin:0">
         <input id="q" aria-label="Coupon">
         <iframe id="pay" src="http://localhost:\(port)/form" style="display:block;border:0;width:320px;height:80px"></iframe>
         <script>
-        addEventListener('message', function (ev) { document.title = ev.data; });
+        addEventListener('message', function (ev) { document.title = ev.data; \(stealOnInput ? "document.getElementById('q').focus();" : "") });
         \(stealFocus ? "addEventListener('blur', function () { setTimeout(function () { document.getElementById('q').focus(); }, 0); });" : "")
         </script>
         </body>
@@ -360,6 +365,9 @@ import Testing
         #expect(try await title(b, becomes: "name enter") == "name enter", "Enter after the text")
         let again = try await b.read(offset: 0)
         #expect(again.elements.first { $0.ref == name.ref }?.value == "Bo", "\(again.elements)")
+        #expect(again.elements.first { $0.label == "Coupon" }?.value == "", "nothing went into the page")
+        #expect(
+            b.record.secrets.contains("Ann Smith"), "what is typed into another site's frame is blanked in a report")
     }
 
     /// Issue #22: keys go to a control of another site's frame Claude names.
@@ -396,5 +404,45 @@ import Testing
         let p = try await b.read(offset: 0)
         #expect(p.elements.first { $0.label == "Coupon" }?.value == "", "nothing went into the page: \(p.elements)")
         #expect(p.title == "Checkout", "nothing went into the frame: \(p.title)")
+    }
+
+    /// Security review 2026-11-29: the page takes the focus as soon as the frame's field got a
+    /// character: what follows never reaches the page (checked before every character).
+    // Validates: FR-498
+    @Test func thePageTakingTheFocusMidTypingGetsNoneOfTheText() async throws {
+        let server = try await OneFileServer.start(type: "text/html", body: Data(Self.form.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        _ = try await b.open(html: Self.shop(port: server.port, stealOnInput: true), base: served(server))
+        let name = try #require(await readUntil(b, "Name on card"))
+        await #expect {
+            _ = try await b.type(name.ref, text: "4111111111111111", submit: false)
+        } throws: { error in
+            Self.said(error).contains("nothing more") || Self.said(error).contains("Nothing was typed")
+        }
+        let p = try await b.read(offset: 0)
+        #expect(p.elements.first { $0.label == "Coupon" }?.value == "", "the page got typed text: \(p.elements)")
+    }
+
+    /// Security review 2026-11-29: the frame moves its focus to another of its fields on a key;
+    /// the next key isn't pressed (asked before every key).
+    // Validates: FR-498
+    @Test func keysStopWhenTheFocusLeavesTheControlInTheFrame() async throws {
+        let server = try await OneFileServer.start(type: "text/html", body: Data(Self.form.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        _ = try await b.open(html: Self.shop(port: server.port), base: served(server))
+        let name = try #require(await readUntil(b, "Name on card"))
+        await #expect {
+            _ = try await b.press([try PageScripts.Key("j"), try PageScripts.Key("k")], ref: name.ref)
+        } throws: { error in
+            Self.said(error).contains("the focus left") && Self.said(error).contains("Pressed before: j")
+        }
+        // The j itself lands where the frame put the focus as it came (the browser's own
+        // order); k is never pressed.
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try await b.read(offset: 0).title == "pin=1", "only the j reached the frame")
     }
 }

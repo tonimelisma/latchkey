@@ -392,14 +392,15 @@ enum OtherFrames {
     /// through closed shadow roots too): "frame", else "".
     static let focusInOtherFrame = """
         (function () {
-          var a = document.activeElement;
+          \(OtherFrames.activeElement)
+          var a = active(document);
           for (var k = 0; k < 20 && a; k++) {
-            if (a.shadowRoot && a.shadowRoot.activeElement) { a = a.shadowRoot.activeElement; continue; }
+            if (a.shadowRoot && active(a.shadowRoot)) { a = active(a.shadowRoot); continue; }
             if (a.tagName === 'IFRAME' || a.tagName === 'FRAME') {
               var d = null;
               try { d = a.contentDocument; } catch (z) { d = null; }
               if (!d) return 'frame';
-              if (d.activeElement) { a = d.activeElement; continue; }
+              if (active(d)) { a = active(d); continue; }
             }
             break;
           }
@@ -421,14 +422,15 @@ enum OtherFrames {
     /// Whether the frame's focus is on the element (through shadow roots, closed ones too):
     /// "yes", "no", or "missing".
     static func holdsFocus(_ ref: String) -> String {
-        "(function () { \(element(ref)) if (!e) return 'missing'; var a = document.activeElement; for (var k = 0; k < 20 && a && a.shadowRoot && a.shadowRoot.activeElement; k++) a = a.shadowRoot.activeElement; return a === e ? 'yes' : 'no'; })()"
+        "(function () { \(element(ref)) if (!e) return 'missing'; \(activeElement) var a = active(document); for (var k = 0; k < 20 && a && a.shadowRoot && active(a.shadowRoot); k++) a = active(a.shadowRoot); return a === e ? 'yes' : 'no'; })()"
     }
 
-    /// Whether the element is a password, code or card field (`PageRecord.secretField`'s rule):
-    /// "yes", "no", or "missing". What is typed into it is blanked in a problem report.
-    static func secretField(_ ref: String) -> String {
-        "(function () { \(element(ref)) if (!e) return 'missing'; var t = (e.getAttribute('type') || '').toLowerCase(), auto = e.getAttribute('autocomplete') || ''; return t === 'password' || e.type === 'password' || /(^|\\s)(current-password|new-password|one-time-code|cc-number|cc-csc)(\\s|$)/i.test(auto) ? 'yes' : 'no'; })()"
-    }
+    /// `active(root)`: the focused element of a document or shadow root by the prototypes' own
+    /// getters: an element the page names `activeElement` (`<img name=activeElement>`, which a
+    /// document's named properties put over the getter) reads as nothing of the page's choosing
+    /// (security review 2026-11-29).
+    static let activeElement =
+        "function active(r) { var D = Object.getOwnPropertyDescriptor(Document.prototype, 'activeElement'), R = Object.getOwnPropertyDescriptor(ShadowRoot.prototype, 'activeElement'); try { return D.get.call(r); } catch (x) { try { return R.get.call(r); } catch (y) { return null; } } }"
 
     /// The answer for an action on a reference in another site's frame that Latchkey doesn't do
     /// there (FR-498).
