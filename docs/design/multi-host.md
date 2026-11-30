@@ -99,7 +99,7 @@ Decision record: [ADR 0127](../adr/0127-full-traces-in-daily-files.md).
 2. Relay: several devices, naming, account page (D1); tool union and choosing, machines tool,
    status lines, instructions (D2, D4 to D6); device pairing (D7). Tests first.
 3. Linux program (D8 to D11), unit and Linux container tests.
-4. Releases, install, updates, uninstall (D12); linuxcheck end to end.
+4. Releases, install, updates, uninstall (D12); `e2e linux` end to end.
 5. Mac app (D13); version bump; install.
 6. Deploy relay, publish server release, live checks (container, Google VM, Claude Code).
 
