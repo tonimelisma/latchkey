@@ -80,7 +80,10 @@ import Testing
             if !answered { try await Task.sleep(for: .milliseconds(10)) }
         }
         #expect(answered, "the late answer ends the wait")
-        #expect(try await r.run(Self.script, []) == "ran")
+        // The next call through the same gate, with a script limit a busy runner's first real
+        // osascript fits in (main's CI, 2026-11-30: 3.2 s against the 400 ms meant for the hung
+        // check above).
+        #expect(try await runner(asked, gate: gate, limit: .seconds(20)).run(Self.script, []) == "ran")
         #expect(asked.checks == 2)
     }
 
