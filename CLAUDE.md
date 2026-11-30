@@ -66,9 +66,11 @@ signed Mac app with Sparkle updates, a signed Linux binary, and a signed relay c
   waived: it is fixed first.
 - Comments and docs describe current behavior and why it is that way, never its history.
 - Whatever doesn't work is a bug in Latchkey: never the site's, the app's, macOS's or the user's,
-  and never "bot protection" or a CAPTCHA. Find what Latchkey does differently from Safari (view,
-  cookies and storage, window and screen, the events a click or key sends, timing) and fix it;
-  until then it is an open issue with what was learned.
+  and never "bot protection". Find what Latchkey does differently from Safari (view, cookies and
+  storage, window and screen, the events a click or key sends, timing) and fix it; until then it
+  is an open issue with what was learned. The one exception: a step that asks the person to show
+  they are human (a CAPTCHA, a challenge page) is never solved or evaded; Latchkey recognizes it
+  and tells Claude the person has to do it ([ADR 0217](docs/adr/0217-a-check-that-the-person-is-human-is-left-to-the-person.md)).
 
 ## Engineering practices
 

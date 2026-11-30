@@ -15,6 +15,11 @@ enum PageScripts {
         var elements: [Element]
         /// Things to act on past the page's 400 listed.
         var unlisted = 0
+        /// The addresses of the frames that show on the page (at least 30 × 30 points), and the
+        /// page script's names for elements only a check that the person is human has
+        /// (`HumanCheck`, FR-499): read by Latchkey, never put in Claude's answer.
+        var frames: [String] = []
+        var checks: [String] = []
 
         init(title: String, url: String, total: Int, offset: Int = 0, text: String, elements: [Element]) {
             self.title = title
@@ -25,7 +30,9 @@ enum PageScripts {
             self.elements = elements
         }
 
-        private enum CodingKeys: String, CodingKey { case title, url, total, offset, text, elements, unlisted }
+        private enum CodingKeys: String, CodingKey {
+            case title, url, total, offset, text, elements, unlisted, frames, checks
+        }
 
         init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -36,6 +43,8 @@ enum PageScripts {
             text = try c.decode(String.self, forKey: .text)
             elements = try c.decode([Element].self, forKey: .elements)
             unlisted = try c.decodeIfPresent(Int.self, forKey: .unlisted) ?? 0
+            frames = Array((try c.decodeIfPresent([String].self, forKey: .frames) ?? []).prefix(40))
+            checks = Array((try c.decodeIfPresent([String].self, forKey: .checks) ?? []).prefix(10))
         }
     }
 
@@ -398,7 +407,18 @@ enum PageScripts {
           }
           root.setAttribute('data-latchkey-next', String(next));
           var text = ((document.body && document.body.innerText) || '') + __lkFrameText();
-          return JSON.stringify({ title: document.title, url: location.href, total: text.length, offset: offset, text: text.slice(offset, offset + max), elements: out, unlisted: unlisted });
+          // FR-499: the frames that show (at least 30 x 30), and elements only a check that the
+          // person is human has, for Latchkey to recognize such a check (HumanCheck).
+          function shows(x, w, h) {
+            var xr = x.getBoundingClientRect(), xs = getComputedStyle(x);
+            return xr.width >= w && xr.height >= h && xr.right > 0 && xr.bottom > 0 && xs.display !== 'none' && xs.visibility !== 'hidden' && Number(xs.opacity) > 0.1;
+          }
+          var frames = [], checks = [];
+          __lkAll('iframe[src], frame[src]').slice(0, 40).forEach(function (f) { if (shows(f, 30, 30)) frames.push(String(f.src).slice(0, 500)); });
+          [['#px-captcha', 'press-and-hold'], ['#captchacharacters, form[action*="validateCaptcha"], input[name*="captcha" i]:not([type=hidden]), img[src*="captcha" i], img[alt*="captcha" i]', 'captcha']].forEach(function (c) {
+            if (checks.indexOf(c[1]) < 0 && __lkAll(c[0]).slice(0, 10).some(function (x) { return shows(x, 10, 10); })) checks.push(c[1]);
+          });
+          return JSON.stringify({ title: document.title, url: location.href, total: text.length, offset: offset, text: text.slice(offset, offset + max), elements: out, unlisted: unlisted, frames: frames, checks: checks });
         })(\(max(offset, 0)), \(pageSize))
         """
     }

@@ -42,8 +42,10 @@ Claude app (phone, web, desktop), can work with what's on your Mac:
   keyboard's, the way a person uses a page, but only inside that hidden window: never your
   screen, your pointer, or your other apps. Claude sees what a person would click, also boxes a
   page doesn't mark as buttons (like a "Staff / Parent" choice), and which one is selected, and
-  what shows in another site's part of the page (like a "Verify you are human" check), which it
-  can click there but not type into. It
+  what shows in another site's part of the page (like an embedded button), which it can click
+  there but not type into. When a site asks the person to show they are human (a CAPTCHA, a
+  "verify you are human" box, a check page before the site), Latchkey tells Claude so, and that
+  you need to do that step yourself in your own browser: Latchkey never does it for anyone. It
   doesn't open a list's menu, a colour panel, or a calendar there (it chooses or types the value
   instead), and doesn't copy or paste (that would use your clipboard). In your own Safari tabs
   its clicks and typing are a script's, which most pages take, so nothing reaches the window

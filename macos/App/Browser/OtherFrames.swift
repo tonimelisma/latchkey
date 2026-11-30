@@ -2,9 +2,9 @@ import WebKit
 
 /// Other sites' frames in a page of Latchkey's own browser (spec 005 FR-496 to FR-498; ADR 0211).
 /// A page's own scripts can't read a frame of another site, and a frame in a closed shadow root
-/// can't even be found from the page: Cloudflare's "Verify you are human" is both (problem
-/// reports 2026-11-29), so Latchkey listed nothing of it and Claude had nothing to click, though
-/// a person in Safari ticks it. WebKit itself can: every frame is in its frame tree, a script of
+/// can't even be found from the page (problem reports 2026-11-29: Cloudflare's check is both;
+/// a check that the person is human is now named and left to the person, `HumanCheck`, ADR
+/// 0217, while other frames' controls are clicked as a person would). WebKit itself can: every frame is in its frame tree, a script of
 /// Latchkey's can run in any of them, and a world of Latchkey's can be let into closed shadow
 /// roots. Nothing is written into such a frame's page: the references live in that world only
 /// (a site's check may watch its own markup), and the frame's place on the page is found in its

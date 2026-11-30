@@ -1,6 +1,6 @@
 # 0211. Other sites' frames in Latchkey's own browser
 
-- Status: accepted
+- Status: accepted; superseded in part by [ADR 0217](0217-a-check-that-the-person-is-human-is-left-to-the-person.md) (a check that the person is human, such as Cloudflare's, is no longer clicked)
 - Date: 2026-11-29
 
 ## Context and problem
