@@ -1,4 +1,4 @@
-# 0214. `make e2e` runs the end-to-end layer everywhere
+# 0216. `make e2e` runs the end-to-end layer everywhere
 
 - Status: accepted
 - Date: 2026-11-30

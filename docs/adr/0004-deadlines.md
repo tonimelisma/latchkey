@@ -19,8 +19,9 @@ Serves FR-011, Constitution II.
   (security review, 2026-10-25).
 - On deadline: the relay returns a timeout error, sends `cancel` to the Mac, and drops any late
   result.
-- [NEEDS CLARIFICATION: Claude's hosted client timeout is undocumented. Measure it in M4 and keep
-  our cap below it.]
+- Claude's hosted client waits 240 s per tool call (documented since; settled in
+  [ADR 0215](0215-the-60-s-cap-stays-below-claudes-documented-tool-call-limit.md)), so the 60 s
+  cap is below it.
 
 ## Confirmation
 
