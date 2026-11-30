@@ -6,10 +6,12 @@
 # Sigstore's certificate and transparency log), so this file's name and the branch never change
 # (hosts verify exactly that identity). That is the production deploy: a host that verifies the
 # signature switches to the new image by itself, and self-hosted relays that follow "latest" update
-# too (spec 009 FR-911). Nothing is published unless CI (security checks, lint, the full test
-# suite) passed on that commit; multi-arch (x86 and ARM servers), with an SBOM and build
-# provenance. The publishing job runs in the environment "production", where the maintainer can
-# require an approval.
+# too (spec 009 FR-911). Nothing is published unless CI passed on that commit (security checks,
+# lint, the full test suite; or, when the commit's tree already passed them on its pull request,
+# CI gate with those jobs skipped: script/ci-tested-tree), and this workflow builds the image from
+# the commit itself, so a skipped test run still publishes; multi-arch (x86 and ARM servers),
+# with an SBOM and build provenance. The publishing job runs in the environment "production",
+# where the maintainer can require an approval.
 name: relay image
 # The commit CI tested ends the title, so script/stage post-merge finds the release a merge made
 # when main moved on before it started (a workflow_run run's head is main's newest commit).
