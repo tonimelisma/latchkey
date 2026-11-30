@@ -231,3 +231,5 @@ saying so. New decisions get the next number.
 | [0221](0221-choosing-scrolling-and-files-in-other-sites-frames.md) | issue #22 | Choosing, scrolling and files in other sites' frames |
 | [0222](0222-a-saved-sign-in-in-a-frame-of-its-own-site.md) | issue #22 | A saved sign-in in a frame of its own site |
 | [0223](0223-answers-with-the-lid-closed-are-logged-and-the-routing-waits-for-one-run.md) | #21 | Answers with the lid closed are logged, and the routing waits for one run |
+| [0224](0224-ci-tests-a-tree-once.md) | process kit | CI tests a tree once, and the full suite runs only in CI (replaces 0175's Mac-only tested tree) |
+| [0225](0225-production-is-investigated-through-the-private-pilvi-repository.md) | replaces DL-365 | Production is investigated through the private pilvi repository |
