@@ -73,7 +73,7 @@ func TestOperatorCommand(t *testing.T) {
 	ts, err := trace.New(opts)
 	require.NoError(t, err)
 	ts.Append(u.ID, time.Now(), trace.Event("mac_connected", "app 1.0", "Mac"))
-	code, out, errOut = run("trace", "export", "owner@example.com")
+	code, out, errOut = run("trace", "export", "owner@example.com", "support", "request")
 	assert.Equal(t, 0, code, errOut)
 	assert.Contains(t, out, `"tool":"mac_connected"`)
 	assert.Contains(t, out, `"account":"owner@example.com"`)

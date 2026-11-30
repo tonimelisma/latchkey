@@ -136,7 +136,9 @@ Where each export is:
 - Mac: Activity window, Export… (FR-615), what the window's search and filters select.
 - Linux: `latchkey activity export [--from YYYY-MM-DD] [--to YYYY-MM-DD]` to standard output;
   both days included, in UTC; version 0 lines included.
-- Relay, operator: `relay trace export <email> [--from YYYY-MM-DD] [--to YYYY-MM-DD]` to
-  standard output (inside the container: `docker exec latchkey-relay /relay trace export …`).
+- Relay, operator: `relay trace export <email> <reason> [--from YYYY-MM-DD] [--to YYYY-MM-DD]`
+  to standard output (inside the container: `docker exec latchkey-relay /relay trace export …`).
+  The reason is required; the export is recorded in the operator log before its first line
+  (FR-208).
 - Relay, the account: "Download full activity" on the account page, `GET /account/trace`, the
   signed-in account's whole trace as `latchkey-trace-<day>.jsonl`.
