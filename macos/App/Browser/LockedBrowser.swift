@@ -960,6 +960,23 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         MainActor.assumeIsolated { if isCurrent(navigation) { failed(error) } }
     }
 
+    /// Instrumentation (spec 014 FR-1446): WebKit ended the page's web process (memory pressure,
+    /// a crash). Nothing said so before: a school site came back signed out with the Mac locked,
+    /// and its report couldn't tell whether this happened (problem report of 2026-11-29). The
+    /// page then loads again, as WebKit itself does when no delegate handles this (handling it
+    /// turns that off), and a dialog it held is gone with it, so the page isn't left refusing
+    /// scripts for it (security review 2026-11-29).
+    nonisolated func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        MainActor.assumeIsolated {
+            cancelHeld(why: "because the page's web process ended")
+            record.add(PageRecord.Event(time: record.time(), kind: "ended", text: "the web process ended"))
+            EventLog.shared.record(
+                .browser, "Claude's page \(name)'s web process ended (WebKit stopped it); the page loads again",
+                error: true)
+            web?.reload()
+        }
+    }
+
     /// Whether WebKit's news is of the load Latchkey waits for: a late word of an earlier load (a
     /// file whose load was stopped, seen with the suites side by side) must not end or fail the
     /// next one. A load WebKit gave no navigation for counts as the current one.
