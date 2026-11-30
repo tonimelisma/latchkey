@@ -129,7 +129,7 @@ such a reference are refused. Why: Cloudflare's "Verify you are human" is in suc
 ([research](../research/2026-11-29-cloudflare-challenge.md)). Decision record:
 [ADR 0211](../adr/0211-other-sites-frames-in-latchkeys-own-browser.md).
 
-## D19. A check that the person is human is left to the person (FR-499b, FR-499a, 2026-11-29)
+## D19. A check that the person is human is left to the person (FR-499, FR-499a, 2026-11-29)
 
 `HumanCheck` (`Browser/HumanCheck.swift`) names the check a page shows, from the addresses of the
 frames that show (`PageScripts.read`'s `frames`, and in Latchkey's own browser the frames of
