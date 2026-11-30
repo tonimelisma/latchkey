@@ -41,8 +41,8 @@ checked before each script acts); Constitution II.
 ### Reuse the action's survey until Claude's action ran, and read the comparison page without waiting (chosen)
 
 - One survey finds the tab for an action's scripts, kept until the action's acting script ran
-  (the page may then have moved on), the tab moved or a script failed, a new action began, or
-  5 s passed. The scripts' own check is unchanged, so a tab that moved in between is still left
+  (the page may then have moved on), the tab moved or a script failed, a new action began, any script that may act ran, or
+  2 s passed (short: the navigation allowance and a duplicated tab, security review). The scripts' own check is unchanged, so a tab that moved in between is still left
   alone and found again.
 - The page a click's answer is compared with is read as it is (`current()`, both browsers): a
   page still changing then reads as changed, so the cost is at most a missed "nothing changed"
@@ -65,7 +65,7 @@ checked before each script acts); Constitution II.
 ## Decision
 
 `SafariBrowser.surveyed` holds the action's last survey (`javaScriptInTab`), cleared in
-`beginAction`, `forget`, after an acting script, on a failed script or a moved tab, and after 5 s.
+`beginAction`, `forget`, after an acting script, on a failed script or a moved tab, after any script that may act (`call`), and after 2 s; a survey that began before the cache was cleared is not kept (a generation count).
 `SafariBrowser.current()` and `LockedBrowser.current()` read the page with no wait;
 `browser_click` compares with it.
 

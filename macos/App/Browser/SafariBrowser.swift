@@ -255,9 +255,16 @@ actor SafariBrowser {
     /// each script checks the tab again itself before it runs (`guardArguments`), so a second
     /// survey only repeated that check (issue #17: about a dozen surveys per click, each a second
     /// Apple Event round). Cleared at each action's start, once Claude's action ran (the page may
-    /// have moved on), when the tab moved or a script failed, and after `surveyKept`.
-    private var surveyed: (found: Found, window: String, token: String, at: ContinuousClock.Instant)?
-    private let surveyKept: Duration = .seconds(5)
+    /// have moved on), when the tab moved or a script failed, and after `surveyKept` (short, so
+    /// an address Claude's navigation is loading isn't taken past its allowance, and an owner's
+    /// duplicate of the tab isn't taken for long; security review 2026-11-29).
+    private var surveyed: (found: Found, window: String, token: String, at: ContinuousClock.Instant)? {
+        didSet { if surveyed == nil { surveyGeneration &+= 1 } }
+    }
+    private let surveyKept: Duration = .seconds(2)
+    /// Bumped whenever `surveyed` is cleared: a survey that began before is not kept (another
+    /// call of this actor may have acted while it ran).
+    private var surveyGeneration = 0
 
     private func beginAction(mayNavigate: Bool = false) {
         surveyed = nil
@@ -927,8 +934,11 @@ actor SafariBrowser {
                 found = kept.found
             } else {
                 surveyed = nil
+                let generation = surveyGeneration
                 found = try await locate()
-                surveyed = (found, found.window, found.tab.token, ContinuousClock.now)
+                if generation == surveyGeneration {
+                    surveyed = (found, found.window, found.tab.token, ContinuousClock.now)
+                }
             }
             if found.waiting {
                 surveyed = nil
@@ -1233,6 +1243,9 @@ actor SafariBrowser {
         lastUse = Date()
         let locked = isLocked()
         let runner = locked ? (lockedScripts ?? scripts) : scripts
+        // A script that may act (load, close, a new tab, Claude's action) may move the page on:
+        // the next script surveys the tabs anew (FR-492a).
+        defer { if acts { surveyed = nil } }
         do {
             return try await CallSteps.step(Script.stepName(script), acts: acts) { try await runner.run(script, args) }
         } catch ScriptError.failed(let message) {
