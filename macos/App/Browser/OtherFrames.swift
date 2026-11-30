@@ -423,8 +423,14 @@ enum OtherFrames {
 
     /// Whether the frame's focus is on the element (through shadow roots, closed ones too):
     /// "yes", "no", or "missing".
+    /// "yes" only while this frame is the one with the page's focus (WebKit's own
+    /// `Document.prototype.hasFocus`, by the prototype so the frame's page can't stand in for
+    /// it) and its focused element is that element; "blur" when the focus is elsewhere in the
+    /// page (another frame, the page itself); "no" for another element of the frame; "missing".
+    /// The frame answers this itself, at once: WebKit's frame tree, asked per key before, didn't
+    /// answer within 5 s on GitHub's Mac runner (CI, 2026-11-30).
     static func holdsFocus(_ ref: String) -> String {
-        "(function () { \(element(ref)) if (!e) return 'missing'; \(activeElement) var a = active(document); for (var k = 0; k < 20 && a && a.shadowRoot && active(a.shadowRoot); k++) a = active(a.shadowRoot); return a === e ? 'yes' : 'no'; })()"
+        "(function () { \(element(ref)) if (!e) return 'missing'; var has = false; try { has = Document.prototype.hasFocus.call(document); } catch (x) { has = false; } if (!has) return 'blur'; \(activeElement) var a = active(document); for (var k = 0; k < 20 && a && a.shadowRoot && active(a.shadowRoot); k++) a = active(a.shadowRoot); return a === e ? 'yes' : 'no'; })()"
     }
 
     /// `active(root)`: the focused element of a document or shadow root by the prototypes' own

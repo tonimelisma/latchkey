@@ -572,8 +572,9 @@ the frame nor its checkbox, so Claude had nothing to click. Latchkey's real clic
 - **FR-498** Typing and keys on a control in another site's frame (issue #22) shall go as on
   the page (FR-480, FR-481): a field gets FR-497's real click (with all its checks), anything
   else the focus as Tab gives it; Select All first when the field holds something; then a key per
-  character. They go only when WebKit itself says that very frame has the focus (by its lasting
-  number, not its site) and the frame's focus is on that control (read by the prototypes' own
+  character. They go only when that very frame (the one WebKit knows by the reference's lasting
+  number, not its site) has the page's focus, as WebKit tells it in Latchkey's own world there,
+  and the frame's focus is on that control (read by the prototypes' own
   getters, so an element the frame names `activeElement` can't answer for it); checked before
   every key and every character typed, and again before Enter (security review 2026-11-29: a page
   that takes the focus mid-typing got the rest of a card number); otherwise nothing more goes, and

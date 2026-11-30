@@ -1305,7 +1305,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             }
             return l
         }
-        guard let frames = await OtherFrames.tree(of: w) else {
+        // 5 s: a busy runner's frame tree took over 2 s (CI, 2026-11-30).
+        guard let frames = await OtherFrames.tree(of: w, within: .seconds(5)) else {
             throw SafariBrowser.Failure.failed("WebKit didn't say which frames the page has in time; nothing was done.")
         }
         guard let id = frameNumbers.first(where: { $0.value == number })?.key,
@@ -1472,25 +1473,21 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         return target
     }
 
-    /// Issue #22: keys go into another site's frame only while WebKit itself says that very frame
-    /// has the focus (its lasting number, not its site: another frame of the same site is
-    /// another frame) and the frame's focus is on the element Claude named. A refusal goes to
-    /// the browser log.
+    /// Issue #22: keys go into another site's frame only while that very frame (the one WebKit
+    /// knows by the reference's lasting number) has the page's focus, as WebKit tells the frame
+    /// itself (`hasFocus`), and the frame's focus is on the element Claude named. A refusal goes
+    /// to the browser log.
     /// Nil while it holds; else why not, in Latchkey's words (said in the answer and the log, so
     /// a refusal is diagnosable: CI's Mac runner, 2026-11-29, refused a key with no word of why).
     private func frameFocusLost(_ ref: String, _ t: FrameTarget, _ w: WKWebView) async -> String? {
-        let focus = await OtherFrames.focus(of: w)
-        let held =
-            focus == .frame(id: t.id, host: t.host) ? try? await inFrame(OtherFrames.holdsFocus(ref), t.frame) : nil
+        let held = try? await inFrame(OtherFrames.holdsFocus(ref), t.frame, within: .seconds(5))
         if held == "yes" { return nil }
         let why =
-            switch focus {
-            case .page: "the focus is in the page"
-            case .unknown: "WebKit didn't say in time which frame has the focus"
-            case .frame(let id, _) where id != t.id: "the focus is in another frame"
-            case .frame:
-                held == nil
-                    ? "the frame didn't say in time what has its focus" : "the frame's focus is on another element"
+            switch held {
+            case "blur"?: "the focus is elsewhere in the page"
+            case "no"?: "the frame's focus is on another element"
+            case "missing"?: "it is no longer in the frame"
+            default: "the frame didn't say in time what has its focus"
             }
         EventLog.shared.record(
             .browser, "Typing or keys meant for another site's frame (\(t.host)) weren't sent: \(why)")

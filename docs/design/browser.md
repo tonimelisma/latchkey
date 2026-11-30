@@ -118,9 +118,9 @@ parent (`OtherFrames.place`: size and origin, and what the parent shows there) u
 then the pointer moves there and the press is made only when WebKit's own move reached the frame
 at the element's point (`OtherFrames.moveRecorder`). Typing and keys on such a reference
 (`LockedBrowser.typeInFrame`, `press`): the focus is put there (`focusFrameElement`: the verified
-click for a field, `focus()` in the frames world otherwise), and keys go only while
-`OtherFrames.focus(of:)` names that frame by WebKit's lasting number and the frame's focus is on
-the element (`frameFocusLost`, [ADR 0220](../adr/0220-typing-and-keys-in-other-sites-frames.md)).
+click for a field, `focus()` in the frames world otherwise), and keys go only while that frame
+(by WebKit's lasting number) says, in the frames world, that it has the page's focus and its focus
+is on the element (`frameFocusLost`, [ADR 0220](../adr/0220-typing-and-keys-in-other-sites-frames.md)).
 Other actions on such a reference are refused. Why: Cloudflare's "Verify you are human" is in such a frame, in closed shadow roots
 ([research](../research/2026-11-29-cloudflare-challenge.md)). Decision record:
 [ADR 0211](../adr/0211-other-sites-frames-in-latchkeys-own-browser.md).
