@@ -81,7 +81,7 @@ func macCmd(args []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Minute)
 	defer cancel()
 
-	o, err := newOwner(ctx, "mac-e2e@example.com")
+	o, err := newOwner(ctx, "mac-e2e@example.com", "")
 	if err != nil {
 		return err
 	}

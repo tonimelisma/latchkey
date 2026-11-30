@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// Spec 015 FR-1505: the per-pull-request checks (e2e pick, relay and mac, and linuxcheck) serve
+// Spec 015 FR-1505: the per-pull-request checks (e2e pick, relay, mac and linux) serve
 // every page they use themselves: the only addresses in their code are this computer's, the
 // Docker host's, and reserved .test names. (The sandbox and the eval run, on the test Mac, are
 // not per-pull-request checks.)
@@ -18,7 +18,7 @@ func TestThePullRequestChecksReachNoRealSite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files = append(files, filepath.Join("..", "linuxcheck", "main.go"), filepath.Join("..", "..", "internal", "e2erelay", "e2erelay.go"))
+	files = append(files, filepath.Join("..", "..", "internal", "e2erelay", "e2erelay.go"))
 	address := regexp.MustCompile(`(?i)\b(?:https?|wss?)://([a-z0-9.-]+)`)
 	local := regexp.MustCompile(`^(?:localhost|127\.0\.0\.1|host\.docker\.internal|[a-z0-9.-]+\.test)$`)
 	checked := 0
