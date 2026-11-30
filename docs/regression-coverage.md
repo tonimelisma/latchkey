@@ -32,6 +32,7 @@ notes_find with only a bad limit listed the folders and wasn't an error.
 
 | Case | Covered by | Test | Why |
 |---|---|---|---|
+| `relay_handshake_tools_told` | test | relay/internal/hub/hub_test.go › TestHandshake | Main CI failed on d17c11a (run 46375901956): the test read the device's row and then checked the tool-list callback, which the hub calls right after writing that row; it now waits for the callback (red with a 200 ms delay in the callback) |
 | `gmail_create_filter_click` | test | macos/Tests/BrowserActionTests.swift › aCopyDrawnOverAnotherTakesTheClick; clickPressesDownAndUpThenClicksOnce | Fixes 38cda74 (click reaches the copy drawn on top) and 8780081 (press down/up before click) came with these local-page tests; real Gmail's own form can't be automated |
 | `gmail_first_read_drawn` | test | macos/Tests/BrowserActionTests.swift › aPageIsReadOnceItStopsChanging | Fix f440517 (read waits until the page stops changing) came with a "Loading..." page drawn later; real Gmail can't be automated |
 
