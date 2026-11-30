@@ -206,7 +206,9 @@ plainly"; "Always record, memory only"; "5 MB, screenshots included"; "Hidden wo
   10 closed pages, the oldest closed going first; [ADR 0204](../adr/0204-a-closed-page-stays-in-reports-for-30-minutes-and-a-sites-cookie-changes-in-a-row-are-one-line.md)): the last
   300 events of page loads (address, method where known, status), requests (address, kind,
   status where WebKit gives it, timing, size), uncaught errors, blocked content (security
-  policy), and changes of the page's visibility. (Failed promises are not told to a world other
+  policy), changes of the page's visibility, and WebKit ending the page's web process (also
+  logged; the page then loads again, as WebKit does by itself, and a dialog it held is
+  cancelled). (Failed promises are not told to a world other
   than the page's own, so the record can't hold them; seen on GitHub's macOS runner, 2026-11-25.) It shall record from a script
   world the page can't see or notice, never by changing the page's own functions (the maintainer:
   "Hidden world"), so recording never changes how a site behaves. [verified]

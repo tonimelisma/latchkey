@@ -190,6 +190,37 @@ import WebKit
                 ]), "\(e["storage"].map { JSONValue.array([$0]).jsonText } ?? "none")")
     }
 
+    /// FR-1446 (a school site's problem report of 2026-11-29: signed out with the Mac locked, and
+    /// nothing said whether WebKit had ended the page's process): a page whose web process ended
+    /// says so in its record and in Latchkey's log.
+    // Validates: FR-1446
+    @Test func aPageWhoseWebProcessEndedSaysSo() async throws {
+        let b = LockedBrowser()
+        defer { b.discard() }
+        b.name = "pk4m6"
+        _ = try await b.open(html: "<p>Dashboard</p>", base: base)
+        _ = try await b.run("setTimeout(function () { confirm('Leave?') }, 50); 1")
+        let deadline = ContinuousClock.now + .seconds(5)
+        while b.held == nil, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(20)) }
+        #expect(b.held != nil)
+        let loads = b.record.events.filter { $0.kind == "load" }.count
+        b.webViewWebContentProcessDidTerminate(WKWebView())
+        #expect(b.record.events.contains { $0.kind == "ended" }, "\(b.record.events.map(\.kind))")
+        // Security review 2026-11-29: the dialog went with the process; the page isn't left
+        // refusing scripts for it.
+        #expect(b.held == nil)
+        // As WebKit does when nobody handles this: the page loads again (handling it turns that off).
+        let until = ContinuousClock.now + .seconds(5)
+        while b.record.events.filter({ $0.kind == "load" }).count == loads, ContinuousClock.now < until {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(b.record.events.filter { $0.kind == "load" }.count > loads, "\(b.record.events.map(\.kind))")
+        #expect(
+            EventLog.shared.shown(category: "browser", limit: 50).contains {
+                $0.result.contains("pk4m6") && $0.result.contains("web process ended")
+            })
+    }
+
     /// Request addresses keep their query's names, never its values.
     // Validates: FR-1446
     @Test func addressesLoseTheirQueryValues() {
