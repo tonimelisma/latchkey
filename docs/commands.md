@@ -17,8 +17,12 @@ Relay (run in `relay/`):
   are sandbox Mac checks (spec 016): `relay/e2e/sandbox-checks.md`
 
 End to end and evals (spec 015; `relay/cmd/e2e`, run in `relay/`):
+- `make -C relay e2e`: the end-to-end checks the change (since `BASE`, default origin/main;
+  `BASE=` for every check) selects, from `e2e/capabilities.json`, the same command `e2e.yml`
+  and ci.yml's Mac job run; `RUNNER=mac DERIVED_DATA=<dir>` runs the Mac app's checks, on
+  GitHub's throwaway Mac runner only
 - `go run ./cmd/e2e pick -base <ref>` (or `-files a,b`): which checks the changed files select,
-  from `e2e/capabilities.json`; `e2e.yml` runs it on every pull request
+  without running them
 - `go run ./cmd/e2e relay`: the relay's own tools through a private relay and a pretend Mac
   (headless Chrome)
 - `go run ./cmd/e2e linux`: the real Linux program installed in a Debian container with systemd

@@ -115,6 +115,7 @@ make -C relay test             # relay: every test, race detector, headless Chro
 make -C relay lint             # relay: golangci-lint, 0 issues
 make -C relay security         # relay: vulnerabilities, committed secrets, Semgrep, ShellCheck, tidy modules
 make -C relay script-tests     # the repository scripts' tests
+make -C relay e2e              # the end-to-end checks the change selects (headless Chrome, Docker), as CI runs them
 make -C linux test lint        # the Linux program
 make -C macos test lint        # the Mac app (macOS only)
 cd macos && xcodebuild -project Latchkey.xcodeproj -scheme Latchkey -destination 'platform=macOS' test -only-testing:LatchkeyTests/FilesTests   # one Swift suite

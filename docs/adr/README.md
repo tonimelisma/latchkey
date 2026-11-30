@@ -223,4 +223,5 @@ saying so. New decisions get the next number.
 | [0213](0213-the-linux-check-is-e2e-linux.md) | issue #2 | The Linux check is `e2e linux`, on the one private relay (amends 0175) |
 | [0214](0214-a-cancelled-fill-still-empties-what-it-typed.md) | issue #13 | A cancelled fill still empties what it typed |
 | [0215](0215-the-60-s-cap-stays-below-claudes-documented-tool-call-limit.md) | #1, #5 | The 60 s cap stays below Claude's documented tool-call limit |
+| [0216](0216-make-e2e-runs-the-end-to-end-layer-everywhere.md) | issue #3 | `make e2e` runs the end-to-end layer everywhere |
 | [0217](0217-a-check-that-the-person-is-human-is-left-to-the-person.md) | issues #26, #27 | A check that the person is human is left to the person |
