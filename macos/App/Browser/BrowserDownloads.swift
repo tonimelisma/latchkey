@@ -166,6 +166,12 @@ enum BrowserDownloads {
         guard let url = URL(string: try SafariBrowser.normalize(address)), url.scheme?.hasPrefix("http") == true else {
             throw SafariBrowser.Failure.failed("Only web addresses (http and https) can be saved.")
         }
+        // Plain HTTP to a name is refused to the app's own connections (ATS): it comes as a web
+        // view's download instead, without cookies (every copy of Safari's is Secure; FR-421b).
+        if url.scheme?.lowercased() == "http" {
+            let got = try await PlainHTTPFetch.fetch(url, limit: limit)
+            return (got.file, got.type, got.disposition, got.final)
+        }
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 15
         config.timeoutIntervalForResource = 20
