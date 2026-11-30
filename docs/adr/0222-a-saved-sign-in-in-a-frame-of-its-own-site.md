@@ -47,7 +47,7 @@ case, `secureScheme`); `othersite` otherwise. `OtherFrames.nameField` writes the
 field (refused when another element already carries it); the sign-in scripts run in the frame with
 its scheme and host; each field is taken into the frames world (`OtherFrames.adopt`, which needs
 this fill's token too) and gets the verified click (`clickFrameElement`); before every character
-the page's address must be unchanged and `OtherFrames.focus(of:)` must name that frame; after it,
+the page's address must be unchanged and the frame must say in Latchkey's world that WebKit gives it the page's focus (`OtherFrames.hasPageFocus`); after it,
 `RealInput.lastTarget` must say the character went into the marked field on the frame's host. The
 frames typed into are kept with their host and emptied by `clearSignIn`, which throws when one
 still there doesn't confirm (the fill's shielded `clear()`, ADR 0214, then says it couldn't empty

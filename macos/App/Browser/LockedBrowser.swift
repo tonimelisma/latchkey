@@ -2249,8 +2249,11 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                         why = "\(when(typedCount)), the page went to another address"
                         return false
                     }
-                    // WebKit's own word that this very frame has the focus.
-                    guard await OtherFrames.focus(of: w) == .frame(id: id, host: frameHost) else {
+                    // WebKit's own word, in Latchkey's world of this very frame, that it has the
+                    // page's focus (the frame's activeElement stays on the field when the page
+                    // takes it); asked of the frame, not the frame tree, which a busy Mac answers
+                    // late (CI, 2026-11-30).
+                    guard try await self.inFrame(OtherFrames.hasPageFocus, frame, within: .seconds(5)) == "yes" else {
                         why = "\(when(typedCount)), the focus left \(host)'s frame"
                         return false
                     }

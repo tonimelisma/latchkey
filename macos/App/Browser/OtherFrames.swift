@@ -421,6 +421,11 @@ enum OtherFrames {
         "(function () { \(element(ref)) if (!e) return 'missing'; if (e.focus) e.focus(); return 'ok'; })()"
     }
 
+    /// "yes" while this frame has the page's focus, as WebKit says (`Document.prototype.hasFocus`,
+    /// by the prototype so the frame's page can't stand in for it), else "no".
+    static let hasPageFocus =
+        "(function () { try { return Document.prototype.hasFocus.call(document) ? 'yes' : 'no'; } catch (x) { return 'no'; } })()"
+
     /// "ok" while the element is in the frame's page, else "missing".
     static func exists(_ ref: String) -> String {
         "(function () { \(element(ref)) return e ? 'ok' : 'missing'; })()"

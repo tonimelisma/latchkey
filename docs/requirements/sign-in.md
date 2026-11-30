@@ -189,7 +189,7 @@ interface another app can read (`docs/research/2026-11-20-sign-in.md`), so the o
   as login.example.com in www.example.com, fills; nothing in or under another site's frame does).
   There every check of FR-1372 and FR-1377 runs in the frame, with the frame's host; each field
   gets the verified click of spec 005 FR-497; before every character the page must still be at
-  its address and WebKit must say that very frame has the focus; and the frame is emptied with
+  its address and that very frame must have the page's focus, as WebKit tells it in Latchkey's own world there; and the frame is emptied with
   the page (FR-1311), the answer saying the field was emptied only when the frame said so. The
   button pressed may be one of the frame. [verified]
 - **FR-1371** Signing in shall be Claude's: Claude reads the page and decides what it shows (a
