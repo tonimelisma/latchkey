@@ -223,6 +223,8 @@ saying so. New decisions get the next number.
 | [0213](0213-the-linux-check-is-e2e-linux.md) | issue #2 | The Linux check is `e2e linux`, on the one private relay (amends 0175) |
 | [0214](0214-a-cancelled-fill-still-empties-what-it-typed.md) | issue #13 | A cancelled fill still empties what it typed |
 | [0215](0215-the-60-s-cap-stays-below-claudes-documented-tool-call-limit.md) | #1, #5 | The 60 s cap stays below Claude's documented tool-call limit |
-| [0216](0216-typing-and-keys-in-other-sites-frames.md) | issue #22 | Typing and keys in other sites' frames |
-| [0217](0217-choosing-scrolling-and-files-in-other-sites-frames.md) | issue #22 | Choosing, scrolling and files in other sites' frames |
-| [0218](0218-a-saved-sign-in-in-a-frame-of-its-own-site.md) | issue #22 | A saved sign-in in a frame of its own site |
+| [0216](0216-make-e2e-runs-the-end-to-end-layer-everywhere.md) | issue #3 | `make e2e` runs the end-to-end layer everywhere |
+| [0219](0219-ask-now-asks-again-about-apps-that-are-closed.md) | issue #28 | Ask Now asks again about apps that are closed |
+| [0220](0220-typing-and-keys-in-other-sites-frames.md) | issue #22 | Typing and keys in other sites' frames |
+| [0221](0221-choosing-scrolling-and-files-in-other-sites-frames.md) | issue #22 | Choosing, scrolling and files in other sites' frames |
+| [0222](0222-a-saved-sign-in-in-a-frame-of-its-own-site.md) | issue #22 | A saved sign-in in a frame of its own site |

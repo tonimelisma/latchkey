@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// Spec 015 FR-1505: the per-pull-request checks (e2e pick, relay, mac and linux) serve
+// Spec 015 FR-1505: the per-pull-request checks (e2e run, relay, mac and linux) serve
 // every page they use themselves: the only addresses in their code are this computer's, the
 // Docker host's, and reserved .test names. (The sandbox and the eval run, on the test Mac, are
 // not per-pull-request checks.)

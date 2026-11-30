@@ -23,7 +23,7 @@ with the reason.
 | `safari-claudes-tab-while-browsing`, `safari-relaunch` | the same (2026-11-29, `sandbox_safari_load.go`: the two problem reports of 2026-11-28 played in the copy, printing each slow call's steps) |
 | `computer-sidebar-row`, `computer-window-buttons` | the same (the selection read with System Events, which the image lets the test Mac's osascript use) |
 | `headless-chrome-profile` | the same (Chrome is in the image) |
-| `setup-names-what-is-off` | the same: Mail's control turned off in the copy's permission database, setup's Ask Now pressed with Return, the log line and setup's note read. Passed on the image of 2026-11-26; fails on the image that starts each app once (macOS still answers Mail's control allowed): open, `docs/research/2026-11-25-test-strategy.md` §7 |
+| `setup-names-what-is-off` | the same: Mail's control turned off in the copy's permission database, setup's Ask Now pressed with Return, the log line and setup's note read. Passed on the image of 2026-11-26; failed on the image that starts each app once, a Latchkey bug: Latchkey remembered Mail's control as allowed from the warm-up and Ask Now never asked macOS again about a closed Mail (issue #28, fixed: spec 001 FR-623a) |
 | `report-from-installed-app` | the same: the relay restarted with a throwaway intake and developer key in the copy, sharing turned on, a password typed into a served page, the report opened with that key |
 | `keep-awake-real` | the same where the build's keep-awake helper runs; skipped in the sandbox (below) |
 

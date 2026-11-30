@@ -83,7 +83,7 @@ if you're local and thus have access to the mac."
   kit (macos/scripts/state-check/) and the other hand-run kits are retired; their cases move
   into the sandbox Mac checks and the eval tasks (decided 2026-11-26). unverified: a rule for where a regression test goes, judged in review (docs/regression-coverage.md); no code to test
 - **FR-1610** The same command shall run a layer in a cloud session, a local session, and CI
-  (`make test`, `make e2e`, `make sandbox`). unverified: not met: there is no make e2e, and CI runs the end-to-end layer with go run commands (#89)
+  (`make test`, `make e2e`, `make sandbox`). [verified]
 - **FR-1611** A row in the requester's conditions (locked, lid closed, his accounts) shall stay NOT
   VERIFIED until it was seen in that condition on his Mac (CLAUDE.md, "Done means the maintainer's
   conditions"); sandbox results are evidence only for the conditions the sandbox really has. unverified: a rule for how a session reports the requester's conditions (CLAUDE.md, Done means the requester's conditions); no code to test
