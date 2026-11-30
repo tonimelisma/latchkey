@@ -221,3 +221,4 @@ saying so. New decisions get the next number.
 | [0211](0211-other-sites-frames-in-latchkeys-own-browser.md) | problem reports 2026-11-29 | Other sites' frames in Latchkey's own browser |
 | [0212](0212-release-runs-are-found-by-the-tested-commit-in-their-title.md) | issue #4 | Release runs are found by the tested commit in their title |
 | [0213](0213-the-linux-check-is-e2e-linux.md) | issue #2 | The Linux check is `e2e linux`, on the one private relay (amends 0175) |
+| [0214](0214-make-e2e-runs-the-end-to-end-layer-everywhere.md) | issue #3 | `make e2e` runs the end-to-end layer everywhere |

@@ -1,4 +1,4 @@
-.PHONY: build test test-short lint fmt run tidy tidy-check vuln secrets semgrep shellcheck deps security script-tests
+.PHONY: build test test-short e2e lint fmt run tidy tidy-check vuln secrets semgrep shellcheck deps security script-tests
 
 # Pinned and built with the installed Go, so every contributor lints the same way.
 GOLANGCI_LINT = go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
@@ -17,6 +17,17 @@ test:
 # Skips the headless-Chrome test.
 test-short:
 	go test -race -short ./...
+
+# The end-to-end checks the change selects (spec 015 FR-1500, relay/e2e/capabilities.json), the
+# same command in a session and in CI (spec 016 FR-1610). RUNNER=linux (the default): the relay's
+# own tools (headless Chrome) and the Linux program in a Debian container (Docker); RUNNER=mac:
+# the Mac app's real tools from the build in DERIVED_DATA, on GitHub's throwaway Mac runner only
+# (it uses that Mac's home folder). BASE is what the change is compared with; empty: every check.
+BASE ?= origin/main
+RUNNER ?= linux
+DERIVED_DATA ?=
+e2e:
+	go run ./cmd/e2e run -base "$(BASE)" -runner "$(RUNNER)" -derived-data "$(DERIVED_DATA)"
 
 lint:
 	$(GOLANGCI_LINT) run
