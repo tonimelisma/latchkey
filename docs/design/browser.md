@@ -147,7 +147,9 @@ printer's or NAS's page, an intranet site), while the app's own connections (the
 Sparkle's feed, Latchkey's own fetches) keep App Transport Security's defaults. What Latchkey
 carries into a page stays off plain HTTP: every copy of Safari's cookies is `Secure`, only
 `Secure` cookies are kept as Latchkey's own sign-ins, and logins_fill types only on an HTTPS page
-of the saved site and never when the button it presses sends its form to a plain-HTTP address. Why: issue #34. Decision record:
+of the saved site, never when the button it presses sends its form to a plain-HTTP address
+(`PageScripts.pressSends`), and from the moment it types, for 90 s, no frame of the page may go
+to plain HTTP (`LockedBrowser.refusePlainHTTP`, in the navigation delegate, redirects included). Why: issue #34. Decision record:
 [ADR 0228](../adr/0228-web-content-in-latchkeys-own-browser-loads-plain-http-as-safari-does.md).
 
 ## Testing

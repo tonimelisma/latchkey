@@ -117,7 +117,8 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
 - **FR-421b** Latchkey's own browser shall open a site by name over plain HTTP, as Safari does,
   while the app's own connections keep refusing plain HTTP to a name, and shall never send over
   plain HTTP a copy of Safari's cookies, a kept sign-in of its own, or a secret logins_fill typed
-  (issue #34, ADR 0228). [verified]
+  (issue #34, ADR 0228; a plain-HTTP site that needs the Owner's Safari session opens signed
+  out). [verified]
 - **FR-422** When the Mac is unlocked, Latchkey's own browser shall be closed with its cookies,
   and the browser tools shall use Safari again. unverified: superseded: Latchkey's own browser stays open when the Mac is unlocked (FR-444); only the cookie copies taken while locked are dropped (FR-458, tested there)
 - **FR-423** When a picture of Claude's page needs Claude's tab brought to the front of the

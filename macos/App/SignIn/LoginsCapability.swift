@@ -401,11 +401,12 @@ enum LoginsCapability {
                     "There's no \(press) on the page to press, so nothing was typed. Read the page again with browser_look.",
                     isError: true)
             }
-            // A secret goes only over https (ADR 0228): a form that would send it to a plain-HTTP
-            // address is refused. The page can only make this refuse, never make it type.
-            if PageScripts.sendsInTheClear(sends) {
+            // A secret goes only over https (FR-421b, ADR 0228): a button whose form says it goes
+            // to a plain-HTTP address gets nothing typed. An early answer only: in Latchkey's own
+            // browser the navigation itself is stopped (`refusePlainHTTP`), whatever the page does.
+            if !PageScripts.pressSendsSafely(sends) {
                 return .text(
-                    "The \(press) sends the form to a plain-HTTP address, so nothing was typed: Latchkey sends sign-ins only over https.",
+                    "The \(press) sends the form to a plain-HTTP address (or Latchkey couldn't tell where), so nothing was typed: Latchkey sends sign-ins only over https.",
                     isError: true)
             }
         }
@@ -432,6 +433,9 @@ enum LoginsCapability {
             let detail: String
             switch target {
             case .own(let l):
+                // A secret goes only over https (FR-421b): from now until well after the press and
+                // the emptying, the page can't go to plain HTTP, the form's own address included.
+                await MainActor.run { l.refusePlainHTTP(for: .seconds(90)) }
                 // Spec 013 FR-1377: real keys in Latchkey's own browser.
                 detail = try await l.fillReal(ref: field, kind: kind, value: value, host: fillHost)
             case .safari:

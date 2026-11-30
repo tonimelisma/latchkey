@@ -57,13 +57,26 @@ can read or change it, and, by injecting into any plain-HTTP page Claude opens, 
 - Medium: copies of Safari's cookies kept Safari's flags, so one without `Secure` would go to an
   attacker-chosen `http://` address. Fixed: every copy is `Secure` (`SafariCookies.httpCookie`);
   an intranet page that needs a non-Secure Safari cookie over plain HTTP opens signed out.
-- Low-medium: logins_fill typed only on an https page, but the button Claude names could send
-  its form to a plain-HTTP address. Fixed: when the button's `formaction`, or its form's action,
-  is plain HTTP, nothing is typed (`PageScripts.pressSends`; the page can only make this refuse).
-- Low: a cookie a plain-HTTP answer set for an own site could be kept on disk as Latchkey's own
-  sign-in (`OwnSessions.keep`). Fixed: only `Secure` cookies are kept.
+- Low-medium: logins_fill typed only on an https page, but the press could still send the
+  secret to plain HTTP: the form's or the button's address, a redirect after an https POST, or
+  the page's own script navigating with the value. Fixed in two places. In Latchkey's own
+  browser, from the moment a secret is about to be typed and for 90 s, every navigation of any
+  frame to plain HTTP is cancelled (`LockedBrowser.refusePlainHTTP`, decided from WebKit's own
+  request, so redirects too; a note tells Claude). And before typing, in either browser, a button
+  whose `formaction` or form's action is plain HTTP gets nothing typed (`PageScripts.pressSends`,
+  read with the DOM's own getters in the sign-in world, so a field named "action" or a page's
+  getter can't hide it; an answer it can't read refuses).
+- Low: a cookie a plain-HTTP answer set for an own site could be kept on disk and set again as
+  Latchkey's own sign-in (`OwnSessions`). Fixed: only `Secure` cookies are kept, or set from what
+  was kept before.
 - Info: a plain-HTTP page's downloads can be tampered with in transit; they keep the quarantine
   mark and the per-action limits, as from any site. No change.
+- What these break, accepted: a plain-HTTP site that needs the Owner's Safari session (an
+  intranet app, a NAS page) opens signed out in Latchkey's own browser; an own sign-in site whose
+  session cookie lacks `Secure` doesn't stay signed in across pages' stores.
+- Still open, as in Safari without its learned HSTS: a cookie a site sets in Latchkey's own
+  browser without `Secure` can go out over plain HTTP after an attacker's redirect, for as long
+  as Claude's pages are open (in memory only).
 - Unchanged and checked: the app's own connections (`URLSession`: the relay, Sparkle, pairing,
   `fetchDirect`) stay under ATS; an HTTPS page's plain-HTTP scripts and frames stay blocked by
   WebKit as mixed content; `SafariBrowser.normalize` makes a bare name https; nothing in Latchkey

@@ -174,8 +174,10 @@ final class OwnSessions {
     /// The kept sign-ins to set in a new store: still reaching an own site, not expired.
     func kept() -> [HTTPCookie] {
         let at = now()
-        return (contents()?.cookies ?? []).filter { reaches($0.domain) && !expired($0.expires, kept: $0.kept, at: at) }
-            .compactMap(\.cookie)
+        return (contents()?.cookies ?? []).filter {
+            $0.secure && reaches($0.domain) && !expired($0.expires, kept: $0.kept, at: at)
+        }
+        .compactMap(\.cookie)
     }
 
     private func expired(_ expires: Date?, kept: Date, at: Date) -> Bool {

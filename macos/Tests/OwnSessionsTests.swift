@@ -123,6 +123,13 @@ import WebKit
             Self.cookie("a.test", "sid", "v", expires: later),
         ])
         #expect(s.kept().map(\.name) == ["sid"])
+        // One kept on disk before (by an earlier version) isn't set in a new store either.
+        let (t, _, vault) = try Self.sessions()
+        let old = OwnSessions.Contents(cookies: [
+            .init(Self.cookie("a.test", "planted", "x", expires: later, secure: false), kept: Self.imported)
+        ])
+        vault.items[OwnSessions.account] = try JSONEncoder().encode(old)
+        #expect(t.kept().isEmpty)
     }
 
     /// decided 2026-11-22 ("Decide fresh each time"): a site that fell back under the old sign-in

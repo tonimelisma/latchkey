@@ -146,11 +146,46 @@ import Testing
         #expect(r.isError && r.plainText.contains("plain-HTTP"), "\(r.plainText)")
         #expect(try await run(s, p, "document.querySelector('[name=pw]').value") == "", "nothing typed")
         #expect(try await run(s, p, "String(window.seen || 0)") == "0", "nothing pressed")
+        // The button's own formaction, and a form whose field named "action" hides its address.
+        for (form, button) in [
+            ("<form id=\"f\">", "<button data-latchkey=\"e3\" type=\"submit\" formaction=\"http://a.test/s\">"),
+            (
+                "<form id=\"f\" action=\"http://a.test/s\"><input type=\"hidden\" name=\"action\" value=\"login\">",
+                "<button data-latchkey=\"e3\" type=\"submit\">"
+            ),
+        ] {
+            let page = Self.onePage().replacingOccurrences(of: "<form id=\"f\">", with: form)
+                .replacingOccurrences(of: "<button data-latchkey=\"e3\" type=\"submit\">", with: button)
+            let q = try await s.own.open(html: page, base: Self.base)
+            let r = await call(s, q, ["field": .string("e2"), "fill": .string("password"), "press": .string("e3")])
+            #expect(r.isError && r.plainText.contains("plain-HTTP"), "\(form) \(button): \(r.plainText)")
+        }
         let own = Self.onePage().replacingOccurrences(
             of: "<form id=\"f\">", with: "<form id=\"f\" action=\"/session\">")
         let q = try await s.own.open(html: own, base: Self.base)
         let ok = await call(s, q, ["field": .string("e2"), "fill": .string("password"), "press": .string("e3")])
         #expect(!ok.isError, "an https form still fills: \(ok.plainText)")
+    }
+
+    /// The same when the page itself goes to plain HTTP after the press (a script's own
+    /// navigation, or a redirect): WebKit's request is stopped, whatever the form said.
+    // Validates: FR-421b
+    @Test func aPageThatGoesToPlainHTTPAfterTheSignInIsStopped() async throws {
+        let s = try setup()
+        defer { s.own.closeAll() }
+        let catcher = try await RoutedServer.start { _ in .init(body: "caught") }
+        defer { catcher.stop() }
+        let to = "http://catcher.localhost:\(catcher.port)/s?pw="
+        let html = Self.onePage().replacingOccurrences(
+            of: "ev.preventDefault();",
+            with:
+                "ev.preventDefault(); location.href = '\(to)' + encodeURIComponent(document.querySelector('[name=pw]').value); return;"
+        )
+        let p = try await s.own.open(html: html, base: Self.base)
+        let r = await call(s, p, ["field": .string("e2"), "fill": .string("password"), "press": .string("e3")])
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(catcher.seen.isEmpty, "the password went out over plain HTTP: \(catcher.seen.map(\.path))")
+        #expect(try await run(s, p, "location.href") == Self.base.absoluteString, "\(r.plainText)")
     }
 
     /// FR-1327: every fill is in the activity log with the site, the user name, what was typed
