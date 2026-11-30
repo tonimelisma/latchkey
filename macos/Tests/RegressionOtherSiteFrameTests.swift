@@ -124,10 +124,10 @@ import Testing
         #expect(after.title == "Passed", "\(after.title)")
     }
 
-    /// FR-498: a reference in another site's frame takes a click and a hover; typing there says so
-    /// and types nothing.
+    /// FR-498: a reference in another site's frame takes a click, a hover, typing, keys and the
+    /// actions of FR-499b; saving from it says so and does nothing.
     // Validates: FR-498
-    @Test func typingIntoAnotherSitesFrameIsRefusedAndSaysWhatWorks() async throws {
+    @Test func savingFromAnotherSitesFrameIsRefusedAndSaysWhatWorks() async throws {
         let server = try await OneFileServer.start(type: "text/html", body: Data(Self.check.utf8))
         defer { server.stop() }
         let b = LockedBrowser()
@@ -135,7 +135,7 @@ import Testing
         _ = try await b.open(html: Self.challenge(port: server.port), base: served(server))
         let check = try #require(await readUntilCheck(b))
         await #expect {
-            _ = try await b.type(check.ref, text: "x", submit: false)
+            _ = try await b.fetchFile(ref: check.ref, url: nil, maxBytes: 1000)
         } throws: { error in
             Self.said(error).contains("another site's frame") && Self.said(error).contains("click")
         }
@@ -284,5 +284,165 @@ import Testing
         } throws: { error in
             Self.said(error).contains("Nothing was typed")
         }
+    }
+
+    // MARK: typing and keys in another site's frame (issue #22)
+
+    /// A form embedded from another site, as a payment form's fields are: a name field and a PIN
+    /// field. Each trusted change is told to the page, which shows it in its title.
+    static let form = """
+        <title>Form</title>
+        <body style="margin:0">
+        <input id="name" aria-label="Name on card" style="display:block;width:200px">
+        <input id="pin" type="password" aria-label="Card PIN" style="display:block;width:200px">
+        <script>
+        ['name', 'pin'].forEach(function (id) {
+          var x = document.getElementById(id);
+          x.addEventListener('input', function (ev) { if (ev.isTrusted) top.postMessage(id + '=' + (id === 'pin' ? x.value.length : x.value), '*'); });
+          x.addEventListener('keydown', function (ev) {
+            if (ev.isTrusted && ev.key === 'Enter') top.postMessage(id + ' enter', '*');
+            // The frame's own script moves its focus on the key j.
+            if (ev.isTrusted && ev.key === 'j') document.getElementById(id === 'name' ? 'pin' : 'name').focus();
+          });
+        });
+        </script>
+        </body>
+        """
+
+    /// The shop's page at 127.0.0.1 with the form in a frame of localhost. `stealFocus`: the page
+    /// takes the focus back into its own field whenever the frame gets it; `stealOnInput`: as
+    /// soon as the frame tells it a character came.
+    static func shop(port: UInt16, stealFocus: Bool = false, stealOnInput: Bool = false) -> String {
+        """
+        <title>Checkout</title>
+        <body style="margin:0">
+        <input id="q" aria-label="Coupon">
+        <iframe id="pay" src="http://localhost:\(port)/form" style="display:block;border:0;width:320px;height:80px"></iframe>
+        <script>
+        addEventListener('message', function (ev) { document.title = ev.data; \(stealOnInput ? "document.getElementById('q').focus();" : "") });
+        \(stealFocus ? "addEventListener('blur', function () { setTimeout(function () { document.getElementById('q').focus(); }, 0); });" : "")
+        </script>
+        </body>
+        """
+    }
+
+    /// The page read until the frame's field labelled `label` shows, at most 10 s.
+    func readUntil(_ b: LockedBrowser, _ label: String) async throws -> PageScripts.Element? {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while ContinuousClock.now < deadline {
+            let p = try await b.read(offset: 0)
+            if let e = p.elements.first(where: { $0.label.hasPrefix(label) && $0.ref.hasPrefix("f") }) { return e }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        return nil
+    }
+
+    /// The page's title once it is `wanted`, else the last one seen, at most 5 s.
+    func title(_ b: LockedBrowser, becomes wanted: String) async throws -> String {
+        var seen = ""
+        let deadline = ContinuousClock.now + .seconds(5)
+        while ContinuousClock.now < deadline {
+            seen = try await b.read(offset: 0).title
+            if seen == wanted { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return seen
+    }
+
+    /// Issue #22: typing into a field of another site's frame types there with real keys, and a
+    /// second typing replaces what it holds (Select All), as on the page.
+    // Validates: FR-498
+    @Test func typingIntoAFieldOfAnotherSitesFrameTypesThere() async throws {
+        let server = try await OneFileServer.start(type: "text/html", body: Data(Self.form.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        _ = try await b.open(html: Self.shop(port: server.port), base: served(server))
+        let name = try #require(await readUntil(b, "Name on card"), "the frame's field isn't listed")
+        _ = try await b.type(name.ref, text: "Ann Smith", submit: false)
+        #expect(try await title(b, becomes: "name=Ann Smith") == "name=Ann Smith")
+        _ = try await b.type(name.ref, text: "Bo", submit: true)
+        #expect(try await title(b, becomes: "name enter") == "name enter", "Enter after the text")
+        let again = try await b.read(offset: 0)
+        #expect(again.elements.first { $0.ref == name.ref }?.value == "Bo", "\(again.elements)")
+        #expect(again.elements.first { $0.label == "Coupon" }?.value == "", "nothing went into the page")
+        #expect(
+            b.record.secrets.contains("Ann Smith"), "what is typed into another site's frame is blanked in a report")
+    }
+
+    /// Issue #22: keys go to a control of another site's frame Claude names.
+    // Validates: FR-498
+    @Test func keysGoToAControlOfAnotherSitesFrameClaudeNames() async throws {
+        let server = try await OneFileServer.start(type: "text/html", body: Data(Self.form.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        _ = try await b.open(html: Self.shop(port: server.port), base: served(server))
+        let pin = try #require(await readUntil(b, "Card PIN"))
+        let r = try await b.press([try PageScripts.Key("4"), try PageScripts.Key("2")], ref: pin.ref)
+        #expect(r.detail.contains("pressed 4, 2"), "\(r.detail)")
+        #expect(try await title(b, becomes: "pin=2") == "pin=2")
+        let p = try await b.read(offset: 0)
+        #expect(p.elements.first { $0.ref == pin.ref }?.value == "(hidden)", "a PIN's value stays hidden")
+    }
+
+    /// Issue #22, security review: the page takes the focus back from the frame as the click
+    /// puts it there: nothing is typed, into the frame or the page.
+    // Validates: FR-498
+    @Test func nothingIsTypedWhenThePageTakesTheFocusFromTheFrame() async throws {
+        let server = try await OneFileServer.start(type: "text/html", body: Data(Self.form.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        _ = try await b.open(html: Self.shop(port: server.port, stealFocus: true), base: served(server))
+        let name = try #require(await readUntil(b, "Name on card"))
+        await #expect {
+            _ = try await b.type(name.ref, text: "Ann", submit: false)
+        } throws: { error in
+            Self.said(error).contains("Nothing was typed")
+        }
+        let p = try await b.read(offset: 0)
+        #expect(p.elements.first { $0.label == "Coupon" }?.value == "", "nothing went into the page: \(p.elements)")
+        #expect(p.title == "Checkout", "nothing went into the frame: \(p.title)")
+    }
+
+    /// Security review 2026-11-29: the page takes the focus as soon as the frame's field got a
+    /// character: what follows never reaches the page (checked before every character).
+    // Validates: FR-498
+    @Test func thePageTakingTheFocusMidTypingGetsNoneOfTheText() async throws {
+        let server = try await OneFileServer.start(type: "text/html", body: Data(Self.form.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        _ = try await b.open(html: Self.shop(port: server.port, stealOnInput: true), base: served(server))
+        let name = try #require(await readUntil(b, "Name on card"))
+        await #expect {
+            _ = try await b.type(name.ref, text: "4111111111111111", submit: false)
+        } throws: { error in
+            Self.said(error).contains("nothing more") || Self.said(error).contains("Nothing was typed")
+        }
+        let p = try await b.read(offset: 0)
+        #expect(p.elements.first { $0.label == "Coupon" }?.value == "", "the page got typed text: \(p.elements)")
+    }
+
+    /// Security review 2026-11-29: the frame moves its focus to another of its fields on a key;
+    /// the next key isn't pressed (asked before every key).
+    // Validates: FR-498
+    @Test func keysStopWhenTheFocusLeavesTheControlInTheFrame() async throws {
+        let server = try await OneFileServer.start(type: "text/html", body: Data(Self.form.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        _ = try await b.open(html: Self.shop(port: server.port), base: served(server))
+        let name = try #require(await readUntil(b, "Name on card"))
+        await #expect {
+            _ = try await b.press([try PageScripts.Key("j"), try PageScripts.Key("k")], ref: name.ref)
+        } throws: { error in
+            Self.said(error).contains("the focus isn't on") && Self.said(error).contains("Pressed before: j")
+        }
+        // The j itself lands where the frame put the focus as it came (the browser's own
+        // order); k is never pressed.
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try await b.read(offset: 0).title == "pin=1", "only the j reached the frame")
     }
 }

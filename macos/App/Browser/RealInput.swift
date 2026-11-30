@@ -258,13 +258,14 @@ enum RealInput {
     /// "select" for a one-line list (FR-484), else its tag and reference, like "input e5".
     static let focused = """
         (function () {
-          var a = document.activeElement;
+          \(OtherFrames.activeElement)
+          var a = active(document);
           for (var k = 0; k < 20 && a; k++) {
-            if (a.shadowRoot && a.shadowRoot.activeElement) { a = a.shadowRoot.activeElement; continue; }
+            if (a.shadowRoot && active(a.shadowRoot)) { a = active(a.shadowRoot); continue; }
             if (a.tagName === 'IFRAME' || a.tagName === 'FRAME') {
               var d = null;
               try { d = a.contentDocument; } catch (z) { d = null; }
-              if (d && d.activeElement) { a = d.activeElement; continue; }
+              if (d && active(d)) { a = active(d); continue; }
             }
             break;
           }

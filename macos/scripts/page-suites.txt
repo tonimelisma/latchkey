@@ -28,6 +28,8 @@ RegressionHoverCTests
 RegressionLoadingCTests
 RegressionLoginsBTests
 RegressionLoginsCTests
+RegressionOtherSiteFrameActionsTests
+RegressionOtherSiteFrameTests
 RegressionOwnerTabTurnsCTests
 RegressionRealInputTests
 RegressionRichEditorCTests
