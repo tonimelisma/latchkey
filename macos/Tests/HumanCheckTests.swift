@@ -6,7 +6,7 @@ import Testing
 /// Issues #26 and #27: eBay's check page and Amazon's check box at sign-in stopped Latchkey's
 /// browser, and Claude was told nothing about why. Such a step asks the person at the browser to
 /// show they are human; Latchkey never does it for anyone, and now says so plainly (spec 005
-/// FR-499, FR-499a; ADR 0214). Local fixture pages drawn like those checks, in real WebKit views;
+/// FR-499, FR-499a; ADR 0217). Local fixture pages drawn like those checks, in real WebKit views;
 /// no site on the network is reached.
 @MainActor @Suite struct HumanCheckTests {
     func served(_ server: OneFileServer) -> URL { URL(string: "http://127.0.0.1:\(server.port)/")! }

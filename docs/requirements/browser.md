@@ -572,7 +572,7 @@ script).
 Issues #26 and #27: eBay's check page and Amazon's check box at sign-in stopped Latchkey's
 browser, and Claude was told nothing of why. Such a step (a CAPTCHA, "verify you are human", a
 challenge page) asks whoever is at the browser to show they are a person; Latchkey never does it
-for anyone, solves it or gets around it, and says so ([ADR 0214](../adr/0214-a-check-that-the-person-is-human-is-left-to-the-person.md)).
+for anyone, solves it or gets around it, and says so ([ADR 0217](../adr/0217-a-check-that-the-person-is-human-is-left-to-the-person.md)).
 
 - **FR-499** When a page Claude reads or acts on, in Latchkey's own browser or a Safari tab,
   shows a check that the person is human (a frame of a known CAPTCHA or challenge widget that

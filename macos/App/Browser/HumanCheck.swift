@@ -1,7 +1,7 @@
 import Foundation
 
 /// A page that asks the person at the browser to show they are human (spec 005 FR-499, FR-499a;
-/// ADR 0214): a CAPTCHA widget, a "verify you are human" or "press and hold" step, a challenge
+/// ADR 0217): a CAPTCHA widget, a "verify you are human" or "press and hold" step, a challenge
 /// page in front of a site. Latchkey never does that step for anyone: it recognizes it and tells
 /// Claude plainly that the site wants the person to do it themselves, in their own browser,
 /// instead of leaving Claude to click at it or wait (issues #26, #27: eBay's check page and

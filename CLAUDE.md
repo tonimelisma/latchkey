@@ -70,7 +70,7 @@ signed Mac app with Sparkle updates, a signed Linux binary, and a signed relay c
   storage, window and screen, the events a click or key sends, timing) and fix it; until then it
   is an open issue with what was learned. The one exception: a step that asks the person to show
   they are human (a CAPTCHA, a challenge page) is never solved or evaded; Latchkey recognizes it
-  and tells Claude the person has to do it ([ADR 0214](docs/adr/0214-a-check-that-the-person-is-human-is-left-to-the-person.md)).
+  and tells Claude the person has to do it ([ADR 0217](docs/adr/0217-a-check-that-the-person-is-human-is-left-to-the-person.md)).
 
 ## Engineering practices
 

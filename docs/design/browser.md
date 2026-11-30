@@ -129,7 +129,7 @@ WebKit's frame tree, `LockedBrowser.addOtherFrames`), elements only such checks 
 (`checks`), and on a short page its title and text. `PageScripts.answer` then says first that
 the person has to do this step in their own browser; `LockedBrowser.frameSpot` refuses a click or
 hover inside a check's widget frame. Nothing is solved or skipped. Why: issues #26 and #27.
-Decision record: [ADR 0214](../adr/0214-a-check-that-the-person-is-human-is-left-to-the-person.md).
+Decision record: [ADR 0217](../adr/0217-a-check-that-the-person-is-human-is-left-to-the-person.md).
 
 ## Testing
 
