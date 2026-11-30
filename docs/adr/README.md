@@ -222,3 +222,4 @@ saying so. New decisions get the next number.
 | [0212](0212-release-runs-are-found-by-the-tested-commit-in-their-title.md) | issue #4 | Release runs are found by the tested commit in their title |
 | [0213](0213-the-linux-check-is-e2e-linux.md) | issue #2 | The Linux check is `e2e linux`, on the one private relay (amends 0175) |
 | [0214](0214-a-cancelled-fill-still-empties-what-it-typed.md) | issue #13 | A cancelled fill still empties what it typed |
+| [0216](0216-ask-now-asks-again-about-apps-that-are-closed.md) | issue #28 | Ask Now asks again about apps that are closed |
