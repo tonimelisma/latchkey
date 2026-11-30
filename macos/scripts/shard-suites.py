@@ -8,6 +8,14 @@ Prints the suites of quiet-suites.txt: tests of short time limits that job 0 run
 nothing else on the runner (2026-11-26: a 0.5 s limit measured 0.514 s beside another test
 program). The groups below leave them out.
 
+Usage: shard-suites.py check
+Checks the lists (issue #51: a suite that opened pages ran side by side with the unit tests and
+failed at random for three CI rounds): every suite whose own declaration makes a LockedBrowser or
+opens a page in one (`.open(html:`, `.open("http`) is in page-suites.txt or timing-suites.txt;
+every listed suite exists; and suite-seconds.txt has a line for each listed suite and no other.
+Prints each problem and exits 1. A suite that opens pages only through another file's helper
+isn't seen: list it by hand.
+
 Usage: shard-suites.py <groups> <group index> [<seconds already in each of the first groups>
 [<how many groups have them> [<seconds already in each of the last groups> [<how many>]]]]
 Prints the suites for that group, one per line. A group is one test program of one job (each
@@ -30,6 +38,43 @@ quiet = [l.strip() for l in (here / "quiet-suites.txt").read_text().split("\n") 
 if sys.argv[1] == "quiet":
     print("\n".join(quiet))
     sys.exit(0)
+
+
+def listed(name):
+    return [l.strip() for l in (here / name).read_text().split("\n") if l.strip()]
+
+
+if sys.argv[1] == "check":
+    # Top-level declarations start in column 0 (swift format); each runs to the next one.
+    decl = re.compile(
+        r"^(?:@[\w.]+(?:\([^)]*\))?\s+)*(?:(?:final|private|fileprivate|nonisolated)\s+)*"
+        r"(struct|class|enum|actor|extension|func)\s+([\w.]+)"
+    )
+    opens = re.compile(r"\bLockedBrowser\(|\.open\((?:html:|\"https?:)")
+    suites, pages = set(), {}
+    for f in sorted((here.parent / "Tests").glob("*.swift")):
+        current = None
+        for line in f.read_text().split("\n"):
+            m = decl.match(line) if line[:1] not in (" ", "\t", "}", "/", "") else None
+            if m:
+                current = m.group(2) if m.group(1) in ("struct", "class", "enum", "actor") else None
+            if current is None:
+                continue
+            if re.search(r"@Test\b", line):
+                suites.add(current)
+            if opens.search(line):
+                pages.setdefault(current, f.name)
+    one_at_a_time = set(listed("page-suites.txt")) | set(listed("timing-suites.txt"))
+    timed = {l.split()[1].split("/")[0] for l in listed("suite-seconds.txt") if len(l.split()) == 2}
+    problems = [
+        f"{s} ({pages[s]}) opens pages but isn't in page-suites.txt: it would run side by side with the unit tests"
+        for s in sorted(suites & set(pages) - one_at_a_time)
+    ]
+    problems += [f"{s} is listed but no suite has that name" for s in sorted(one_at_a_time - suites)]
+    problems += [f"{s} is listed but has no line in suite-seconds.txt" for s in sorted(one_at_a_time - timed)]
+    problems += [f"suite-seconds.txt has {s}, which isn't listed" for s in sorted(timed - one_at_a_time)]
+    print("\n".join(problems) or f"ok: {len(one_at_a_time)} suites listed, {len(suites & set(pages))} seen opening pages")
+    sys.exit(1 if problems else 0)
 jobs, index = int(sys.argv[1]), int(sys.argv[2])
 head = float(sys.argv[3]) if len(sys.argv) > 3 else 0.0
 headed = int(sys.argv[4]) if len(sys.argv) > 4 else 1

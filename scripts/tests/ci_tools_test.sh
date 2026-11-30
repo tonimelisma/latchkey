@@ -19,6 +19,28 @@ else
   ok "the Makefile runs nothing with uvx"
 fi
 
+# Every Mac test suite that opens web pages runs one at a time (issue #51: one missing from
+# page-suites.txt ran beside the unit tests and failed at random for three CI rounds).
+if out=$(python3 "$root/macos/scripts/shard-suites.py" check); then
+  ok "the Mac test suites that open pages are listed ($out)"
+else
+  bad "macos/scripts/shard-suites.py check: $out"
+fi
+# The check sees a page suite left out: a copy without LockedBrowserTests in page-suites.txt fails.
+tmp=$(mktemp -d)
+mkdir -p "$tmp/macos"
+cp -R "$root/macos/scripts" "$root/macos/Tests" "$tmp/macos/"
+grep -vx 'LockedBrowserTests' "$root/macos/scripts/page-suites.txt" > "$tmp/macos/scripts/page-suites.txt"
+grep -v ' LockedBrowserTests$' "$root/macos/scripts/suite-seconds.txt" > "$tmp/macos/scripts/suite-seconds.txt"
+if out=$(python3 "$tmp/macos/scripts/shard-suites.py" check); then
+  bad "shard-suites.py check passed with LockedBrowserTests left out of page-suites.txt"
+elif printf '%s' "$out" | grep -q '^LockedBrowserTests .*opens pages'; then
+  ok "shard-suites.py check fails for a page suite left out"
+else
+  bad "shard-suites.py check failed without naming LockedBrowserTests: $out"
+fi
+rm -rf "$tmp"
+
 # Every action is pinned to a full commit SHA (a tag can be moved to other code).
 unpinned=$(grep -hE '^\s*(- )?uses: ' "$root"/.github/workflows/*.yml | grep -vE 'uses: [^@ ]+@[0-9a-f]{40}( |$)' || true)
 if [ -z "$unpinned" ]; then ok "every action is pinned to a commit SHA"; else bad "actions not pinned to a commit SHA: $unpinned"; fi
