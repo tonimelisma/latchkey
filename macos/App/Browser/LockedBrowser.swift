@@ -142,6 +142,13 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// The sites whose Safari cookies this page has taken (by host), so a page going back and forth
     /// doesn't take them again.
     private var taken: Set<String> = []
+    /// Other sites' frames (FR-493): each frame's number in this page's references, by WebKit's
+    /// lasting number for the frame, and the number its next new page's references start at,
+    /// so a reference never names an element of a later page in the frame.
+    private var frameNumbers: [UInt64: Int] = [:]
+    private var frameStarts: [Int: Int] = [:]
+    /// What the last reading found in other sites' frames, for a problem report (FR-1447).
+    private var framesSeen: [JSONValue] = []
 
     init(
         size: CGSize = CGSize(width: 1280, height: 900), pageScripts: Bool = true,
@@ -310,6 +317,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             InputSignal.Handler(signal), contentWorld: RealInput.world, name: RealInput.handlerName)
         // The Owner's clipboard stays out of the page's reach (`RealInput.noClipboard`).
         config.userContentController.addUserScript(RealInput.clipboardScript)
+        // FR-494: where WebKit's own pointer reached each frame, checked before a click there.
+        config.userContentController.addUserScript(OtherFrames.moveScript)
         let w = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: config)
         w.navigationDelegate = self
         w.uiDelegate = self
@@ -562,6 +571,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         holderWindow?.contentView = nil
         holderWindow = nil
         dialogs = []
+        frameNumbers = [:]
+        frameStarts = [:]
+        framesSeen = []
         finished?.resume(returning: false)
         finished = nil
         record.clear()  // nothing of the page stays (spec 014 FR-1446)
@@ -624,6 +636,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 (try? JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(e))) ?? .null
             })
         o["record_dropped"] = .number(Double(record.dropped))
+        // FR-493: other sites' frames as the last reading found them (host, size, controls listed).
+        o["other_frames"] = .array(framesSeen)
+        o["closed_shadow_roots_seen"] = .bool(OtherFrames.seesClosedShadowRoots)
         if held == nil {
             let shot: PreparedImage? = await Deadline.first(within: step) { @MainActor @Sendable [weak self] in
                 try? await self?.screenshot()
@@ -1144,11 +1159,234 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             return PageScripts.Page(title: name, url: file.address, total: 0, text: "", elements: [])
         }
         if offset == 0 { await PageScripts.quiet { try await script(PageScripts.changes) } }
+        var p: PageScripts.Page
         do {
-            return try PageScripts.decode(
+            p = try PageScripts.decode(
                 try await CallSteps.step("reading the page") { try await script(PageScripts.read(offset: offset)) })
         } catch is DecodingError {
             throw SafariBrowser.Failure.failed("The page didn't answer as expected.")
+        }
+        await CallSteps.step("reading other sites' frames") { await addOtherFrames(to: &p, offset: offset) }
+        return p
+    }
+
+    /// FR-493: the controls of other sites' frames that show, after the page's own, each marked
+    /// with the frame's site as WebKit names it (never as the page says), and at the start of the
+    /// page their text. At most 10 frames, 40 controls each, 400 in all; 2 s per frame, 4 s in all:
+    /// a frame that doesn't answer is left out (Constitution II).
+    private func addOtherFrames(to p: inout PageScripts.Page, offset: Int) async {
+        guard pageScripts, held == nil, file == nil, let w = web else { return }
+        guard let frames = await OtherFrames.tree(of: w) else { return }
+        var seen: [JSONValue] = []
+        let deadline = ContinuousClock.now + .seconds(4)
+        for i in OtherFrames.unreached(frames) {
+            let f = frames[i]
+            let host = f.info.securityOrigin.host.lowercased()
+            let left = deadline - ContinuousClock.now
+            guard left > .zero, p.elements.count < 400 else {
+                seen.append(
+                    .object([
+                        "host": .string(host),
+                        "note": .string("not read: the page's time or 400 controls were used up"),
+                    ]))
+                continue
+            }
+            // Without WebKit's lasting number a frame's references couldn't be told from another's.
+            guard f.id != 0 else {
+                seen.append(.object(["host": .string(host), "note": .string("not read: WebKit gave no frame number")]))
+                continue
+            }
+            let number = frameNumbers[f.id] ?? (frameNumbers.values.max() ?? 0) + 1
+            frameNumbers[f.id] = number
+            let code = OtherFrames.list(prefix: "f\(number)", start: frameStarts[number] ?? 1)
+            guard let json = try? await inFrame(code, f.info, within: min(left, .seconds(2))),
+                let listing = try? JSONDecoder().decode(OtherFrames.Listing.self, from: Data(json.utf8))
+            else {
+                seen.append(.object(["host": .string(host), "note": .string("didn't answer within 2 s")]))
+                continue
+            }
+            frameStarts[number] = listing.next
+            seen.append(
+                .object([
+                    "host": .string(host), "size": .string("\(Int(listing.w))x\(Int(listing.h))"),
+                    "controls": .number(Double(listing.elements.count)),
+                ]))
+            // A frame too small to show anything (an ad script's 1x1) adds nothing.
+            guard listing.w >= 2, listing.h >= 2 else { continue }
+            for var e in listing.elements.prefix(400 - p.elements.count) {
+                e.label = (e.label.isEmpty ? "" : e.label + " ") + "(in a frame of \(host))"
+                p.elements.append(e)
+            }
+            let text = listing.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if offset == 0, !text.isEmpty { p.text += "\n\n[In a frame of \(host):]\n" + text }
+        }
+        framesSeen = seen
+    }
+
+    /// Runs a script in one frame, in `OtherFrames.world`, as text, within `within`.
+    private func inFrame(_ code: String, _ frame: WKFrameInfo, within: Duration = .seconds(10)) async throws
+        -> String
+    {
+        if let h = held { throw SafariBrowser.Failure.dialogHeld(page: name, kind: h.kind, message: h.message) }
+        guard let w = web else { throw SafariBrowser.Failure.noWindow }
+        nonisolated(unsafe) let info = frame
+        let r: Result<String, SafariBrowser.Failure>? = await Deadline.first(within: within) { @MainActor @Sendable in
+            await withCheckedContinuation { (c: CheckedContinuation<Result<String, SafariBrowser.Failure>, Never>) in
+                w.evaluateJavaScript(code, in: info, in: OtherFrames.world) { result in
+                    switch result {
+                    case .success(let v): c.resume(returning: .success((v as? String) ?? ""))
+                    case .failure(let e):
+                        c.resume(returning: .failure(.failed("The frame's script failed: \(PageScripts.failure(e))")))
+                    }
+                }
+            }
+        }
+        switch r {
+        case .success(let text)?: return text
+        case .failure(let f)?: throw f
+        case nil:
+            throw SafariBrowser.Failure.failed(
+                "The frame didn't answer within \(within.components.seconds) seconds (it may be busy); nothing more was done."
+            )
+        }
+    }
+
+    /// FR-494: where a person would click `ref`, an element of another site's frame: its point in
+    /// the frame (`RealInput.spot` there, with the same checks as on the page), then that point
+    /// carried out frame by frame, each frame found in its parent and checked to be what the
+    /// parent shows there (`OtherFrames.place`). Answers the point on the page, the frame, and
+    /// the point in the frame.
+    private func frameSpot(_ ref: String) async throws
+        -> (x: Double, y: Double, frame: WKFrameInfo, host: String, local: (x: Double, y: Double))
+    {
+        guard let number = OtherFrames.frameNumber(ref), let w = web else {
+            throw SafariBrowser.Failure.elementMissing(ref)
+        }
+        // One budget for the whole climb, and at most 8 frames deep (Constitution II).
+        let deadline = ContinuousClock.now + .seconds(10)
+        func left() throws -> Duration {
+            let l = deadline - ContinuousClock.now
+            guard l > .zero else {
+                throw SafariBrowser.Failure.failed(
+                    "The frames of the page didn't answer within 10 seconds (they may be busy); nothing was done.")
+            }
+            return l
+        }
+        guard let frames = await OtherFrames.tree(of: w) else {
+            throw SafariBrowser.Failure.failed("WebKit didn't say which frames the page has in time; nothing was done.")
+        }
+        guard let id = frameNumbers.first(where: { $0.value == number })?.key,
+            let i = frames.firstIndex(where: { $0.id == id }), i > 0
+        else { throw SafariBrowser.Failure.elementMissing(ref) }
+        let host = frames[i].info.securityOrigin.host.lowercased()
+        let json = try await inFrame(
+            RealInput.spot(ref, lookup: OtherFrames.lookup(ref)), frames[i].info, within: try left())
+        guard let at = try? JSONDecoder().decode(RealInput.Spot.self, from: Data(json.utf8)) else {
+            throw SafariBrowser.Failure.failed("The frame didn't answer as expected.")
+        }
+        if at.missing == true { throw SafariBrowser.Failure.elementMissing(ref) }
+        if let why = Self.refused(ref, at) { throw SafariBrowser.Failure.failed(why) }
+        if at.hidden == true { throw SafariBrowser.Failure.failed(Self.notShown(ref, at)) }
+        guard var x = at.x, var y = at.y, var vw = at.vw, var vh = at.vh else {
+            throw SafariBrowser.Failure.failed("The frame didn't answer as expected.")
+        }
+        if let c = at.covered { inputNote("The click on \(ref) landed on what is drawn over it there: \(c).") }
+        let local = (x: x, y: y)
+        var child = i
+        var depth = 0
+        while let parent = frames[child].parent {
+            depth += 1
+            guard depth <= 8 else {
+                throw SafariBrowser.Failure.failed(
+                    "Nothing was clicked: \(host)'s frame with \(ref) is more than 8 frames deep in the page.")
+            }
+            let code = OtherFrames.place(
+                origin: OtherFrames.origin(frames[child].info.securityOrigin), w: vw, h: vh, x: x, y: y)
+            let answer = try await inFrame(code, frames[parent].info, within: try left())
+            guard let place = try? JSONDecoder().decode(OtherFrames.Place.self, from: Data(answer.utf8)) else {
+                throw SafariBrowser.Failure.failed("The page didn't answer as expected.")
+            }
+            guard let px = place.x, let py = place.y else {
+                EventLog.shared.record(
+                    .browser,
+                    "A click or hover in another site's frame (\(host)) wasn't made: its place on the page "
+                        + (place.covered != nil
+                            ? "has something drawn over it"
+                            : place.hidden == true
+                                ? "isn't shown" : place.several != nil ? "matched several frames" : "wasn't found"))
+                throw SafariBrowser.Failure.failed(OtherFrames.refusal(ref, host: host, place))
+            }
+            x = px
+            y = py
+            child = parent
+            guard frames[child].parent != nil else { break }
+            let size = try await inFrame(
+                "JSON.stringify([innerWidth, innerHeight])", frames[child].info, within: try left())
+            guard let wh = try? JSONDecoder().decode([Double].self, from: Data(size.utf8)), wh.count == 2 else {
+                throw SafariBrowser.Failure.failed("The page didn't answer as expected.")
+            }
+            vw = wh[0]
+            vh = wh[1]
+        }
+        return (x, y, frames[i].info, host, local)
+    }
+
+    /// FR-494: the pointer moves to the element's point on the page, and only when WebKit itself
+    /// delivered that move into the element's frame, at the element's point and onto the element
+    /// (`OtherFrames.moveRecorder`, `reached`), is anything more done: else the frame isn't where
+    /// it was found, and nothing is pressed. Answers the point and what to check the press by.
+    private func pointAtFrameElement(_ ref: String, _ w: WKWebView) async throws
+        -> (point: NSPoint, frame: WKFrameInfo, host: String, local: (x: Double, y: Double))
+    {
+        let target = try await frameSpot(ref)
+        _ = try await inFrame(OtherFrames.forgetMove, target.frame)
+        let p = RealInput.windowPoint(target.x, target.y, in: w)
+        await RealInput.move(to: p, in: w)
+        let said = try await inFrame(OtherFrames.reached(ref, which: "move"), target.frame)
+        let move = try? JSONDecoder().decode(OtherFrames.Reached.self, from: Data(said.utf8))
+        guard OtherFrames.at(move, target.local.x, target.local.y) else {
+            EventLog.shared.record(
+                .browser,
+                "A click or hover in another site's frame (\(target.host)) wasn't made: the pointer at its place reached "
+                    + (move == nil ? "another frame" : "the frame at another point or element"))
+            throw SafariBrowser.Failure.failed(
+                "Nothing was clicked: the pointer at \(ref)'s place didn't reach it in \(target.host)'s frame (the page may be moving). Read the page again with browser_look."
+            )
+        }
+        return (p, target.frame, target.host, target.local)
+    }
+
+    /// FR-494: the click on an element of another site's frame. With the pointer on it, the
+    /// frame's place is found again (the page may have drawn something over the frame as the
+    /// pointer came: its own pointer events see it arrive) and must be where the pointer is; then
+    /// the press; then the frame must have taken the press at the element. When it didn't, the
+    /// press reached something else of the page, and the answer says so.
+    private func clickFrameElement(_ ref: String, _ w: WKWebView) async throws {
+        let at = try await pointAtFrameElement(ref, w)
+        let again = try await frameSpot(ref)
+        guard abs(RealInput.windowPoint(again.x, again.y, in: w).x - at.point.x) <= 1.5,
+            abs(RealInput.windowPoint(again.x, again.y, in: w).y - at.point.y) <= 1.5
+        else {
+            throw SafariBrowser.Failure.failed(
+                "Nothing was clicked: \(ref) moved in \(at.host)'s frame as the pointer came. Read the page again with browser_look."
+            )
+        }
+        await RealInput.press(at: at.point, in: w)
+        let said = try? await inFrame(OtherFrames.reached(ref, which: "down"), at.frame)
+        let down = said.flatMap { try? JSONDecoder().decode(OtherFrames.Reached.self, from: Data($0.utf8)) }
+        guard OtherFrames.at(down, at.local.x, at.local.y) else {
+            EventLog.shared.record(
+                .browser, "A click meant for another site's frame (\(at.host)) reached something else of the page")
+            throw SafariBrowser.Failure.failed(
+                "The press meant for \(ref) didn't reach it in \(at.host)'s frame: the page put something else there as the pointer came, and that took the click. Read the page with browser_look to see what changed."
+            )
+        }
+    }
+
+    /// FR-495: an action other than a click or a hover on a reference in another site's frame.
+    private func pointerOnly(_ ref: String?) throws {
+        if let ref, OtherFrames.frameNumber(ref) != nil {
+            throw SafariBrowser.Failure.failed(OtherFrames.onlyPointer(ref))
         }
     }
 
@@ -1194,7 +1432,12 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
         let before = w.url?.absoluteString
         // FR-478: a real mouse's click; the browser itself follows a link or sends a form.
-        try await active { _ = try await self.mouseClick(ref, w) }
+        // FR-494: in another site's frame, pressed only where WebKit's pointer reached it.
+        if OtherFrames.frameNumber(ref) != nil {
+            try await active { try await self.clickFrameElement(ref, w) }
+        } else {
+            try await active { _ = try await self.mouseClick(ref, w) }
+        }
         await settle(from: before)
         return try await page(offset: 0)
     }
@@ -1371,7 +1614,17 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 let at = try await self.spot(ref)
                 try await self.focusField(ref, at, w)
             }
-            for (k, s) in strokes {
+            for (n, (k, s)) in strokes.enumerated() {
+                // FR-495: no key goes into another site's frame (a click there leaves the focus
+                // in it, and Tab can move it there); asked before the first key and after a Tab.
+                if n == 0 || strokes[n - 1].0.key == "Tab",
+                    await RealInput.evaluate(w, OtherFrames.focusInOtherFrame, in: OtherFrames.world) != ""
+                {
+                    throw SafariBrowser.Failure.failed(
+                        "\(Self.keyName(k)) isn't pressed: the focus is in another site's frame, where Latchkey clicks and hovers but doesn't press keys. Click a field of the page first."
+                            + (did.isEmpty ? "" : " Pressed before: \(did.joined(separator: ", ")).")
+                    )
+                }
                 // FR-484: a one-line list's menu would hold Latchkey up until answered.
                 let opensMenu = ["ArrowUp", "ArrowDown", " ", "Enter"].contains(k.key)
                 if opensMenu, await RealInput.evaluate(w, RealInput.focused) == "select" {
@@ -1421,6 +1674,11 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             "(function () { var n = 0; document.querySelectorAll('body *').forEach(function (x) { if (x.getClientRects().length) n++; }); return String(n); })()"
         let before = Int(await RealInput.evaluate(w, shown) ?? "") ?? 0
         try await active {
+            if OtherFrames.frameNumber(ref) != nil {
+                _ = try await self.pointAtFrameElement(ref, w)
+                try? await Task.sleep(for: .milliseconds(100))
+                return
+            }
             let at = try await self.spot(ref)
             if at.hidden == true { throw SafariBrowser.Failure.failed(Self.notShown(ref, at)) }
             guard let x = at.x, let y = at.y else {
@@ -1440,6 +1698,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// this page's view, and is never logged. Answers what `fillField` answers (JSON), and
     /// `{ step: "covered", is }` when something is drawn over the field.
     func fillReal(ref: String, kind: String, value: String, host: String) async throws -> String {
+        // Spec 013: a saved sign-in is never typed into another site's frame.
+        try pointerOnly(ref)
         begin(DialogAnswer())
         defer { end() }
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
@@ -1700,12 +1960,29 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
 
     /// Where the element is, as the input world answers it (scrolled into view first).
     private func spot(_ ref: String) async throws -> RealInput.Spot {
+        try pointerOnly(ref)
         let json = try await bounded(RealInput.spot(ref), world: RealInput.world)
         guard let s = try? JSONDecoder().decode(RealInput.Spot.self, from: Data(json.utf8)) else {
             throw SafariBrowser.Failure.failed("The page didn't answer as expected.")
         }
         if s.missing == true { throw SafariBrowser.Failure.elementMissing(ref) }
         return s
+    }
+
+    /// FR-484: why a click on the element isn't made (its menu, panel or calendar needs the
+    /// screen); nil when it may be.
+    static func refused(_ ref: String, _ at: RealInput.Spot) -> String? {
+        switch at.refuse {
+        case "list"?:
+            "\(ref) is a list: choose its option with select (a click would open its menu, which needs the screen)."
+        case "colour"?:
+            "\(ref) is a colour field: type the colour (like #336699) into it with type; a click would open the colour panel on the owner's screen."
+        case "picker"?:
+            "A click on \(ref) would reach a list, colour or date field (it is that field's label, or such a field is drawn over it there), whose menu or picker needs the screen: choose with select, or type the value with type."
+        case "date"?:
+            "\(ref) is a date or time field: type the date into it with type (a click would open its calendar, which needs the screen)."
+        default: nil
+        }
     }
 
     static func notShown(_ ref: String, _ at: RealInput.Spot) -> String {
@@ -1722,25 +1999,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     {
         let at: RealInput.Spot
         if let given { at = given } else { at = try await spot(ref) }
-        switch at.refuse {
-        case "list"?:
-            throw SafariBrowser.Failure.failed(
-                "\(ref) is a list: choose its option with select (a click would open its menu, which needs the screen)."
-            )
-        case "colour"?:
-            throw SafariBrowser.Failure.failed(
-                "\(ref) is a colour field: type the colour (like #336699) into it with type; a click would open the colour panel on the owner's screen."
-            )
-        case "picker"?:
-            throw SafariBrowser.Failure.failed(
-                "A click on \(ref) would reach a list, colour or date field (it is that field's label, or such a field is drawn over it there), whose menu or picker needs the screen: choose with select, or type the value with type."
-            )
-        case "date"?:
-            throw SafariBrowser.Failure.failed(
-                "\(ref) is a date or time field: type the date into it with type (a click would open its calendar, which needs the screen)."
-            )
-        default: break
-        }
+        if let why = Self.refused(ref, at) { throw SafariBrowser.Failure.failed(why) }
         if at.hidden == true { throw SafariBrowser.Failure.failed(Self.notShown(ref, at)) }
         guard let x = at.x, let y = at.y else {
             throw SafariBrowser.Failure.failed("The page didn't answer as expected.")
@@ -1772,7 +2031,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     func scroll(_ ref: String?, direction: String, amount: Int?) async throws
         -> (detail: String, page: PageScripts.Page)
     {
-        try await act(
+        try pointerOnly(ref)
+        return try await act(
             PageScripts.scroll(ref, direction: direction, amount: amount), ref: ref ?? "", mayNavigate: false,
             answer: DialogAnswer())
     }
@@ -1780,13 +2040,15 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     func choose(_ ref: String, options: [String], answer: DialogAnswer = DialogAnswer()) async throws
         -> (detail: String, page: PageScripts.Page)
     {
-        try await act(PageScripts.choose(ref, options: options), ref: ref, mayNavigate: true, answer: answer)
+        try pointerOnly(ref)
+        return try await act(PageScripts.choose(ref, options: options), ref: ref, mayNavigate: true, answer: answer)
     }
 
     func attach(_ ref: String, files: [PageScripts.Attachment], answer: DialogAnswer = DialogAnswer()) async throws
         -> (detail: String, page: PageScripts.Page)
     {
-        try await act(PageScripts.attach(ref, files: files), ref: ref, mayNavigate: true, answer: answer)
+        try pointerOnly(ref)
+        return try await act(PageScripts.attach(ref, files: files), ref: ref, mayNavigate: true, answer: answer)
     }
 
     /// A file fetched in the page, as in Safari (FR-438). A page that is itself a file (FR-452) has
@@ -1794,6 +2056,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     func fetchFile(ref: String?, url: String?, maxBytes: Int, wait: Duration = .seconds(20)) async throws
         -> (address: String, suggested: String, fetched: PageScripts.Fetched)
     {
+        try pointerOnly(ref)
         guard web != nil else { throw SafariBrowser.Failure.noWindow }
         if let file, ref == nil, url == nil {
             return (

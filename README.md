@@ -41,7 +41,9 @@ Claude app (phone, web, desktop), can work with what's on your Mac:
   In its hidden browser, Claude's clicks, typing, keys and hover are a real mouse's and
   keyboard's, the way a person uses a page, but only inside that hidden window: never your
   screen, your pointer, or your other apps. Claude sees what a person would click, also boxes a
-  page doesn't mark as buttons (like a "Staff / Parent" choice), and which one is selected. It
+  page doesn't mark as buttons (like a "Staff / Parent" choice), and which one is selected, and
+  what shows in another site's part of the page (like a "Verify you are human" check), which it
+  can click there but not type into. It
   doesn't open a list's menu, a colour panel, or a calendar there (it chooses or types the value
   instead), and doesn't copy or paste (that would use your clipboard). In your own Safari tabs
   its clicks and typing are a script's, which most pages take, so nothing reaches the window

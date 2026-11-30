@@ -83,6 +83,21 @@ and the page's saves. A wait that polls (a load, a script's result, a download, 
 work) is one folded step. `ScriptError.timedOut(Unanswered)` says which step of a script didn't
 answer and after how long. Decision record: [ADR 0209](../adr/0209-browser-calls-answer-by-their-own-limit-and-keep-their-steps.md).
 
+## D17. Other sites' frames in Latchkey's own browser (FR-493 to FR-495, 2026-11-29)
+
+`OtherFrames` (`Browser/OtherFrames.swift`) reads the frames the page's own reading can't reach
+(another origin, or inside one) through WebKit's frame tree (`_frames:`), in a world of
+Latchkey's that sees closed shadow roots (`latchkey-frames`), after the page's own reading in
+`LockedBrowser.page(offset:)`: controls with references `f<frame>e<n>`, kept in that world, never
+written into the frame's page; labels end with the frame's site as WebKit names it. Click and
+hover on such a reference: `RealInput.spot` in the frame, then the frame's place found in each
+parent (`OtherFrames.place`: size and origin, and what the parent shows there) up to the page,
+then the pointer moves there and the press is made only when WebKit's own move reached the frame
+at the element's point (`OtherFrames.moveRecorder`). Other actions on such a reference are
+refused. Why: Cloudflare's "Verify you are human" is in such a frame, in closed shadow roots
+([research](../research/2026-11-29-cloudflare-challenge.md)). Decision record:
+[ADR 0210](../adr/0210-other-sites-frames-in-latchkeys-own-browser.md).
+
 ## Testing
 
 A stand-in script runner answers like Safari: open, read (page JSON), click, type, missing

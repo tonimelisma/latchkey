@@ -217,3 +217,4 @@ saying so. New decisions get the next number.
 | [0207](0207-a-report-keeps-the-scripts-claude-ran.md) | problem reports 2026-11-29 | A report keeps the scripts Claude ran |
 | [0208](0208-a-safari-tab-keeps-latchkeys-mark-in-its-session-storage.md) | problem reports 2026-11-29 | A Safari tab keeps Latchkey's mark in its session storage |
 | [0209](0209-browser-calls-answer-by-their-own-limit-and-keep-their-steps.md) | problem reports 2026-11-28 | Browser calls answer by their own limit and keep their steps |
+| [0210](0210-other-sites-frames-in-latchkeys-own-browser.md) | problem reports 2026-11-29 | Other sites' frames in Latchkey's own browser |

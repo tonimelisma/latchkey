@@ -30,6 +30,11 @@ deleted here. Path-specific rules learned on the Mac app and the relay live in `
   runs at about 1 MB/s or less, so over megabytes of text it costs tens of seconds (the report's
   key=value secret pattern, 50 s of a 58 s `feedback`, 2026-11-29). Find where a match can start
   with `strings.Index` first, and run the pattern anchored there (`internal/mcpserver/blank.go`).
+- "Stuck on a bot check" can be a check Claude can't see: Cloudflare's "Verify you are human" is
+  in another site's frame inside closed shadow roots, which a page's own scripts never reach, so
+  the list showed nothing to click (2026-11-29, ADR 0210). Before blaming a site, measure the
+  view's signals against Safari's and list what a person would see; a `cf_clearance` that comes
+  with the challenge's own reload (about 2 minutes) isn't a pass.
 
 ## Open problems
 
