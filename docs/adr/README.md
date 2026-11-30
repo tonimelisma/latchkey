@@ -223,3 +223,5 @@ saying so. New decisions get the next number.
 | [0213](0213-the-linux-check-is-e2e-linux.md) | issue #2 | The Linux check is `e2e linux`, on the one private relay (amends 0175) |
 | [0214](0214-a-cancelled-fill-still-empties-what-it-typed.md) | issue #13 | A cancelled fill still empties what it typed |
 | [0216](0216-ask-now-asks-again-about-apps-that-are-closed.md) | issue #28 | Ask Now asks again about apps that are closed |
+| [0215](0215-the-60-s-cap-stays-below-claudes-documented-tool-call-limit.md) | #1, #5 | The 60 s cap stays below Claude's documented tool-call limit |
+| [0216](0216-make-e2e-runs-the-end-to-end-layer-everywhere.md) | issue #3 | `make e2e` runs the end-to-end layer everywhere |

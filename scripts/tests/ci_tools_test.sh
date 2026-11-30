@@ -90,18 +90,33 @@ if grep -A3 'name: End to end, the Mac app' "$ci" | grep -q 'continue-on-error: 
 else
   bad "ci.yml's Mac end-to-end step must have continue-on-error: true"
 fi
-grep -q 'name: Nothing selected' "$e2e" && ok "e2e-linux passes at once when nothing it covers changed" || bad "e2e.yml needs its Nothing selected step"
+# With nothing selected, `e2e run` passes without running (relay/cmd/e2e/run_test.go).
+grep -q 'make -C relay e2e' "$e2e" && ok "e2e-linux runs make e2e, which passes at once when nothing it covers changed" || bad "e2e.yml must run make -C relay e2e"
 
 # Validates: FR-1503
 # The per-pull-request checks run no Claude, use no secret (no Claude subscription), and run on
 # GitHub's own runners, never on anyone's Mac.
 if grep -qE 'secrets\.|self-hosted' "$e2e"; then bad "e2e.yml uses a secret or a self-hosted runner"; else ok "e2e.yml uses no secret and no self-hosted runner"; fi
 if grep -q 'self-hosted' "$ci"; then bad "ci.yml runs on a self-hosted runner"; else ok "ci.yml runs only on GitHub's runners"; fi
-if grep -E 'go run \./cmd/e2e' "$e2e" "$ci" | grep -qE -- '-claude|evals'; then
+if grep -E 'go run \./cmd/e2e|make -C relay e2e' "$e2e" "$ci" | grep -qE -- '-claude|evals'; then
   bad "a per-pull-request check runs Claude"
 else
   ok "no per-pull-request check runs Claude"
 fi
+
+# Validates: FR-1610
+# CI runs each layer with the command a session runs: the fast layer with make test, the
+# end-to-end layer with make e2e (spec 016), never its own go run of the checks.
+if grep -nE 'go run \./cmd/(e2e|linuxcheck)' "$e2e" "$ci"; then
+  bad "a workflow runs the end-to-end checks with go run instead of make -C relay e2e"
+else
+  ok "no workflow runs the end-to-end checks with go run"
+fi
+grep -qE '^\s+run: make -C relay e2e BASE="\$BASE"$' "$e2e" && ok "e2e.yml runs make -C relay e2e" || bad "e2e.yml must run: make -C relay e2e BASE=\"\$BASE\""
+grep -qE '^\s+run: make -C relay e2e RUNNER=mac BASE="\$BASE" DERIVED_DATA=' "$ci" && ok "ci.yml's Mac job runs make -C relay e2e RUNNER=mac" ||
+  bad "ci.yml's Mac end-to-end step must run: make -C relay e2e RUNNER=mac BASE=\"\$BASE\" DERIVED_DATA=..."
+[ "$(grep -cE '^\s+run: make test$' "$ci")" -ge 2 ] && ok "ci.yml runs make test for the relay and the Linux program" || bad "ci.yml must run make test for the relay and the Linux program"
+grep -q '^e2e:' "$root/relay/Makefile" && ok "relay/Makefile has an e2e target" || bad "relay/Makefile needs an e2e target"
 
 # Validates: FR-1517, FR-1608
 # The eval run (real Claude on the test Mac) is started by hand only: no workflow runs it, so it
