@@ -328,22 +328,14 @@ jobs:
         with:
           go-version-file: relay/go.mod
           cache-dependency-path: relay/go.sum
-      # Which end-to-end checks the change selects (spec 015 FR-1500, relay/e2e/capabilities.json).
-      - id: pick
+      # The checks the change selects (spec 015 FR-1500, relay/e2e/capabilities.json), with the
+      # command a session runs (spec 016 FR-1610).
+      - name: End to end, the Mac app's real tools through a private relay (reported)
         if: always() && matrix.shard == 3 && env.TEST == 'true'
-        working-directory: relay
+        continue-on-error: true
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: go run ./cmd/e2e pick -base "$BASE"
-      - name: End to end, the Mac app's real tools through a private relay (reported)
-        if: always() && matrix.shard == 3 && steps.pick.outputs.mac == 'true'
-        continue-on-error: true
-        working-directory: relay
-        env:
-          CHECKS: ${{ steps.pick.outputs.mac_checks }}
-        run: |
-          set -o pipefail
-          go run ./cmd/e2e mac -checks "$CHECKS" -derived-data "$RUNNER_TEMP/dd"
+        run: make -C relay e2e RUNNER=mac BASE="$BASE" DERIVED_DATA="$RUNNER_TEMP/dd"
 
   # The Mac app's result: passes when macos/ didn't change, or when every build-and-test job
   # passed; fails on any failed, cancelled or missing job. It also records a pull request's
