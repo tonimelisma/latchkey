@@ -219,3 +219,4 @@ saying so. New decisions get the next number.
 | [0209](0209-browser-calls-answer-by-their-own-limit-and-keep-their-steps.md) | problem reports 2026-11-28 | Browser calls answer by their own limit and keep their steps |
 | [0210](0210-one-automation-check-at-a-time-and-the-macs-state-when-safari-hangs.md) | problem reports 2026-11-29 | One Automation check at a time, and the Mac's state when Safari hangs |
 | [0211](0211-other-sites-frames-in-latchkeys-own-browser.md) | problem reports 2026-11-29 | Other sites' frames in Latchkey's own browser |
+| [0215](0215-answers-with-the-lid-closed-are-logged-and-the-routing-waits-for-one-run.md) | #21 | Answers with the lid closed are logged, and the routing waits for one run |

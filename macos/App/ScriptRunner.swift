@@ -56,8 +56,13 @@ struct OSAScriptRunner: ScriptRunner {
     var automation: @Sendable (String) async -> Permissions.Automation? = { await Permissions.automationOpening($0) }
     /// One Automation check at a time per app (FR-493); tests pass their own.
     var checks: AutomationChecks = .shared
-    /// The Mac's state, said when the app doesn't answer (FR-494).
+    /// The Mac's state, said when the app doesn't answer (FR-494), and with each answer while the
+    /// lid is closed (FR-494a).
     var conditions: @Sendable (String) -> MacConditions = { MacConditions.now(app: $0) }
+    /// Whether the lid is closed now (nil: no lid); one registry read, so asked after every script.
+    var lidClosed: @Sendable () -> Bool? = { PowerReader.lidClosed() }
+    /// Where the lines go (tests pass their own).
+    var log: EventLog = .shared
 
     func run(_ script: String, _ args: [String]) async throws -> String {
         let clock = ContinuousClock()
@@ -84,7 +89,7 @@ struct OSAScriptRunner: ScriptRunner {
                     ? "The Automation check for \(app), asked \(CallSteps.seconds(after)) ago for an earlier call, still hasn't answered"
                     : "The Automation check for \(app) didn't answer within \(CallSteps.seconds(after))"
                 // FR-494: the Mac's state with it, as macOS's log showed it and Latchkey's didn't.
-                EventLog.shared.record(.permissions, "\(what); the script didn't run (\(state.line))", error: true)
+                log.record(.permissions, "\(what); the script didn't run (\(state.line))", error: true)
                 throw ScriptError.timedOut(
                     Unanswered(
                         step: .automationCheck, after: after, earlier: earlier, lidClosed: state.lidClosed == true))
@@ -113,7 +118,16 @@ struct OSAScriptRunner: ScriptRunner {
             if message.contains("-1712") { throw unanswered(.appleEvent, after: clock.now - start) }
             throw ScriptError.failed(message)
         }
+        answered(after: clock.now - start)
         return r.outputText
+    }
+
+    /// FR-494a: with the lid closed, an answer is logged too, with the Mac's state, so one run with
+    /// the lid closed shows when the app answered as well as when it didn't (issue #21: whether a
+    /// closed lid with no display on should count as a locked Mac).
+    private func answered(after: Duration) {
+        guard let app, lidClosed() == true else { return }
+        log.record(.app, "\(app) answered Latchkey's script in \(CallSteps.seconds(after)) (\(conditions(app).line))")
     }
 
     /// A script that ran out of time, logged with the Mac's state (FR-494).
@@ -124,7 +138,7 @@ struct OSAScriptRunner: ScriptRunner {
             u.lidClosed = state.lidClosed == true
             let what =
                 step == .script ? "didn't finish Latchkey's script" : "didn't answer one of the script's Apple Events"
-            EventLog.shared.record(
+            log.record(
                 .app, "\(app) \(what) within \(CallSteps.seconds(after)) (\(state.line))", error: true)
         }
         return ScriptError.timedOut(u)
