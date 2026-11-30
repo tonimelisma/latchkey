@@ -229,16 +229,19 @@ actor RelayConnection {
             opening = t
             t.resume()
             do {
-                try await handshake(t)
+                let hello = try await handshake(t)
                 opening = nil
                 task = t
-                stateFrames.reset()
+                stateFrames.connected(hello: hello)
                 attempt = 0
                 showing = false
                 await hooks.status(.connected)
                 EventLog.shared.record(.connection, "Connected to the relay")
                 let connected = hooks.connected
                 Task { await connected() }
+                // A change after the hello was made found no open connection to go out on
+                // (FR-036b): it goes now, and an unchanged state isn't sent again.
+                await sendState()
                 try await serve(t)
             } catch {
                 // fall through to the close-code decision
@@ -291,8 +294,8 @@ actor RelayConnection {
     }
 
     /// The handshake must finish in 10 seconds; a watchdog closes the socket otherwise, which
-    /// makes the pending receive fail.
-    private func handshake(_ t: URLSessionWebSocketTask) async throws {
+    /// makes the pending receive fail. Returns the state the hello carried.
+    private func handshake(_ t: URLSessionWebSocketTask) async throws -> AgentState {
         let watchdog = Task {
             try await Task.sleep(for: .seconds(10))
             t.cancel(with: .goingAway, reason: nil)
@@ -304,12 +307,13 @@ actor RelayConnection {
         let signature = try identity.key.sign(
             DeviceIdentity.signatureInput(nonce: challenge.nonce, deviceID: identity.deviceID))
         let v = ProcessInfo.processInfo.operatingSystemVersion
+        let state = await hooks.state()
         let hello = Hello.make(
             deviceID: identity.deviceID, signature: signature,
             appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0",
             osVersion: v.patchVersion > 0
                 ? "\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)" : "\(v.majorVersion).\(v.minorVersion)",
-            tools: await hooks.tools(), state: await hooks.state(), name: await hooks.name())
+            tools: await hooks.tools(), state: state, name: await hooks.name())
         try await send(.hello(hello), on: t)
         guard case .welcome(let welcome) = try await receive(t) else {
             throw ProtocolError.violation("expected welcome")
@@ -317,6 +321,7 @@ actor RelayConnection {
         heartbeat = TimeInterval(max(welcome.heartbeatIntervalS, 1))
         await hooks.welcomed(welcome.name)
         await hooks.reportsBlocked(welcome.reportsBlocked ?? false)
+        return state
     }
 
     private func serve(_ t: URLSessionWebSocketTask) async throws {

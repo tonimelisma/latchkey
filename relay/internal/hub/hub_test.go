@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -162,9 +163,13 @@ func TestHandshake(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "0.1.0-test", d.AppVersion)
 
-	e.mu.Lock()
-	assert.Contains(t, e.toolsChanged, e.user.ID)
-	e.mu.Unlock()
+	// The hub tells of the new tool list right after it wrote the row the test read above, so
+	// the test waits for it (it read the row first and lost the race on CI, 2026-11-30).
+	require.Eventually(t, func() bool {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		return slices.Contains(e.toolsChanged, e.user.ID)
+	}, 5*time.Second, 10*time.Millisecond, "the tool list's change was told")
 }
 
 func TestHandshakeRejections(t *testing.T) {
