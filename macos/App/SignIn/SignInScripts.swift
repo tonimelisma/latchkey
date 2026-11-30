@@ -20,8 +20,8 @@ extension PageScripts {
     }
 
     /// Issue #22 (spec 013 FR-1379, DL-316): the scheme and host to type `login` on in a frame the
-    /// page's reading can't reach, given the frames' origins from that frame up to the page (not
-    /// the page itself), as WebKit names them: each must be https and one the sign-in fills on
+    /// page's reading can't reach, given the origins from that frame up to and including the page,
+    /// as WebKit names them: each must be https and one the sign-in fills on
     /// (`fillHost`), so a frame of the same site but another origin (login.example.com in
     /// www.example.com) fills, and nothing in or under another site's frame does. Nil otherwise.
     static func fillHost(_ login: SavedSignIn, frames chain: [(scheme: String, host: String)])

@@ -573,7 +573,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         dialogs = []
         frameNumbers = [:]
         frameStarts = [:]
-        signInFrames = []
+        signInFrames = [:]
         framesSeen = []
         finished?.resume(returning: false)
         finished = nil
@@ -2111,15 +2111,18 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         guard let id = frameNumbers.first(where: { $0.value == number })?.key,
             let i = frames.firstIndex(where: { $0.id == id }), i > 0
         else { throw SafariBrowser.Failure.elementMissing(ref) }
+        // The frame, every frame around it, and the page itself (security review 2026-11-29: the
+        // page may have gone to another site since the call read its address).
         var chain: [(scheme: String, host: String)] = []
         var at: Int? = i
-        while let j = at, j > 0 {
+        while let j = at {
             let o = frames[j].info.securityOrigin
             chain.append((o.protocol.lowercased(), o.host.lowercased()))
             at = frames[j].parent
         }
+        let pageAddress = w.url?.absoluteString
         let frameHost = frames[i].info.securityOrigin.host.lowercased()
-        guard let (scheme, host) = framesHost(chain) else {
+        guard let (scheme, host) = framesHost(chain), Self.secureScheme(scheme) else {
             EventLog.shared.record(
                 .browser,
                 "A saved sign-in wasn't typed into a frame of \(frameHost): it, or a frame around it, isn't https on the saved site"
@@ -2144,7 +2147,11 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             try? JSONDecoder().decode(Plan.self, from: Data(try await signIn(code).utf8))
         }
         let unheld = #"{"step":"unheld"}"#
-        try check(try await inFrame(OtherFrames.nameField(ref), frame), ref: ref)
+        let named = try await inFrame(OtherFrames.nameField(ref), frame)
+        guard named == "ok" else {
+            if named == "missing" { throw SafariBrowser.Failure.elementMissing(ref) }
+            return #"{"step":"unheld","why":"another element of the frame carries the field's reference"}"#
+        }
         let token = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
         let planText = try await signIn(
             PageScripts.fillPlan(ref: ref, kind: kind, length: value.count, host: host, token: token, scheme: scheme))
@@ -2152,7 +2159,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         guard let plan = try? JSONDecoder().decode(Plan.self, from: Data(planText.utf8)) else { return unheld }
         guard plan.step == "plan", let fields = plan.fields, !fields.isEmpty else { return planText }
         // From here the frame may hold what is typed: emptied with the page (FR-1311).
-        signInFrames.insert(id)
+        signInFrames[id] = host
         let follow = plan.follow == true
         let chars = Array(value)
         var covered: String?
@@ -2172,8 +2179,14 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             for f in fields {
                 let part = chars[min(from, chars.count)..<min(from + f.count, chars.count)]
                 from += f.count
-                // The field in the frames world's own list, for the verified click (FR-497).
-                guard try await self.inFrame(OtherFrames.adopt(f.ref), frame) == "ok" else {
+                // The 20 s cover each field's set-up too (Constitution II).
+                guard ContinuousClock.now < until else {
+                    why = "the typing's 20 s ran out \(when(typedCount))"
+                    return false
+                }
+                // The field in the frames world's own list, for the verified click (FR-497): the
+                // one element with that reference and this fill's token.
+                guard try await self.inFrame(OtherFrames.adopt(f.ref, token: token), frame) == "ok" else {
                     why = "\(safe(f.ref)) couldn't be found alone in \(host)'s frame"
                     return false
                 }
@@ -2209,6 +2222,11 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 for ch in part {
                     if Task.isCancelled || ContinuousClock.now > until {
                         why = "the typing's 20 s ran out \(when(typedCount))"
+                        return false
+                    }
+                    // The page is still where it was, by WebKit's own address.
+                    guard w.url?.absoluteString == pageAddress else {
+                        why = "\(when(typedCount)), the page went to another address"
                         return false
                     }
                     // WebKit's own word that this very frame has the focus.
@@ -2270,16 +2288,46 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         return try await signIn(PageScripts.fillPaste(refs: refs, value: value, host: host, scheme: scheme))
     }
 
-    /// The frames (by WebKit's lasting number) a sign-in typed into this page: emptied with it.
-    private var signInFrames: Set<UInt64> = []
+    /// The frames (by WebKit's lasting number) a sign-in typed into this page, with the host it
+    /// typed on: emptied with it.
+    private var signInFrames: [UInt64: String] = [:]
+
+    /// Only https for a saved sign-in in a release build; tests of the frame path, which have no
+    /// https server, give the local server's scheme in a debug build (security review 2026-11-29).
+    static func secureScheme(_ scheme: String) -> Bool {
+        #if DEBUG
+            return scheme == "https:" || scheme == "http:"
+        #else
+            return scheme == "https:"
+        #endif
+    }
 
     /// Empties what logins_fill typed (`PageScripts.clearSignIn`, FR-1311): in every frame of
-    /// the page it typed into that is still there (issue #22), then in the page, as
-    /// `signInScript` answers.
+    /// the page it typed into that is still there on the host it typed on (issue #22), then in
+    /// the page, as `signInScript` answers. Throws when such a frame didn't say it was emptied
+    /// (security review 2026-11-29: the answer said "emptied" while the frame held the password);
+    /// a frame gone, or now on another host, has no field of the sign-in's left.
     func clearSignIn() async throws -> (detail: String, page: PageScripts.Page, address: String) {
-        if !signInFrames.isEmpty, let w = web, let frames = await OtherFrames.tree(of: w) {
-            for f in frames.dropFirst() where signInFrames.contains(f.id) {
-                _ = try? await inFrame(PageScripts.clearSignIn, f.info, within: .seconds(3), world: Self.signInWorld)
+        if !signInFrames.isEmpty {
+            guard let w = web, let frames = await OtherFrames.tree(of: w, within: .seconds(4)) else {
+                throw SafariBrowser.Failure.failed("WebKit didn't say in time which frames the page has.")
+            }
+            var unsure = false
+            for f in frames.dropFirst() {
+                guard let typedOn = signInFrames[f.id] else { continue }
+                if f.info.securityOrigin.host.lowercased() != typedOn {
+                    signInFrames[f.id] = nil
+                    continue
+                }
+                let said = try? await inFrame(
+                    PageScripts.clearSignIn, f.info, within: .seconds(3), world: Self.signInWorld)
+                if said?.hasPrefix("ok") == true { signInFrames[f.id] = nil } else { unsure = true }
+            }
+            let present = Set(frames.map(\.id))
+            signInFrames = signInFrames.filter { present.contains($0.key) }
+            if unsure {
+                _ = try? await signInScript(PageScripts.clearSignIn, navigates: false)
+                throw SafariBrowser.Failure.failed("A frame the sign-in typed into didn't say it was emptied.")
             }
         }
         return try await signInScript(PageScripts.clearSignIn, navigates: false)

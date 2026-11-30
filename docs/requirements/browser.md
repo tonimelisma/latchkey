@@ -565,8 +565,8 @@ the frame nor its checkbox, so Claude had nothing to click. Latchkey's real clic
   isn't pressed when the frame doesn't say what has the focus. Typing and keys there take at most
   20 seconds. A date, time or colour field there isn't typed into. Everything typed into such a
   frame is blanked in a problem report (the frame controls whatever would say it isn't a secret).
-  Every other action on such a control (a save, logins_fill; choosing, scrolling and files are
-  FR-499's) shall do nothing and say what Latchkey does there; and no key shall be pressed, and no typing start, for
+  Every other action on such a control (a save; choosing, scrolling and files are FR-499's, and
+  logins_fill in a frame of the saved site spec 013 FR-1379's) shall do nothing and say what Latchkey does there; and no key shall be pressed, and no typing start, for
   a control of the page or with no control named while the focus is in another site's frame
   (after a click there, or a Tab or the page's own script that moved it there). Typing into the
   page isn't checked again per character: a page that moves the focus while Claude types takes

@@ -87,9 +87,17 @@ import Testing
         return seen
     }
 
-    /// The rule's answer for the local frame (the test's stand-in: http, as the server is).
+    /// The rule's answer for the local frame (the test's stand-in: http, as the server is): the
+    /// frame at localhost in the page at 127.0.0.1, as the frame path hands it the chain.
     static let localFrame: ([(scheme: String, host: String)]) -> (scheme: String, host: String)? = { chain in
-        chain.count == 1 && chain[0].host == "localhost" ? ("http:", "localhost") : nil
+        chain.map(\.host) == ["localhost", "127.0.0.1"] && chain.allSatisfy { $0.scheme == "http" }
+            ? ("http:", "localhost") : nil
+    }
+
+    /// The production rule with http allowed, for a site of localhost: every origin of the chain,
+    /// the page's too, must be localhost's.
+    static let onlyLocalhost: ([(scheme: String, host: String)]) -> (scheme: String, host: String)? = { chain in
+        !chain.isEmpty && chain.allSatisfy { $0.host == "localhost" } ? ("http:", "localhost") : nil
     }
 
     // Validates: FR-1379
@@ -160,7 +168,44 @@ import Testing
         #expect(said.contains("unheld"), "\(said)")
         let p = try await b.read(offset: 0)
         #expect(p.elements.first { $0.label == "Coupon" }?.value == "", "the page got the password: \(p.elements)")
+        #expect(p.title == "pw=1", "one character went, then nothing more: \(p.title)")
         _ = try await b.clearSignIn()
+        _ = try await b.run("held()")
+        #expect(try await title(b, startsWith: "held=") == "held=0")
+    }
+
+    /// Security review 2026-11-29: the chain the rule sees ends with the page itself, so a frame
+    /// of the site in a page of another site gets nothing (here the frame is localhost's, the
+    /// page 127.0.0.1's).
+    // Validates: FR-1379
+    @Test func aFrameOfTheSiteInAPageOfAnotherSiteGetsNothing() async throws {
+        let server = try await OneFileServer.start(type: "text/html", body: Data(Self.form.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        _ = try await b.open(html: Self.page(port: server.port), base: served(server))
+        let pw = try #require(await control(b, "Password"))
+        let said = try await b.fillReal(
+            ref: pw.ref, kind: "password", value: "pw-frame-22", host: "127.0.0.1", framesHost: Self.onlyLocalhost)
+        #expect(said.contains("othersite"), "\(said)")
+        _ = try await b.run("held()")
+        #expect(try await title(b, startsWith: "held=") == "held=0")
+    }
+
+    /// The frame's own script checks the scheme Latchkey decided on: https asked of an http
+    /// frame types nothing, whatever Swift's rule said.
+    // Validates: FR-1379
+    @Test func theFramesScriptRefusesAnotherScheme() async throws {
+        let server = try await OneFileServer.start(type: "text/html", body: Data(Self.form.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        _ = try await b.open(html: Self.page(port: server.port), base: served(server))
+        let pw = try #require(await control(b, "Password"))
+        let said = try await b.fillReal(
+            ref: pw.ref, kind: "password", value: "pw-frame-22", host: "127.0.0.1",
+            framesHost: { _ in ("https:", "localhost") })
+        #expect(said.contains("wrongsite"), "\(said)")
         _ = try await b.run("held()")
         #expect(try await title(b, startsWith: "held=") == "held=0")
     }

@@ -130,8 +130,8 @@ interface another app can read (`docs/research/2026-11-20-sign-in.md`), so the o
   ask for, and never in the Owner's own Safari tabs. [verified]
 - **FR-1321** Latchkey shall fill a sign-in only into a page at an `https` address whose host is the
   site the sign-in was saved for or one of its subdomains (a sign-in saved for `amazon.com` fills on
-  `www.amazon.com`), into the page itself and never into a frame from another site (decided
-  2026-11-20: "Its site and subdomains"). A site that is itself a public suffix (a shared host
+  `www.amazon.com`), into the page itself or a frame of that site (FR-1379), never into a frame
+  from another site (decided 2026-11-20: "Its site and subdomains"). A site that is itself a public suffix (a shared host
   such as `herokuapp.com`, by the Public Suffix List), or an international or malformed name,
   fills on its own host only. "Its site" is the registered site, as Passwords and Safari fill: a
   sign-in saved at `access.bannerlife.com` fills on `login.bannerlife.com` (live test 2026-11-21:
@@ -181,6 +181,17 @@ interface another app can read (`docs/research/2026-11-20-sign-in.md`), so the o
   apart from the call's cancellation, which would end a Safari tab's script before it reached
   the page, within 10 seconds of its own; the answer then says Latchkey stopped the call, and
   says the field was emptied only when it was (issue #13, security review of #12). [verified]
+- **FR-1379** In Latchkey's own browser, logins_fill shall also type into a field of a frame of
+  another origin (issue #22; a reference like f1e3) when that frame, every frame around it, and
+  the page itself are https on the saved sign-in's site (FR-1321's matching), as WebKit names
+  their origins, never the page's word; otherwise nothing is typed and the answer says the field
+  is in a frame that isn't the site's (spec 013 DL-316: a sibling subdomain's sign-in frame, such
+  as login.example.com in www.example.com, fills; nothing in or under another site's frame does).
+  There every check of FR-1372 and FR-1377 runs in the frame, with the frame's host; each field
+  gets the verified click of spec 005 FR-497; before every character the page must still be at
+  its address and WebKit must say that very frame has the focus; and the frame is emptied with
+  the page (FR-1311), the answer saying the field was emptied only when the frame said so. The
+  button pressed may be one of the frame. [verified]
 - **FR-1371** Signing in shall be Claude's: Claude reads the page and decides what it shows (a
   sign-in form, a code step, a check, signed in, refused) and which buttons to press, with the
   browser tools; Latchkey only types a saved value into the field Claude names (decided

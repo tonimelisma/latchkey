@@ -426,18 +426,40 @@ enum OtherFrames {
 
     /// Issue #22 (spec 013 FR-1379): names the element for the sign-in scripts in a frame of the
     /// saved site, as they name fields on the page (`data-latchkey`); only in such a frame (the
-    /// caller checked the frame's site), never another site's. "ok", or "missing".
+    /// caller checked the frame's site), never another site's. "ok"; "missing"; "several" when
+    /// another element of the frame already carries that name (security review 2026-11-29: the
+    /// scripts would take the first, a decoy).
     static func nameField(_ ref: String) -> String {
-        "(function () { \(element(ref)) if (!e) return 'missing'; e.setAttribute('data-latchkey', \(PageScripts.literal(ref))); return 'ok'; })()"
+        // nosemgrep: latchkey-page-script-literal -- splices in literal(ref) only.
+        """
+        (function (ref) {
+          \(element(ref))
+          if (!e) return 'missing';
+          var n = 0, roots = 0;
+          (function walk(root) {
+            if (++roots > 200) return;
+            var all = root.querySelectorAll('*');
+            for (var j = 0; j < all.length; j++) {
+              if (all[j] !== e && all[j].getAttribute('data-latchkey') === ref) n++;
+              if (all[j].shadowRoot) walk(all[j].shadowRoot);
+            }
+          })(document);
+          if (n) return 'several';
+          e.setAttribute('data-latchkey', ref);
+          return 'ok';
+        })(\(PageScripts.literal(ref)))
+        """
     }
 
     /// Takes the one element of the frame's page a sign-in script named `ref` (its
     /// `data-latchkey`, also inside shadow roots) into this world's list, so the verified click
     /// (FR-497) can reach it: "ok", or "missing" / "several" when not exactly one carries it.
-    static func adopt(_ ref: String) -> String {
+    /// `token`: this fill's own mark (`data-latchkey-fill`, stamped by `fillPlan`), which the
+    /// element must carry too.
+    static func adopt(_ ref: String, token: String) -> String {
         // nosemgrep: latchkey-page-script-literal -- splices in literal(ref) only.
         """
-        (function (ref) {
+        (function (ref, token) {
           var S = Object.prototype.hasOwnProperty.call(window, '__lkFrame') ? window.__lkFrame : null;
           if (!S || !S.refs) return 'missing';
           var found = [], roots = 0;
@@ -445,14 +467,14 @@ enum OtherFrames {
             if (++roots > 200) return;
             var all = root.querySelectorAll('*');
             for (var j = 0; j < all.length; j++) {
-              if (all[j].getAttribute('data-latchkey') === ref) found.push(all[j]);
+              if (all[j].getAttribute('data-latchkey') === ref && all[j].getAttribute('data-latchkey-fill') === token) found.push(all[j]);
               if (all[j].shadowRoot) walk(all[j].shadowRoot);
             }
           })(document);
           if (found.length !== 1) return found.length ? 'several' : 'missing';
           S.refs[ref] = found[0];
           return 'ok';
-        })(\(PageScripts.literal(ref)))
+        })(\(PageScripts.literal(ref)), \(PageScripts.literal(token)))
         """
     }
 
@@ -472,6 +494,6 @@ enum OtherFrames {
     /// The answer for an action on a reference in another site's frame that Latchkey doesn't do
     /// there (FR-498).
     static func onlyPointer(_ ref: String) -> String {
-        "\(ref) is in another site's frame: there Latchkey clicks, hovers, types, presses keys, chooses in lists, scrolls and attaches files (browser_act with \(ref)); it doesn't save, run scripts or sign in there. Nothing was done."
+        "\(ref) is in another site's frame: there Latchkey clicks, hovers, types, presses keys, chooses in lists, scrolls and attaches files (browser_act with \(ref)); it doesn't save or run scripts there, and types a saved sign-in only into a frame of that sign-in's site. Nothing was done."
     }
 }
