@@ -82,7 +82,7 @@ while the focus is in another site's frame.
 `macos/Tests/RegressionOtherSiteFrameTests.swift` (page at 127.0.0.1, frame at localhost):
 `typingIntoAFieldOfAnotherSitesFrameTypesThere`, `keysGoToAControlOfAnotherSitesFrameClaudeNames`,
 `nothingIsTypedWhenThePageTakesTheFocusFromTheFrame`, `thePageTakingTheFocusMidTypingGetsNoneOfTheText`,
-`keysStopWhenTheFocusLeavesTheControlInTheFrame`, `scrollingInAnotherSitesFrameIsRefusedAndSaysWhatWorks`,
+`keysStopWhenTheFocusLeavesTheControlInTheFrame`, `savingFromAnotherSitesFrameIsRefusedAndSaysWhatWorks`,
 and the earlier FR-498 tests (FR-498).
 
 ## Retirement proof

@@ -72,8 +72,11 @@ Decision record: [ADR 0074](../adr/0074-real-mouse-and-keyboard-in-latchkeys-own
 
 browser_look and browser_act run inside `BrowserCapability.bounded` (`Browser/BrowserCall.swift`):
 27 s from the call's arrival (its `CallSteps` clock, started in `RunningCalls.start`) on
-`CallLimit.clock`, then the call is cancelled and answered with the step chain still
-running and whether a step marked `acts` had begun. Steps come from `CallSteps`
+`CallLimit.clock`; at the limit the steps still running and whether a step marked `acts` had
+begun are read first (`Deadline.first`'s `givingUp`, which also closes the call to acting
+steps), then the work is cancelled, so work that ends when cancelled can't end its steps before
+the answer names them ([ADR 0226](../adr/0226-a-calls-answer-at-its-limit-reads-its-steps-before-the-work-is-cancelled.md)),
+and the call is answered with that step chain. Steps come from `CallSteps`
 (`App/CallSteps.swift`), a task-local list `AppModel.handle` sets around every call: Safari's
 scripts are named in `SafariBrowser.call` (`Script.stepName`: tab survey, do JavaScript, tab pick,
 …) inside the named page script (click script, typing script, reading the page, page stamp),
@@ -121,7 +124,11 @@ at the element's point (`OtherFrames.moveRecorder`). Typing and keys on such a r
 click for a field, `focus()` in the frames world otherwise), and keys go only while that frame
 (by WebKit's lasting number) says, in the frames world, that it has the page's focus and its focus
 is on the element (`frameFocusLost`, [ADR 0220](../adr/0220-typing-and-keys-in-other-sites-frames.md)).
-Other actions on such a reference are refused. Why: Cloudflare's "Verify you are human" is in such a frame, in closed shadow roots
+Choosing, scrolling and files on such a
+reference (FR-499b): `PageScripts.choose`, `scroll`, `attach` with `inFrame`, which find the control
+in the frames world's own map, run in that frame by `LockedBrowser.actInFrame`
+([ADR 0221](../adr/0221-choosing-scrolling-and-files-in-other-sites-frames.md)). Other actions on
+such a reference are refused. Why: Cloudflare's "Verify you are human" is in such a frame, in closed shadow roots
 ([research](../research/2026-11-29-cloudflare-challenge.md)). Decision record:
 [ADR 0211](../adr/0211-other-sites-frames-in-latchkeys-own-browser.md).
 

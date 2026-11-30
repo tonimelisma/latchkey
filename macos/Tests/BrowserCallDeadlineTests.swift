@@ -334,6 +334,39 @@ struct ActingAfterTheLimitTests {
     }
 }
 
+/// Issue #46: the answer at the limit is made from the steps as they were at the limit. The
+/// limit cancels the call's work, and work that ends the moment it is cancelled ended its steps
+/// before the answer read them, so a loaded Mac's answer didn't say which step was running.
+struct LimitNamesTheRunningStepTests {
+    // Validates: FR-491
+    @Test func theAnswerNamesTheStepRunningAtTheLimitThoughItEndsAtOnce() async throws {
+        for run in 1...200 {
+            let clock = ManualClock()
+            let steps = CallSteps()
+            let call = Task {
+                await CallSteps.$current.withValue(steps) {
+                    await BrowserCapability.CallLimit.$clock.withValue(clock) {
+                        await BrowserCapability.bounded(.init(tool: "browser_act", action: "click")) {
+                            _ = try? await CallSteps.step("click script", acts: true) {
+                                try await Task.sleep(for: .seconds(3600))  // ends when cancelled
+                            }
+                            return .text("clicked")
+                        }
+                    }
+                }
+            }
+            #expect(await clock.waitForSleepers(1))
+            let giveUp = ContinuousClock.now + .seconds(10)
+            while steps.running().isEmpty, ContinuousClock.now < giveUp { await Task.yield() }
+            clock.advance(by: BrowserCapability.CallLimit.limit)
+            let text = try #require(await Deadline.first(within: .seconds(10)) { await call.value }).plainText
+            #expect(text.contains("while click script was still running"), "run \(run): \(text)")
+            #expect(text.contains("may already have happened"), "run \(run): \(text)")
+            if !text.contains("while click script") { break }
+        }
+    }
+}
+
 /// Sandbox check safari-busy-tab (2026-11-29): the limit counted from when the browser's work
 /// began fired at 28.8 s of the call, and the relay gave up at 30. It counts from the call's arrival.
 struct LimitFromArrivalTests {

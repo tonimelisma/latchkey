@@ -24,10 +24,12 @@ RegressionBrowserBTests
 RegressionBusyInputTests
 RegressionBusyTabCTests
 RegressionCloseCTests
+RegressionFrameSignInTests
 RegressionHoverCTests
 RegressionLoadingCTests
 RegressionLoginsBTests
 RegressionLoginsCTests
+RegressionOtherSiteFrameActionsTests
 RegressionOtherSiteFrameTests
 RegressionOwnerTabTurnsCTests
 RegressionRealInputTests

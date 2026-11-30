@@ -247,13 +247,18 @@ enum LoginsCapability {
             return .own(try own.page(name))
         }
         let run: @Sendable (String) async throws -> (detail: String, page: PageScripts.Page, address: String)
+        // FR-1311: empties what was typed; in Latchkey's own browser also in the page's frames
+        // it typed into (issue #22).
+        let clearing: @Sendable () async throws -> (detail: String, page: PageScripts.Page, address: String)
         let click: (String) async throws -> PageScripts.Page
         switch target {
         case .own(let l):
             run = { try await l.signInScript($0, navigates: false) }
+            clearing = { try await l.clearSignIn() }
             click = { try await l.click($0) }
         case .safari(_, let s):
             run = { try await s.signInScript($0, navigates: false) }
+            clearing = { try await s.signInScript(PageScripts.clearSignIn, navigates: false) }
             click = { try await s.click($0) }
         }
         var secret = ""
@@ -395,7 +400,15 @@ enum LoginsCapability {
         if !press.isEmpty {
             let sends: String
             do {
-                sends = try await run(PageScripts.pressSends(press)).detail
+                if case .own(let l) = target, OtherFrames.frameNumber(press) != nil {
+                    // A button of a frame (a sign-in frame's own Sign in), in that frame's list.
+                    guard await l.hasFrameControl(press) else { throw SafariBrowser.Failure.elementMissing(press) }
+                    // Where a frame's form goes is left to the navigation guard (`refusePlainHTTP`),
+                    // which stops a plain-HTTP navigation of any frame.
+                    sends = #"{"sends":""}"#
+                } else {
+                    sends = try await run(PageScripts.pressSends(press)).detail
+                }
             } catch SafariBrowser.Failure.elementMissing {
                 return .text(
                     "There's no \(press) on the page to press, so nothing was typed. Read the page again with browser_look.",
@@ -419,7 +432,7 @@ enum LoginsCapability {
         // The task keeps the call's steps (task-locals): logins_fill isn't under
         // `BrowserCapability.bounded`, whose `closeActing` would stop the clean-up's script.
         func clear() async -> PageScripts.Page? {
-            let page = await Deadline.shielded(within: .seconds(10)) { try? await run(PageScripts.clearSignIn).page }
+            let page = await Deadline.shielded(within: .seconds(10)) { try? await clearing().page }
             // Instrumentation: a secret that may still be in the page (never the secret itself).
             if page == nil {
                 events.record(
@@ -437,7 +450,9 @@ enum LoginsCapability {
                 // the emptying, the page can't go to plain HTTP, the form's own address included.
                 await MainActor.run { l.refusePlainHTTP(for: .seconds(90)) }
                 // Spec 013 FR-1377: real keys in Latchkey's own browser.
-                detail = try await l.fillReal(ref: field, kind: kind, value: value, host: fillHost)
+                detail = try await l.fillReal(
+                    ref: field, kind: kind, value: value, host: fillHost,
+                    framesHost: { PageScripts.fillHost(login, frames: $0) })
             case .safari:
                 detail = try await run(PageScripts.fillField(ref: field, kind: kind, value: value, host: fillHost))
                     .detail
@@ -459,6 +474,11 @@ enum LoginsCapability {
         case "wrongsite":
             return .text(
                 "The page went to another site before Latchkey typed anything, so nothing was typed.", isError: true)
+        case "othersite":
+            // Spec 013 DL-316, FR-1379: only the saved site's own frames.
+            return .text(
+                "\(field) is in a frame that isn't https on \(login.site) (another site's, or inside one), so nothing was typed: Latchkey types \(login.site)'s sign-in only into its own pages and frames.",
+                isError: true)
         case "covered":
             let page = await clear() ?? here0.page
             return await answer(
