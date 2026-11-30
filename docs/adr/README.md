@@ -234,3 +234,4 @@ saying so. New decisions get the next number.
 | [0224](0224-ci-tests-a-tree-once.md) | process kit | CI tests a tree once, and the full suite runs only in CI (replaces 0175's Mac-only tested tree) |
 | [0225](0225-production-is-investigated-through-the-private-pilvi-repository.md) | replaces DL-365 | Production is investigated through the private pilvi repository |
 | [0226](0226-a-calls-answer-at-its-limit-reads-its-steps-before-the-work-is-cancelled.md) | issue #46 | A call's answer at its limit reads its steps before the work is cancelled |
+| [0227](0227-a-state-change-while-the-connection-opens-goes-out-once-it-is-open.md) | issue #44 | A state change while the connection opens goes out once it is open |

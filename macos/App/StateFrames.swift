@@ -13,19 +13,22 @@ struct StateFrames {
         case later(Duration)
     }
 
-    private var last: (state: AgentState, at: ContinuousClock.Instant)?
+    /// The state the relay has, and when it was sent as a state frame (nil: it came in a hello).
+    private var last: (state: AgentState, at: ContinuousClock.Instant?)?
 
     func decide(_ state: AgentState, at now: ContinuousClock.Instant) -> Decision {
         guard let last else { return .send }
         var same = state
         same.observedAt = last.state.observedAt  // when it was read is not a change
         if same == last.state { return .skip }
-        let wait = Self.minInterval - (now - last.at)
+        guard let at = last.at else { return .send }
+        let wait = Self.minInterval - (now - at)
         return wait > .zero ? .later(wait) : .send
     }
 
     mutating func sent(_ state: AgentState, at now: ContinuousClock.Instant) { last = (state, now) }
 
-    /// A new connection starts fresh: its hello carried the state.
-    mutating func reset() { last = nil }
+    /// A new connection starts fresh with the state its hello carried: that state isn't sent
+    /// again, and a change from it goes out at once.
+    mutating func connected(hello state: AgentState) { last = (state, nil) }
 }

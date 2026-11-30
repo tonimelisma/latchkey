@@ -28,8 +28,9 @@ import Testing
         #expect(frames.decide(Self.state(79), at: t0 + .seconds(1)) == .send)
         frames.sent(Self.state(79), at: t0 + .seconds(1))
         #expect(frames.decide(Self.state(80), at: t0 + .seconds(3)) == .send, "changing back is a change")
-        frames.reset()
-        #expect(frames.decide(Self.state(79), at: t0 + .seconds(1)) == .send, "a new connection starts fresh")
+        frames.connected(hello: Self.state(80))
+        #expect(frames.decide(Self.state(79), at: t0 + .seconds(3)) == .send, "a new connection starts fresh")
+        #expect(frames.decide(Self.state(80), at: t0 + .seconds(3)) == .skip, "its hello carried the state")
     }
 
     /// Sixty changes in a second would use up the relay's whole burst allowance; the app sends

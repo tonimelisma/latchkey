@@ -467,6 +467,9 @@ Why: on 2026-10-25 commands left processes and files on the Mac that nobody list
   report the first change at once and the latest state when the second is over, and shall not
   report again a state that hasn't changed, so a burst of changes can't flood the relay
   (security review, 2026-10-25). [verified]
+- **FR-036b** When the Mac's state changes after the app made its hello and before the relay
+  welcomed it, the Mac app shall report the new state as soon as the connection is open, not
+  with the next heartbeat (issue #44). [verified]
 - **FR-037** The Mac app shall report its IANA time zone in its state, and the relay shall render
   times in offline messages in that time zone, falling back to UTC when unknown. [verified]
 - **FR-661** The Mac app shall never keep the Mac from locking itself when idle: no
