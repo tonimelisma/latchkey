@@ -7,13 +7,15 @@ import (
 	"time"
 )
 
-// Operator actions recorded in the operator log (FR-195).
+// Operator actions recorded in the operator log: those that change an account (FR-195) and those
+// that read its content (FR-195a). The running relay acts only on the changing ones.
 const (
-	OpSuspend   = "suspend"
-	OpUnsuspend = "unsuspend"
-	OpDelete    = "delete"
-	OpBlock     = "block"
-	OpUnblock   = "unblock"
+	OpSuspend     = "suspend"
+	OpUnsuspend   = "unsuspend"
+	OpDelete      = "delete"
+	OpBlock       = "block"
+	OpUnblock     = "unblock"
+	OpTraceExport = "trace-export"
 )
 
 // OperatorLogRetention is how long a record of an operator's action is kept (FR-199).
@@ -152,6 +154,27 @@ func (s *Store) DeleteUserByOperator(ctx context.Context, email, actor string, n
 		}
 		return logOperator(ctx, conn, OperatorEntry{
 			At: now, Actor: actor, Action: OpDelete, Email: email, UserID: u.ID, DeviceID: deviceID,
+		})
+	})
+	if err != nil {
+		return User{}, err
+	}
+	return u, nil
+}
+
+// LogOperatorRead records that the operator is about to read the content of the account with
+// that (normalized) email address (FR-195a): who, what, when, and the reason with what was read.
+// It returns the account; no such account is ErrNotFound and records nothing.
+func (s *Store) LogOperatorRead(ctx context.Context, email, action, detail, actor string, now time.Time) (u User, err error) {
+	now = now.UTC().Truncate(time.Millisecond)
+	err = s.immediate(ctx, func(conn *sql.Conn) error {
+		var deviceID string
+		var err error
+		if u, deviceID, err = target(ctx, conn, email); err != nil {
+			return err
+		}
+		return logOperator(ctx, conn, OperatorEntry{
+			At: now, Actor: actor, Action: action, Email: email, UserID: u.ID, DeviceID: deviceID, Detail: detail,
 		})
 	})
 	if err != nil {

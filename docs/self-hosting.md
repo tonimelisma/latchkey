@@ -326,6 +326,7 @@ docker exec latchkey-relay /relay account list
 | `block <email> [reason]` | The address can no longer sign up or sign in. If it has an account, the account is suspended. |
 | `unblock <email>` | Removes the block. An account that was suspended with it stays suspended until you run `account unsuspend`. |
 | `block list` | The blocked addresses, with when and why. |
+| `trace export <email> <reason> [--from YYYY-MM-DD] [--to YYYY-MM-DD]` | Writes the account's full activity (every tool call's content and its events), oldest first, to standard output. The reason is required, and the export is recorded before anything is written. |
 
 - Each command prints one line saying what it did. If it couldn't do it (no such account, not
   an email address), it says why and exits with an error.
@@ -335,8 +336,8 @@ docker exec latchkey-relay /relay account list
 - The running relay follows a command right away for everything new (sign-ins, Claude's
   requests, a Mac connecting). A Mac that is connected at that moment, and Claude's open
   sessions, are closed within about two seconds.
-- Every command that changed something is recorded in the database: who ran it, what, when, and
-  the reason you gave. The record is kept for a year. "Who" is the system user that ran the
+- Every command that changed something, and every trace export, is recorded in the database: who
+  ran it, what (for an export, which days), when, and the reason you gave. The record is kept for a year. "Who" is the system user that ran the
   command (`nonroot` in the container); to record a person's name, pass it along:
   `docker exec -e LATCHKEY_OPERATOR=alex latchkey-relay /relay account suspend …`.
 - A mistyped command prints the list of commands and does nothing. `relay` with no command

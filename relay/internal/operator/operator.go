@@ -1,5 +1,6 @@
 // Package operator is the commands for the person running a relay (plan D14, FR-195): list
-// accounts, suspend and delete them, block addresses, export an account's trace (FR-685). They are subcommands of the relay binary
+// accounts, suspend and delete them, block addresses, export an account's trace (FR-685), each
+// recorded in the operator log, the export too (FR-195a). They are subcommands of the relay binary
 // (the image has no shell) and work on the same database as the running relay, which follows
 // them (server.operatorWatch).
 package operator
@@ -32,10 +33,11 @@ const Usage = `Commands for the person running this relay:
                                           its account if it has one
   relay unblock <email>                   remove a block (a suspended account stays suspended)
   relay block list                        the blocked addresses
-  relay trace export <email> [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+  relay trace export <email> <reason> [--from YYYY-MM-DD] [--to YYYY-MM-DD]
                                           the account's full trace, oldest first, one JSON
                                           line per tool call or event (days in UTC, both
-                                          included), to standard output
+                                          included), to standard output; the reason is
+                                          required and recorded with who exported it
   relay profile cpu [seconds]             a CPU profile of the running relay (default 30 s),
                                           to standard output; also: profile heap, profile goroutines
 
@@ -105,9 +107,12 @@ func Run(ctx context.Context, env Env, args []string) error {
 	return ErrUsage
 }
 
-// traceExport is `trace export <email> [--from YYYY-MM-DD] [--to YYYY-MM-DD]` (FR-685).
+// traceExport is `trace export <email> <reason…> [--from YYYY-MM-DD] [--to YYYY-MM-DD]` (FR-685).
+// It reads the account's content, so it is recorded in the operator log before the first line
+// is written, and exports nothing when that record can't be written (FR-195a).
 func (e Env) traceExport(ctx context.Context, args []string) error {
 	var email, from, to string
+	var reason []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		name, value, inline := strings.Cut(a, "=")
@@ -129,22 +134,27 @@ func (e Env) traceExport(ctx context.Context, args []string) error {
 				to = value
 			}
 		default:
-			if strings.HasPrefix(a, "-") || email != "" {
+			switch {
+			case strings.HasPrefix(a, "-"):
 				return ErrUsage
+			case email == "":
+				email = a
+			default:
+				reason = append(reason, a)
 			}
-			email = a
 		}
 	}
-	if email == "" {
+	why := strings.TrimSpace(strings.Join(reason, " "))
+	if email == "" || why == "" {
 		return ErrUsage
 	}
 	return e.withEmail([]string{email}, false, func(email, _ string) error {
-		u, err := e.Store.UserByEmail(ctx, email)
-		if err != nil {
-			return noAccount(email, err)
-		}
 		if e.Traces == nil {
 			return errors.New("this relay keeps no traces")
+		}
+		u, err := e.Store.LogOperatorRead(ctx, email, store.OpTraceExport, why+" ("+days(from, to)+")", e.Actor, e.Now())
+		if err != nil {
+			return noAccount(email, err)
 		}
 		skipped, err := e.Traces.Export(u.ID, u.Email, from, to, e.Out)
 		if err != nil {
@@ -159,6 +169,19 @@ func (e Env) traceExport(ctx context.Context, args []string) error {
 		}
 		return nil
 	})
+}
+
+// days says which days an export covers, for the operator log.
+func days(from, to string) string {
+	switch {
+	case from != "" && to != "":
+		return "days " + from + " to " + to
+	case from != "":
+		return "days from " + from
+	case to != "":
+		return "days up to " + to
+	}
+	return "all days"
 }
 
 // withEmail reads "<email> [reason words…]", normalizing the address as sign-up does.

@@ -98,7 +98,7 @@ func TestTraceThroughTheWholeRelay(t *testing.T) {
 	assert.Contains(t, download.body, `"tool":"battery_status"`)
 	assert.Contains(t, download.body, `"tool":"mac_connected"`)
 	assert.Contains(t, download.body, `"account":"owner@example.com"`)
-	exported := h.command("trace", "export", "owner@example.com")
+	exported := h.command("trace", "export", "owner@example.com", "support", "request")
 	assert.Equal(t, download.body, exported, "the operator's export and the account's download are the same lines")
 }
 

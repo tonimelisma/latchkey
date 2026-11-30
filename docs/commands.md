@@ -63,7 +63,8 @@ relay's server and its deployment are documented in the private repository `toni
 (CLAUDE.md, "Production").
 Operator commands run inside the relay's container: `docker exec latchkey-relay /relay account
 list | account suspend <email> [reason] | account unsuspend <email> | account delete <email> |
-block <email> [reason] | unblock <email> | block list`; `relay reset-keys --confirm` (relay
+block <email> [reason] | unblock <email> | block list | trace export <email> <reason> [--from
+YYYY-MM-DD] [--to YYYY-MM-DD]`; `relay reset-keys --confirm` (relay
 stopped) deletes the stored keys when the key file is lost. Any other argument prints the list
 and exits 2; no arguments starts the server.
 

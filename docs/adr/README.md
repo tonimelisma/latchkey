@@ -238,4 +238,5 @@ saying so. New decisions get the next number.
 | [0228](0228-web-content-in-latchkeys-own-browser-loads-plain-http-as-safari-does.md) | issue #34 | Web content in Latchkey's own browser loads plain HTTP as Safari does |
 | [0229](0229-a-plain-http-file-latchkey-saves-comes-through-a-web-view.md) | issue #54 | A plain-HTTP file Latchkey saves itself comes through a web view |
 | [0230](0230-the-hosted-relays-legal-texts-are-drafts-in-the-repository.md) | issue #5 | The hosted relay's legal texts are drafts in the repository until the owner approves them |
+| [0231](0231-an-operator-command-that-reads-an-accounts-content-is-recorded.md) | issue #59 | An operator command that reads an account's content needs a reason and is recorded |
 | [0232](0232-the-served-privacy-policy-describes-problem-reports-as-they-are.md) | issue #60 | The served privacy policy describes problem reports as they are, ahead of the legal review |
