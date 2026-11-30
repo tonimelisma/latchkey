@@ -110,7 +110,7 @@ signed Mac app with Sparkle updates, a signed Linux binary, and a signed relay c
 ## Commands
 
 ```sh
-script/verify                  # everything CI checks that runs on Linux, in one command (before every push)
+script/verify                  # everything CI checks that runs on Linux, in one command (CI runs it; see Increment lifecycle)
 make -C relay test             # relay: every test, race detector, headless Chrome
 make -C relay lint             # relay: golangci-lint, 0 issues
 make -C relay security         # relay: vulnerabilities, committed secrets, Semgrep, ShellCheck, tidy modules
@@ -169,7 +169,10 @@ Everything else (end-to-end checks, the sandbox Mac, evals, operator commands):
 2. **Ready**: write the Definition of Ready in the PR body: the problem, requirement IDs or
    issue, acceptance criteria, what is out of scope.
 3. **Test first**, then implement with the instrumentation flywheel.
-4. **Verify** with the one verify command; it must be green before pushing.
+4. **Verify in CI, once.** Locally run only the tests you wrote or touched (red, then green) and
+   the seconds-long checks (format, lint). Never run the full suite or `script/verify` locally as
+   a pre-push gate: push, open the PR and let CI run it; do the docs while it runs. Reproduce a CI
+   failure locally with only the failing test.
 5. **Docs** (requirements, design, ADRs, lessons, this file) in the same PR.
 6. **Land**: PR, wait for `CI gate`, squash-merge, which releases (see Git, CI and PRs).
 7. **Report**: after the merge, one PR comment with the Definition of Done checklist and the final
@@ -188,9 +191,15 @@ of merged PRs. That information belongs in the PR and its comments.
   the body, and that a PR titled `fix...` changes a test.
 - `CI gate` is the one required check: a job that needs every other job. Wait for it
   (`script/stage pre-merge <PR>`), and fix every failure; never bypass it.
-- Squash-merge as soon as `CI gate` is green, without asking: in a cloud session with
+- Squash-merge as soon as `CI gate` is green, without asking, in every session with
   `gh api -X PUT repos/<owner>/<repo>/pulls/<N>/merge -f merge_method=squash -f sha=<head sha>`
-  (`script/stage post-merge <PR>` does this); locally with `gh pr merge --auto --squash`.
+  (`script/stage post-merge <PR>` does this). Never `gh pr merge`: it uses GraphQL, which cloud
+  sessions can't reach. A PR need not be up to date with main: the push to main tests the merged
+  tree again unless it is exactly the tree the PR tested (`script/ci-tested-tree`), and a
+  release ships only a main commit whose `CI gate` passed. A red main is fixed before new work.
+- CI never tests the same tree twice: slow jobs skip when `script/ci-tested-tree` finds the tree
+  already passed (a description edit, a re-run, an up-to-date merge); the daily run always runs
+  everything but the Mac app ([ADR 0224](docs/adr/0224-ci-tests-a-tree-once.md)).
 - Merging to main releases; nobody tags or publishes by hand.
 - The cloud sessions' GitHub proxy refuses tag pushes, branch deletion and GraphQL: use the REST
   API (`gh api`), and leave branch deletion to GitHub's delete-on-merge and the branch-cleanup
@@ -203,7 +212,7 @@ of merged PRs. That information belongs in the PR and its comments.
   published vulnerability fails without a push) and by hand: the relay's tests, lint and security
   checks; the Linux program's; the scripts' tests and actionlint; the process checks; and the Mac
   app's build, lint and tests on four macOS runners side by side, only when `macos/` or the
-  workflow changed (on main, a tree its PR already tested is only built, for the cache).
+  workflow changed (on main, a tree that already passed is only built, for the cache).
   `e2e.yml`'s end-to-end checks are reported, not required.
 - Releases run after CI passes on main (`workflow_run` of `CI`, push events only;
   [ADR 0180](docs/adr/0180-releases-run-after-ci-passes-on-main.md)), each for the commit CI
@@ -214,10 +223,25 @@ of merged PRs. That information belongs in the PR and its comments.
   attestation per binary, checked after publishing; servers update
   within a day); `relay/` publishes `ghcr.io/tonimelisma/latchkey-relay` and the intake image,
   signed with cosign keyless by `relay-image.yml` on `refs/heads/main` (hosts verify that
-  identity, so the file name and branch never change). The version is the highest tag's patch + 1 (`scripts/release-tag.sh`);
+  identity, so the file name and branch never change; images are built and signed whether or
+  not CI skipped the tests of an already-tested tree). The version is the highest tag's patch + 1 (`scripts/release-tag.sh`);
   to start a new series, edit its line in `release-series` (`mac 0.8` to `mac 0.9`) and the
   merge's release is `0.9.0` ([ADR 0181](docs/adr/0181-a-release-series-starts-in-a-committed-file.md)).
   A tagged commit keeps its number.
+
+## Production
+
+Production (the hosted relay and the problem-report intake) runs on a server documented in the
+private repository `tonimelisma/pilvi`. To investigate production (logs, health, resources, the
+updater's view of a deploy), attach that repository to the session, use the `pilvi` cloud
+environment, and sign in as its SYSTEM.md → Access says (gcloud through IAP as `vps-admin`,
+with the hourly mint the owner approves). Do that yourself before guessing about production or
+asking a pilvi session. Changes to the server go through pilvi's files and apply scripts (you may
+make them, with the pilvi repo attached). Never copy host facts (addresses, hostnames, units,
+paths, project or account names beyond the repo name) or log contents into this public
+repository, its issues, PRs or commits
+([ADR 0225](docs/adr/0225-production-is-investigated-through-the-private-pilvi-repository.md)).
+Never reach the server through Latchkey's own tools.
 
 ## Privacy review
 
@@ -236,7 +260,8 @@ An increment is done when every line holds; the final report marks each ✅ or �
 - [ ] Start stage clean: main CI, the last scheduled run and recent review comments were green or
       fixed first.
 - [ ] Tests first; the regression test's red output before the fix is quoted.
-- [ ] The verify command is green, and CI is green on the final commit.
+- [ ] The new and changed tests ran red, then green, locally; `CI gate` is green on the final
+      commit.
 - [ ] Traceability and doc checks (`script/process-check`, `script/pr-check`) are green.
 - [ ] Docs and CLAUDE.md are updated in the same PR.
 - [ ] Instrumentation reviewed on touched paths: what was added, what removed, or why it is

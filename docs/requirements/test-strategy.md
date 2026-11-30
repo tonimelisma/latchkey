@@ -96,6 +96,11 @@ if you're local and thus have access to the mac."
   free; the maintainer kept four Mac jobs ("Keep 4 jobs, ~5.5 min") over five jobs or paid runners.
   The sandbox's full run takes about 7 minutes (research §7); the maintainer chose the full run after every
   Mac build over a quick subset ("Always the full run", 2026-11-27). unverified: a time measured by hand and reported (research section 5); no test asserts CI's duration
+- **FR-1613** When a CI run (not a scheduled or manual one) checks out a tree that already
+  passed `CI gate` in an earlier run of this repository, CI shall skip the slow jobs (the relay,
+  Linux and script checks and the Mac tests) and still pass the gate, and on a push to main
+  shall still build a changed Mac app for the compilation cache
+  ([ADR 0224](../adr/0224-ci-tests-a-tree-once.md)). [verified]
 
 ## Success criteria
 

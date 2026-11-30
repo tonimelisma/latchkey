@@ -43,9 +43,10 @@ person running the session asks for); started with `claude --cloud` it has none.
 - Relay and Linux program: `make test`, `make lint` and `make script-tests` in `relay/` and
   `linux/` run here. `make security` also fetches from `semgrep.dev`, `vuln.go.dev` and
   `api.osv.dev`, which the default "Limited" network blocks; they work once those are in the
-  environment's allowed domains. Docker is there for `make test-linux` and `make check`. Start a
-  full `make test` once the warm-up is done (its `.done` file): the relay's timing tests are
-  sensitive to a busy 4-CPU VM. On Linux, `make lint` also checks the Linux-only files the Mac
+  environment's allowed domains. Docker is there for `make test-linux` and `make check`. A
+  session runs only the tests it wrote or touched, with `go test -run` (CLAUDE.md, "Increment
+  lifecycle" 4); the full suite runs in CI. Start them once the warm-up is done (its `.done`
+  file): the relay's timing tests are sensitive to a busy 4-CPU VM. On Linux, `make lint` also checks the Linux-only files the Mac
   never sees (`*_linux.go`).
 - Releases run in GitHub Actions (CLAUDE.md, "Git, CI and PRs"; actions pinned by SHA, checked
   by `scripts/tests/ci_tools_test.sh`). Started when CI passes on main for a commit that changed
@@ -67,18 +68,18 @@ person running the session asks for); started with `claude --cloud` it has none.
   Secrets are the maintainer's (`docs/development.md`, "Maintainer setup"); a session never
   handles a secret's value. The release jobs read theirs from Azure Key Vault with the job's
   identity token, and mask each value.
-- The hosted relay's server (it also runs the feedback intake; run outside this repository):
-  anything that happens there is done by that server's own agent, never by a session here or
-  through Latchkey's shell (decided 2026-11-23). A session that needs something there writes a self-contained prompt for the maintainer to
-  give that agent: the goal, the current state, the rules (no interruption, nothing secret
-  written in public), what to check, and what to report back.
+- The hosted relay's server (it also runs the feedback intake): CLAUDE.md, "Production". A
+  session investigates it itself through the private repository that documents it, never
+  through Latchkey's shell, and copies no fact about it into this repository
+  ([ADR 0225](adr/0225-production-is-investigated-through-the-private-pilvi-repository.md)).
 - Mac app without the Mac: `ci.yml`'s Mac jobs lint, build and test the app on GitHub's macOS
   runner for every change to `macos/`; they are part of `CI gate` (they pass at once when
   `macos/` didn't change). A run is four jobs side by side, about 4.5
   minutes (decided: "split the slow step into parallel jobs, get it to 5 minutes"; GitHub runs at
   most five macOS jobs at once on this plan). Job 3 also runs the Mac app's end-to-end check
-  on its build (below). On main, code its pull request already tested exactly (the same tree)
-  is only built, for the cache. Each job builds (about 1.5 minutes: Xcode's compilation cache and the
+  on its build (below). A tree that already passed `CI gate` skips the tests
+  (`script/ci-tested-tree`, [ADR 0224](adr/0224-ci-tests-a-tree-once.md)); on main it is still
+  built, for the cache. Each job builds (about 1.5 minutes: Xcode's compilation cache and the
   Swift packages are kept between runs, saved by job 0) and runs its share. Job 0 lints, runs the update and unit tests, then
   the tests of short time limits alone (`macos/scripts/quiet-suites.txt`). All four run the
   tests with web pages or time limits in two test programs each, each program one test at a
