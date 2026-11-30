@@ -1,4 +1,4 @@
-// Command linuxcheck is spec 010's end-to-end check (plan D14): a private relay on this computer,
+// e2e linux is spec 010's end-to-end check (plan D14): a private relay on this computer,
 // a pretend Mac, and the real Linux program in a Debian container with systemd, installed the way
 // an Owner installs it (install.sh, a code typed on the relay's page, sudo starting the service).
 // A real MCP client with a real OAuth token then drives both machines through the relay: the
@@ -19,11 +19,8 @@ import (
 	"image"
 	"image/color"
 	"image/png"
-	"io"
-	"log/slog"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,31 +31,33 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/tonimelisma/latchkey/relay/agentproto"
-	"github.com/tonimelisma/latchkey/relay/internal/account"
 	"github.com/tonimelisma/latchkey/relay/internal/e2e"
-	"github.com/tonimelisma/latchkey/relay/internal/oauth"
+	"github.com/tonimelisma/latchkey/relay/internal/e2erelay"
 	"github.com/tonimelisma/latchkey/relay/internal/server"
 	"github.com/tonimelisma/latchkey/relay/internal/store"
 	"github.com/tonimelisma/latchkey/relay/internal/testagent"
 )
 
-func main() {
-	_ = flag.Bool("docker", true, "run the server program in a Debian container (the only mode)")
-	claude := flag.Bool("claude", false, "also ask real Claude Code to use the server")
-	model := flag.String("model", "haiku", "Claude model for -claude")
-	keep := flag.Bool("keep", false, "leave the container running afterwards, for a look")
-	flag.Parse()
-	c := &check{claude: *claude, model: *model, keep: *keep}
+// linuxCmd runs the check; Docker must be running.
+func linuxCmd(args []string) error {
+	fs := flag.NewFlagSet("linux", flag.ContinueOnError)
+	claude := fs.Bool("claude", false, "also ask real Claude Code to use the server")
+	model := fs.String("model", "haiku", "Claude model for -claude")
+	keep := fs.Bool("keep", false, "leave the container running afterwards, for a look")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	c := &linuxCheck{claude: *claude, model: *model, keep: *keep}
 	err := c.run()
 	c.cleanup()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "FAIL:", err)
-		os.Exit(1)
+		return err
 	}
 	fmt.Println("PASS: a Mac and a Linux server behind one connector; the server installed, paired, used, rebooted, and uninstalled.")
+	return nil
 }
 
-type check struct {
+type linuxCheck struct {
 	claude, keep bool
 	model        string
 	ctx          context.Context
@@ -68,15 +67,13 @@ type check struct {
 	cs           *mcp.ClientSession
 }
 
-func step(format string, args ...any) { fmt.Printf("• "+format+"\n", args...) }
-
-func (c *check) cleanup() {
+func (c *linuxCheck) cleanup() {
 	for i := len(c.cleanups) - 1; i >= 0; i-- {
 		c.cleanups[i]()
 	}
 }
 
-func (c *check) defer_(f func()) { c.cleanups = append(c.cleanups, f) }
+func (c *linuxCheck) defer_(f func()) { c.cleanups = append(c.cleanups, f) }
 
 // docker runs a docker command and returns its output.
 func docker(ctx context.Context, args ...string) (string, error) {
@@ -88,19 +85,19 @@ func docker(ctx context.Context, args ...string) (string, error) {
 }
 
 // asOwner runs a command in the container as the server's owner.
-func (c *check) asOwner(command string) (string, error) {
+func (c *linuxCheck) asOwner(command string) (string, error) {
 	return docker(c.ctx, "exec", "-u", "sam", "-e", "HOME=/home/sam", "-w", "/home/sam", c.container, "bash", "-lc", command) // a login shell, as an SSH session
 }
 
 // Validates: FR-1021, FR-1026, FR-1028, SC-1003
-func (c *check) run() error {
+func (c *linuxCheck) run() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	c.defer_(cancel)
 	c.ctx = ctx
 	if _, err := docker(ctx, "info"); err != nil {
 		return errors.New("docker isn't running")
 	}
-	dir, err := os.MkdirTemp("", "latchkey-linuxcheck-")
+	dir, err := os.MkdirTemp("", "latchkey-e2e-linux-")
 	if err != nil {
 		return err
 	}
@@ -111,50 +108,15 @@ func (c *check) run() error {
 		return err
 	}
 
-	step("starting a private relay")
-	db, err := store.Open(ctx, filepath.Join(dir, "relay.db"))
+	// Listening on every address: the container reaches the relay as host.docker.internal.
+	o, err := newOwner(ctx, "check@example.com", "0.0.0.0:0")
 	if err != nil {
 		return err
 	}
-	c.defer_(func() { _ = db.Close() })
-	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "0.0.0.0:0") // the container reaches it as host.docker.internal
-	if err != nil {
-		return err
-	}
-	port := l.Addr().(*net.TCPAddr).Port
-	base := fmt.Sprintf("http://localhost:%d", port)
-	fromContainer := fmt.Sprintf("http://host.docker.internal:%d", port)
-	public, _ := url.Parse(base)
-	mail := &account.MemoryMailer{}
-	r, err := server.New(ctx, server.Options{
-		PublicURL: public, Store: db, Mailer: mail, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		AllowedClients: oauth.AnyClientHost(), // the check registers its own throwaway client
-	})
-	if err != nil {
-		return err
-	}
-	srv := &http.Server{Handler: r.Handler, ReadHeaderTimeout: 10 * time.Second}
-	go func() { _ = srv.Serve(l) }()
-	c.defer_(func() { r.Hub.Close(); _ = srv.Close() })
-
-	step("signing up in headless Chrome")
-	b, err := e2e.NewBrowser(ctx)
-	if err != nil {
-		return fmt.Errorf("browser: %w", err)
-	}
-	c.defer_(b.Close)
-	codeRE := regexp.MustCompile(`\b\d{6}\b`)
-	if err := b.SignUp(base, "check@example.com", func(email string) (string, error) {
-		for _, m := range mail.Sent() {
-			if m.To == email {
-				return codeRE.FindString(m.Body), nil
-			}
-		}
-		return "", errors.New("no email")
-	}); err != nil {
-		return fmt.Errorf("sign-up: %w", err)
-	}
-	owner, err := db.UserByEmail(ctx, "check@example.com")
+	c.defer_(o.close)
+	base, b, db, r := o.relay.Base, o.browser, o.relay.DB, o.relay.Server
+	fromContainer := strings.Replace(base, "://localhost:", "://host.docker.internal:", 1)
+	user, err := db.UserByEmail(ctx, "check@example.com")
 	if err != nil {
 		return err
 	}
@@ -229,7 +191,7 @@ func (c *check) run() error {
 	if out, err := exec.CommandContext(ctx, "docker", "build", "-q", "-t", "latchkey-linux-test", filepath.Join(repo, "linux", "test")).CombinedOutput(); err != nil { //nolint:gosec // docker build of this repository's test image
 		return fmt.Errorf("image: %w: %s", err, out)
 	}
-	c.container = fmt.Sprintf("latchkey-linuxcheck-%d", os.Getpid())
+	c.container = fmt.Sprintf("latchkey-e2e-linux-%d", os.Getpid())
 	if _, err := docker(ctx, "run", "-d", "--name", c.container, "--hostname", "homeserver", "--privileged", "--cgroupns=host",
 		"-v", "/sys/fs/cgroup:/sys/fs/cgroup:rw", "--tmpfs", "/tmp:exec", "--add-host", "host.docker.internal:host-gateway",
 		"latchkey-linux-test"); err != nil {
@@ -282,7 +244,7 @@ func (c *check) run() error {
 	if !strings.Contains(installOut.String(), "Done. Claude can reach this server") {
 		return fmt.Errorf("install.sh didn't finish:\n%s%s", installOut.String(), installErr.String())
 	}
-	server, err := c.waitLinuxOnline(db, r, owner.ID, true)
+	server, err := c.waitLinuxOnline(db, r, user.ID, true)
 	if err != nil {
 		return err
 	}
@@ -293,10 +255,7 @@ func (c *check) run() error {
 	if err != nil {
 		return err
 	}
-	client := mcp.NewClient(&mcp.Implementation{Name: "linuxcheck", Version: "1"}, nil)
-	cs, err := client.Connect(ctx, &mcp.StreamableClientTransport{
-		Endpoint: base + "/mcp", HTTPClient: &http.Client{Transport: bearer(token)}, MaxRetries: -1,
-	}, nil)
+	cs, err := e2erelay.MCPClient(ctx, base, token, "e2e-linux")
 	if err != nil {
 		return err
 	}
@@ -328,7 +287,7 @@ func (c *check) run() error {
 	if err := c.waitSystemd(); err != nil {
 		return err
 	}
-	if _, err := c.waitLinuxOnline(db, r, owner.ID, true); err != nil {
+	if _, err := c.waitLinuxOnline(db, r, user.ID, true); err != nil {
 		return err
 	}
 
@@ -347,7 +306,7 @@ func (c *check) run() error {
 	if out, err := c.asOwner("latchkey uninstall"); err != nil || !strings.Contains(out, "Removed from your account") {
 		return fmt.Errorf("uninstall: %w\n%s", err, out)
 	}
-	if _, err := c.waitLinuxOnline(db, r, owner.ID, false); err != nil {
+	if _, err := c.waitLinuxOnline(db, r, user.ID, false); err != nil {
 		return err
 	}
 	if out, _ := c.asOwner("ls -a ~/.config ~/.local/share ~/.local/lib ~/.cache 2>&1; systemctl is-enabled latchkey 2>&1; ls /etc/systemd/system/latchkey.service 2>&1"); strings.Contains(out, "latchkey ") ||
@@ -357,16 +316,7 @@ func (c *check) run() error {
 	return nil
 }
 
-type bearer string
-
-func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
-	r = r.Clone(r.Context())
-	r.Header.Set("Authorization", "Bearer "+string(b))
-	// nosemgrep: scripts.semgrep.latchkey-outbound-http-guarded -- the check's MCP client, talking to its own relay on localhost
-	return http.DefaultTransport.RoundTrip(r)
-}
-
-func (c *check) waitSystemd() error {
+func (c *linuxCheck) waitSystemd() error {
 	deadline := time.Now().Add(90 * time.Second)
 	for time.Now().Before(deadline) {
 		out, _ := docker(c.ctx, "exec", c.container, "systemctl", "is-system-running")
@@ -379,7 +329,7 @@ func (c *check) waitSystemd() error {
 }
 
 // waitLinuxOnline waits until the account's Linux server is online (want true) or gone (false).
-func (c *check) waitLinuxOnline(db *store.Store, r *server.Relay, userID string, want bool) (store.Device, error) {
+func (c *linuxCheck) waitLinuxOnline(db *store.Store, r *server.Relay, userID string, want bool) (store.Device, error) {
 	deadline := time.Now().Add(90 * time.Second)
 	for time.Now().Before(deadline) {
 		devices, err := db.ActiveDevices(c.ctx, userID)
@@ -408,7 +358,7 @@ func (c *check) waitLinuxOnline(db *store.Store, r *server.Relay, userID string,
 }
 
 // call calls a tool and returns its text.
-func (c *check) call(name string, args map[string]any) (string, bool, error) {
+func (c *linuxCheck) call(name string, args map[string]any) (string, bool, error) {
 	res, err := c.cs.CallTool(c.ctx, &mcp.CallToolParams{Name: name, Arguments: args})
 	if err != nil {
 		return "", false, err
@@ -422,7 +372,7 @@ func (c *check) call(name string, args map[string]any) (string, bool, error) {
 	return b.String(), res.IsError, nil
 }
 
-func (c *check) tools() (map[string]*mcp.Tool, error) {
+func (c *linuxCheck) tools() (map[string]*mcp.Tool, error) {
 	list, err := c.cs.ListTools(c.ctx, nil)
 	if err != nil {
 		return nil, err
@@ -434,7 +384,7 @@ func (c *check) tools() (map[string]*mcp.Tool, error) {
 	return out, nil
 }
 
-func (c *check) checkTools() error {
+func (c *linuxCheck) checkTools() error {
 	step("the tool list: machines, one shell_run with a part per kind, the server's files tools")
 	tools, err := c.tools()
 	if err != nil {
@@ -469,7 +419,7 @@ func (c *check) checkTools() error {
 func indent(s string) string { return "    " + strings.ReplaceAll(s, "\n", "\n    ") }
 
 // Validates: SC-1005, SC-1006
-func (c *check) checkShellAndFiles() error {
+func (c *linuxCheck) checkShellAndFiles() error {
 	step("shell on the server: as the owner, sudo where allowed, the state line")
 	text, isErr, err := c.call("shell_run", map[string]any{"machine": "homeserver", "command": "id -un; sudo id -u; uname -s"})
 	if err != nil || isErr || !strings.Contains(text, "sam\n0\nLinux") || !strings.Contains(text, "homeserver (Linux): online · up") {
@@ -531,7 +481,7 @@ func (c *check) checkShellAndFiles() error {
 }
 
 // Validates: FR-1025, FR-1050
-func (c *check) checkSettings() error {
+func (c *linuxCheck) checkSettings() error {
 	step("turning Shell off on the server: Claude no longer sees it there")
 	if out, err := c.asOwner("latchkey shell off"); err != nil {
 		return fmt.Errorf("latchkey shell off: %w %s", err, out)
@@ -584,7 +534,7 @@ func (c *check) checkSettings() error {
 
 // checkLog reads the server's own log through latchkey_log (spec 010 FR-1052 to FR-1056): its
 // events since install, and nothing private: no relay address, no calls, commands, or paths.
-func (c *check) checkLog() error {
+func (c *linuxCheck) checkLog() error {
 	step("Latchkey's own log on the server: its events, nothing private")
 	text, isErr, err := c.call("latchkey_log", map[string]any{"machine": "homeserver"})
 	if err != nil || isErr {
@@ -621,7 +571,7 @@ func between(s, from, to string) string {
 	return line
 }
 
-func (c *check) askClaude(base, token string) error {
+func (c *linuxCheck) askClaude(base, token string) error {
 	step("asking real Claude Code to run a command on the server")
 	cfg := filepath.Join(c.dir, "mcp.json")
 	data, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{

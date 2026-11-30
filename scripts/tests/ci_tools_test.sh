@@ -97,7 +97,7 @@ grep -q 'name: Nothing selected' "$e2e" && ok "e2e-linux passes at once when not
 # GitHub's own runners, never on anyone's Mac.
 if grep -qE 'secrets\.|self-hosted' "$e2e"; then bad "e2e.yml uses a secret or a self-hosted runner"; else ok "e2e.yml uses no secret and no self-hosted runner"; fi
 if grep -q 'self-hosted' "$ci"; then bad "ci.yml runs on a self-hosted runner"; else ok "ci.yml runs only on GitHub's runners"; fi
-if grep -E 'go run \./cmd/(e2e|linuxcheck)' "$e2e" "$ci" | grep -qE -- '-claude|evals'; then
+if grep -E 'go run \./cmd/e2e' "$e2e" "$ci" | grep -qE -- '-claude|evals'; then
   bad "a per-pull-request check runs Claude"
 else
   ok "no per-pull-request check runs Claude"
