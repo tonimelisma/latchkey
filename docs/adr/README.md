@@ -229,3 +229,4 @@ saying so. New decisions get the next number.
 | [0219](0219-ask-now-asks-again-about-apps-that-are-closed.md) | issue #28 | Ask Now asks again about apps that are closed |
 | [0220](0220-typing-and-keys-in-other-sites-frames.md) | issue #22 | Typing and keys in other sites' frames |
 | [0221](0221-choosing-scrolling-and-files-in-other-sites-frames.md) | issue #22 | Choosing, scrolling and files in other sites' frames |
+| [0223](0223-answers-with-the-lid-closed-are-logged-and-the-routing-waits-for-one-run.md) | #21 | Answers with the lid closed are logged, and the routing waits for one run |
