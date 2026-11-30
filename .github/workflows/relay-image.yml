@@ -11,6 +11,9 @@
 # provenance. The publishing job runs in the environment "production", where the maintainer can
 # require an approval.
 name: relay image
+# The commit CI tested ends the title, so script/stage post-merge finds the release a merge made
+# when main moved on before it started (a workflow_run run's head is main's newest commit).
+run-name: relay image ${{ github.event.workflow_run.head_sha || github.sha }}
 on:
   workflow_run:
     workflows: [CI]

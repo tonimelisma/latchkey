@@ -1,6 +1,6 @@
 // Package e2e drives a real relay the way an Owner and Claude would: headless Chrome with a
 // virtual passkey for the web pages, the OAuth flow for a client, and pairing for a Mac. It is
-// used by the end-to-end test in internal/server, cmd/e2e and cmd/linuxcheck.
+// used by the end-to-end test in internal/server, and cmd/e2e.
 package e2e
 
 import (

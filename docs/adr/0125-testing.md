@@ -21,7 +21,7 @@ The design it belongs to: [design/multi-host.md](../design/multi-host.md).
 - Linux program: unit tests on any OS (files, tool definitions, settings, update signature and
   rollback logic, sudo wrapper text); Linux-only tests (`//go:build linux`: pty, cgroup jobs,
   sudo wrapper, leftovers) run in a Debian container (`make test-linux`).
-- End to end: `relay/cmd/linuxcheck` starts a private relay, a pretend Mac, and the real Linux
+- End to end: relay/cmd/linuxcheck (since [ADR 0213](0213-the-linux-check-is-e2e-linux.md), `e2e linux` in `relay/cmd/e2e`) starts a private relay, a pretend Mac, and the real Linux
   program (a Docker container with systemd, installed by `install.sh` against a local release),
   then drives them with a real MCP client: machines, choosing, shell, sudo hint, leftovers,
   files incl. an image, Shell off, reboot (container restart), uninstall.

@@ -7,7 +7,8 @@
 #   script/stage pre-merge <PR>   wait until no run on the PR's head is unfinished, then fail unless
 #                                 the newest `CI gate` check there is green
 #   script/stage post-merge <PR>  squash-merge pinned to the head commit if not merged yet, wait
-#                                 for main's runs (CI, then the release it triggers), then list
+#                                 for main's runs (CI, then the releases it triggers, found by the
+#                                 tested commit in their run-name), then list
 #                                 remote branches other than main and open PRs' heads
 #
 # Needs git and gh (logged in, or GH_TOKEN). The repository is $GH_REPO or origin's owner/name.
@@ -103,18 +104,18 @@ cmd_pre_merge() {
   case "$result" in success*) ;; *) exit 1 ;; esac
 }
 
-runs_state() { # <sha> <event>
-  api "repos/$repo/actions/runs?head_sha=$1&event=$2&per_page=100" --jq '
-    .workflow_runs as $r | if ($r | length) == 0 then "not started"
-    elif all($r[]; .status == "completed") then "done"
-    else "\([$r[] | select(.status != "completed") | .name] | join(", ")) running" end'
+# runs_state <query> <select>: the runs `actions/runs?<query>` lists that match the jq <select>.
+runs_state() {
+  api "repos/$repo/actions/runs?$1&per_page=100" --jq "[.workflow_runs[] | select($2)] as \$r | if (\$r | length) == 0 then \"not started\"
+    elif all(\$r[]; .status == \"completed\") then \"done\"
+    else \"\\([\$r[] | select(.status != \"completed\") | .name] | join(\", \")) running\" end"
 }
 
-report_runs() { # <sha> <event>; fails when any run neither succeeded nor was skipped
-  api "repos/$repo/actions/runs?head_sha=$1&event=$2&per_page=100" --jq '.workflow_runs[] |
-    "  \(.name): \(.conclusion) in \(((.updated_at | fromdate) - (.run_started_at | fromdate)))s \(.html_url)"'
-  bad=$(api "repos/$repo/actions/runs?head_sha=$1&event=$2&per_page=100" \
-    --jq '[.workflow_runs[] | select(.conclusion != "success" and .conclusion != "skipped")] | length')
+report_runs() { # <query> <select>; fails when any run neither succeeded nor was skipped
+  api "repos/$repo/actions/runs?$1&per_page=100" --jq ".workflow_runs[] | select($2) |
+    \"  \\(.name): \\(.conclusion) in \\(((.updated_at | fromdate) - (.run_started_at | fromdate)))s \\(.html_url)\""
+  bad=$(api "repos/$repo/actions/runs?$1&per_page=100" \
+    --jq "[.workflow_runs[] | select($2) | select(.conclusion != \"success\" and .conclusion != \"skipped\")] | length")
   [ "$bad" = 0 ]
 }
 
@@ -135,19 +136,29 @@ cmd_post_merge() {
   fi
   merge_sha=$(api "repos/$repo/pulls/$pr" --jq .merge_commit_sha)
   echo "#$pr merged as $merge_sha"
-  wait_for "CI on $default at $merge_sha" runs_state "$merge_sha" push
+  push="head_sha=$merge_sha&event=push"
+  wait_for "CI on $default at $merge_sha" runs_state "$push" true
   echo "== push runs"
   ok=true
-  report_runs "$merge_sha" push || ok=false
-  # A release triggered by CI (workflow_run) shows up a few seconds after CI finishes.
+  report_runs "$push" true || ok=false
+  # The releases CI's run on this commit triggered (workflow_run). GitHub gives such a run the
+  # default branch's newest commit as its head, not the one CI tested, so when another merge
+  # landed meanwhile its head is that merge: find the runs by their title instead, which each
+  # release workflow's run-name ends with the commit CI tested. They show up a few seconds after
+  # CI finishes, and never before CI's run started.
+  since=$(api "repos/$repo/actions/runs?$push&per_page=100" --jq '[.workflow_runs[].created_at] | min')
+  released="branch=$default&event=workflow_run&created=%3E%3D$since"
+  mine=".display_title | endswith(\" $merge_sha\")"
   start=$(date +%s)
-  while [ "$(runs_state "$merge_sha" workflow_run)" = "not started" ] && [ $(($(date +%s) - start)) -lt 90 ]; do
+  while [ "$(runs_state "$released" "$mine")" = "not started" ] && [ $(($(date +%s) - start)) -lt 90 ]; do
     sleep 10
   done
-  if [ "$(runs_state "$merge_sha" workflow_run)" != "not started" ]; then
-    wait_for "release on $merge_sha" runs_state "$merge_sha" workflow_run
+  if [ "$(runs_state "$released" "$mine")" != "not started" ]; then
+    wait_for "release on $merge_sha" runs_state "$released" "$mine"
     echo "== runs triggered by CI"
-    report_runs "$merge_sha" workflow_run || ok=false
+    report_runs "$released" "$mine" || ok=false
+  else
+    echo "== no release run names $merge_sha after 90s"
   fi
   api "repos/$repo/releases?per_page=1" --jq '.[] | "latest release: \(.tag_name) \(.html_url)"' || true
   echo "== remote branches besides $default and open PRs' heads"
