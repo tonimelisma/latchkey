@@ -3,6 +3,7 @@
 //	e2e pick -base <ref>        which checks the changed files select (FR-1500), for e2e.yml
 //	e2e relay                  the relay's own tools through a private relay (FR-1501)
 //	e2e mac -checks a,b         the Mac app's real tools on this Mac (GitHub's runner)
+//	e2e linux [-claude] [-keep] the real Linux program installed in a Debian container (spec 010)
 //	e2e evals                   inside the test Mac copy: checks and Claude tasks (FR-1515, FR-1516)
 //	e2e sandbox [-checks a,b]   inside the sandbox Mac copy: every capability against the real
 //	                            Mac apps, and the connection checks (spec 016 FR-1605, D3)
@@ -18,7 +19,7 @@ import (
 	"os"
 )
 
-const usage = `usage: e2e pick|relay|mac|evals|sandbox|prepare|fixture|send ... (see the package comment)`
+const usage = `usage: e2e pick|relay|mac|linux|evals|sandbox|prepare|fixture|send ... (see the package comment)`
 
 func main() {
 	if len(os.Args) < 2 {
@@ -34,6 +35,8 @@ func main() {
 		err = relayCmd(args)
 	case "mac":
 		err = macCmd(args)
+	case "linux":
+		err = linuxCmd(args)
 	case "evals":
 		err = evalsCmd(args)
 	case "sandbox":

@@ -1,4 +1,4 @@
-# 0212. The 60 s cap stays below Claude's documented tool-call limit
+# 0214. The 60 s cap stays below Claude's documented tool-call limit
 
 - Status: accepted
 - Date: 2026-11-29

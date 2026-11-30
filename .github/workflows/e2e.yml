@@ -62,4 +62,4 @@ jobs:
         run: go run ./cmd/e2e relay
       - name: The Linux program (Debian container with systemd)
         if: contains(needs.pick.outputs.linux_checks, 'linux')
-        run: go run ./cmd/linuxcheck
+        run: go run ./cmd/e2e linux

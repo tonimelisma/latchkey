@@ -16,7 +16,7 @@
   ],
   "capabilities": {
     "relay": {"runner": "linux", "checks": ["relay"], "paths": ["relay/**"]},
-    "linux": {"runner": "linux", "checks": ["linux"], "paths": ["linux/**", "relay/cmd/linuxcheck/**"]},
+    "linux": {"runner": "linux", "checks": ["linux"], "paths": ["linux/**"]},
     "mac": {"runner": "mac", "checks": ["core"], "paths": ["macos/App/*", "macos/Shared/**", "macos/Helper/**", "macos/project.yml", "macos/Config/**", "macos/Tests/E2EHostTests.swift", "macos/App/Assets.xcassets/**"], "selects": ["files", "shell", "browser", "logins", "notes", "messages", "mail", "whatsapp", "computer", "calendar", "reminders", "contacts", "location"]},
     "files": {"runner": "mac", "checks": ["files"], "paths": ["macos/App/Files/**"]},
     "shell": {"runner": "mac", "checks": ["shell"], "paths": ["macos/App/Shell/**"]},
