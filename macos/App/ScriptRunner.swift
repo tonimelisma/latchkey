@@ -138,6 +138,17 @@ enum Deadline {
         await first(within: limit, clock: ContinuousClock(), work)
     }
 
+    /// Work that must be done even when the caller is cancelled (emptying a secret Latchkey
+    /// typed, issue #13): it runs in a task of its own, which doesn't take the caller's
+    /// cancellation (a script in `osascript` would be ended at once), and the caller waits for it,
+    /// cancelled or not, at most `limit`.
+    static func shielded<T: Sendable>(
+        within limit: Duration, clock: any Clock<Duration> = ContinuousClock(),
+        _ work: @escaping @Sendable () async -> T?
+    ) async -> T? {
+        await Task { await first(within: limit, clock: clock, work) }.value
+    }
+
     /// The same, with the limit measured on `clock`: tests pass one they move by hand, so no test
     /// waits out a limit or measures one in real time (spec 016 FR-1602).
     static func first<T: Sendable>(

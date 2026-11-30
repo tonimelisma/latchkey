@@ -246,7 +246,7 @@ enum LoginsCapability {
             if let s = own.safariCalled(name) { return .safari(s.name, s.browser) }
             return .own(try own.page(name))
         }
-        let run: (String) async throws -> (detail: String, page: PageScripts.Page, address: String)
+        let run: @Sendable (String) async throws -> (detail: String, page: PageScripts.Page, address: String)
         let click: (String) async throws -> PageScripts.Page
         switch target {
         case .own(let l):
@@ -404,8 +404,22 @@ enum LoginsCapability {
         // Type, then press, then empty what was typed (FR-1311), whatever happened in between.
         let typed: Step
         // Whatever stopped the typing, what was typed is emptied (FR-1311, FR-1377; security
-        // review 2026-11-25: a page that changed between code boxes kept the digits typed).
-        func emptied() async { _ = try? await run(PageScripts.clearSignIn) }
+        // review 2026-11-25: a page that changed between code boxes kept the digits typed), also
+        // when the relay cancelled the call: shielded from that cancellation, which would end
+        // Safari's `osascript` before it reached the page, within 10 s of its own (FR-1378).
+        // The task keeps the call's steps (task-locals): logins_fill isn't under
+        // `BrowserCapability.bounded`, whose `closeActing` would stop the clean-up's script.
+        func clear() async -> PageScripts.Page? {
+            let page = await Deadline.shielded(within: .seconds(10)) { try? await run(PageScripts.clearSignIn).page }
+            // Instrumentation: a secret that may still be in the page (never the secret itself).
+            if page == nil {
+                events.record(
+                    .browser, "Sign-in on \(host): emptying the typed field failed or took over 10 s", error: true,
+                    systemLog: false)
+            }
+            return page
+        }
+        func emptied() async { _ = await clear() }
         do {
             let detail: String
             switch target {
@@ -428,7 +442,6 @@ enum LoginsCapability {
             await emptied()
             throw error
         }
-        func clear() async -> PageScripts.Page? { try? await run(PageScripts.clearSignIn).page }
         switch typed.step {
         case "filled": break
         case "wrongsite":
@@ -451,11 +464,14 @@ enum LoginsCapability {
                 : "\(field) isn't \(wanted) (it is a \(what) field)."
             return await answer(said + " Nothing was typed or pressed.", page, isError: true)
         default:
-            let page = await clear() ?? here0.page
+            let cleared = await clear()
             return await answer(
-                "\(field) didn't hold what Latchkey typed (the page changed it), so nothing was pressed and the field was emptied."
+                "\(field) didn't hold what Latchkey typed (the page changed it), so nothing was pressed"
+                    + (cleared == nil
+                        ? "; Latchkey couldn't empty the field: read the page with browser_look."
+                        : " and the field was emptied.")
                     + (typed.why.map { $0.isEmpty ? "" : " Latchkey stopped because \($0)." } ?? ""),
-                page, isError: true)
+                cleared ?? here0.page, isError: true)
         }
         if let usedStep { store.usedCode(login, step: usedStep) }
         // Ways 2 and 3 look for codes that came after the password Latchkey typed here.
@@ -473,14 +489,26 @@ enum LoginsCapability {
                     "; \(press) was no longer on the page after the typing (the page had changed by itself), so nothing was pressed"
                 page = (try? await run(PageScripts.signInHere))?.page ?? page
             } catch {
-                page = await clear() ?? page
+                let cleared = await clear()
+                // The relay gave up on the call: said as Latchkey's own stop (BrowserCapability.run).
+                if error is CancellationError || Task.isCancelled { throw CancellationError() }
                 let why = (error as? SafariBrowser.Failure).map(BrowserCapability.explain) ?? "\(error)"
                 return await answer(
-                    "Typed into \(field), but pressing \(press) didn't work: \(why) The field was emptied.", page,
-                    isError: true)
+                    "Typed into \(field), but pressing \(press) didn't work: \(why) "
+                        + (cleared == nil
+                            ? "Latchkey couldn't empty the field: read the page with browser_look."
+                            : "The field was emptied."),
+                    cleared ?? page, isError: true)
             }
         }
-        if kind != "user", let cleared = await clear() { page = cleared }
+        var unemptied = ""
+        if kind != "user" {
+            if let cleared = await clear() {
+                page = cleared
+            } else {
+                unemptied = " Latchkey couldn't empty the field afterwards: read the page with browser_look."
+            }
+        }
 
         // The message the code came in is never taken again, and is deleted or archived now
         // (or at the next unlock), while Messages or Mail is Read & write.
@@ -531,7 +559,7 @@ enum LoginsCapability {
         // macOS's own log.
         let browser = if case .own = target { "Latchkey's own browser" } else { "a Safari tab of Claude's" }
         events.record(.browser, "Sign-in on \(host) in \(browser): \(activity)", systemLog: false)
-        var r = await answer(said, page)
+        var r = await answer(said + unemptied, page)
         r.activity = activity
         return r
     }

@@ -62,7 +62,7 @@ if you're local and thus have access to the mac."
   fake clock, so the fast layer passes on GitHub's runners as on the Mac. [verified]
 - **FR-1603** One end-to-end harness (`relay/cmd/e2e`) shall build the private relay, sign-up
   and pairing used by every end-to-end check; the other harnesses are folded into it or removed
-  (`docs/research/2026-11-25-test-strategy.md` §1, finding 4). unverified: not met: relay/cmd/linuxcheck still builds its own private relay (#88)
+  (`docs/research/2026-11-25-test-strategy.md` §1, finding 4). [verified]
 - **FR-1604** Each behavior shall be pinned in one layer: a capability turned off in the
   integration layer only. Tool descriptions are not pinned by any test (2026-11-26: the
   snapshots were removed, decided: "That's a stupid check. Remove it"). unverified: a rule for where a test goes, judged in review; no code to test
