@@ -73,7 +73,7 @@ func objectTool(name string) *mcp.Tool {
 // partAnswer is what the stand-in Mac gives as its part.
 const partAnswer = `{"log":[{"time":"2026-11-25T03:12:00Z","category":"browser","text":"page pk4m2 took 2 cookies from Safari"}],` +
 	`"pages":[{"name":"pk4m2","where":"own","address":"https://shop.example/cart","source":"<html><body>Cart</body></html>",` +
-	`"cookies":["session"],"drawing":{"visibility":"hidden","mac_locked":true},` +
+	`"cookies":[{"name":"session","domain":"shop.example"}],"storage":{"local":[{"key":"cart","size":12}],"session":[]},"drawing":{"visibility":"hidden","mac_locked":true},` +
 	`"record":[{"kind":"request","address":"https://shop.example/api/checkout","status":403}]}]}`
 
 // sharingMac pairs the stand-in Mac with browser and sign-in tools, answering the relay's
