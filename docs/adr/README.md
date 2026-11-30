@@ -227,4 +227,5 @@ saying so. New decisions get the next number.
 | [0217](0217-a-check-that-the-person-is-human-is-left-to-the-person.md) | issues #26, #27 | A check that the person is human is left to the person |
 | [0218](0218-one-tab-survey-per-action-and-no-wait-before-a-clicks-comparison.md) | issue #17 | One tab survey per action, and no wait before a click's comparison |
 | [0219](0219-ask-now-asks-again-about-apps-that-are-closed.md) | issue #28 | Ask Now asks again about apps that are closed |
+| [0220](0220-typing-and-keys-in-other-sites-frames.md) | issue #22 | Typing and keys in other sites' frames |
 | [0223](0223-answers-with-the-lid-closed-are-logged-and-the-routing-waits-for-one-run.md) | #21 | Answers with the lid closed are logged, and the routing waits for one run |
