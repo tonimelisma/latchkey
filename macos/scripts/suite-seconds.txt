@@ -1,3 +1,4 @@
+10 ActingStepsTests
 19 ActivityLogScaleTests
 3 ArgumentNumberTests
 4 BrowserActionToolTests
@@ -10,7 +11,6 @@
 1 BrowserToolTests
 1 CloudFileTests
 2 CookieWatchTests
-1 DeadlineTests
 79 FencedBuildTests
 26 HeldDialogTests
 17 HumanCheckTests
@@ -46,6 +46,7 @@
 49 RegressionRealInputTests
 8 RegressionRichEditorCTests
 2 RegressionSafariScriptCTests
+20 RegressionStoredSignInTests
 10 ReportPartTests
 10 ShellJobTests
 171 SignInFillTests

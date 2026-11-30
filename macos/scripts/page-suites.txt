@@ -1,3 +1,4 @@
+ActingStepsTests
 ArgumentNumberTests
 BrowserActionToolTests
 BrowserDialogTests
@@ -36,6 +37,7 @@ RegressionOwnerTabTurnsCTests
 RegressionRealInputTests
 RegressionRichEditorCTests
 RegressionSafariScriptCTests
+RegressionStoredSignInTests
 ReportPartTests
 SignInFillTests
 SignInRoutingTests

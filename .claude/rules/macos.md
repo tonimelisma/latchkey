@@ -63,6 +63,12 @@ paths:
   by hand keeps real data under it). The real `KeychainVault` changes nothing under XCTest;
   pairing tests inject a `MemoryVault`. The Keychain calls themselves are tested only against a
   throwaway service name (`KeychainTests`), never the app's own.
+- A test suite that opens web pages (a `LockedBrowser`, `OwnPages` pages) is listed in
+  `macos/scripts/page-suites.txt` with a line in `suite-seconds.txt`, so CI runs it one at a time
+  and not beside the unit tests, where a page's events come late (issue #51).
+  `macos/scripts/shard-suites.py check` (run by `scripts/tests/ci_tools_test.sh`) finds a suite
+  that makes one in its own declaration; one that opens pages only through another file's
+  helper is listed by hand.
 - A password search can't ask for all matches together with their data
   (`kSecMatchLimitAll` + `kSecReturnData` is errSecParam, -50). 0.8.4–0.8.7 read the pairing and
   the activity-log key that way, so every restart found neither: the Mac came up unpaired and a
