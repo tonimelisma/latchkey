@@ -165,9 +165,13 @@ extension BrowserCapability {
                             l, { try await $0.choose(ref, options: options, answer: a) },
                             { try await here(browser).choose(ref, options: options, answer: a) })
                         let chosen = (try? JSONDecoder().decode([String].self, from: Data(done.detail.utf8))) ?? options
+                        let site = await l?.frameSite(ref)
                         return await acted(
-                            "Chose (website text): " + chosen.map { "\"\($0)\"" }.joined(separator: ", "), done.page, l,
-                            browser, activity: "Chose from \(ref) on \(host(done.page.url))")
+                            "Chose (website text): " + chosen.map { "\"\($0)\"" }.joined(separator: ", ")
+                                + (site.map { " in \($0)'s frame" } ?? ""), done.page, l,
+                            browser,
+                            activity: "Chose from \(ref) on \(host(done.page.url))"
+                                + (site.map { " in \($0)'s frame" } ?? ""))
                     }
                 }),
             ToolEntry(
@@ -192,9 +196,13 @@ extension BrowserCapability {
                             { try await here(browser).attach(ref, files: files, answer: a) })
                         let how = done.detail.contains("dropped") ? "Dropped" : "Attached"
                         let list = files.map { "\($0.name) (\(BrowserDownloads.size($0.data.count)))" }
+                        // In another site's frame the files went to that site: said so, and logged.
+                        let site = await l?.frameSite(ref)
+                        let inFrame = site.map { " in \($0)'s frame" } ?? ""
                         return await acted(
-                            "\(how) \(list.joined(separator: ", ")) on \(ref). The page has them as if picked by hand; nothing is sent until the form is.",
-                            done.page, l, browser, activity: "Attached \(files.count) file(s) on \(host(done.page.url))"
+                            "\(how) \(list.joined(separator: ", ")) on \(ref)\(inFrame). The page has them as if picked by hand; nothing is sent until the form is.",
+                            done.page, l, browser,
+                            activity: "Attached \(files.count) file(s) on \(host(done.page.url))\(inFrame)"
                         )
                     }
                 }),

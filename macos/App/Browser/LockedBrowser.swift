@@ -1315,18 +1315,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         let host = frames[i].info.securityOrigin.host.lowercased()
         // FR-499a: nothing is clicked or hovered in a check that the person is human, nor in a
         // frame inside one.
-        var up: Int? = i
-        while let k = up, k > 0 {
-            // The frame's address, and WebKit's own origin for it (whatever the address says).
-            let origin = "https://" + frames[k].info.securityOrigin.host + "/"
-            if let w = HumanCheck.widget(of: frames[k].info.request.url?.absoluteString ?? "")
-                ?? HumanCheck.widget(of: origin).flatMap({ $0.path.isEmpty ? $0 : nil })
-            {
-                EventLog.shared.record(.browser, "Refused a pointer action in \(w.name)'s frame (FR-499a)")
-                throw SafariBrowser.Failure.failed(HumanCheck.refusal(ref, w.name))
-            }
-            up = frames[k].parent
-        }
+        try refuseInHumanCheck(frames, i, ref)
         let json = try await inFrame(
             RealInput.spot(ref, lookup: OtherFrames.lookup(ref)), frames[i].info, within: try left())
         guard let at = try? JSONDecoder().decode(RealInput.Spot.self, from: Data(json.utf8)) else {
@@ -2253,7 +2242,11 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     func scroll(_ ref: String?, direction: String, amount: Int?) async throws
         -> (detail: String, page: PageScripts.Page)
     {
-        try pointerOnly(ref)
+        if let ref, OtherFrames.frameNumber(ref) != nil {
+            return try await actInFrame(
+                PageScripts.scroll(ref, direction: direction, amount: amount, inFrame: true), ref: ref,
+                mayNavigate: false, answer: DialogAnswer())
+        }
         return try await act(
             PageScripts.scroll(ref, direction: direction, amount: amount), ref: ref ?? "", mayNavigate: false,
             answer: DialogAnswer())
@@ -2262,15 +2255,94 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     func choose(_ ref: String, options: [String], answer: DialogAnswer = DialogAnswer()) async throws
         -> (detail: String, page: PageScripts.Page)
     {
-        try pointerOnly(ref)
+        if OtherFrames.frameNumber(ref) != nil {
+            return try await actInFrame(
+                PageScripts.choose(ref, options: options, inFrame: true), ref: ref, mayNavigate: true, answer: answer)
+        }
         return try await act(PageScripts.choose(ref, options: options), ref: ref, mayNavigate: true, answer: answer)
     }
 
     func attach(_ ref: String, files: [PageScripts.Attachment], answer: DialogAnswer = DialogAnswer()) async throws
         -> (detail: String, page: PageScripts.Page)
     {
-        try pointerOnly(ref)
+        if OtherFrames.frameNumber(ref) != nil {
+            return try await actInFrame(
+                PageScripts.attach(ref, files: files, inFrame: true), ref: ref, mayNavigate: true, answer: answer)
+        }
         return try await act(PageScripts.attach(ref, files: files), ref: ref, mayNavigate: true, answer: answer)
+    }
+
+    /// Issue #22 (FR-498): an action script (choosing, scrolling, files) on a control of another
+    /// site's frame, run in that frame in the frames world (`OtherFrames.world`), where the
+    /// control is found in the world's own map: the page's scripts can't see or change the script
+    /// or what it answers, and nothing is written into the frame's page. The frame is the one
+    /// WebKit knows by the lasting number the reference carries. As on the page these are scripts,
+    /// not the mouse: no pointer goes over the page, so nothing of the page can be clicked by them.
+    private func actInFrame(_ code: String, ref: String, mayNavigate: Bool, answer: DialogAnswer) async throws
+        -> (detail: String, page: PageScripts.Page)
+    {
+        begin(answer)
+        defer { end() }
+        guard let w = web else { throw SafariBrowser.Failure.noWindow }
+        // A page that is a file, or one without Latchkey's scripts, has no frames listed: said so
+        // here rather than left to the frame lookup (security review 2026-11-29).
+        guard file == nil, pageScripts else { throw SafariBrowser.Failure.elementMissing(ref) }
+        let before = w.url?.absoluteString
+        let frame = try await otherFrame(ref)
+        let out: String
+        do {
+            out = try await CallSteps.step("action script", acts: true) { try await inFrame(code, frame) }
+        } catch {
+            // The frame's script showed a dialog (its change handler's confirm): WebKit holds the
+            // script until it is answered, so the step ran out; the dialog is what to say
+            // (security review 2026-11-29: "didn't answer" was wrong, the change had fired).
+            if let h = held { throw SafariBrowser.Failure.dialogHeld(page: name, kind: h.kind, message: h.message) }
+            throw error
+        }
+        let detail = try SafariBrowser.detail(out, ref: ref)
+        if mayNavigate { await settle(from: before) }
+        return (detail, try await page(offset: 0))
+    }
+
+    /// The site of the other site's frame a reference is in, as WebKit names it (for the answer
+    /// and the activity log: what was chosen or attached went to that site, not the page's).
+    func frameSite(_ ref: String) async -> String? {
+        guard OtherFrames.frameNumber(ref) != nil, let f = try? await otherFrame(ref) else { return nil }
+        return f.securityOrigin.host.lowercased()
+    }
+
+    /// FR-499a: nothing is done in a check that the person is human, nor in a frame inside one:
+    /// frame `i` and every frame around it, by the frame's address and WebKit's own origin for it
+    /// (whatever the address says).
+    private func refuseInHumanCheck(_ frames: [OtherFrames.Frame], _ i: Int, _ ref: String) throws {
+        var up: Int? = i
+        while let k = up, k > 0 {
+            let origin = "https://" + frames[k].info.securityOrigin.host + "/"
+            if let w = HumanCheck.widget(of: frames[k].info.request.url?.absoluteString ?? "")
+                ?? HumanCheck.widget(of: origin).flatMap({ $0.path.isEmpty ? $0 : nil })
+            {
+                EventLog.shared.record(.browser, "Refused an action in \(w.name)'s frame (FR-499a)")
+                throw SafariBrowser.Failure.failed(HumanCheck.refusal(ref, w.name))
+            }
+            up = frames[k].parent
+        }
+    }
+
+    /// The frame a reference of another site's frame is in, as WebKit has it now (by the lasting
+    /// number this page gave it); `elementMissing` when that frame is gone.
+    private func otherFrame(_ ref: String) async throws -> WKFrameInfo {
+        guard let number = OtherFrames.frameNumber(ref), let w = web else {
+            throw SafariBrowser.Failure.elementMissing(ref)
+        }
+        guard let frames = await OtherFrames.tree(of: w) else {
+            throw SafariBrowser.Failure.failed("WebKit didn't say which frames the page has in time; nothing was done.")
+        }
+        guard let id = frameNumbers.first(where: { $0.value == number })?.key,
+            let i = frames.firstIndex(where: { $0.id == id }), i > 0
+        else { throw SafariBrowser.Failure.elementMissing(ref) }
+        // FR-499a: choosing, scrolling and files aren't done in a check either.
+        try refuseInHumanCheck(frames, i, ref)
+        return frames[i].info
     }
 
     /// A file fetched in the page, as in Safari (FR-438). A page that is itself a file (FR-452) has

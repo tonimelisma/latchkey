@@ -443,6 +443,6 @@ enum OtherFrames {
     /// The answer for an action on a reference in another site's frame that Latchkey doesn't do
     /// there (FR-498).
     static func onlyPointer(_ ref: String) -> String {
-        "\(ref) is in another site's frame: there Latchkey clicks, hovers, types and presses keys (browser_act click, hover, type or key with \(ref)); it doesn't choose, scroll, attach files, save or sign in there. Nothing was done."
+        "\(ref) is in another site's frame: there Latchkey clicks, hovers, types, presses keys, chooses in lists, scrolls and attaches files (browser_act with \(ref)); it doesn't save, run scripts or sign in there. Nothing was done."
     }
 }

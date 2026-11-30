@@ -38,6 +38,7 @@
 33 RegressionLoadingCTests
 27 RegressionLoginsBTests
 41 RegressionLoginsCTests
+45 RegressionOtherSiteFrameActionsTests
 90 RegressionOtherSiteFrameTests
 6 RegressionOwnerTabTurnsCTests
 49 RegressionRealInputTests
