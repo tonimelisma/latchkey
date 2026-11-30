@@ -225,3 +225,4 @@ saying so. New decisions get the next number.
 | [0215](0215-the-60-s-cap-stays-below-claudes-documented-tool-call-limit.md) | #1, #5 | The 60 s cap stays below Claude's documented tool-call limit |
 | [0216](0216-make-e2e-runs-the-end-to-end-layer-everywhere.md) | issue #3 | `make e2e` runs the end-to-end layer everywhere |
 | [0218](0218-one-tab-survey-per-action-and-no-wait-before-a-clicks-comparison.md) | issue #17 | One tab survey per action, and no wait before a click's comparison |
+| [0219](0219-ask-now-asks-again-about-apps-that-are-closed.md) | issue #28 | Ask Now asks again about apps that are closed |

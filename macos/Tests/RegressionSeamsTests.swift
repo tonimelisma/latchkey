@@ -33,6 +33,22 @@ import Testing
         #expect(two.hasSuffix("turn on Mail and Notes."), "\(two)")
     }
 
+    /// Issue #28 (sandbox check setup-names-what-is-off, on the image that starts each app once):
+    /// macOS answers whether Latchkey may control an app only while that app runs. Mail had been
+    /// allowed while it ran once, so Latchkey remembered "allowed"; with Mail turned off and quit,
+    /// Ask Now never asked macOS again and said nothing was off. Ask Now now asks again, opening
+    /// the app hidden, for every app macOS couldn't answer for whose remembered state isn't
+    /// "never asked" (those are asked anyway).
+    // Validates: FR-623a
+    @Test func askNowAsksAgainForAClosedAppItRememberedAsAllowed() {
+        let mail = Permissions.mailApp, notes = Permissions.notesApp, safari = Permissions.safariApp
+        let again = AppModel.askAgainOpening(
+            unanswered: [mail, notes], remembered: [mail: .allowed, notes: .notAsked, safari: .allowed])
+        #expect(again == [mail])
+        #expect(AppModel.askAgainOpening(unanswered: [mail], remembered: [mail: .denied]) == [mail])
+        #expect(AppModel.askAgainOpening(unanswered: [], remembered: [mail: .allowed]).isEmpty)
+    }
+
     // MARK: regressions.computer_window_buttons_named
 
     /// 2026-11-20: a window's close, minimize and zoom buttons were listed with empty names, so
