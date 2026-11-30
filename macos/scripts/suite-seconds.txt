@@ -34,6 +34,7 @@
 1 RegressionBusyInputTests
 1 RegressionBusyTabCTests
 3 RegressionCloseCTests
+40 RegressionFrameSignInTests
 4 RegressionHoverCTests
 33 RegressionLoadingCTests
 27 RegressionLoginsBTests

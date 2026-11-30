@@ -164,9 +164,12 @@ enum Deadline {
     }
 
     /// The same, with the limit measured on `clock`: tests pass one they move by hand, so no test
-    /// waits out a limit or measures one in real time (spec 016 FR-1602).
+    /// waits out a limit or measures one in real time (spec 016 FR-1602). `givingUp` runs once
+    /// when the caller stops waiting (the limit, or the caller cancelled), before the work is
+    /// cancelled: what it reads of the work is as it was then, not after the work unwound.
     static func first<T: Sendable>(
-        within limit: Duration, clock: any Clock<Duration>, _ work: @escaping @Sendable () async -> T?
+        within limit: Duration, clock: any Clock<Duration>, givingUp: (@Sendable () -> Void)? = nil,
+        _ work: @escaping @Sendable () async -> T?
     ) async -> T? {
         let once = Once<T>()
         let worker = Worker()
@@ -179,12 +182,12 @@ enum Deadline {
                 worker.add(
                     Task {
                         try? await clock.sleep(for: limit)
-                        once.finish(nil)
+                        once.finish(nil, first: givingUp)
                         worker.cancel()
                     })
             }
         } onCancel: {
-            once.finish(nil)
+            once.finish(nil, first: givingUp)
             worker.cancel()
         }
     }
@@ -220,13 +223,16 @@ enum Deadline {
 
         func set(_ c: CheckedContinuation<T?, Never>) { lock.withLock { done = c } }
 
-        func finish(_ value: T?) {
+        /// `first` runs only when this finish is the one that answers, before it does.
+        func finish(_ value: T?, first: (() -> Void)? = nil) {
             let c = lock.withLock {
                 let c = done
                 done = nil
                 return c
             }
-            c?.resume(returning: value)
+            guard let c else { return }
+            first?()
+            c.resume(returning: value)
         }
     }
 }

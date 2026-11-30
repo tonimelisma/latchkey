@@ -19,6 +19,23 @@ extension PageScripts {
         return host
     }
 
+    /// Issue #22 (spec 013 FR-1379, DL-316): the scheme and host to type `login` on in a frame the
+    /// page's reading can't reach, given the origins from that frame up to and including the page,
+    /// as WebKit names them: each must be https and one the sign-in fills on
+    /// (`fillHost`), so a frame of the same site but another origin (login.example.com in
+    /// www.example.com) fills, and nothing in or under another site's frame does. Nil otherwise.
+    static func fillHost(_ login: SavedSignIn, frames chain: [(scheme: String, host: String)])
+        -> (scheme: String, host: String)?
+    {
+        guard let first = chain.first else { return nil }
+        for f in chain {
+            guard f.scheme.lowercased() == "https", !f.host.isEmpty,
+                fillHost(login, address: "https://\(f.host)/") != nil
+            else { return nil }
+        }
+        return fillHost(login, address: "https://\(first.host)/").map { ("https:", $0) }
+    }
+
     /// The page with `secret` blanked out of its text, title, address, and controls (security
     /// review 2026-11-22: a page that shows what was typed must not show it to Claude).
     static func redacted(_ p: Page, _ secret: String) -> Page {
@@ -199,15 +216,18 @@ extension PageScripts {
 
     /// What the scripts below share: the site check, the field kinds, code fields, the focus.
     /// The same rules as `fillField` (FR-1372), apart so the typing itself is real keys.
-    private static func fillCommon(host: String) -> String {
+    /// `scheme`: the scheme the page or frame must have, as Latchkey decided it from WebKit's own
+    /// record (always "https:" for a saved sign-in, `fillHost`; tests of the frame path give the
+    /// local server's).
+    private static func fillCommon(host: String, scheme: String = "https:") -> String {
         // nosemgrep: latchkey-page-script-literal -- besides literal() and the fixed `deep`, nothing.
         """
         \(deep)
-        var host = \(literal(host));
+        var host = \(literal(host)), scheme = \(literal(scheme));
         function onSite(x) {
-          if (location.protocol !== 'https:' || location.hostname !== host) return false;
+          if (location.protocol !== scheme || location.hostname !== host) return false;
           var fl = x && x.ownerDocument && x.ownerDocument.location;
-          return !x || !!(fl && fl.protocol === 'https:' && fl.hostname === host);
+          return !x || !!(fl && fl.protocol === scheme && fl.hostname === host);
         }
         function seen(x) {
           if (!x || x.disabled || x.readOnly) return false;
@@ -271,11 +291,13 @@ extension PageScripts {
     /// fields: [{ ref, count }], follow }` (`follow`: a code typed into one field may go on in
     /// the page's next code box, FR-1372), or `wrongsite`, `notfield` as `fillField`. The fields
     /// are kept to be emptied after (FR-1311) before anything is typed.
-    static func fillPlan(ref: String, kind: String, length: Int, host: String, token: String = "") -> String {
+    static func fillPlan(
+        ref: String, kind: String, length: Int, host: String, token: String = "", scheme: String = "https:"
+    ) -> String {
         // nosemgrep: latchkey-page-script-literal -- besides literal(), find() and fillCommon, only an Int.
         """
         (function (kind, n, fillToken) {
-          \(fillCommon(host: host))
+          \(fillCommon(host: host, scheme: scheme))
           if (!onSite(null)) return answer({ step: 'wrongsite' });
           \(find(ref))
           if (!onSite(e)) return answer({ step: 'wrongsite' });
@@ -315,11 +337,13 @@ extension PageScripts {
     /// or, with `follow`, on a code field after it the page moved the focus to ("next" and its
     /// reference; it is kept to be emptied), or anywhere else ("other"); "wrongsite" when the page
     /// is no longer on the saved site.
-    static func fillFocus(ref: String, kind: String, host: String, follow: Bool, token: String = "") -> String {
+    static func fillFocus(
+        ref: String, kind: String, host: String, follow: Bool, token: String = "", scheme: String = "https:"
+    ) -> String {
         // nosemgrep: latchkey-page-script-literal -- besides literal() and fillCommon, only a Bool.
         """
         (function (ref, kind, follow, fillToken) {
-          \(fillCommon(host: host))
+          \(fillCommon(host: host, scheme: scheme))
           var x = byRef(ref), f = focused();
           if (!x || !onSite(x) || !onSite(f)) return answer({ step: 'wrongsite' });
           // Still of the kind it was checked for: a page that turns its password field into a
@@ -339,13 +363,13 @@ extension PageScripts {
     /// After the typing: whether the fields hold `value` (one field, or the boxes together);
     /// when the page spread a code over the boxes after the field itself, those count too, as in
     /// `fillField`. Answers `{ step: "filled", boxes }` or `{ step: "unheld" }`.
-    static func fillHeld(refs: [String], value: String, host: String) -> String {
+    static func fillHeld(refs: [String], value: String, host: String, scheme: String = "https:") -> String {
         let list = (try? JSONEncoder().encode(refs)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
         // nosemgrep: latchkey-page-script-literal -- besides literal() and fillCommon, nothing.
         return """
             (function (refs, value) {
               var fillToken = '';
-              \(fillCommon(host: host))
+              \(fillCommon(host: host, scheme: scheme))
               if (!onSite(null)) return answer({ step: 'unheld', why: 'the page was no longer on the saved site' });
               var xs = refs.map(byRef);
               // Gone: the page went on by itself once the last character was in (Uber's code
@@ -374,13 +398,13 @@ extension PageScripts {
     /// The whole code pasted into the first box, as password managers do, when the boxes didn't
     /// hold it key by key: the page's paste event, then the value (a real paste would put the
     /// code on the Owner's clipboard). Answers as `fillHeld`.
-    static func fillPaste(refs: [String], value: String, host: String) -> String {
+    static func fillPaste(refs: [String], value: String, host: String, scheme: String = "https:") -> String {
         let list = (try? JSONEncoder().encode(refs)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
         // nosemgrep: latchkey-page-script-literal -- besides literal() and fillCommon, nothing.
         return """
             (function (refs, value) {
               var fillToken = '';
-              \(fillCommon(host: host))
+              \(fillCommon(host: host, scheme: scheme))
               var boxes = refs.map(byRef);
               if (boxes.some(function (x) { return !x || !onSite(x) || !codeField(x); })) return answer({ step: 'unheld' });
               var setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
