@@ -21,7 +21,9 @@ End to end and evals (spec 015; `relay/cmd/e2e`, run in `relay/`):
   from `e2e/capabilities.json`; `e2e.yml` runs it on every pull request
 - `go run ./cmd/e2e relay`: the relay's own tools through a private relay and a pretend Mac
   (headless Chrome)
-- `go run ./cmd/linuxcheck`: the Linux check (Docker must run)
+- `go run ./cmd/e2e linux`: the real Linux program installed in a Debian container with systemd
+  through a private relay (Docker must run; `-claude` adds Claude Code, `-keep` leaves the
+  container running)
 - `go run ./cmd/e2e mac -checks core,files,shell,browser`: the Mac app's real
   tools (the Swift host test `E2EHostTests`) through a private relay; meant for GitHub's
   throwaway Mac runner (it uses that Mac's home folder, shell and Downloads)
@@ -76,7 +78,7 @@ Linux server program (run in `linux/`, its own Go module; spec 010):
 - `make test` / `make lint`: tests that run anywhere (Linux-only ones skip), golangci-lint
 - `make test-linux`: every test on Debian with systemd in Docker (Docker must run)
 - `make check`: end to end: private relay, pretend Mac, the program installed by install.sh in a
-  Debian container, a real MCP client (`-claude` in `relay/cmd/linuxcheck` adds Claude Code)
+  Debian container, a real MCP client (`go run ./cmd/e2e linux` in `relay/`)
 - `make release`: build, sign (`SERVER_SIGNING_KEY`, or read from Key Vault with `az login`), tag the commit (must be origin/main)
   `linux-<next number>` and publish it there (every increment ships)
 

@@ -92,7 +92,7 @@ and pairing a second Mac replaces the first (spec 001 FR-053).
 ### Linux server: running and pairing
 
 - **FR-1020** Latchkey shall run on 64-bit Linux with systemd, Intel and Arm, with no screen or
-  desktop; it shall be tested on Ubuntu and Debian (decided 2026-10-31). unverified: live-only: needs the tests run on an Arm (arm64) Linux server; CI runs them on Ubuntu (amd64, the linux job) and on Debian (amd64, linuxcheck); the arm64 program is built for each release but never run by a test
+  desktop; it shall be tested on Ubuntu and Debian (decided 2026-10-31). unverified: live-only: needs the tests run on an Arm (arm64) Linux server; CI runs them on Ubuntu (amd64, the linux job) and on Debian (amd64, e2e linux); the arm64 program is built for each release but never run by a test
 - **FR-1021** Latchkey shall run as the Owner's own account on the server, start when the server
   starts, and keep running with nobody logged in (decided 2026-10-31). [verified]
 - **FR-1022** When the Owner runs setup on the server, it shall show a link and a short code; the

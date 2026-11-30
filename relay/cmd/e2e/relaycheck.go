@@ -29,14 +29,16 @@ type owner struct {
 	dir     string
 }
 
-func newOwner(ctx context.Context, email string) (*owner, error) {
+// newOwner starts a private relay listening on listen (empty: a free port on 127.0.0.1) and signs
+// up email on it.
+func newOwner(ctx context.Context, email, listen string) (*owner, error) {
 	dir, err := os.MkdirTemp("", "latchkey-e2e-")
 	if err != nil {
 		return nil, err
 	}
 	o := &owner{dir: dir, email: email}
 	step("starting a private relay")
-	if o.relay, err = e2erelay.StartPrivate(ctx, e2erelay.PrivateOptions{DBPath: filepath.Join(dir, "relay.db")}); err != nil {
+	if o.relay, err = e2erelay.StartPrivate(ctx, e2erelay.PrivateOptions{DBPath: filepath.Join(dir, "relay.db"), Listen: listen}); err != nil {
 		o.close()
 		return nil, err
 	}
@@ -87,7 +89,7 @@ func relayCmd(args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	o, err := newOwner(ctx, "relay-check@example.com")
+	o, err := newOwner(ctx, "relay-check@example.com", "")
 	if err != nil {
 		return err
 	}
