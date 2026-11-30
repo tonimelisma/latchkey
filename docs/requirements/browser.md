@@ -109,6 +109,11 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
   Safari stops answering while locked). [verified]
 - **FR-421** The copy of Safari's cookies shall be kept only in memory: never written to disk,
   logged, shown to Claude, or sent off the Mac. [verified]
+- **FR-421a** What a site stores in Claude's pages of Latchkey's own browser (its local storage,
+  and the cookies of each of its hosts) shall stay, in memory, while Claude's pages are open: the
+  same page loaded again, or a new page of Claude's, shall find it, so a site that keeps its
+  sign-in in local storage and in a cookie of its sign-in host stays signed in, locked or not and
+  for a site Latchkey signs in to itself (issue #19). [verified]
 - **FR-422** When the Mac is unlocked, Latchkey's own browser shall be closed with its cookies,
   and the browser tools shall use Safari again. unverified: superseded: Latchkey's own browser stays open when the Mac is unlocked (FR-444); only the cookie copies taken while locked are dropped (FR-458, tested there)
 - **FR-423** When a picture of Claude's page needs Claude's tab brought to the front of the
