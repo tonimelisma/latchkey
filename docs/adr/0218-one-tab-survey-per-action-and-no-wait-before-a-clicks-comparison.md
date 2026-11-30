@@ -75,9 +75,9 @@ In the same sandbox check after the change:
 
 | Action | Median before | Median after | Slowest after |
 |---|---|---|---|
-| read | 3.31 s | 2.92 s | 3.56 s |
-| click | 8.82 s | 5.55 s | 6.30 s |
-| scroll | 4.20 s | 2.90 s | 4.01 s |
+| read | 3.31 s | 2.84 s | 3.99 s |
+| click | 8.82 s | 5.46 s | 5.88 s |
+| scroll | 4.20 s | 2.94 s | 3.17 s |
 
 A click is now about 5.3 s: the page stamp, the click script's own 0.8 to 1 s, the load wait's
 1.5 s floor, the work wait's 1.6 to 2.1 s, and the read. What remains is those two waits after

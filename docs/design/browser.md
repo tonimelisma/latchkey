@@ -127,7 +127,7 @@ refused. Why: Cloudflare's "Verify you are human" is in such a frame, in closed 
 until Claude's acting script ran, the tab moved, a script failed, or 2 s passed; each script
 still checks the tab itself before it runs. A click compares its answer with the page read as it
 is (`current()`), with no wait for the page's own work first. Why: issue #17 (a click in an
-owner's tab 8.8 s in the sandbox Mac, 5.6 s after). Decision record:
+owner's tab 8.8 s in the sandbox Mac, 5.5 s after). Decision record:
 [ADR 0218](../adr/0218-one-tab-survey-per-action-and-no-wait-before-a-clicks-comparison.md).
 
 ## Testing
