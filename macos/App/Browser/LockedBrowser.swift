@@ -1208,6 +1208,12 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         for i in OtherFrames.unreached(frames) {
             let f = frames[i]
             let host = f.info.securityOrigin.host.lowercased()
+            // FR-499: the frame's address, for recognizing a check that the person is human (never
+            // shown): kept when the frame shows at least 30 x 30, or when it couldn't be read (so a
+            // page can't hide a check behind frames that use up the time).
+            let address = String((f.info.request.url?.absoluteString ?? "").prefix(500))
+            var keep = true
+            defer { if keep, !address.isEmpty, p.frames.count < 40 { p.frames.append(address) } }
             let left = deadline - ContinuousClock.now
             guard left > .zero, p.elements.count < 400 else {
                 seen.append(
@@ -1237,6 +1243,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                     "host": .string(host), "size": .string("\(Int(listing.w))x\(Int(listing.h))"),
                     "controls": .number(Double(listing.elements.count)),
                 ]))
+            keep = listing.w >= 30 && listing.h >= 30
             // A frame too small to show anything (an ad script's 1x1) adds nothing.
             guard listing.w >= 2, listing.h >= 2 else { continue }
             for var e in listing.elements.prefix(400 - p.elements.count) {
@@ -1305,6 +1312,20 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             let i = frames.firstIndex(where: { $0.id == id }), i > 0
         else { throw SafariBrowser.Failure.elementMissing(ref) }
         let host = frames[i].info.securityOrigin.host.lowercased()
+        // FR-499a: nothing is clicked or hovered in a check that the person is human, nor in a
+        // frame inside one.
+        var up: Int? = i
+        while let k = up, k > 0 {
+            // The frame's address, and WebKit's own origin for it (whatever the address says).
+            let origin = "https://" + frames[k].info.securityOrigin.host + "/"
+            if let w = HumanCheck.widget(of: frames[k].info.request.url?.absoluteString ?? "")
+                ?? HumanCheck.widget(of: origin).flatMap({ $0.path.isEmpty ? $0 : nil })
+            {
+                EventLog.shared.record(.browser, "Refused a pointer action in \(w.name)'s frame (FR-499a)")
+                throw SafariBrowser.Failure.failed(HumanCheck.refusal(ref, w.name))
+            }
+            up = frames[k].parent
+        }
         let json = try await inFrame(
             RealInput.spot(ref, lookup: OtherFrames.lookup(ref)), frames[i].info, within: try left())
         guard let at = try? JSONDecoder().decode(RealInput.Spot.self, from: Data(json.utf8)) else {

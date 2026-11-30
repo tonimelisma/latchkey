@@ -149,5 +149,5 @@ Not changed: whether Latchkey should stop sending Apple Events to Safari while t
 and no display is on, as it already treats a locked Mac (FR-430). One evening's log shows Safari
 stopped then, but also that a relaunched Safari answered for a minute with the lid closed. The
 next occurrence's log line (FR-494) shows the state each time, and with the lid closed every
-answer is logged with the state too (FR-494a, ADR 0217); the decision waits for one run with and
+answer is logged with the state too (FR-494a, ADR 0223); the decision waits for one run with and
 without an external display ([#21](https://github.com/tonimelisma/latchkey/issues/21)).
