@@ -44,8 +44,12 @@ country list, a document upload) needs them. Requirement: FR-499.
 frames world's own map (`frameTarget`: `window.__lkFrame.refs`, read as the window's own property,
 only while connected). `LockedBrowser.choose`, `scroll` and `attach` on a frame reference call
 `actInFrame`, which finds the frame by its lasting number (`otherFrame`), runs the script there with
-`inFrame` (10 s), and answers as `act` does. Saving (download) and scripts in such frames stay
-refused.
+`inFrame` (10 s), and answers as `act` does; a dialog the frame's script showed meanwhile is
+answered as held (`dialogHeld`), as on the page. The answer and the activity log name the frame's
+site (`frameSite`): a chosen option or an attached file goes to that site, not the page's.
+Saving (download) and scripts in such frames stay refused. (Security review 2026-11-29: the dialog
+was said as "the frame didn't answer"; the log named only the page's site; elements named like the
+world's globals are tested to name nothing.)
 
 ## Consequences
 
@@ -56,7 +60,9 @@ refused.
 
 `macos/Tests/RegressionOtherSiteFrameActionsTests.swift` (page at 127.0.0.1, frame at localhost):
 choosing (and the list's options when one isn't there), scrolling a part, attaching a file read back
-by the frame, and saving refused (FR-498, FR-499).
+by the frame, saving refused, a dialog the frame's list shows, an old reference in a new frame
+page, and no attribute of Latchkey's in the frame's page, with elements named `__lkFrame` and
+`refs` in it (FR-498, FR-499).
 
 ## Retirement proof
 

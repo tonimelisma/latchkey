@@ -2108,12 +2108,31 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         begin(answer)
         defer { end() }
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
+        // A page that is a file, or one without Latchkey's scripts, has no frames listed: said so
+        // here rather than left to the frame lookup (security review 2026-11-29).
+        guard file == nil, pageScripts else { throw SafariBrowser.Failure.elementMissing(ref) }
         let before = w.url?.absoluteString
         let frame = try await otherFrame(ref)
-        let detail = try SafariBrowser.detail(
-            try await CallSteps.step("action script", acts: true) { try await inFrame(code, frame) }, ref: ref)
+        let out: String
+        do {
+            out = try await CallSteps.step("action script", acts: true) { try await inFrame(code, frame) }
+        } catch {
+            // The frame's script showed a dialog (its change handler's confirm): WebKit holds the
+            // script until it is answered, so the step ran out; the dialog is what to say
+            // (security review 2026-11-29: "didn't answer" was wrong, the change had fired).
+            if let h = held { throw SafariBrowser.Failure.dialogHeld(page: name, kind: h.kind, message: h.message) }
+            throw error
+        }
+        let detail = try SafariBrowser.detail(out, ref: ref)
         if mayNavigate { await settle(from: before) }
         return (detail, try await page(offset: 0))
+    }
+
+    /// The site of the other site's frame a reference is in, as WebKit names it (for the answer
+    /// and the activity log: what was chosen or attached went to that site, not the page's).
+    func frameSite(_ ref: String) async -> String? {
+        guard OtherFrames.frameNumber(ref) != nil, let f = try? await otherFrame(ref) else { return nil }
+        return f.securityOrigin.host.lowercased()
     }
 
     /// The frame a reference of another site's frame is in, as WebKit has it now (by the lasting

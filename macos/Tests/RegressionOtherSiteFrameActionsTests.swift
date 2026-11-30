@@ -16,7 +16,15 @@ import Testing
         <select id="size" aria-label="Size"><option>Small</option><option>Medium</option><option>Large</option></select>
         <div id="box" style="height:40px;width:200px;overflow:auto"><div style="height:400px"><button>Inside</button></div></div>
         <input id="doc" type="file" aria-label="Your document">
+        <select id="plan" aria-label="Plan"><option>Monthly</option><option>Yearly</option></select>
+        <!-- Elements named like Latchkey's world's globals (DOM clobbering): they must name nothing. -->
+        <a id="__lkFrame" href="#"></a><a id="__lkFrame" name="refs" href="#"></a>
+        <form id="refs"><input name="f1e1" type="hidden"></form>
         <script>
+        addEventListener('message', function (ev) {
+          if (ev.data === 'dump') top.postMessage('attrs=' + document.querySelectorAll('[data-latchkey],[data-latchkey-fill]').length, '*');
+        });
+        document.getElementById('plan').addEventListener('change', function () { if (confirm('Switch plan?')) top.postMessage('plan switched', '*'); });
         document.getElementById('size').addEventListener('change', function (ev) { top.postMessage('size=' + ev.target.value, '*'); });
         document.getElementById('box').addEventListener('scroll', function (ev) { top.postMessage('scrolled ' + (ev.target.scrollTop > 0), '*'); });
         document.getElementById('doc').addEventListener('change', function (ev) {
@@ -128,5 +136,46 @@ import Testing
         } throws: { error in
             Self.said(error).contains("another site's frame")
         }
+    }
+
+    /// Security review 2026-11-29: the frame's change handler asks a question: the answer says the
+    /// dialog is waiting (as on the page), not that the frame didn't answer.
+    // Validates: FR-499
+    @Test func aDialogTheFramesListShowsIsSaid() async throws {
+        let server = try await OneFileServer.start(type: "text/html", body: Data(Self.controls.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        _ = try await b.open(html: Self.page(port: server.port), base: served(server))
+        let plan = try #require(await control(b, "Plan"))
+        await #expect {
+            _ = try await b.choose(plan.ref, options: ["Yearly"])
+        } throws: { error in
+            if case .dialogHeld(_, _, let message)? = error as? SafariBrowser.Failure {
+                return message.contains("Switch plan?")
+            }
+            return false
+        }
+    }
+
+    /// Security review 2026-11-29: a reference from the frame's earlier page names nothing once
+    /// the frame shows a new one, and nothing of Latchkey's is written into the frame's page.
+    // Validates: FR-499
+    @Test func anOldReferenceInANewFramePageNamesNothingAndNothingIsWritten() async throws {
+        let server = try await OneFileServer.start(type: "text/html", body: Data(Self.controls.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        _ = try await b.open(html: Self.page(port: server.port), base: served(server))
+        let size = try #require(await control(b, "Size"))
+        _ = try await b.choose(size.ref, options: ["Large"])
+        #expect(try await title(b, startsWith: "size=") == "size=Large")
+        _ = try await b.run("document.querySelector('iframe').src += '?again'; 'ok'")
+        try await Task.sleep(for: .milliseconds(500))
+        _ = try #require(await control(b, "Size"))
+        await #expect(throws: SafariBrowser.Failure.self) { _ = try await b.choose(size.ref, options: ["Small"]) }
+        // The frame tells how many of Latchkey's attributes its page carries: none.
+        _ = try await b.run("document.querySelector('iframe').contentWindow.postMessage('dump', '*'); 'ok'")
+        #expect(try await title(b, startsWith: "attrs=") == "attrs=0")
     }
 }
