@@ -330,9 +330,25 @@ enum BrowserCapability {
         let name = await l.name
         let address = await l.tabs().tabs.first?.2 ?? ""
         let s = browser.sibling()
-        guard ["http", "https"].contains(URL(string: address)?.scheme?.lowercased() ?? ""),
-            let p = try await s.openTab(address)
-        else { return nil }
+        guard ["http", "https"].contains(URL(string: address)?.scheme?.lowercased() ?? "") else { return nil }
+        let opened: PageScripts.Page?
+        do { opened = try await s.openTab(address) } catch {
+            // FR-459a: a tab that opened but didn't answer is closed, so the page stays only in
+            // Latchkey's own browser, under its name. Left open, it had no page name and was
+            // listed as the owner's (problem report of 2026-11-29). At the call's limit no acting
+            // step may start, so the tab stays and the answer says a page may have been opened.
+            let closed = (try? await s.closeWorking()) != nil
+            // Instrumentation: a report then shows whether the tab stayed (no address: the
+            // page may be the owner's account).
+            EventLog.shared.record(
+                .browser,
+                "A page's move into Safari failed after its tab opened; "
+                    + (closed
+                        ? "Latchkey closed that tab" : "Latchkey couldn't close that tab, so it may still be open"),
+                error: !closed)
+            throw error
+        }
+        guard let p = opened else { return nil }
         _ = try await MainActor.run { try own.adopt(s, address: p.url, name: name) }
         return (name, p, s)
     }

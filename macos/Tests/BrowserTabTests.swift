@@ -27,6 +27,9 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
         var scriptless = false
         /// The page waits on a dialog it showed: no script answers (FR-432).
         var waiting = false
+        /// No `do JavaScript` in this tab answers within its limit (a background tab Safari
+        /// paused, report of 2026-11-29).
+        var unanswered = false
     }
 
     struct FakeWindow {
@@ -57,6 +60,8 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
     /// Set to an address: the next new tab is sent there by its site before Latchkey's first look
     /// (no mark, not the address loaded), as eBay's sign-in sent Claude's tab to its check page.
     var newTabGoesTo: String?
+    /// The next new tab answers no `do JavaScript` within its limit.
+    var newTabUnanswered = false
     /// What the page's dialogs said, as the script that takes them answers; once (FR-432).
     var dialogsSaid = "[]"
     /// Plays a page whose click handler changes the link's address as it is clicked.
@@ -169,7 +174,9 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
                 guard !windows.isEmpty else { return "none" }
                 loads += 1
                 windows[0].tabs.append(FakeTab(url: newTabGoesTo ?? args[0], title: "Claude's", owner: "claude"))
+                windows[0].tabs[windows[0].tabs.count - 1].unanswered = newTabUnanswered
                 newTabGoesTo = nil
+                newTabUnanswered = false
                 let n = windows[0].tabs.count
                 let others = windows[0].tabs.dropLast().enumerated().map { "\n\($0.offset + 1)\t\($0.element.url)" }
                 return "\(windows[0].id)\t\(n)\t\(n)" + others.joined()
@@ -225,6 +232,9 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
                 let (w, i) = try guarded(args)
                 if windows[w].tabs[i].waiting {
                     throw ScriptError.failed("execution error: LATCHKEY_DIALOG_WAITING (-2700)")
+                }
+                if windows[w].tabs[i].unanswered {
+                    throw ScriptError.timedOut(Unanswered(step: .script, after: .seconds(10)))
                 }
                 let js = args[5]
                 let waits = args.count > 7 && args[7] == "yes"
