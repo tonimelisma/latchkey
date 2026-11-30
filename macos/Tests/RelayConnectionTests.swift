@@ -107,7 +107,8 @@ final class LoopbackRelay: @unchecked Sendable {
 
     init() throws { relay = try LoopbackRelay(heartbeat: 1) }
 
-    func connection(to url: URL) -> RelayConnection {
+    /// `welcomed`: runs when the relay's welcome arrives, before the connection is open.
+    func connection(to url: URL, welcomed: @escaping @Sendable () -> Void = {}) -> RelayConnection {
         let identity = DeviceIdentity(relayURL: url, deviceID: "dev_test", key: SoftwareSigningKey())
         let battery = self.battery
         let statuses = self.statuses
@@ -116,8 +117,16 @@ final class LoopbackRelay: @unchecked Sendable {
             tools: { [] },
             call: { _ in .text("unused") },
             status: { s in statuses.mutate { $0.append(s) } },
-            notice: { _ in })
+            notice: { _ in },
+            welcomed: { _ in welcomed() })
         return RelayConnection(identity: identity, hooks: hooks)
+    }
+
+    var isConnected: Bool {
+        statuses.value.contains {
+            if case .connected = $0 { return true }
+            return false
+        }
     }
 
     func waitFor(_ seconds: Double, _ done: () -> Bool) async throws -> Bool {
@@ -194,7 +203,8 @@ final class LoopbackRelay: @unchecked Sendable {
         defer { slow.stop() }
         let c = connection(to: url)
         await c.start()
-        #expect(try await waitFor(10) { slow.hellos.count == 1 })
+        // Open, not only greeted: the relay notes the hello before the Mac has its welcome.
+        #expect(try await waitFor(10) { isConnected })
         try await Task.sleep(for: .milliseconds(200))
         battery.mutate { $0 = 42 }
         let changed = ContinuousClock.now
@@ -202,6 +212,24 @@ final class LoopbackRelay: @unchecked Sendable {
         #expect(try await waitFor(5) { slow.states.contains { $0.1 == 42 } })
         let first = try #require(slow.states.first { $0.1 == 42 }).0
         #expect(first - changed < .seconds(1), "not held for the next heartbeat")
+        await c.stop(goodbye: nil)
+    }
+
+    /// Issue #44: a change after the hello was made and before the connection was open went out
+    /// only with the next heartbeat: the change's report found no open connection, and the hello
+    /// had carried the state from before it.
+    // Validates: FR-036b
+    @Test func aChangeWhileTheConnectionOpensGoesOutOnceItIsOpen() async throws {
+        let slow = try LoopbackRelay(heartbeat: 60)
+        let url = try await slow.start()
+        defer { slow.stop() }
+        let battery = self.battery
+        // The change comes while the connection opens; its report then finds none open.
+        let c = connection(to: url, welcomed: { battery.mutate { $0 = 42 } })
+        await c.start()
+        #expect(try await waitFor(10) { isConnected })
+        #expect(try await waitFor(5) { slow.states.contains { $0.1 == 42 } }, "not held for the next heartbeat")
+        #expect(slow.states.count == 1, "sent once: \(slow.states.map(\.1))")
         await c.stop(goodbye: nil)
     }
 }
