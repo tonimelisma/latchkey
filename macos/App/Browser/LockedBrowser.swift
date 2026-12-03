@@ -1059,7 +1059,19 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             c.password = nil
             shown = c.string ?? shown
         }
-        return PageScripts.loadNote(address: shown, waited: ContinuousClock.now - p.since)
+        return Self.loadNote(address: shown, waited: ContinuousClock.now - p.since)
+    }
+
+    /// How the load note starts: `PageScripts.unchanged` leaves the note out by it, as its seconds
+    /// differ between two readings of the same page.
+    nonisolated static let loadNoteStart = "(A load of "
+
+    /// The note itself. `address` is shown cut to 300 characters, so a page that starts a load
+    /// to a long address can't fill every answer with it.
+    nonisolated static func loadNote(address: String, waited: Duration) -> String {
+        let shown = address.count > 300 ? String(address.prefix(300)) + "…" : address
+        return
+            "\(loadNoteStart)\(shown) started \(CallSteps.secondsWords(waited)) ago and has no answer yet: the page below is what showed before it. Read it again in a moment with browser_look and this page's name.)\n"
     }
 
     /// Instrumentation (spec 014 FR-1446): WebKit ended the page's web process (memory pressure,

@@ -72,21 +72,10 @@ enum PageScripts {
             && withoutLoadNote(before.text) == withoutLoadNote(after.text) && shown(before) == shown(after)
     }
 
-    /// FR-421c: the note a reading starts with while a load of a new address has no answer yet.
-    /// `address` is shown without its query, fragment or user, and cut to 300 characters, so a
-    /// page that starts a load to a long address can't fill every answer with it.
-    static func loadNote(address: String, waited: Duration) -> String {
-        let shown = address.count > 300 ? String(address.prefix(300)) + "…" : address
-        return
-            "\(loadNoteStart)\(shown) started \(CallSteps.secondsWords(waited)) ago and has no answer yet: the page below is what showed before it. Read it again in a moment with browser_look and this page's name.)\n"
-    }
-
-    private static let loadNoteStart = "(A load of "
-
     /// The text without the load note: its seconds differ between two readings of the same page,
     /// and a click that changed nothing must still be said (security review 2026-12-02).
     private static func withoutLoadNote(_ text: String) -> Substring {
-        guard text.hasPrefix(loadNoteStart), let end = text.firstIndex(of: "\n") else { return text[...] }
+        guard text.hasPrefix(LockedBrowser.loadNoteStart), let end = text.firstIndex(of: "\n") else { return text[...] }
         return text[text.index(after: end)...]
     }
 
