@@ -108,14 +108,16 @@ func TestToolDeadline(t *testing.T) {
 	}{
 		{"no meta", nil, 10 * time.Second},
 		{"declared", mcp.Meta{agentproto.DeadlineMetaKey: float64(5000)}, 5 * time.Second},
-		{"capped", mcp.Meta{agentproto.DeadlineMetaKey: float64(120000)}, 60 * time.Second},
+		// A shell wait of up to 3 minutes plus its margin fits (problem report, 2026-12-02).
+		{"a 3-minute shell wait", mcp.Meta{agentproto.DeadlineMetaKey: float64(195000)}, 195 * time.Second},
+		{"capped", mcp.Meta{agentproto.DeadlineMetaKey: float64(300000)}, 200 * time.Second},
 		{"zero", mcp.Meta{agentproto.DeadlineMetaKey: float64(0)}, 10 * time.Second},
 		{"negative", mcp.Meta{agentproto.DeadlineMetaKey: float64(-5)}, 10 * time.Second},
 		{"not a number", mcp.Meta{agentproto.DeadlineMetaKey: "5000"}, 10 * time.Second},
 		// Too large for a Duration: converted first, these wrapped around to a negative deadline.
-		{"overflows nanoseconds", mcp.Meta{agentproto.DeadlineMetaKey: float64(1 << 62)}, 60 * time.Second},
-		{"overflows int64", mcp.Meta{agentproto.DeadlineMetaKey: 1e300}, 60 * time.Second},
-		{"infinite", mcp.Meta{agentproto.DeadlineMetaKey: math.Inf(1)}, 60 * time.Second},
+		{"overflows nanoseconds", mcp.Meta{agentproto.DeadlineMetaKey: float64(1 << 62)}, 200 * time.Second},
+		{"overflows int64", mcp.Meta{agentproto.DeadlineMetaKey: 1e300}, 200 * time.Second},
+		{"infinite", mcp.Meta{agentproto.DeadlineMetaKey: math.Inf(1)}, 200 * time.Second},
 		{"not a number at all", mcp.Meta{agentproto.DeadlineMetaKey: math.NaN()}, 10 * time.Second},
 		{"a fraction of a millisecond", mcp.Meta{agentproto.DeadlineMetaKey: 0.4}, time.Millisecond},
 	}

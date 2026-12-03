@@ -1,6 +1,6 @@
 # 0215. The 60 s cap stays below Claude's documented tool-call limit
 
-- Status: accepted
+- Status: superseded by [ADR 0233](0233-a-shell-wait-of-up-to-3-minutes-and-a-200-s-cap.md) (the cap is 200 s, for shell waits of up to 3 minutes)
 - Date: 2026-11-29
 
 ## Context and problem

@@ -87,7 +87,24 @@ import Testing
         #expect(later.finished)
         #expect(later.output.contains("done"))
         #expect(later.exitCode == 0)
-        #expect(ShellJobs.maxWait == .seconds(30), "Claude waits 30 seconds at most")
+    }
+
+    // Validates: FR-302
+    /// A problem report (2026-12-02): a job of 5 to 10 minutes took 10 to 20 shell_check calls,
+    /// since a wait was at most 30 s. A wait of up to 3 minutes is taken as asked (not cut to
+    /// 30 s), and each tool's deadline leaves the answer room within the relay's 200 s cap.
+    @Test func aWaitOfUpToThreeMinutesIsTakenAsAsked() throws {
+        #expect(ShellJobs.maxWait == .seconds(180), "Claude waits 3 minutes at most")
+        #expect(try ShellCapability.wait(.object(["wait": .number(150)])) == .seconds(150))
+        #expect(try ShellCapability.wait(.object(["wait": .number(500)])) == .seconds(180))
+        #expect(try ShellCapability.wait(.object([:]), default: 10) == .seconds(10))
+        let entries = ShellCapability.tools(jobs: ShellJobs()) + ShellCapability.operations(jobs: ShellJobs())
+        for name in ["shell_run", "shell_check"] {
+            for e in entries where e.tool.name == name {
+                let ms = try #require(e.tool.deadlineMS)
+                #expect(ms >= 190_000 && ms <= 200_000, "\(name): \(ms)")
+            }
+        }
     }
 
     // Validates: FR-302, FR-303, FR-304

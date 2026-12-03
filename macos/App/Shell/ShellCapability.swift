@@ -16,9 +16,9 @@ enum ShellCapability {
                 tool: .make(
                     "shell_run", title: "Run a Command",
                     description:
-                        "Runs a command in the Mac owner's login shell (zsh), as them, never as administrator. Waits up to wait seconds (default and most 30); a longer command keeps running as a job: check it with shell_check, answer its questions with shell_send, stop it with shell_stop. \(writesRule)",
+                        "Runs a command in the Mac owner's login shell (zsh), as them, never as administrator. Waits up to wait seconds (default 30, most 180); a longer command keeps running as a job: check it with shell_check, answer its questions with shell_send, stop it with shell_stop. \(writesRule)",
                     input: runInput, required: ["command"], readOnly: false, destructive: true, openWorld: true,
-                    deadlineMS: 45_000),
+                    deadlineMS: deadlineMS),
                 handler: { args in
                     await run {
                         guard let command = args["command"]?.stringValue, !command.isEmpty else {
@@ -42,8 +42,8 @@ enum ShellCapability {
                         "Shows a job's new output since the last check and whether it has finished, waiting up to wait seconds.",
                     input: [
                         "job": .stringParam("The job id from shell_run"),
-                        "wait": .integerParam("Seconds to wait for more output or the end (0 to 30, default 10)"),
-                    ], required: ["job"], readOnly: true, deadlineMS: 45_000),
+                        "wait": .integerParam("Seconds to wait for more output or the end (0 to 180, default 10)"),
+                    ], required: ["job"], readOnly: true, deadlineMS: deadlineMS),
                 handler: { args in
                     await run {
                         guard let job = args["job"]?.stringValue else {
@@ -114,7 +114,7 @@ enum ShellCapability {
     static let runInput: [String: JSONValue] = [
         "command": .stringParam("The command line"),
         "folder": .stringParam("Run in this folder (default: home)"),
-        "wait": .integerParam("Seconds to wait for it to finish (1 to 30, default 30)"),
+        "wait": .integerParam("Seconds to wait for it to finish (1 to 180, default 30)"),
         "writes": .object([
             "type": .string("array"), "items": .object(["type": .string("string")]),
             "description": .string(
@@ -172,9 +172,14 @@ enum ShellCapability {
             })
     }
 
-    private static func wait(_ args: JSONValue, default standard: Double = 30) throws -> Duration {
-        .milliseconds(Int(min(try args.number("wait", in: 0...Double.greatestFiniteMagnitude) ?? standard, 30) * 1000))
+    static func wait(_ args: JSONValue, default standard: Double = 30) throws -> Duration {
+        let asked = try args.number("wait", in: 0...Double.greatestFiniteMagnitude) ?? standard
+        return min(.milliseconds(Int(min(asked, 1_000_000) * 1000)), ShellJobs.maxWait)
     }
+
+    /// shell_run's and shell_check's deadline: the longest wait and 15 s for the answer, within
+    /// the relay's 200 s cap (ADR 0233).
+    static let deadlineMS = 195_000
 
     private static func result(_ s: ShellJobs.Snapshot) -> ToolResult {
         var text = s.dropped > 0 ? "(\(s.dropped) earlier characters left out)\n" : ""

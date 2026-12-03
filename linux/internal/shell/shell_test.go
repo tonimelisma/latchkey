@@ -16,6 +16,7 @@ import (
 	"github.com/tonimelisma/latchkey/linux/internal/config"
 	"github.com/tonimelisma/latchkey/linux/internal/shell"
 	"github.com/tonimelisma/latchkey/linux/internal/tools"
+	"github.com/tonimelisma/latchkey/relay/agentproto"
 )
 
 type env struct {
@@ -53,6 +54,28 @@ func (e *env) do(tool tools.Tool, args tools.Args) string {
 }
 
 var jobRE = regexp.MustCompile(`job (j[a-z2-7]+)`)
+
+// Validates: FR-302, FR-1030
+// A problem report (2026-12-02): a job of 5 to 10 minutes took 10 to 20 shell_check calls, since
+// a wait was at most 30 s. A wait of up to 3 minutes is taken as asked, and each tool's deadline
+// leaves the answer room within the relay's cap.
+func TestShellWaitsUpToThreeMinutes(t *testing.T) {
+	e := setup(t)
+	for _, tool := range []tools.Tool{e.run, e.check} {
+		d := agentproto.ToolDeadline(tool.Def)
+		assert.GreaterOrEqual(t, d, 3*time.Minute+10*time.Second, tool.Def.Name)
+		assert.Less(t, d, agentproto.MaxDeadline+time.Millisecond, tool.Def.Name)
+	}
+	out := e.do(e.run, tools.Args{"command": "echo hi", "wait": 180})
+	assert.Contains(t, out, "hi")
+	out = e.do(e.run, tools.Args{"command": "sleep 2; echo done", "wait": 1})
+	m := jobRE.FindStringSubmatch(out)
+	require.NotNil(t, m, out)
+	out = e.do(e.check, tools.Args{"job": m[1], "wait": 180})
+	assert.Contains(t, out, "done")
+	out = e.do(e.run, tools.Args{"command": "echo hi", "wait": 181})
+	assert.Contains(t, out, "180", "a wait over 3 minutes is refused with the limit")
+}
 
 // Validates: FR-1030, FR-1033
 func TestRunAndFinish(t *testing.T) {

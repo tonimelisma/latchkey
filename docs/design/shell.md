@@ -69,7 +69,7 @@ Shell goes Off (with the waiting call answered); the cap with a limit of 2.
 | Article | Status |
 |---|---|
 | I. Outbound only | Pass |
-| II. Fail fast | Pass: every call returns within 30 s plus margin; long work continues as a job; stopping takes at most 3 s for Ctrl-C plus 3 s to end the session |
+| II. Fail fast | Pass: every call returns within its wait (at most 3 minutes, ADR 0233) plus a 15 s margin; long work continues as a job; stopping takes at most 3 s for Ctrl-C plus 3 s to end the session |
 | III. Disabled means nonexistent | Pass |
 | IV. Good macOS citizen | Pass: the Owner's own permissions; no root |
 | V. Self-hostable | Pass: relay unchanged |
