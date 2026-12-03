@@ -30,7 +30,7 @@ video) needs a terminal. From a phone, there is none.
 
 - **FR-301** While Shell is On, Claude shall be able to run a command in the Owner's login
   shell, as the Owner, in a chosen folder, and get its output and exit status. [verified]
-- **FR-302** When a command runs longer than the wait Claude asked for (at most 30 seconds),
+- **FR-302** When a command runs longer than the wait Claude asked for (at most 3 minutes),
   the answer shall give the output so far and a job id, and the command shall keep running. [verified]
 - **FR-303** Claude shall be able to check a job's new output and status, type input into it,
   stop it, and list jobs. [verified]

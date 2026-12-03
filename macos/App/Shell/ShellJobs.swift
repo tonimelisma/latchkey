@@ -45,7 +45,10 @@ actor ShellJobs {
 
     struct Failure: Error { var message: String }
 
-    static let maxWait: Duration = .seconds(30)
+    /// The longest one call waits for a command (FR-302): 3 minutes, so a long job needs a check
+    /// every 3 minutes, not every 30 s (problem report, 2026-12-02). The tools' deadlines
+    /// (`ShellCapability.deadlineMS`) add the answer's margin, within the relay's 200 s cap.
+    static let maxWait: Duration = .seconds(180)
     static let outputLimit = 50_000
     static let keptBytes = 1_000_000
     /// The longest a job's leftovers are kept after the command finished (FR-314).

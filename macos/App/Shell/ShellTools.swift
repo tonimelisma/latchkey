@@ -10,7 +10,7 @@ extension ShellCapability {
                     "shell_run", title: "Run a Command",
                     description: """
                         Runs a command in the Mac owner's login shell (zsh), as them, never as administrator. \
-                        Waits up to wait seconds (default and most 30); a longer command keeps running as a job \
+                        Waits up to wait seconds (default 30, most 180); a longer command keeps running as a job \
                         (check it with shell_check). With job and input: types input into that job (then Enter \
                         unless enter is false). With job and stop: stops it (Ctrl-C, then forcibly). \
                         \(writesRule)
@@ -20,7 +20,7 @@ extension ShellCapability {
                         "input": .stringParam("With job: what to type"),
                         "enter": .boolParam("With input: press Enter after (default true)"),
                         "stop": .boolParam("With job: stop it"),
-                    ]) { a, _ in a }, readOnly: false, destructive: true, openWorld: true, deadlineMS: 45_000),
+                    ]) { a, _ in a }, readOnly: false, destructive: true, openWorld: true, deadlineMS: deadlineMS),
                 handler: { args in
                     if args.hasAny("job") {
                         if args["stop"] == .bool(true) { return await ops.call("shell_stop", args) }
@@ -38,8 +38,8 @@ extension ShellCapability {
                         "With job: shows that job's new output since the last check and whether it has finished, waiting up to wait seconds; for a job whose leftovers are kept, checking keeps them longer. Without: lists running jobs, those whose leftovers are kept, and those finished in the last 10 minutes.",
                     input: [
                         "job": .stringParam("The job id from shell_run"),
-                        "wait": .integerParam("Seconds to wait for more output or the end (0 to 30, default 10)"),
-                    ], readOnly: true, deadlineMS: 45_000),
+                        "wait": .integerParam("Seconds to wait for more output or the end (0 to 180, default 10)"),
+                    ], readOnly: true, deadlineMS: deadlineMS),
                 handler: { args in
                     args.hasAny("job") ? await ops.call("shell_check", args) : await ops.call("shell_jobs", args)
                 }),
