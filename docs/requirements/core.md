@@ -122,7 +122,8 @@ Format: EARS ("When <trigger>, the <system> shall <response>"). IDs are stable; 
 ### Offline and timeouts
 - **FR-010** When Claude calls a Mac tool and the Mac is not connected, the relay shall return an
   error result that states the Mac is offline, since when, the last known battery and power state,
-  and the reason it went offline if known. [verified]
+  and the reason it went offline if known; when it gave none, the answer says so and that a
+  machine that is on reconnects by itself, with how often it tries. [verified]
 - **FR-011** The relay shall bound every forwarded tool call with a deadline; when the deadline
   passes, the relay shall return a timeout error to Claude and send a cancel to the Mac. [verified]
 - **FR-012** When the Mac stops responding without closing its connection, the relay shall mark it
