@@ -66,7 +66,8 @@ import WebKit
 }
 
 /// Serves the start of a page from this Mac and never the rest: the page goes on loading for
-/// as long as the test lasts (bugzilla.samba.org was such a slow site, 2026-11-15).
+/// as long as the test lasts (bugzilla.samba.org was such a slow site, 2026-11-15). Silent, it
+/// answers nothing at all: a load there never gets its response.
 final class HangingServerC: @unchecked Sendable {
     private let listener: NWListener
     private(set) var port: UInt16 = 0
@@ -77,7 +78,9 @@ final class HangingServerC: @unchecked Sendable {
 
     private func hold(_ c: NWConnection) { lock.withLock { held.append(c) } }
 
-    static func start(start body: Data, promised: Int) async throws -> HangingServerC {
+    static func start(start body: Data = Data(), promised: Int = 0, silent: Bool = false) async throws
+        -> HangingServerC
+    {
         let params = NWParameters.tcp
         params.requiredLocalEndpoint = NWEndpoint.hostPort(host: "127.0.0.1", port: .any)
         let server = HangingServerC(listener: try NWListener(using: params))
@@ -86,6 +89,7 @@ final class HangingServerC: @unchecked Sendable {
             server.hold(connection)
             connection.start(queue: .global())
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { @Sendable _, _, _, _ in
+                if silent { return }
                 let head =
                     "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(promised)\r\n\r\n"
                 // The rest of what the length promises never comes; the connection stays open.
@@ -154,6 +158,56 @@ final class HangingServerC: @unchecked Sendable {
         #expect(page.text.contains("still loading") && page.text.contains("browser_look"), "\(page.text)")
         let again = try await b.read(offset: 0)
         #expect(again.url == address, "the same page, still open")
+    }
+
+    /// A problem report (2026-12-03, app 0.8.290, Mac unlocked): a one-time code was submitted,
+    /// the site's script went on to its next address, and that load got no answer. Claude read
+    /// the old page with its "Submitting" spinner, nothing said a load was under way, and the
+    /// page's record had the load's start and nothing after it. The answer now says a load is
+    /// under way, where to and for how long, and the record keeps how each load ends.
+    // Validates: FR-421c, FR-1446
+    @Test func aLoadThatHasNoAnswerYetIsSaidAndItsEndIsRecorded() async throws {
+        let silent = try await HangingServerC.start(silent: true)
+        defer { silent.stop() }
+        let next = "http://127.0.0.1:\(silent.port)/next?code=123456"
+        let html = """
+            <!DOCTYPE html><html><head><title>Code</title></head><body><p id="s">Enter the code</p>
+            <button onclick="document.getElementById('s').textContent = 'Submitting'; location.href = '\(next)'">Submit code</button>
+            </body></html>
+            """
+        let server = try await OneFileServer.start(type: "text/html; charset=utf-8", body: Data(html.utf8))
+        defer { server.stop() }
+        let b = browser()
+        defer { b.discard() }
+        let first = "http://127.0.0.1:\(server.port)/mortgage"
+        var page = try await b.open(first)
+        let drawn = ContinuousClock.now + .seconds(60)
+        while !page.elements.contains(where: { $0.label == "Submit code" }), ContinuousClock.now < drawn {
+            try await Task.sleep(for: .milliseconds(300))
+            page = try await b.read(offset: 0)
+        }
+        let submit = try #require(page.elements.first { $0.label == "Submit code" }?.ref)
+        let after = try await b.click(submit)
+        #expect(after.text.contains("Submitting"), "still the page before: \(after.text)")
+        let shown = "http://127.0.0.1:\(silent.port)/next"
+        #expect(after.text.contains("A load of \(shown) started"), "\(after.text)")
+        #expect(after.text.contains("has no answer yet"), "\(after.text)")
+        #expect(!after.text.contains("123456"), "the address's query is never shown")
+        // Two readings of the page while the load still waits are the same page: a click then
+        // is said to have changed nothing (security review 2026-12-02: the note's seconds made
+        // them differ, so it never was).
+        let now = try await b.current()
+        try await Task.sleep(for: .milliseconds(200))
+        let later = try await b.read(offset: 0)
+        #expect(later.text.contains("has no answer yet"), "\(later.text)")
+        #expect(PageScripts.unchanged(now, later), "\(now.text)\n---\n\(later.text)")
+        // A load that is replaced by another is recorded with how it ended.
+        _ = try await b.open(first)
+        let kinds = b.record.events.map(\.kind)
+        #expect(kinds.contains("commit"), "\(kinds)")
+        #expect(kinds.contains("finish"), "\(kinds)")
+        let ended = b.record.events.filter { $0.kind == "fail" && ($0.address ?? "").contains("/next") }
+        #expect(!ended.isEmpty, "the load with no answer has its end: \(b.record.events)")
     }
 
     /// regressions.browser_failed_load_not_old_page (2026-10-25): a page that didn't load was

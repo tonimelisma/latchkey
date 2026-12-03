@@ -204,7 +204,7 @@ plainly"; "Always record, memory only"; "5 MB, screenshots included"; "Hidden wo
   (FR-1447) for 30 minutes after Claude closes the page or leaves it unused, then dropped (at
   once when every page closes together: a pause, a level change, the browser turned off; at most
   10 closed pages, the oldest closed going first; [ADR 0204](../adr/0204-a-closed-page-stays-in-reports-for-30-minutes-and-a-sites-cookie-changes-in-a-row-are-one-line.md)): the last
-  300 events of page loads (address, method where known, status), requests (address, kind,
+  300 events of page loads (address, method where known, status, and how each ended: shown, finished, redirected, or failed with its error), requests (address, kind,
   status where WebKit gives it, timing, size), uncaught errors, blocked content (security
   policy), changes of the page's visibility, and WebKit ending the page's web process (also
   logged; the page then loads again, as WebKit does by itself, and a dialog it held is

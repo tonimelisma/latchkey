@@ -15,7 +15,9 @@ final class PageRecord {
 
     struct Event: Codable, Sendable, Equatable {
         var time: String
-        var kind: String  // load, response, request, error, blocked, visibility, ended (its web process)
+        /// load, response, redirect, commit, finish, fail, request, error, blocked, visibility, ended
+        /// (its web process).
+        var kind: String
         var address: String?
         var method: String?
         var status: Int?

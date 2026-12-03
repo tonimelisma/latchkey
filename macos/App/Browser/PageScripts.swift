@@ -77,7 +77,14 @@ enum PageScripts {
     /// (Gmail's "Create filter", 2026-11-16: three tries, each answered with the same page).
     static func unchanged(_ before: Page, _ after: Page) -> Bool {
         before.url == after.url && before.title == after.title && before.total == after.total
-            && before.text == after.text && shown(before) == shown(after)
+            && withoutLoadNote(before.text) == withoutLoadNote(after.text) && shown(before) == shown(after)
+    }
+
+    /// The text without the load note: its seconds differ between two readings of the same page,
+    /// and a click that changed nothing must still be said (security review 2026-12-02).
+    private static func withoutLoadNote(_ text: String) -> Substring {
+        guard text.hasPrefix(LockedBrowser.loadNoteStart), let end = text.firstIndex(of: "\n") else { return text[...] }
+        return text[text.index(after: end)...]
     }
 
     /// The controls as they show, without their references: a reference given anew to the
