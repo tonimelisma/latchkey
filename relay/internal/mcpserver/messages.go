@@ -92,7 +92,7 @@ func offlineText(m machine, now time.Time) string {
 		case agentproto.ReasonUserQuit:
 			return fmt.Sprintf("%s Latchkey was stopped on it %s.", head, at)
 		}
-		return fmt.Sprintf("%s It was last seen %s.", head, at)
+		return fmt.Sprintf("%s It was last seen %s.%s", head, at, noReasonLinux)
 	}
 	switch {
 	case m.OfflineReason == agentproto.ReasonLowBattery && m.State != nil:
@@ -106,18 +106,25 @@ func offlineText(m machine, now time.Time) string {
 	case m.OfflineReason == agentproto.ReasonUserQuit:
 		return fmt.Sprintf("%s The Latchkey app was quit %s.", head, at)
 	}
-	if m.State == nil {
-		return fmt.Sprintf("%s It was last seen %s.", head, at)
-	}
-	if noBattery(m.State) { // FR-065a: no made-up percent
-		return fmt.Sprintf("%s It was last seen %s.", head, at)
+	if m.State == nil || noBattery(m.State) { // FR-065a: no made-up percent
+		return fmt.Sprintf("%s It was last seen %s.%s", head, at, noReasonMac)
 	}
 	text := fmt.Sprintf("%s It was last seen %s with %d%% battery", head, at, m.State.BatteryPercent)
 	if p := powerPhrase(m.State); p != "" {
 		text += ", " + p
 	}
-	return text + "."
+	return text + "." + noReasonMac
 }
+
+// A machine whose connection ended without a goodbye gave no reason, and Claude hears that it
+// comes back by itself, with how often it tries: "last seen just now" alone read as a machine that
+// was off, and Claude gave up while the Mac was reconnecting (problem report, 2026-12-02). The
+// intervals are the apps' own: the Mac's backoff is capped at 30 s with up to 20% jitter
+// (ReconnectPolicy.delay), the Linux program's at a minute (agent.Run).
+const (
+	noReasonMac   = " It didn't give a reason (going to sleep, shutting down or quitting Latchkey). While it's on and has a network, it reconnects by itself, trying at least every 36 seconds."
+	noReasonLinux = " It didn't give a reason (shutting down or Latchkey being stopped). While it's on and has a network, it reconnects by itself, trying at least once a minute."
+)
 
 // noBattery is true when the Mac said it has no battery (FR-065a).
 func noBattery(s *agentproto.State) bool { return s.HasBattery != nil && !*s.HasBattery }
