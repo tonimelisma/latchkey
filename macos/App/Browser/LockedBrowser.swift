@@ -909,8 +909,10 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
     ) {
         MainActor.assumeIsolated {
-            record.loading(navigationAction.request, mainFrame: navigationAction.targetFrame?.isMainFrame ?? true)
+            let mainFrame = navigationAction.targetFrame?.isMainFrame ?? true
+            record.loading(navigationAction.request, mainFrame: mainFrame)
             let url = navigationAction.request.url
+            if mainFrame { asked = url }
             if let until = plainHTTPRefusedUntil, ContinuousClock.now < until, url?.scheme?.lowercased() == "http" {
                 saved(
                     "The page tried to go to a plain-HTTP address (\(url?.host() ?? "?")) right after a sign-in was typed: Latchkey stopped it, and the page stayed."
@@ -986,12 +988,78 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         }
     }
 
+    // MARK: a load under way, and how each load ends (FR-421c, FR-1446)
+
+    /// The main frame's load that started and hasn't been shown yet: its address and when it
+    /// started. A reading of the page says so first (FR-421c): a site's next address got no answer
+    /// while Claude read the old page and its spinner, with nothing saying a load was under way
+    /// (problem report, 2026-12-03).
+    private var pending: (navigation: WKNavigation?, address: URL?, since: ContinuousClock.Instant)?
+    /// The address the main frame was last asked to load (WebKit's own, never the page's word).
+    private var asked: URL?
+
+    nonisolated func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        MainActor.assumeIsolated {
+            pending = (navigation, asked ?? webView.url, ContinuousClock.now)
+        }
+    }
+
+    nonisolated func webView(
+        _ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!
+    ) {
+        MainActor.assumeIsolated {
+            record.add(PageRecord.Event(time: record.time(), kind: "redirect", address: webView.url?.absoluteString))
+            if let p = pending, p.navigation === navigation { pending?.address = webView.url ?? p.address }
+        }
+    }
+
+    nonisolated func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        MainActor.assumeIsolated {
+            record.add(PageRecord.Event(time: record.time(), kind: "commit", address: webView.url?.absoluteString))
+            if pending?.navigation === navigation { pending = nil }
+        }
+    }
+
     nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        MainActor.assumeIsolated { if isCurrent(navigation) { done(true) } }
+        MainActor.assumeIsolated {
+            record.add(PageRecord.Event(time: record.time(), kind: "finish", address: webView.url?.absoluteString))
+            if pending?.navigation === navigation { pending = nil }
+            if isCurrent(navigation) { done(true) }
+        }
     }
 
     nonisolated func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
-        MainActor.assumeIsolated { if isCurrent(navigation) { failed(error) } }
+        MainActor.assumeIsolated {
+            ended(navigation, error)
+            if isCurrent(navigation) { failed(error) }
+        }
+    }
+
+    /// A load that failed, or was replaced by another (-999), into the record with its error's
+    /// domain and code (never its message, which may hold the address).
+    private func ended(_ navigation: WKNavigation?, _ error: any Error) {
+        let e = error as NSError
+        let address =
+            (e.userInfo[NSURLErrorFailingURLErrorKey] as? URL)
+            ?? (pending?.navigation === navigation ? pending?.address : nil)
+        record.add(
+            PageRecord.Event(
+                time: record.time(), kind: "fail", address: address?.absoluteString, text: "\(e.domain) \(e.code)"))
+        if pending?.navigation === navigation { pending = nil }
+    }
+
+    /// FR-421c: what a reading of the page says first while a load of a new address has no answer.
+    private func loadUnderWay() -> String? {
+        guard web?.isLoading == true, let p = pending else { return nil }
+        var shown = "a new address"
+        if let a = p.address, var c = URLComponents(url: a, resolvingAgainstBaseURL: false) {
+            c.query = nil
+            c.fragment = nil
+            c.user = nil
+            c.password = nil
+            shown = c.string ?? shown
+        }
+        return PageScripts.loadNote(address: shown, waited: ContinuousClock.now - p.since)
     }
 
     /// Instrumentation (spec 014 FR-1446): WebKit ended the page's web process (memory pressure,
@@ -1047,7 +1115,10 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     nonisolated func webView(
         _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error
     ) {
-        MainActor.assumeIsolated { if isCurrent(navigation) { failed(error) } }
+        MainActor.assumeIsolated {
+            ended(navigation, error)
+            if isCurrent(navigation) { failed(error) }
+        }
     }
 
     private func done(_ ok: Bool) {
@@ -1212,6 +1283,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             throw SafariBrowser.Failure.failed("The page didn't answer as expected.")
         }
         await CallSteps.step("reading other sites' frames") { await addOtherFrames(to: &p, offset: offset) }
+        if offset == 0, let note = loadUnderWay() { p.text = note + p.text }
         return p
     }
 
