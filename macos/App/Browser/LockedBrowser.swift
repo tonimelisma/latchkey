@@ -615,6 +615,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             if let snap, case .object(let page)? = try? JSONDecoder().decode(JSONValue.self, from: Data(snap.utf8)) {
                 var drawing: [String: JSONValue] = [:]
                 for k in ["visibility", "hidden", "focus", "window", "screen"] { drawing[k] = page[k] }
+                drawing["animations"] = PageRecord.animations(page["animations"])
                 o["drawing"] = .object(drawing)
                 if case .string(let src)? = page["source"] {
                     o["source"] = .string(String(src.prefix(PageRecord.maxSource)))

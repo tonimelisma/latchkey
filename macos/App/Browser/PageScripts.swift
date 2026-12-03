@@ -20,6 +20,11 @@ enum PageScripts {
         /// (`HumanCheck`, FR-499): read by Latchkey, never put in Claude's answer.
         var frames: [String] = []
         var checks: [String] = []
+        /// What the page says of itself in `document.hidden` (FR-465a): true in a Safari tab in the
+        /// background or a window out of sight, where WebKit draws no frames. The page's word, not
+        /// Latchkey's knowledge (the read runs in the page's world), so only ever shown as such;
+        /// nil when it didn't say, or said something that isn't true or false.
+        var hidden: Bool?
 
         init(title: String, url: String, total: Int, offset: Int = 0, text: String, elements: [Element]) {
             self.title = title
@@ -31,7 +36,7 @@ enum PageScripts {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case title, url, total, offset, text, elements, unlisted, frames, checks
+            case title, url, total, offset, text, elements, unlisted, frames, checks, hidden
         }
 
         init(from decoder: any Decoder) throws {
@@ -45,6 +50,9 @@ enum PageScripts {
             unlisted = try c.decodeIfPresent(Int.self, forKey: .unlisted) ?? 0
             frames = Array((try c.decodeIfPresent([String].self, forKey: .frames) ?? []).prefix(40))
             checks = Array((try c.decodeIfPresent([String].self, forKey: .checks) ?? []).prefix(10))
+            // A page that redefines `document.hidden` mustn't make the whole read fail (security
+            // review 2026-12-02).
+            hidden = (try? c.decodeIfPresent(Bool.self, forKey: .hidden)) ?? nil
         }
     }
 
@@ -82,8 +90,18 @@ enum PageScripts {
         }
     }
 
-    static let unchangedNote =
-        "Nothing on the page changed after the click: the page may not have taken it. Try key Enter or Space in it, or a script that sends the events the page listens for, before giving up.\n"
+    /// What a click that changed nothing is answered with. For a page in Safari that says it is
+    /// hidden, the answer gives that as the page's own word, a fact for Claude to judge (FR-465a:
+    /// a sign-in picker in a background tab took each click but never drew its next view, and
+    /// the answers said only that nothing changed). Latchkey's own browser shows its pages
+    /// (FR-467), so its pages never get the sentence, whatever they say.
+    static func unchangedNote(after p: Page, inSafari: Bool) -> String {
+        let plain =
+            "Nothing on the page changed after the click: the page may not have taken it. Try key Enter or Space in it, or a script that sends the events the page listens for, before giving up.\n"
+        guard inSafari, p.hidden == true else { return plain }
+        return plain
+            + "The page says it is hidden (document.hidden): Safari draws no frames for a tab in the background or a window out of sight, so a page that waits on an animation or a frame to show its next view stays as it is.\n"
+    }
 
     static func decode(_ json: String) throws -> Page {
         try JSONDecoder().decode(Page.self, from: Data(json.utf8))
@@ -418,7 +436,7 @@ enum PageScripts {
           [['#px-captcha', 'press-and-hold'], ['#captchacharacters, form[action*="validateCaptcha"], input[name*="captcha" i]:not([type=hidden]), img[src*="captcha" i], img[alt*="captcha" i]', 'captcha']].forEach(function (c) {
             if (checks.indexOf(c[1]) < 0 && __lkAll(c[0]).slice(0, 10).some(function (x) { return shows(x, 10, 10); })) checks.push(c[1]);
           });
-          return JSON.stringify({ title: document.title, url: location.href, total: text.length, offset: offset, text: text.slice(offset, offset + max), elements: out, unlisted: unlisted, frames: frames, checks: checks });
+          return JSON.stringify({ title: document.title, url: location.href, total: text.length, offset: offset, text: text.slice(offset, offset + max), elements: out, unlisted: unlisted, frames: frames, checks: checks, hidden: document.hidden === true });
         })(\(max(offset, 0)), \(pageSize))
         """
     }

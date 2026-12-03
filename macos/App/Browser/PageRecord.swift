@@ -238,7 +238,7 @@ final class PageRecord {
             requests
             ? "requests: performance.getEntriesByType('resource').slice(-\(limit)).map((r) => ({address: r.name, "
                 + "type: r.initiatorType, status: r.responseStatus || 0, ms: Math.round(r.duration) || 0, "
-                + "bytes: r.transferSize || 0})),"
+                + "bytes: r.transferSize || 0, time: Number.isFinite(performance.timeOrigin + r.startTime) ? new Date(performance.timeOrigin + r.startTime).toISOString() : null})),"
             : ""
         // The page's stored keys with their sizes, never a value (FR-1447): only for Latchkey's own
         // browser, whose storage is Claude's; an owner's Safari tab keeps its storage to itself.
@@ -284,9 +284,46 @@ final class PageRecord {
               }
               return JSON.stringify({address: location.href, title: document.title, source: source, \(list) \(stored)
                 visibility: document.visibilityState, hidden: document.hidden, focus: document.hasFocus(),
+                animations: (() => { try { const n = {}; for (const a of document.getAnimations()) n[a.playState] = (n[a.playState] || 0) + 1; return n; } catch (e) { return 'unreadable'; } })(),
                 window: innerWidth + 'x' + innerHeight, screen: screen.width + 'x' + screen.height});
             })()
             """
+    }
+
+    /// A Safari tab's requests from its own timing list, as a report keeps them (FR-1447): the
+    /// snapshot runs in the page's world, so only the known fields are kept and every string is
+    /// cut (security review 2026-12-02: a page can make any of them as long as it likes).
+    nonisolated static func safariRecord(_ requests: JSONValue?) -> JSONValue? {
+        guard case .array(let rs)? = requests else { return nil }
+        return .array(
+            rs.prefix(limit).map { r in
+                guard case .object(let given) = r else { return .null }
+                var e: [String: JSONValue] = ["kind": .string("request")]
+                for k in ["status", "ms", "bytes"] {
+                    if case .number? = given[k] { e[k] = given[k] }
+                }
+                for k in ["type", "time"] {
+                    if case .string(let s)? = given[k] { e[k] = .string(String(s.prefix(40))) }
+                }
+                if case .string(let a)? = given["address"] { e["address"] = .string(shownAddress(a)) }
+                return .object(e)
+            })
+    }
+
+    /// The page's animations counted by state, as a report keeps them (FR-1447): only the four
+    /// states WebKit has, each with a count. In a Safari tab the snapshot runs in the page's own
+    /// world, where a page can make `getAnimations` answer any keys of any length; kept as they
+    /// came, they could push the rest of the report out (security review 2026-12-02).
+    nonisolated static func animations(_ v: JSONValue?) -> JSONValue? {
+        guard let v else { return nil }
+        let states: Set = ["idle", "running", "paused", "finished"]
+        guard case .object(let o) = v,
+            o.allSatisfy({ k, n in
+                if case .number = n { return states.contains(k) }
+                return false
+            })
+        else { return .string("unreadable") }
+        return v
     }
 
     /// Counts the animation frames the page draws in half a second (an async function body).

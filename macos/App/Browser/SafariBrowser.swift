@@ -440,22 +440,17 @@ actor SafariBrowser {
             for k in ["visibility", "hidden", "focus", "window", "screen"] {
                 drawing[k] = page.removeValue(forKey: k)
             }
+            drawing["animations"] = PageRecord.animations(page.removeValue(forKey: "animations"))
             o["drawing"] = .object(drawing)
-            o["title"] = page["title"]
+            // The snapshot runs in the page's world, so every string in it is the page's to make
+            // as long as it likes: each is cut (security review 2026-12-02).
+            if case .string(let t)? = page["title"] { o["title"] = .string(String(t.prefix(PageRecord.maxText))) }
             if case .string(let a)? = page["address"] { o["address"] = .string(PageRecord.shownAddress(a)) }
             if case .string(let src)? = page["source"] {
                 o["source"] = .string(String(src.prefix(PageRecord.maxSource)))
                 o["source_cut"] = .bool(src.count > PageRecord.maxSource)
             }
-            if case .array(let rs)? = page["requests"] {
-                o["record"] = .array(
-                    rs.map { r in
-                        guard case .object(var e) = r else { return .null }
-                        e["kind"] = .string("request")
-                        if case .string(let a)? = e["address"] { e["address"] = .string(PageRecord.shownAddress(a)) }
-                        return .object(e)
-                    })
-            }
+            if let record = PageRecord.safariRecord(page["requests"]) { o["record"] = record }
         } catch {
             o["note"] = .string("Claude's Safari tab couldn't be read: \(error)")
         }

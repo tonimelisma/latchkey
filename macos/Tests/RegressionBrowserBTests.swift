@@ -43,6 +43,39 @@ import Testing
         #expect(!ok.plainText.contains("Nothing on the page changed"), "\(ok.plainText)")
     }
 
+    /// A problem report (2026-12-03, app 0.8.290, Mac unlocked): three clicks on an account in
+    /// a sign-in picker, in a Safari tab of Claude's in the background, each reached the page (it
+    /// asked its server what came next), but the page never drew its next view, and each answer
+    /// said only that nothing changed. The page was hidden, where Safari draws no frames. A
+    /// reading says whether the page is hidden, and a click that changed nothing on a hidden page
+    /// says that too, as a fact for Claude to judge.
+    // Validates: FR-465a
+    @Test func aClickThatChangedNothingOnAHiddenPageSaysThePageIsHidden() async throws {
+        func page(_ hidden: String?) throws -> PageScripts.Page {
+            let h = hidden.map { ", \"hidden\": \($0)" } ?? ""
+            return try PageScripts.decode(
+                "{\"title\": \"Pick an account\", \"url\": \"https://login.example/\", \"total\": 4, \"text\": \"Pick\", \"elements\": []\(h)}"
+            )
+        }
+        let plain = PageScripts.unchangedNote(after: try page("false"), inSafari: true)
+        let hidden = PageScripts.unchangedNote(after: try page("true"), inSafari: true)
+        #expect(hidden.hasPrefix(plain), "\(hidden)")
+        #expect(hidden.contains("The page says it is hidden (document.hidden)"), "\(hidden)")
+        #expect(!plain.contains("hidden"))
+        #expect(!PageScripts.unchangedNote(after: try page(nil), inSafari: true).contains("hidden"))
+        // Latchkey's own browser shows its pages (FR-467): its pages never get the sentence.
+        #expect(PageScripts.unchangedNote(after: try page("true"), inSafari: false) == plain)
+        // A page that redefines document.hidden doesn't make the read fail (security review
+        // 2026-12-02).
+        #expect(try page("\"x\"").hidden == nil)
+        // The read itself says whether the page is hidden (Latchkey's own browser shows its pages).
+        let own = OwnPages(cookies: { [] }, isLocked: { false })
+        defer { own.closeAll() }
+        let name = try await own.open(html: "<title>T</title><p>x</p>", base: URL(string: "https://test.example/")!)
+        let read = try await own.page(name).read(offset: 0)
+        #expect(read.hidden == false, "\(String(describing: read.hidden))")
+    }
+
     /// regressions.browser_tabs_left_open (decided 2026-11-21: "you've left all the browser tabs
     /// open"): a page whose Safari tab is gone couldn't be closed and stayed listed for ever. Now
     /// closing it says so, and the page is forgotten. (Closing Claude's tabs at quit:
