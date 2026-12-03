@@ -240,3 +240,4 @@ saying so. New decisions get the next number.
 | [0230](0230-the-hosted-relays-legal-texts-are-drafts-in-the-repository.md) | issue #5 | The hosted relay's legal texts are drafts in the repository until the owner approves them |
 | [0231](0231-an-operator-command-that-reads-an-accounts-content-is-recorded.md) | issue #59 | An operator command that reads an account's content needs a reason and is recorded |
 | [0232](0232-the-served-privacy-policy-describes-problem-reports-as-they-are.md) | issue #60 | The served privacy policy describes problem reports as they are, ahead of the legal review |
+| [0233](0233-a-shell-wait-of-up-to-3-minutes-and-a-200-s-cap.md) | problem reports | A shell wait of up to 3 minutes, and a 200 s cap |
