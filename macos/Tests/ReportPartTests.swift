@@ -99,6 +99,9 @@ import WebKit
         }
         #expect(drawing["mac_locked"] == .bool(true))
         #expect(drawing["visibility"] != nil)
+        // A problem report (2026-12-03): a page whose next view waits on an animation may stay
+        // put in a hidden tab; the report counts the page's animations by state.
+        if case .object? = drawing["animations"] {} else { Issue.record("animations: \(drawing)") }
         #expect(page["record"] != nil)
         #expect(page["cookies"] != nil)
     }
@@ -146,6 +149,53 @@ import WebKit
                     "local": .array([.object(["key": .string("persist:app"), "size": .number(1000)])]),
                     "session": .array([.object(["key": .string("tab"), "size": .number(11)])]),
                 ]), "\(page["storage"].map { JSONValue.array([$0]).jsonText } ?? "none")")
+    }
+
+    /// Security review 2026-12-02: in a Safari tab the snapshot runs in the page's world, where a
+    /// page can make getAnimations answer any keys; a report keeps only the four states with
+    /// counts. And a Safari tab's requests each say when they started.
+    // Validates: FR-1447
+    @Test func animationsAreKeptOnlyAsCountsAndRequestsSayWhenTheyStarted() async throws {
+        let counts = JSONValue.object(["running": .number(2), "finished": .number(1)])
+        #expect(PageRecord.animations(counts) == counts)
+        #expect(
+            PageRecord.animations(.object([String(repeating: "x", count: 5000): .number(1)])) == .string("unreadable"))
+        #expect(PageRecord.animations(.object(["running": .string("2")])) == .string("unreadable"))
+        #expect(PageRecord.animations(.string("unreadable")) == .string("unreadable"))
+        #expect(PageRecord.animations(nil) == nil)
+        // A Safari tab's requests keep only their known fields, each string cut.
+        let given = JSONValue.array([
+            .object([
+                "address": .string("https://a.example/x?token=1"), "type": .string(String(repeating: "t", count: 5000)),
+                "status": .number(200), "time": .string("2026-12-03T06:39:00.000Z"), "extra": .string("y"),
+            ])
+        ])
+        guard case .array(let kept)? = PageRecord.safariRecord(given), case .object(let one)? = kept.first else {
+            Issue.record("no record")
+            return
+        }
+        #expect(one["extra"] == nil)
+        #expect(one["type"] == .string(String(repeating: "t", count: 40)))
+        #expect(one["address"] == .string("https://a.example/x?token=%E2%80%A6"), "\(one)")
+        #expect(one["time"] == .string("2026-12-03T06:39:00.000Z"))
+        #expect(one["kind"] == .string("request"))
+        let html = "<!DOCTYPE html><title>T</title><img src=\"/pixel.png\"><p>x</p>"
+        let server = try await OneFileServer.start(type: "text/html; charset=utf-8", body: Data(html.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        _ = try await b.open("http://127.0.0.1:\(server.port)/")
+        let snap = try await b.run(PageRecord.safariSnapshot)
+        guard case .object(let page) = try JSONDecoder().decode(JSONValue.self, from: Data(snap.utf8)),
+            case .array(let requests)? = page["requests"], case .object(let first)? = requests.first,
+            case .string(let time)? = first["time"]
+        else {
+            Issue.record("no request with a time: \(snap.prefix(600))")
+            return
+        }
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        #expect(iso.date(from: time) != nil, "\(time)")
     }
 
     /// Security review 2026-11-29: storage a page may not use (an opaque origin throws on reading

@@ -355,6 +355,13 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
   collapsed, from its `aria-` attributes) shall be shown with it, and a change in it shall count
   as a change after a click (Amazon's returns, 2026-11-22: a "Yes" toggle that only became
   pressed read as "Nothing on the page changed"). [verified]
+- **FR-465a** Every reading of a page shall carry what the page says in `document.hidden`, and
+  when a click changed nothing on a page in Safari that says it is hidden, the answer shall also
+  say so, as the page's own word: Safari draws no frames for a tab in the background or a window
+  out of sight, so a page that waits on an animation or a frame to show its next view stays as
+  it is (problem report, 2026-12-03: an account picker in a background tab took three clicks and
+  drew nothing). A page that says something other than true or false is read as not saying.
+  [verified]
 - **FR-468** A call with an address and no page shall open a new page (FR-445), never load the
   address into the one page open, which may be another chat's (2026-11-22: a parent portal sync loaded
   into another chat's claude.ai page, and that chat's next click landed on a parent portal). [verified]
