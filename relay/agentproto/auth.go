@@ -15,7 +15,9 @@ const signaturePrefix = "latchkey-agent-v1\n"
 // Deadlines (plan D3).
 const (
 	DefaultDeadline = 10 * time.Second
-	MaxDeadline     = 60 * time.Second
+	// MaxDeadline leaves 40 s under Claude's documented 240 s per tool call, so the relay always
+	// answers first; the shell's 3-minute wait needs it (ADR 0233).
+	MaxDeadline     = 200 * time.Second
 	DeadlineMetaKey = "latchkey/deadline_ms"
 )
 
@@ -46,7 +48,7 @@ func VerifySignature(pub *ecdsa.PublicKey, nonce, deviceID, signature string) er
 	return nil
 }
 
-// ToolDeadline is the tool's declared deadline, defaulting to 10 s and capped at 60 s. The number
+// ToolDeadline is the tool's declared deadline, defaulting to 10 s and capped at 200 s. The number
 // comes from the Mac: it is clamped as a float before it becomes a Duration, since a huge value
 // converted first would wrap around to a negative deadline. Less than a millisecond is one.
 func ToolDeadline(t *mcp.Tool) time.Duration {

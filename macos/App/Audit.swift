@@ -102,9 +102,9 @@ struct AuditComparison: Equatable, Sendable {
     }
 
     /// A call on one side only this recent may still be running or not yet recorded on the
-    /// other: the relay caps a call's deadline at 60 seconds, and a call the relay gave up on can
-    /// finish on the Mac a little later.
-    static let grace: TimeInterval = 120
+    /// other: the relay caps a call's deadline at 200 seconds (ADR 0233), and a call the relay
+    /// gave up on can finish on the Mac a little later.
+    static let grace: TimeInterval = 300
 
     /// Ids the relay makes since FR-632: `call_` and random base32.
     static func isGlobal(_ id: String) -> Bool { id.hasPrefix("call_") }

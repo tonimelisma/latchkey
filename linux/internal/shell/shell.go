@@ -28,8 +28,11 @@ import (
 
 // Limits (as the Mac's, spec 004).
 const (
-	maxRunning   = 32
-	maxWait      = 30
+	maxRunning = 32
+	maxWait    = 180 // seconds: a long job needs a check every 3 minutes (problem report, 2026-12-02)
+	// deadlineMS is shell_run's and shell_check's: the longest wait and 15 s for the answer, within
+	// the relay's 200 s cap (ADR 0233).
+	deadlineMS   = 195_000
 	maxKeep      = 24 * time.Hour
 	finishedKept = 10 * time.Minute // finished jobs are listed this long
 )
@@ -130,7 +133,7 @@ func (s *Shell) Tools() []tools.Tool {
 		{
 			Def: tools.Make(tools.Spec{
 				Name: "shell_run", Title: "Run a Command",
-				Description: "Runs a command in bash (a login shell) on the server, as the owner's account. Waits up to wait seconds (default and most 30); " +
+				Description: "Runs a command in bash (a login shell) on the server, as the owner's account. Waits up to wait seconds (default 30, most 180); " +
 					"a longer command keeps running as a job (check it with shell_check). With job and input: types input into that job (then Enter unless " +
 					"enter is false). With job and stop: stops it (Ctrl-C, then forcibly). sudo works for what the owner allowed without a password, and " +
 					"answers at once otherwise; it never waits for one. Each command has its own scratch folder ($LATCHKEY_SCRATCH, also $TMPDIR), deleted " +
@@ -139,14 +142,14 @@ func (s *Shell) Tools() []tools.Tool {
 				Input: map[string]any{
 					"command":      tools.String("The command line"),
 					"folder":       tools.String("Run in this folder (default: home)"),
-					"wait":         tools.Integer("Seconds to wait for it to finish (1 to 30, default 30)"),
+					"wait":         tools.Integer("Seconds to wait for it to finish (1 to 180, default 30)"),
 					"keep_minutes": tools.Integer("Keep what it leaves running, and its scratch folder, this many minutes after it finishes (0 to 1440)"),
 					"job":          tools.String("A running job's id, to type into or stop"),
 					"input":        tools.String("With job: what to type"),
 					"enter":        tools.Bool("With input: press Enter after (default true)"),
 					"stop":         tools.Bool("With job: stop it"),
 				},
-				Destructive: true, OpenWorld: true, DeadlineMS: 45_000,
+				Destructive: true, OpenWorld: true, DeadlineMS: deadlineMS,
 			}),
 			Run: s.run,
 		},
@@ -158,9 +161,9 @@ func (s *Shell) Tools() []tools.Tool {
 					"finished in the last 10 minutes.",
 				Input: map[string]any{
 					"job":  tools.String("The job id from shell_run"),
-					"wait": tools.Integer("Seconds to wait for more output or the end (0 to 30, default 10)"),
+					"wait": tools.Integer("Seconds to wait for more output or the end (0 to 180, default 10)"),
 				},
-				ReadOnly: true, DeadlineMS: 45_000,
+				ReadOnly: true, DeadlineMS: deadlineMS,
 			}),
 			Run: s.check,
 		},
