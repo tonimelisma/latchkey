@@ -385,7 +385,9 @@ enum BrowserCapability {
                             before = try? await here(browser).current()
                             p = try await here(browser).click(ref, answer: a)
                         }
-                        let note = before.map { PageScripts.unchanged($0, p) } == true ? PageScripts.unchangedNote : ""
+                        let note =
+                            before.map { PageScripts.unchanged($0, p) } == true
+                            ? PageScripts.unchangedNote(after: p, inSafari: l == nil) : ""
                         var r = await told(
                             page(p, l == nil ? await here(browser).working() : nil, note: note), l, browser)
                         r.activity = "Clicked \(ref) on \(host(p.url))"

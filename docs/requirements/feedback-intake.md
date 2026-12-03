@@ -220,10 +220,10 @@ plainly"; "Always record, memory only"; "5 MB, screenshots included"; "Hidden wo
   each with its domain (never a value), for a page of Latchkey's own browser the keys of its
   local and session storage with each value's length (never a value; a school site's problem
   report of 2026-11-29 showed neither its sign-in host's cookie nor its stored sign-in), whether it is
-  drawing (visibility state, focus, animation frames in half a second), its window and screen,
+  drawing (visibility state, focus, animation frames in half a second, its animations counted by state, kept only as counts of WebKit's four states), its window and screen,
   and whether the Mac is locked and its display asleep; and a screenshot of a page in Latchkey's
   own browser. A page in the owner's Safari tabs shall be described only by reading it (address,
-  title, page source, visibility, its requests from the page's own timing list), never by
+  title, page source, visibility, its requests from the page's own timing list, each with when it started, which may be before Claude's work in a tab the owner opened), never by
   showing, moving, or changing anything the owner sees (Constitution IV), and without a
   screenshot. [verified]
 - **FR-1448** Passwords and codes shall never be in a report: a code or password Claude passed

@@ -119,9 +119,12 @@ The `result` has one text content whose text is the part's JSON, at most `max_by
     "cookies": [{"name": "…", "domain": "…"}, …],
     "storage": {"local": [{"key": "…", "size": 0}, …], "session": […]},
     "drawing": {"visibility": "visible", "hidden": false, "focus": false, "frames_half_second": 30,
+                "animations": {"running": 2, "finished": 1} | "unreadable",
                 "window": "1280x800", "screen": "1512x982", "mac_locked": true, "display_asleep": false},
     "record": [{"time": "…", "kind": "load|response|redirect|commit|finish|fail|request|error|blocked|visibility|ended", "address": "…",
                 "method": "GET", "status": 200, "type": "fetch", "ms": 120, "bytes": 5120, "text": "…"}],
+    // A Safari page's record is its requests from the page's own timing list, each with "time"
+    // (when it started, or null when the page gave no usable time).
     "record_dropped": 0,
     "screenshot": {"mimeType": "image/jpeg", "data": "<base64>"}
   }],
