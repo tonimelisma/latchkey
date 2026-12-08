@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -10,6 +11,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/tonimelisma/latchkey/relay/agentproto"
 )
 
 // User is an Owner account.
@@ -335,17 +338,24 @@ type AuditEntry struct {
 	// CallID is the call's id, unique for all time (FR-632); "" for entries from before call ids
 	// and for removals the Mac app asked for.
 	CallID string
+	// Seq and Hash are the row's place in its machine's chain and its hash (FR-022c), as read;
+	// 0 and nil while the call is still running. Writes ignore them.
+	Seq  int64
+	Hash []byte
 }
 
-// AddAudit records a tool call. Entries are kept until the account is deleted; nothing is
-// deleted by age (FR-024, FR-630).
+// AddAudit records a tool call that has ended, chained at once. Entries are kept until the
+// account is deleted; nothing is deleted by age (FR-024, FR-630).
 func (s *Store) AddAudit(ctx context.Context, e AuditEntry) error {
-	_, err := s.StartAudit(ctx, e)
-	return err
+	id, err := s.StartAudit(ctx, e)
+	if err != nil {
+		return err
+	}
+	return s.FinishAudit(ctx, id, e.Outcome, e.Duration)
 }
 
-// StartAudit adds an audit entry and returns its row id, for FinishAudit to complete once the
-// call ends (FR-022b).
+// StartAudit adds an audit entry, not yet chained, and returns its row id, for FinishAudit to
+// complete once the call ends (FR-022b).
 func (s *Store) StartAudit(ctx context.Context, e AuditEntry) (int64, error) {
 	res, err := s.db.ExecContext(ctx, `
 		INSERT INTO audit_log (user_id, device_id, at, tool, surface, outcome, duration_ms, call_id)
@@ -357,23 +367,97 @@ func (s *Store) StartAudit(ctx context.Context, e AuditEntry) (int64, error) {
 	return res.LastInsertId()
 }
 
-// FinishAudit sets the outcome and duration of the entry StartAudit added (FR-022b).
+// FinishAudit sets the outcome and duration of the entry StartAudit added and chains it as its
+// machine's next row (FR-022b, FR-022c). A chained row is final: finishing it again is
+// ErrNotFound.
 func (s *Store) FinishAudit(ctx context.Context, id int64, outcome string, d time.Duration) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE audit_log SET outcome = ?, duration_ms = ? WHERE id = ?`,
-		outcome, d.Milliseconds(), id)
+	return s.immediate(ctx, func(conn *sql.Conn) error {
+		return chainAudit(ctx, conn, id, &outcome, d)
+	})
+}
+
+// CloseUnfinishedAudits chains, oldest first and as they are (outcome error, no duration),
+// the rows of calls that were still running when the relay stopped, and the rows from before the
+// chain (FR-022c). The hub calls it at startup, when no call can be running; it returns how many
+// it closed.
+func (s *Store) CloseUnfinishedAudits(ctx context.Context) (int, error) {
+	n := 0
+	err := s.immediate(ctx, func(conn *sql.Conn) error {
+		rows, err := conn.QueryContext(ctx, `SELECT id FROM audit_log WHERE seq IS NULL ORDER BY id`)
+		if err != nil {
+			return err
+		}
+		var ids []int64
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			ids = append(ids, id)
+		}
+		_ = rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if err := chainAudit(ctx, conn, id, nil, -1); err != nil {
+				return err
+			}
+		}
+		n = len(ids)
+		return nil
+	})
+	return n, err
+}
+
+// chainAudit gives the unchained row id its machine's next place and hash, inside a write
+// transaction so two rows can't take the same place. A nil outcome (and a negative d) keeps
+// the row's own.
+func chainAudit(ctx context.Context, conn *sql.Conn, id int64, outcome *string, d time.Duration) error {
+	var (
+		user, tool, surface, out, callID string
+		device                           sql.NullString
+		at                               sql.NullInt64
+		ms                               int64
+	)
+	err := conn.QueryRowContext(ctx, `
+		SELECT user_id, device_id, at, tool, surface, outcome, duration_ms, call_id
+		FROM audit_log WHERE id = ? AND seq IS NULL`, id).
+		Scan(&user, &device, &at, &tool, &surface, &out, &ms, &callID)
 	if err != nil {
 		return mapErr(err)
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
+	if outcome != nil {
+		out = *outcome
 	}
-	return nil
+	if d >= 0 {
+		ms = d.Milliseconds()
+	}
+	chain := device.String
+	if !device.Valid {
+		chain = "user:" + user
+	}
+	var prevSeq sql.NullInt64
+	var prev []byte
+	err = conn.QueryRowContext(ctx, `SELECT seq, hash FROM audit_log WHERE chain = ? AND seq IS NOT NULL
+		ORDER BY seq DESC LIMIT 1`, chain).Scan(&prevSeq, &prev)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	seq := prevSeq.Int64 + 1
+	hash := agentproto.AuditHash(prev, agentproto.ChainedRow{
+		Seq: seq, CallID: callID, At: at.Int64, Tool: tool, Surface: surface, Outcome: out, DurationMS: ms,
+	})
+	_, err = conn.ExecContext(ctx, `UPDATE audit_log SET outcome = ?, duration_ms = ?, chain = ?, seq = ?, hash = ?
+		WHERE id = ?`, out, ms, chain, seq, hash, id)
+	return mapErr(err)
 }
 
 // AuditForUser returns the user's most recent entries, newest first.
 func (s *Store) AuditForUser(ctx context.Context, userID string, limit int) ([]AuditEntry, error) {
 	return s.queryAudit(ctx, `
-		SELECT user_id, device_id, at, tool, surface, outcome, duration_ms, call_id
+		SELECT user_id, device_id, at, tool, surface, outcome, duration_ms, call_id, seq, hash
 		FROM audit_log WHERE user_id = ? ORDER BY at DESC, id DESC LIMIT ?`, userID, limit)
 }
 
@@ -381,7 +465,7 @@ func (s *Store) AuditForUser(ctx context.Context, userID string, limit int) ([]A
 // them when it is zero), newest first: one page of the account's activity page (FR-652).
 func (s *Store) AuditForUserBefore(ctx context.Context, userID string, before time.Time, limit int) ([]AuditEntry, error) {
 	return s.queryAudit(ctx, `
-		SELECT user_id, device_id, at, tool, surface, outcome, duration_ms, call_id
+		SELECT user_id, device_id, at, tool, surface, outcome, duration_ms, call_id, seq, hash
 		FROM audit_log WHERE user_id = ? AND at < ? ORDER BY at DESC, id DESC LIMIT ?`, userID, beforeMS(before), limit)
 }
 
@@ -405,10 +489,11 @@ func (s *Store) queryAudit(ctx context.Context, query string, args ...any) ([]Au
 		var device sql.NullString
 		var at sql.NullInt64
 		var ms int64
-		if err := rows.Scan(&e.UserID, &device, &at, &e.Tool, &e.Surface, &e.Outcome, &ms, &e.CallID); err != nil {
+		var seq sql.NullInt64
+		if err := rows.Scan(&e.UserID, &device, &at, &e.Tool, &e.Surface, &e.Outcome, &ms, &e.CallID, &seq, &e.Hash); err != nil {
 			return nil, err
 		}
-		e.DeviceID, e.At, e.Duration = device.String, fromMS(at), time.Duration(ms)*time.Millisecond
+		e.DeviceID, e.At, e.Duration, e.Seq = device.String, fromMS(at), time.Duration(ms)*time.Millisecond, seq.Int64
 		out = append(out, e)
 	}
 	return out, rows.Err()
@@ -422,7 +507,7 @@ func (s *Store) queryAudit(ctx context.Context, query string, args ...any) ([]Au
 // millisecond is skipped.
 func (s *Store) AuditForDevice(ctx context.Context, deviceID string, since int64, limit int) ([]AuditEntry, *int64, error) {
 	rows, err := s.queryAudit(ctx, `
-		SELECT user_id, device_id, at, tool, surface, outcome, duration_ms, call_id
+		SELECT user_id, device_id, at, tool, surface, outcome, duration_ms, call_id, seq, hash
 		FROM audit_log WHERE device_id = ? AND at >= ? ORDER BY at, id LIMIT ?`, deviceID, since, limit+1)
 	if err != nil || len(rows) <= limit {
 		return rows, nil, err

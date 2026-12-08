@@ -250,3 +250,24 @@ func TestAuditNeedsTheFeature(t *testing.T) {
 	code, _ := c.Wait(ctxT(t))
 	assert.Equal(t, agentproto.CloseProtocolViolation, code)
 }
+
+// A call still running when the relay stopped is closed and chained when the relay starts again,
+// and the relay says how many it closed. Validates: FR-022c
+func TestStartClosesUnfinishedAudits(t *testing.T) {
+	e := setup(t, nil)
+	ctx := context.Background()
+	_, err := e.store.StartAudit(ctx, store.AuditEntry{
+		UserID: e.user.ID, DeviceID: e.device.ID, At: time.Now(),
+		Tool: "shell_run", Outcome: store.OutcomeError, CallID: agentproto.NewCallID(),
+	})
+	require.NoError(t, err)
+
+	var logs syncBuffer
+	hub.New(e.store, hub.Config{Logger: slog.New(slog.NewTextHandler(&logs, nil))})
+	rows, _, err := e.store.AuditForDevice(ctx, e.device.ID, 0, 10)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.EqualValues(t, 1, rows[0].Seq)
+	assert.Equal(t, store.OutcomeError, rows[0].Outcome)
+	assert.Contains(t, logs.String(), "closed=1")
+}
