@@ -159,6 +159,11 @@ Format: EARS ("When <trigger>, the <system> shall <response>"). IDs are stable; 
   surface if known, outcome (ok, error, timeout, offline), and duration. The audit itself holds
   no tool arguments; since 2026-11-15 the arguments and results are in the relay's trace files
   (FR-683). [verified]
+- **FR-022b** The relay shall write a call's audit entry before it sends the call to a machine,
+  with the outcome error until the machine's answer sets the outcome and duration, so that a
+  relay that stops while a machine runs a call still has that call in its audit (problem found
+  2026-12-08: three shell calls cut off by a relay restart or a lost connection were in the Mac's
+  log only, and its audit check reported them missing on the relay for good). [verified]
 - **FR-022a** The relay shall store a Claude surface's name only after removing control and
   formatting characters from it and cutting it to 64 characters, since the client chooses it
   (2026-10-25, security review). [verified]
@@ -480,6 +485,10 @@ Why: on 2026-10-25 commands left processes and files on the Mac that nobody list
 ### Accounts and sign-in
 - **FR-040** The relay shall authenticate Claude using OAuth as required by Claude's connector
   platform, so that the connector works on every Claude surface (see contracts/mcp-surface.md). [verified]
+- **FR-040a** When a request to `/mcp` carries a bearer token the relay refuses, the relay shall
+  answer 401 with `error="invalid_token"` in its challenge (RFC 6750 section 3.1), so that Claude
+  refreshes the token instead of reading the 401 as signed out; a request with no token gets the
+  challenge without it. [verified]
 - **FR-041** The relay shall authenticate Owners with passkeys only. [verified]
 - **FR-042** The relay shall offer account recovery by a single-use, expiring code sent by email
   that allows registering a new passkey; a code stops working after 5 wrong attempts. [verified]

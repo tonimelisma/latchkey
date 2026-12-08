@@ -65,6 +65,54 @@ func TestAuditCarriesTheCallID(t *testing.T) {
 	assert.NotEqual(t, entries[0].CallID, entries[1].CallID)
 }
 
+// FR-022b: the audit row is written before the call is sent to the machine, as an error until
+// the machine answers, so a relay that stops mid-call (an update, a crash) still has the call the
+// machine ran. The answer then sets its outcome and duration.
+//
+// Validates: FR-022b
+func TestAuditRowIsWrittenBeforeTheCallIsSent(t *testing.T) {
+	e := setup(t)
+	e.pair()
+	release := make(chan struct{})
+	e.agent.Handler = func(ctx context.Context, _ *agentproto.Call) *agentproto.Result {
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+		return nil
+	}
+	c := e.connectMac()
+	cs := e.client(stateful, nil)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "battery_status"})
+	}()
+	var sent *agentproto.Call
+	select {
+	case sent = <-c.Calls:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the call never reached the Mac")
+	}
+	entries, err := e.store.AuditForUser(context.Background(), e.user.ID, 10)
+	require.NoError(t, err)
+	require.Len(t, entries, 1, "the row exists while the machine is still running the call")
+	assert.Equal(t, sent.ID, entries[0].CallID)
+	assert.Equal(t, store.OutcomeError, entries[0].Outcome, "no answer yet reads as an error")
+	assert.Equal(t, e.device.ID, entries[0].DeviceID)
+
+	close(release)
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the call didn't return")
+	}
+	entries, err = e.store.AuditForUser(context.Background(), e.user.ID, 10)
+	require.NoError(t, err)
+	require.Len(t, entries, 1, "the answer updates the row; it doesn't add one")
+	assert.Equal(t, sent.ID, entries[0].CallID)
+}
+
 // A call whose client goes away is audited too: the write doesn't share the request's end.
 func TestCancelledCallIsAudited(t *testing.T) {
 	e := setup(t)

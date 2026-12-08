@@ -31,9 +31,15 @@ HTTP/1.1 401 Unauthorized
 WWW-Authenticate: Bearer resource_metadata="https://<relay>/.well-known/oauth-protected-resource/mcp", scope="mcp offline_access"
 ```
 
-The status must be 401; Claude ignores `WWW-Authenticate` on other statuses. The same 401 answers
-a bearer value that is not a live access token, a refresh token included (refresh tokens are for
-`POST /token` only; security scan, 2026-10-24).
+The status must be 401; Claude ignores `WWW-Authenticate` on other statuses. A bearer value that
+is not a live access token (expired, revoked, unknown, or a refresh token: those are for
+`POST /token` only; security scan, 2026-10-24) gets the same 401 with `error="invalid_token"`
+first, as RFC 6750 section 3.1 says, so the client refreshes its token (FR-040a):
+
+```http
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer error="invalid_token", resource_metadata="https://<relay>/.well-known/oauth-protected-resource/mcp", scope="mcp offline_access"
+```
 
 ## Protected resource metadata
 
