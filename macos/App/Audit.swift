@@ -92,6 +92,8 @@ struct AuditComparison: Equatable, Sendable {
     /// Calls on the relay only that an app from before FR-666 cut off by quitting while they ran
     /// (FR-668): that app didn't record such calls. Named, not counted as missing.
     var cutOffByOldQuit: [AuditEntry] = []
+    /// Left out and counted: differences of the kind and side the Owner accepted them for (FR-639).
+    var acceptedEarlier = 0
 
     var allMatch: Bool { missingOnMac.isEmpty && missingOnRelay.isEmpty && twiceOnMac.isEmpty && twiceOnRelay.isEmpty }
 
@@ -130,12 +132,17 @@ struct AuditComparison: Equatable, Sendable {
     /// Mac's own log, `ActivityReader.oldQuits`). A relay call missing on the Mac that didn't end
     /// with the Mac's answer (`error` or `timeout`) and during which such a quit began was cut
     /// off by it, and is named apart instead of as missing.
+    ///
+    /// `accepted`: the Owner's acceptances read from the Mac's log (FR-638). A difference of the
+    /// kind and side an id was accepted for is counted, not listed (FR-639); an accepted id that
+    /// turns up on its missing side simply matches.
     static func compare(
         relay: [AuditEntry], mac: [MacCall], macWithoutIDs: Int, device: String, now: Date,
         grace: TimeInterval = AuditComparison.grace, switchOver: Date = AuditComparison.callIDSwitchOver,
-        oldQuits: [Date] = []
+        oldQuits: [Date] = [], accepted: [AuditAcceptance] = []
     ) -> AuditComparison {
         var c = AuditComparison()
+        let ok = AuditAcceptance.Sets(accepted)
         c.beforeCallIDs = macWithoutIDs
         let recent = now.addingTimeInterval(-grace)
         var macIDs = Set<String>()
@@ -151,7 +158,7 @@ struct AuditComparison: Equatable, Sendable {
             } else if macIDs.insert(m.callID).inserted {
                 macCalls.append(m)
             } else if seenTwiceOnMac.insert(m.callID).inserted {
-                c.twiceOnMac.append(m.callID)
+                if ok.twiceOnMac.contains(m.callID) { c.acceptedEarlier += 1 } else { c.twiceOnMac.append(m.callID) }
             }
         }
         // The Mac's first call with an id (this pairing): relay calls missing from the Mac before
@@ -166,7 +173,13 @@ struct AuditComparison: Equatable, Sendable {
                 continue
             }
             guard relayIDs.insert(r.callID).inserted else {
-                if seenTwiceOnRelay.insert(r.callID).inserted { c.twiceOnRelay.append(r.callID) }
+                if seenTwiceOnRelay.insert(r.callID).inserted {
+                    if ok.twiceOnRelay.contains(r.callID) {
+                        c.acceptedEarlier += 1
+                    } else {
+                        c.twiceOnRelay.append(r.callID)
+                    }
+                }
                 continue
             }
             if macIDs.contains(r.callID) {
@@ -179,6 +192,8 @@ struct AuditComparison: Equatable, Sendable {
                 case let window = quitWindow(r), oldQuits.contains(where: { window.contains($0) })
             {
                 c.cutOffByOldQuit.append(r)
+            } else if ok.missingOnMac.contains(r.callID) {
+                c.acceptedEarlier += 1
             } else {
                 c.missingOnMac.append(r)
             }
@@ -187,7 +202,13 @@ struct AuditComparison: Equatable, Sendable {
         // still the relay's, so it isn't missing there.
         let offline = Set(relay.filter { $0.outcome == .offline }.map(\.callID))
         for m in macCalls where !relayIDs.contains(m.callID) && !offline.contains(m.callID) {
-            if m.at > recent { c.stillRunning += 1 } else { c.missingOnRelay.append(m) }
+            if m.at > recent {
+                c.stillRunning += 1
+            } else if ok.missingOnRelay.contains(m.callID) {
+                c.acceptedEarlier += 1
+            } else {
+                c.missingOnRelay.append(m)
+            }
         }
         return c
     }
@@ -213,7 +234,7 @@ struct AuditComparison: Equatable, Sendable {
         return String(kept) + "…"
     }
 
-    private static func listed(_ items: [String]) -> String {
+    static func listed(_ items: [String]) -> String {
         let named = items.prefix(namedPerSide).joined(separator: ", ")
         return items.count > namedPerSide ? named + ", and \(items.count - namedPerSide) more" : named
     }
@@ -264,10 +285,110 @@ struct AuditComparison: Equatable, Sendable {
                     : "\(otherPairings) calls from earlier pairings left out")
         }
         if stillRunning > 0 { parts.append("\(Self.count(stillRunning)) still running left out") }
+        if acceptedEarlier > 0 { parts.append("\(Self.count(acceptedEarlier)) accepted earlier left out") }
         return "Audit check: " + parts.joined(separator: "; ")
     }
 
     private static func count(_ n: Int) -> String { n == 1 ? "1 call" : "\(n) calls" }
+}
+
+/// The Owner's acceptance of the differences the latest check reported (FR-638): the call ids,
+/// by the kind and side of difference each was. Recorded as an audit event whose arguments are
+/// this as JSON, so it sits in the log's chain (FR-612) like every other entry and is never
+/// changed or removed; later comparisons read every such event back (FR-639).
+struct AuditAcceptance: Codable, Equatable, Sendable {
+    var missingOnMac: [String] = []
+    var missingOnRelay: [String] = []
+    var twiceOnMac: [String] = []
+    var twiceOnRelay: [String] = []
+
+    enum CodingKeys: String, CodingKey {
+        case missingOnMac = "missing_on_mac", missingOnRelay = "missing_on_relay", twiceOnMac = "twice_on_mac"
+        case twiceOnRelay = "twice_on_relay"
+    }
+
+    /// The most ids one acceptance holds: the event is kept forever and its ids come from the
+    /// relay (security review, 2026-10-27). More differences than this take another acceptance.
+    static let maxCalls = 1000
+
+    /// The first day (UTC) an acceptance can have been recorded: the day the app learned to
+    /// record one. The log is read from there, not from its first day.
+    static let firstDay = "2026-12-08"
+
+    var count: Int { missingOnMac.count + missingOnRelay.count + twiceOnMac.count + twiceOnRelay.count }
+
+    init(
+        missingOnMac: [String] = [], missingOnRelay: [String] = [], twiceOnMac: [String] = [],
+        twiceOnRelay: [String] = []
+    ) {
+        self.missingOnMac = missingOnMac
+        self.missingOnRelay = missingOnRelay
+        self.twiceOnMac = twiceOnMac
+        self.twiceOnRelay = twiceOnRelay
+    }
+
+    /// What accepting `c` records: every difference it reported, in its order, up to `maxCalls`,
+    /// and only ids of the one allowed shape. Nil when there is nothing to accept.
+    init?(accepting c: AuditComparison) {
+        var room = Self.maxCalls
+        func take(_ ids: [String]) -> [String] {
+            let kept = Array(ids.lazy.filter(AuditComparison.isValidCallID).prefix(room))
+            room -= kept.count
+            return kept
+        }
+        missingOnMac = take(c.missingOnMac.map(\.callID))
+        missingOnRelay = take(c.missingOnRelay.map(\.callID))
+        twiceOnMac = take(c.twiceOnMac)
+        twiceOnRelay = take(c.twiceOnRelay)
+        guard count > 0 else { return nil }
+    }
+
+    /// The event's arguments.
+    var arguments: String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+
+    /// An acceptance read back from an event's arguments; nil for anything else, and for an
+    /// empty one, one over `maxCalls`, or one with an id of the wrong shape.
+    static func decode(_ arguments: String) -> AuditAcceptance? {
+        // Each id is at most 69 bytes, plus quotes and a comma.
+        guard !arguments.isEmpty, arguments.utf8.count <= maxCalls * 80,
+            let a = try? JSONDecoder().decode(AuditAcceptance.self, from: Data(arguments.utf8)),
+            a.count > 0, a.count <= maxCalls,
+            (a.missingOnMac + a.missingOnRelay + a.twiceOnMac + a.twiceOnRelay).allSatisfy(
+                AuditComparison.isValidCallID)
+        else { return nil }
+        return a
+    }
+
+    /// The event's text: the ids it accepts, named as the check names them.
+    var eventText: String {
+        var parts: [String] = []
+        if !missingOnMac.isEmpty { parts.append("missing on the Mac: " + AuditComparison.listed(missingOnMac)) }
+        if !missingOnRelay.isEmpty { parts.append("missing on the relay: " + AuditComparison.listed(missingOnRelay)) }
+        if !twiceOnMac.isEmpty { parts.append("recorded twice on the Mac: " + AuditComparison.listed(twiceOnMac)) }
+        if !twiceOnRelay.isEmpty { parts.append("listed twice by the relay: " + AuditComparison.listed(twiceOnRelay)) }
+        return "Accepted the differences of the last audit check: " + parts.joined(separator: "; ")
+    }
+
+    /// Every acceptance's ids together, for looking up.
+    struct Sets {
+        var missingOnMac = Set<String>()
+        var missingOnRelay = Set<String>()
+        var twiceOnMac = Set<String>()
+        var twiceOnRelay = Set<String>()
+
+        init(_ all: [AuditAcceptance]) {
+            for a in all {
+                missingOnMac.formUnion(a.missingOnMac)
+                missingOnRelay.formUnion(a.missingOnRelay)
+                twiceOnMac.formUnion(a.twiceOnMac)
+                twiceOnRelay.formUnion(a.twiceOnRelay)
+            }
+        }
+    }
 }
 
 /// Calls whose id isn't the one shape FR-632 allows are refused before they run: the id is the

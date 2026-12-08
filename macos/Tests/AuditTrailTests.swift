@@ -502,6 +502,152 @@ enum LogBeforeEvents {
         #expect(count.value == 1)
     }
 
+    // MARK: accepting the differences a check found (FR-638, FR-639)
+
+    /// A check with one call missing on each side, one recorded twice on the Mac, and one listed
+    /// twice by the relay.
+    static func disagreeing() -> AuditComparison {
+        AuditComparison.compare(
+            relay: [
+                Self.relay("call_A", 30), Self.relay("call_B", 25), Self.relay("call_C", 20), Self.relay("call_C", 19),
+            ],
+            mac: [Self.mac("call_A", 30), Self.mac("call_A", 29), Self.mac("call_C", 20), Self.mac("call_Z", 15)],
+            macWithoutIDs: 0, device: Self.device, now: Self.now)
+    }
+
+    /// Accepting takes exactly what the latest check reported, by side.
+    // Validates: FR-638
+    @Test func acceptingTakesWhatTheCheckReported() throws {
+        let c = Self.disagreeing()
+        #expect(!c.allMatch)
+        let a = try #require(AuditAcceptance(accepting: c))
+        #expect(a.missingOnMac == ["call_B"])
+        #expect(a.missingOnRelay == ["call_Z"])
+        #expect(a.twiceOnMac == ["call_A"])
+        #expect(a.twiceOnRelay == ["call_C"])
+        #expect(a.count == 4)
+        #expect(
+            a.eventText
+                == "Accepted the differences of the last audit check: missing on the Mac: call_B; missing on the relay: call_Z; recorded twice on the Mac: call_A; listed twice by the relay: call_C"
+        )
+        #expect(AuditAcceptance(accepting: AuditComparison()) == nil, "nothing to accept")
+    }
+
+    /// Later checks leave the accepted calls out and count them; the warning is gone.
+    // Validates: FR-639
+    @Test func acceptedCallsAreLeftOutAndCounted() throws {
+        let a = try #require(AuditAcceptance(accepting: Self.disagreeing()))
+        let c = AuditComparison.compare(
+            relay: [
+                Self.relay("call_A", 30), Self.relay("call_B", 25), Self.relay("call_C", 20), Self.relay("call_C", 19),
+            ],
+            mac: [Self.mac("call_A", 30), Self.mac("call_A", 29), Self.mac("call_C", 20), Self.mac("call_Z", 15)],
+            macWithoutIDs: 0, device: Self.device, now: Self.now, accepted: [a])
+        #expect(c.allMatch)
+        #expect(c.acceptedEarlier == 4)
+        #expect(c.summary(tools: [:]) == "Audit check: all 2 calls match; 4 calls accepted earlier left out")
+    }
+
+    /// A new difference still warns, and an acceptance is for its side only.
+    // Validates: FR-639
+    @Test func aNewDifferenceStillWarns() throws {
+        let a = try #require(AuditAcceptance(accepting: Self.disagreeing()))
+        let c = AuditComparison.compare(
+            relay: [
+                Self.relay("call_A", 30), Self.relay("call_B", 25), Self.relay("call_C", 20), Self.relay("call_D", 12),
+            ],
+            mac: [Self.mac("call_A", 30), Self.mac("call_C", 20), Self.mac("call_Z", 15), Self.mac("call_B", 25)],
+            macWithoutIDs: 0, device: Self.device, now: Self.now, accepted: [a])
+        #expect(!c.allMatch)
+        #expect(c.missingOnMac.map(\.callID) == ["call_D"], "a call missing after the acceptance")
+        #expect(c.missingOnRelay.isEmpty)
+        // call_B was accepted as missing on the Mac; now on the Mac it simply matches.
+        #expect(c.matched == 3)
+        #expect(c.acceptedEarlier == 1, "call_Z only")
+        let other = AuditComparison.compare(
+            relay: [Self.relay("call_Z", 15)], mac: [Self.mac("call_B", 25)], macWithoutIDs: 0, device: Self.device,
+            now: Self.now, accepted: [a])
+        #expect(other.missingOnMac.map(\.callID) == ["call_Z"], "accepted as missing on the relay, not on the Mac")
+        #expect(other.missingOnRelay.map(\.callID) == ["call_B"], "accepted as missing on the Mac, not on the relay")
+        #expect(other.acceptedEarlier == 0)
+    }
+
+    /// One acceptance holds at most `maxCalls` ids, all of the one allowed shape, whether made
+    /// from a check or read back from the log.
+    // Validates: FR-638
+    @Test func anAcceptanceIsBounded() throws {
+        var c = AuditComparison()
+        c.missingOnMac = (0..<(AuditAcceptance.maxCalls + 5)).map { Self.relay("call_M\($0)", 30) }
+        c.missingOnRelay = [Self.mac("call_" + String(repeating: "X", count: 65), 30), Self.mac("call_bad id", 30)]
+        let a = try #require(AuditAcceptance(accepting: c))
+        #expect(a.count == AuditAcceptance.maxCalls)
+        #expect(a.missingOnRelay.isEmpty, "ids of the wrong shape are never accepted")
+        #expect(AuditAcceptance.decode(a.arguments) == a)
+        let tooMany =
+            #"{"missing_on_mac":["#
+            + (0...AuditAcceptance.maxCalls).map { "\"call_\($0)\"" }.joined(
+                separator: ",") + "]}"
+        #expect(AuditAcceptance.decode(tooMany) == nil)
+        #expect(AuditAcceptance.decode(#"{"missing_on_mac":["c_1"]}"#) == nil)
+        #expect(AuditAcceptance.decode("") == nil)
+        #expect(AuditAcceptance.decode(#"{"missing_on_mac":[]}"#) == nil, "an empty acceptance is none")
+    }
+
+    /// The window's warning names every kind of difference, and its confirmation says plainly
+    /// what accepting does.
+    // Validates: FR-638
+    @Test func theWindowSaysWhatAcceptingMeans() throws {
+        let c = Self.disagreeing()
+        #expect(
+            ActivityFormat.auditWarning(c)
+                == "The activity log and the relay disagree: 1 call the relay sent isn’t in this log, 1 call in this log isn’t in the relay’s record, and 2 calls are recorded twice. Choose Latchkey Events to see which."
+        )
+        var twiceOnly = AuditComparison()
+        twiceOnly.twiceOnRelay = ["call_C"]
+        #expect(
+            ActivityFormat.auditWarning(twiceOnly)
+                == "The activity log and the relay disagree: 1 call is recorded twice. Choose Latchkey Events to see which."
+        )
+        #expect(ActivityFormat.auditWarning(AuditComparison()) == nil)
+        #expect(
+            ActivityFormat.acceptMessage(c)
+                == "Later checks won’t warn about the 4 differences this check found, and will still warn about any new one. Latchkey adds a record of your acceptance to the activity log; nothing in either log is deleted or changed."
+        )
+        var many = AuditComparison()
+        many.missingOnMac = (0..<(AuditAcceptance.maxCalls + 5)).map { Self.relay("call_M\($0)", 30) }
+        #expect(
+            ActivityFormat.acceptMessage(many)
+                == "Later checks won’t warn about the first 1,000 of the 1,005 differences this check found, and will still warn about any new one. Latchkey adds a record of your acceptance to the activity log; nothing in either log is deleted or changed."
+        )
+        #expect(ActivityFormat.acceptMessage(AuditComparison()) == nil)
+    }
+
+    /// The acceptance is one more chained event in the log: nothing is removed or changed, the
+    /// tamper check still holds, and a later check reads it back after a restart.
+    // Validates: FR-638, FR-639
+    @MainActor @Test func theAcceptanceIsAChainedEventReadBack() throws {
+        let dir = try TraceTests.scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let keys = MemoryTraceKey()
+        let latest = MemoryLatestEntry()
+        let a = try #require(AuditAcceptance(accepting: Self.disagreeing()))
+        do {
+            let trace = try TraceStore(directory: dir, keys: keys, latest: latest)
+            let events = EventLog()
+            events.attach { try trace.record($0) }
+            try trace.record([Self.call(1, at: Date()), Self.call(2, at: Date())])
+            events.record(.audit, "Audit check: 1 call matches")
+            events.record(.audit, a.eventText, arguments: a.arguments)
+        }
+        let trace = try TraceStore(directory: dir, keys: keys, latest: latest)
+        let all = try trace.reader.page(ActivityQuery(), limit: 10, oldestFirst: true).entries
+        #expect(all.count == 4)
+        #expect(all.last?.result == a.eventText)
+        #expect(all.last?.kind == .event)
+        #expect(try trace.reader.check(expected: trace.expected) == LogCheck())
+        #expect(try trace.reader.acceptances() == [a])
+    }
+
     // MARK: protocol
 
     @Test func helloAnnouncesTheAuditFeature() {

@@ -305,6 +305,12 @@ log, nothing is left out that way (2026-10-27). That point is never later than t
 itself, 2026-10-28 05:38:15 UTC (app 0.8.24's first connection), so a wiped and refilled log
 can't excuse later calls.
 
+The Owner can accept the differences a comparison reported (FR-638, ADR 0235): the Mac appends an
+audit event to its own chained log naming the accepted call ids by kind (missing, or twice) and
+side. Later comparisons leave out a difference of the kind and side its id was accepted for and
+count it as accepted earlier (FR-639); an id accepted as missing on one side that turns up there
+matches as usual. Nothing about this crosses the protocol: the relay's audit is unchanged.
+
 A relay call missing from the Mac (outcome `error` or `timeout`) during which the Mac's own log
 shows an app from before spec 001 FR-666 beginning to quit (its app event "Quitting", from 5 s
 before the call's `at` to 5 s after `at + duration_ms`) was cut off by that quit: it is named
