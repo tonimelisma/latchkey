@@ -407,6 +407,14 @@ days; nothing checked that the two sides agree.
   difference of the kind and side its call id was accepted for, counting it as accepted earlier
   in the event; any other difference still warns, and an id accepted as missing on one side that
   turns up there simply matches. [verified]
+- **FR-634e** A machine with a record of the relay's last saved checkpoint shall compare only
+  the calls from 10 minutes before the relay saved it, asking the relay from 10 minutes before
+  that, and keep a relay row from before the window only when it logged that call inside it;
+  without a record it compares everything (issue #72). [verified]
+- **FR-634f** When the Owner accepts a comparison that found the relay's audit not holding
+  together (FR-634d), the acceptance shall name the break, and the next check shall start again
+  without a checkpoint to hold the relay to; the Activity window's warning and the
+  confirmation shall name the break (issue #72). [verified]
 
 ### Full traces in daily files (decided 2026-11-15)
 

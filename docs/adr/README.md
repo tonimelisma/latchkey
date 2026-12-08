@@ -244,3 +244,4 @@ saying so. New decisions get the next number.
 | [0234](0234-the-relay-writes-a-calls-audit-row-before-sending-it.md) | relay outage 2026-12-08 | The relay writes a call's audit row before sending it, and names a rejected token |
 | [0235](0235-the-owner-accepts-audit-differences-in-the-chained-log.md) | issue #72 | The Owner accepts audit differences with an entry in the chained log |
 | [0236](0236-each-machines-audit-rows-form-a-hash-chain.md) | issue #72 | Each machine's audit rows form a hash chain on the relay |
+| [0237](0237-checkpoints-both-ways-between-each-machine-and-the-relay.md) | issue #72 | Checkpoints both ways between each machine and the relay |

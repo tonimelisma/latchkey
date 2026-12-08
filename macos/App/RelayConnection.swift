@@ -164,11 +164,12 @@ actor RelayConnection {
         }
     }
 
-    /// The relay's whole audit of this Mac, a page at a time (FR-634). Each page has a deadline;
-    /// the connection ending answers every page still waiting.
-    func fetchAudit() async -> AuditFetch {
+    /// The relay's audit of this Mac from `since` (milliseconds since 1970; 0 for all of it), a
+    /// page at a time (FR-634, FR-634e). Each page has a deadline; the connection ending answers
+    /// every page still waiting.
+    func fetchAudit(since: Int64 = 0) async -> AuditFetch {
         guard task != nil else { return .notConnected }
-        let fetched = await AuditPaging.fetch { since in await self.auditPage(since: since) }
+        let fetched = await AuditPaging.fetch(since: since) { since in await self.auditPage(since: since) }
         if fetched == .noAnswer, task == nil { return .notConnected }
         return fetched
     }
@@ -197,12 +198,48 @@ actor RelayConnection {
         auditWaiters.removeValue(forKey: id)?.resume(returning: page)
     }
 
+    /// Checkpoints sent and not yet answered, by id (FR-634b).
+    private var checkpointWaiters: [String: CheckedContinuation<AuditCheckpointSaved?, Never>] = [:]
+    private var checkpoints = 0
+
+    /// Asks the relay to keep a checkpoint after a clean audit check (FR-634b): the newest relay
+    /// row the check verified and this Mac's newest log entry. The relay's answer, or nil when
+    /// none came within the page deadline (Constitution II) or the connection ended.
+    func saveCheckpoint(relay: AuditChain.Head, mac: ChainTip?, at: Date) async -> AuditCheckpointSaved? {
+        guard let task else { return nil }
+        checkpoints += 1
+        let id = "k\(checkpoints)"
+        let message = AuditCheckpoint(
+            id: id, relaySeq: relay.seq, relayHash: relay.hash, agentSeq: Int64(mac?.seq ?? 0),
+            agentHash: mac?.mac.hex ?? "", agentTime: Int64((at.timeIntervalSince1970 * 1000).rounded()))
+        return await withCheckedContinuation { (c: CheckedContinuation<AuditCheckpointSaved?, Never>) in
+            checkpointWaiters[id] = c
+            Task {
+                do {
+                    try await send(.auditCheckpoint(message), on: task)
+                } catch {
+                    self.answerCheckpoint(id, nil)
+                    return
+                }
+                try? await Task.sleep(for: Self.auditPageDeadline)
+                self.answerCheckpoint(id, nil)
+            }
+        }
+    }
+
+    private func answerCheckpoint(_ id: String, _ saved: AuditCheckpointSaved?) {
+        checkpointWaiters.removeValue(forKey: id)?.resume(returning: saved)
+    }
+
     /// The connection ended: no page can come. Only relays that answer `audit_request` are
     /// supported (decided 2026-10-27: no backwards compatibility).
     private func endAudits(closeCode: Int) {
         let waiting = auditWaiters
         auditWaiters = [:]
         for c in waiting.values { c.resume(returning: nil) }
+        let saving = checkpointWaiters
+        checkpointWaiters = [:]
+        for c in saving.values { c.resume(returning: nil) }
     }
 
     private func send(_ m: AgentMessage, on t: URLSessionWebSocketTask) async throws {
@@ -341,6 +378,7 @@ actor RelayConnection {
             case .notice(let n): await hooks.notice(n)
             case .clients(let c): await hooks.clients(c.clients)
             case .audit(let page): answerAudit(page.id, page)
+            case .auditCheckpointSaved(let saved): answerCheckpoint(saved.id, saved)
             case .feedback: break  // only to an app that announced the feature; this one doesn't
             default: throw ProtocolError.violation("unexpected message")
             }

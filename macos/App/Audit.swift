@@ -14,7 +14,8 @@ struct MacCall: Equatable, Sendable {
 
 /// What fetching the relay's audit gave.
 enum AuditFetch: Equatable, Sendable {
-    case entries([AuditEntry])
+    /// The entries, and the relay's last checkpoint for this Mac (FR-634b) when it sent one.
+    case entries([AuditEntry], witness: AuditWitness? = nil)
     /// A page didn't come within its deadline (Constitution II).
     case noAnswer
     /// A page larger than asked for, with an entry from before its `since`, or whose `next_since`
@@ -46,10 +47,12 @@ enum AuditPaging {
     /// relay can't make the Mac collect without end or loop over pages it already has; and no
     /// more than `maxEntries` are collected in all.
     static func fetch(
-        limit: Int = pageSize, maxEntries: Int = maxEntries, _ page: @Sendable (Int64) async -> AuditPage?
+        since start: Int64 = 0, limit: Int = pageSize, maxEntries: Int = maxEntries,
+        _ page: @Sendable (Int64) async -> AuditPage?
     ) async -> AuditFetch {
         var all: [AuditEntry] = []
-        var since: Int64 = 0
+        var since = start
+        var witness: AuditWitness?
         // Empty pages that keep moving on would never end either.
         for _ in 0...(maxEntries / max(limit, 1) + 1) {
             guard let answer = await page(since) else { return .noAnswer }
@@ -60,7 +63,8 @@ enum AuditPaging {
             }
             guard all.count + answer.entries.count <= maxEntries else { return .badAnswer }
             all += answer.entries
-            guard let next = answer.nextSince else { return .entries(all) }
+            witness = answer.witness ?? witness
+            guard let next = answer.nextSince else { return .entries(all, witness: witness) }
             let newest = answer.entries.map(\.at).max() ?? since
             guard next > since, next > newest else { return .badAnswer }
             since = next
@@ -95,7 +99,14 @@ struct AuditComparison: Equatable, Sendable {
     /// Left out and counted: differences of the kind and side the Owner accepted them for (FR-639).
     var acceptedEarlier = 0
 
-    var allMatch: Bool { missingOnMac.isEmpty && missingOnRelay.isEmpty && twiceOnMac.isEmpty && twiceOnRelay.isEmpty }
+    /// Why the relay's audit doesn't hold together (its chain or its record of the last
+    /// checkpoint, FR-634d); nil when it does, or when the relay sent no chain.
+    var chainBreak: String?
+
+    var allMatch: Bool {
+        missingOnMac.isEmpty && missingOnRelay.isEmpty && twiceOnMac.isEmpty && twiceOnRelay.isEmpty
+            && chainBreak == nil
+    }
 
     /// Since FR-632 every call id is `call_` and 1 to 64 letters or digits (the relay makes 26
     /// base32 characters). Ids are compared whole, never cut, so this bound is checked instead.
@@ -244,6 +255,7 @@ struct AuditComparison: Equatable, Sendable {
     func summary(tools: [String: String]) -> String {
         let format = ISO8601DateFormatter()
         var parts: [String] = []
+        if let chainBreak { parts.append("the relay's audit doesn't hold together: \(Self.clip(chainBreak))") }
         let calls = matched == 1 ? "1 call matches" : "\(matched) calls match"
         parts.append(allMatch ? "all \(calls)" : calls)
         if !missingOnMac.isEmpty {
@@ -301,10 +313,24 @@ struct AuditAcceptance: Codable, Equatable, Sendable {
     var missingOnRelay: [String] = []
     var twiceOnMac: [String] = []
     var twiceOnRelay: [String] = []
+    /// The check's break in the relay's audit (FR-634d) the Owner accepted; nil when none. The
+    /// next check then starts afresh, with no checkpoint to hold the relay to (FR-634f).
+    var chainBreak: String?
+
+    var resetCheckpoint: Bool { chainBreak != nil }
 
     enum CodingKeys: String, CodingKey {
         case missingOnMac = "missing_on_mac", missingOnRelay = "missing_on_relay", twiceOnMac = "twice_on_mac"
-        case twiceOnRelay = "twice_on_relay"
+        case twiceOnRelay = "twice_on_relay", chainBreak = "chain_break"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        missingOnMac = try c.decode([String].self, forKey: .missingOnMac)
+        missingOnRelay = try c.decode([String].self, forKey: .missingOnRelay)
+        twiceOnMac = try c.decode([String].self, forKey: .twiceOnMac)
+        twiceOnRelay = try c.decode([String].self, forKey: .twiceOnRelay)
+        chainBreak = try c.decodeIfPresent(String.self, forKey: .chainBreak)
     }
 
     /// The most ids one acceptance holds: the event is kept forever and its ids come from the
@@ -340,7 +366,8 @@ struct AuditAcceptance: Codable, Equatable, Sendable {
         missingOnRelay = take(c.missingOnRelay.map(\.callID))
         twiceOnMac = take(c.twiceOnMac)
         twiceOnRelay = take(c.twiceOnRelay)
-        guard count > 0 else { return nil }
+        chainBreak = c.chainBreak.map(AuditComparison.clip)
+        guard count > 0 || resetCheckpoint else { return nil }
     }
 
     /// The event's arguments.
@@ -356,7 +383,7 @@ struct AuditAcceptance: Codable, Equatable, Sendable {
         // Each id is at most 69 bytes, plus quotes and a comma.
         guard !arguments.isEmpty, arguments.utf8.count <= maxCalls * 80,
             let a = try? JSONDecoder().decode(AuditAcceptance.self, from: Data(arguments.utf8)),
-            a.count > 0, a.count <= maxCalls,
+            a.count > 0 || a.resetCheckpoint, a.count <= maxCalls, (a.chainBreak?.utf8.count ?? 0) <= 256,
             (a.missingOnMac + a.missingOnRelay + a.twiceOnMac + a.twiceOnRelay).allSatisfy(
                 AuditComparison.isValidCallID)
         else { return nil }
@@ -366,6 +393,7 @@ struct AuditAcceptance: Codable, Equatable, Sendable {
     /// The event's text: the ids it accepts, named as the check names them.
     var eventText: String {
         var parts: [String] = []
+        if let chainBreak { parts.append("the relay's audit not holding together (\(chainBreak))") }
         if !missingOnMac.isEmpty { parts.append("missing on the Mac: " + AuditComparison.listed(missingOnMac)) }
         if !missingOnRelay.isEmpty { parts.append("missing on the relay: " + AuditComparison.listed(missingOnRelay)) }
         if !twiceOnMac.isEmpty { parts.append("recorded twice on the Mac: " + AuditComparison.listed(twiceOnMac)) }
@@ -401,5 +429,100 @@ enum CallCheck {
             : .text(
                 "Latchkey refused this call: the relay gave it an id of the wrong form. Nothing was done.",
                 isError: true)
+    }
+}
+
+/// The Mac's record of a checkpoint the relay saved (FR-634b): the relay row this check verified,
+/// with the relay's clock when it saved it, and the Mac's own newest entry it sent. Recorded as an
+/// audit event whose arguments are this as JSON, in the chained log like an acceptance; the next
+/// check reads the newest one back and goes on from it (FR-634d, FR-634e).
+struct AuditCheckpointRecord: Codable, Equatable, Sendable {
+    var head: AuditChain.Head
+    var macSeq: Int64
+
+    enum CodingKeys: String, CodingKey { case head = "checkpoint", macSeq = "mac_seq" }
+
+    init(relay: AuditChain.Head, saved: AuditCheckpointSaved, macSeq: Int64) {
+        head = AuditChain.Head(seq: relay.seq, hash: relay.hash, time: saved.relayTime)
+        self.macSeq = macSeq
+    }
+
+    /// The event's arguments.
+    var arguments: String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+
+    /// A record read back from an event's arguments; nil for anything else.
+    static func decode(_ arguments: String) -> AuditCheckpointRecord? {
+        guard arguments.utf8.count <= 512,
+            let r = try? JSONDecoder().decode(AuditCheckpointRecord.self, from: Data(arguments.utf8)),
+            r.head.seq > 0, let h = Data(hex: r.head.hash), h.count == 32
+        else { return nil }
+        return r
+    }
+
+    /// How far apart the clocks may be before the event names it (FR-634c).
+    static let clockSlack: TimeInterval = 60
+
+    /// The event's words, naming the clocks when the Mac's is over a minute from the relay's.
+    func eventText(now: Date) -> String {
+        var text = "Audit checkpoint saved: relay row \(head.seq), this Mac's entry \(macSeq)"
+        let relay = Date(timeIntervalSince1970: Double(head.time) / 1000)
+        let skew = now.timeIntervalSince(relay)
+        if abs(skew) > Self.clockSlack {
+            text += "; this Mac's clock is \(Self.roughly(abs(skew))) \(skew > 0 ? "ahead of" : "behind") the relay's"
+        }
+        return text
+    }
+
+    private static func roughly(_ t: TimeInterval) -> String {
+        let (n, unit): (Int, String) =
+            t < 3600 ? (Int(t / 60), "minute") : t < 86400 ? (Int(t / 3600), "hour") : (Int(t / 86400), "day")
+        return n == 1 ? "1 \(unit)" : "\(n) \(unit)s"
+    }
+
+    /// How far before the last checkpoint a check compares from: more than a call's longest run
+    /// (200 seconds), so every call chained after it is in the window (agent-protocol.md,
+    /// "Checkpoints").
+    static let slack: TimeInterval = 600
+
+    /// Where a check from the last checkpoint compares from; nil without one (everything).
+    static func windowStart(_ head: AuditChain.Head?) -> Date? {
+        head.map { Date(timeIntervalSince1970: Double($0.time) / 1000).addingTimeInterval(-slack) }
+    }
+
+    /// The `since` the relay's pages are asked from: `slack` before the window, so a relay row
+    /// timed a moment before a call the Mac logged inside it is there too; 0 without a checkpoint.
+    static func since(_ head: AuditChain.Head?) -> Int64 {
+        guard let start = windowStart(head) else { return 0 }
+        return max(0, Int64((start.addingTimeInterval(-slack).timeIntervalSince1970 * 1000).rounded()))
+    }
+
+    /// The calls a check compares: from `from` on, and a relay row from before it only when the
+    /// Mac logged that call inside the window. Everything when `from` is nil.
+    static func window(relay: [AuditEntry], mac: [MacCall], from: Date?) -> (relay: [AuditEntry], mac: [MacCall]) {
+        guard let from else { return (relay, mac) }
+        let macIn = mac.filter { $0.at >= from }
+        let logged = Set(macIn.map(\.callID))
+        return (relay.filter { $0.date >= from || logged.contains($0.callID) }, macIn)
+    }
+
+    /// Why the relay's witness doesn't hold together with this Mac's record of the last
+    /// checkpoint (FR-634d); nil when it does, or when the Mac has no record. `macEntry` gives
+    /// the checksum of the Mac's own entry with a number, nil when the log has none.
+    static func witnessProblem(
+        record: AuditChain.Head?, witness: AuditWitness?, macEntry: (Int64) -> Data?
+    ) -> String? {
+        guard let record else { return nil }
+        guard let witness else { return "the relay has no record of the last checkpoint" }
+        guard witness.relaySeq == record.seq, witness.relayHash == record.hash else {
+            return "the relay's record of the last checkpoint isn't this Mac's"
+        }
+        if witness.agentSeq > 0, macEntry(witness.agentSeq)?.hex != witness.agentHash {
+            return "this Mac's log no longer has entry \(witness.agentSeq) as the relay saw it"
+        }
+        return nil
     }
 }

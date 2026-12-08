@@ -363,13 +363,15 @@ extension ActivityFormat {
     }
 
     /// The warning while the last comparison with the relay found calls missing or repeated
-    /// (FR-634); nil when all matched or none was made.
+    /// (FR-634), or the relay's record not holding together (FR-634d); nil when all matched or
+    /// none was made.
     static func auditWarning(_ comparison: AuditComparison?) -> String? {
         guard let comparison, !comparison.allMatch else { return nil }
         let mac = comparison.missingOnMac.count
         let relay = comparison.missingOnRelay.count
         let twice = comparison.twiceOnMac.count + comparison.twiceOnRelay.count
         var parts: [String] = []
+        if comparison.chainBreak != nil { parts.append("the relay’s record of this Mac’s calls doesn’t hold together") }
         if mac > 0 {
             parts.append(
                 mac == 1 ? "1 call the relay sent isn’t in this log" : "\(mac) calls the relay sent aren’t in this log")
@@ -381,6 +383,7 @@ extension ActivityFormat {
                     : "\(relay) calls in this log aren’t in the relay’s record")
         }
         if twice > 0 { parts.append(twice == 1 ? "1 call is recorded twice" : "\(twice) calls are recorded twice") }
+        guard !parts.isEmpty else { return nil }
         let listed =
             parts.count > 1 ? parts.dropLast().joined(separator: ", ") + ", and " + parts[parts.count - 1] : parts[0]
         return "The activity log and the relay disagree: " + listed + ". Choose Latchkey Events to see which."
@@ -394,12 +397,21 @@ extension ActivityFormat {
             comparison.missingOnMac.count + comparison.missingOnRelay.count + comparison.twiceOnMac.count
             + comparison.twiceOnRelay.count
         let number = { (n: Int) in n.formatted(.number.locale(Locale(identifier: "en_US"))) }
+        let record =
+            "Latchkey adds a record of your acceptance to the activity log; nothing in either log is deleted or changed."
+        guard found > 0 else {
+            return
+                "Later checks start again from the relay’s record as it is now, and will still warn about any new difference. "
+                + record
+        }
+        let restart =
+            acceptance.resetCheckpoint ? "Later checks start again from the relay’s record as it is now. " : ""
         let which =
             acceptance.count == found
             ? (found == 1 ? "the difference" : "the \(number(found)) differences")
             : "the first \(number(acceptance.count)) of the \(number(found)) differences"
         return "Later checks won’t warn about \(which) this check found, and will still warn about any new one. "
-            + "Latchkey adds a record of your acceptance to the activity log; nothing in either log is deleted or changed."
+            + restart + record
     }
 
     static func footnote(bytes: Int64) -> String {

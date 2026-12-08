@@ -408,7 +408,7 @@ enum LogBeforeEvents {
             }
         }
         #expect(asked.value == [0, a.at + 1, b.at + 1])
-        guard case .entries(let all) = fetch else { Issue.record("no entries"); return }
+        guard case .entries(let all, _) = fetch else { Issue.record("no entries"); return }
         #expect(all.map(\.callID) == ["call_A", "call_B", "call_C"])
     }
 
@@ -653,7 +653,7 @@ enum LogBeforeEvents {
     @Test func helloAnnouncesTheAuditFeature() {
         let hello = Hello.make(
             deviceID: "dev_1", signature: "sig", appVersion: "0.8.24", osVersion: "26.1", tools: [], state: .sample)
-        #expect(hello.features == ["clients", "audit", "report_part"])
+        #expect(hello.features == ["clients", "audit", "audit_checkpoint", "report_part"])
     }
 
     @Test func anAuditAnswerDecodes() throws {
