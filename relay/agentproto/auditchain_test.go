@@ -76,6 +76,17 @@ func TestVerifyAuditChain(t *testing.T) {
 	assert.EqualValues(t, 3, seq)
 	assert.Equal(t, rows[2].Hash, hash)
 
+	// No checkpoint yet and a page that starts at row 2 (its window began after row 1): row 2 is
+	// taken as given, and the rest checked from it.
+	seq, hash, err = VerifyAuditChain(0, "", 0, rows[1:])
+	require.NoError(t, err)
+	assert.EqualValues(t, 3, seq)
+	assert.Equal(t, rows[2].Hash, hash)
+	tampered := slices.Clone(rows[1:])
+	tampered[1].Tool = "files_write"
+	_, _, err = VerifyAuditChain(0, "", 0, tampered)
+	require.ErrorContains(t, err, "the relay's row 3 doesn't match its hash")
+
 	edited := slices.Clone(rows)
 	edited[1].Outcome = "timeout"
 	_, _, err = VerifyAuditChain(0, "", 0, edited)

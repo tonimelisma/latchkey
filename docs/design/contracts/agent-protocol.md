@@ -379,7 +379,10 @@ The agent keeps its own record of each saved checkpoint: the relay row, its hash
 - compares the `witness` with its record, and the `witness`'s `agent_seq` and `agent_hash` with
   its own log.
 
-A break is the check's result, and no checkpoint is sent past it.
+A break is the check's result, and no checkpoint is sent past it. An agent with no record yet
+(its first check after updating) takes the first chained row in the pages as given and checks
+the rest from it. An agent sends a checkpoint only after a check where every call matched (or
+every difference was accepted), since the next check starts near it.
 
 Each side then holds the other's last head: the agent's log records the relay row it verified,
 and the relay keeps the agent's newest entry. Neither can rewrite what came before without the
@@ -466,7 +469,10 @@ A Linux server's state adds `uptime_s` (seconds, optional) and sends the Mac-onl
 fixed values the relay ignores for it: `battery_percent` 0, `power_source` "unknown", `charging`
 and `low_power_mode` false, `time_remaining_min` and `lid_closed` null, `thermal_state` "nominal",
 `keep_awake` "on" (fixtures `valid/hello-linux.json`, `valid/state-linux.json`,
-`valid/welcome-name.json`). A Linux server announces the `audit` and `report_part` features; `clients` and
+`valid/welcome-name.json`). A Linux server announces the `audit`, `audit_checkpoint` and `report_part` features (its
+log has no chain of its own, so its checkpoints carry `agent_seq` 0 and `agent_hash` `""`; it
+records each saved checkpoint as an audit event with a `checkpoint` field and sends one only after
+a check where every call matched); `clients` and
 `notice` go only to Macs, and a `revoke_client` from a machine that isn't a Mac closes it with 4005.
 Its `goodbye` reasons are `user_quit` (the service stopped), `system_shutdown`, and
 `user_disconnected` (uninstall).

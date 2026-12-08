@@ -62,8 +62,9 @@ func AuditHash(prev []byte, r ChainedRow) []byte {
 // must follow on from it, one by one and each with the right hash; the checkpoint's own row, if
 // in the page, must still have its hash; and no row at or before it may have started after
 // fromTime, which would mean the relay's chain went back. Rows still running (seq 0) are left out,
-// and so are older rows, which earlier checks verified. It returns the newest row's place and
-// hash: the next checkpoint.
+// and so are older rows, which earlier checks verified. Without a checkpoint (fromSeq 0) a page
+// that doesn't start at row 1 has its first chained row taken as given, since its predecessor is
+// outside the page. It returns the newest row's place and hash: the next checkpoint.
 func VerifyAuditChain(fromSeq int64, fromHash string, fromTime int64, entries []AuditEntry) (int64, string, error) {
 	var after []AuditEntry
 	seen := map[int64]bool{}
@@ -90,6 +91,13 @@ func VerifyAuditChain(fromSeq int64, fromHash string, fromTime int64, entries []
 	}
 	if fromSeq == 0 {
 		prev = nil
+		if len(after) > 0 && after[0].Seq > 1 {
+			first := after[0]
+			if prev, err = hex.DecodeString(first.Hash); err != nil || len(prev) != AuditHashSize {
+				return 0, "", fmt.Errorf("the relay's row %d has no %d-byte hash", first.Seq, AuditHashSize)
+			}
+			seq, hash, after = first.Seq, first.Hash, after[1:]
+		}
 	}
 	for _, e := range after {
 		if e.Seq != seq+1 {
