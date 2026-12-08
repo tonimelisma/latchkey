@@ -278,9 +278,14 @@ agent → relay:
 relay → agent:
 ```json
 {"type": "audit", "id": "a1", "entries": [
-  {"call_id": "call_7Q2M…", "at": 1793160333843, "tool": "shell_run", "outcome": "ok", "duration_ms": 733}
+  {"call_id": "call_7Q2M…", "at": 1793160333843, "tool": "shell_run", "outcome": "ok", "duration_ms": 733,
+   "seq": 1, "hash": "fd63b3b5…", "surface": "Claude"}
 ], "next_since": 1793160333844}
 ```
+`seq`, `hash` and `surface` (added 2026-12-08, FR-022c) are the row's place in this machine's
+chain, its SHA-256 hash in lower-case hex, and the Claude app the hash covers. They are left out
+of a row whose call is still running (not yet chained), and `surface` when it is empty. An agent
+that doesn't know them ignores them.
 Entries are this Mac's (`device_id` of the connection) audit rows with `at >= since`, oldest
 first, at most `limit`. `next_since` is the `since` for the next page, or `null` when there are
 no more. Rows from before call ids (FR-632) have `call_id` `""`. `outcome` is `ok`, `error`,
@@ -310,6 +315,75 @@ shows an app from before spec 001 FR-666 beginning to quit (its app event "Quitt
 before the call's `at` to 5 s after `at + duration_ms`) was cut off by that quit: it is named
 apart and doesn't count as missing (FR-668, 2026-11-03). Calls cut off by later quits or crashes
 are in the Mac's log (FR-666, FR-667) and are matched like any other.
+
+### Audit chain (added 2026-12-08, FR-022c)
+
+Each machine's rows are chained in the order their calls end. A row's `hash` is SHA-256 over
+these fields, each written as an 8-byte big-endian length followed by its bytes:
+
+1. the label `latchkey audit chain v1`;
+2. the previous row's hash (32 zero bytes for `seq` 1);
+3. `seq`, `call_id`, `at`, `tool`, `surface`, `outcome` and `duration_ms`. Numbers are in
+   decimal; a missing `surface` is the empty string.
+
+`agentproto.AuditHash` is the reference, and `TestAuditHashVector` holds a fixed vector
+(fixture `valid/audit-chained.json`'s first row is its first row). Once chained, a row never
+changes.
+
+### Checkpoints (`audit_checkpoint`, `audit_checkpoint_saved`; added 2026-12-08, FR-634b, FR-634c)
+
+Only from an agent that listed both `"audit"` and `"audit_checkpoint"` in `features`; from any
+other agent `audit_checkpoint` closes the connection with 4005. As with `audit`, no backwards
+compatibility with older relays: the relay is deployed before an agent that sends it.
+
+agent → relay, after an audit check:
+```json
+{"type": "audit_checkpoint", "id": "k1", "relay_seq": 1, "relay_hash": "fd63b3b5…",
+ "agent_seq": 41, "agent_hash": "abab…", "agent_time": 1793160300000}
+```
+- `relay_seq` and `relay_hash` name the newest chained relay row the agent verified. They are
+  `0` and `""` while the relay has none for it.
+- `agent_seq` and `agent_hash` are the agent's own log's newest entry and its checksum, at most
+  64 bytes, in lower-case hex. They are `0` and `""` for an empty log.
+- `agent_time` is the agent's clock, in milliseconds since 1970.
+
+A hash that isn't lower-case hex of the right length, or a hash without its number (or a number
+without its hash), is a malformed message (4005).
+
+relay → agent:
+```json
+{"type": "audit_checkpoint_saved", "id": "k1", "saved": true, "relay_time": 1793160300120}
+```
+`saved` is false, and nothing changes, when the relay row it names isn't in this machine's chain
+with that hash. The relay records each checkpoint as an `audit_checkpoint` event (FR-631): saved
+or refused, the row and entry named, a clock difference over a minute, and an `agent_seq` lower
+than the last saved one's.
+
+Every `audit` page to such an agent carries `witness`, the last checkpoint the relay kept (absent
+before the first):
+```json
+"witness": {"relay_seq": 1, "relay_hash": "fd63b3b5…", "agent_seq": 41, "agent_hash": "abab…",
+            "agent_time": 1793160300000, "relay_time": 1793160300120}
+```
+The agent keeps its own record of each saved checkpoint: the relay row, its hash and
+`relay_time`. It never takes the relay's `witness` as its record. At the next check it:
+
+- asks for pages from at least 10 minutes before that `relay_time`, so the rows chained after
+  the checkpoint are in them (a call lasts at most 200 seconds);
+- checks the rows with `agentproto.VerifyAuditChain`'s rules (FR-634d):
+  - rows after the checkpoint follow on from it one by one, each with the right hash;
+  - the checkpoint's own row, if in a page, has the same hash;
+  - no row numbered at or before it started after `relay_time`, which would mean the relay's
+    chain went back;
+  - no row is listed twice;
+- compares the `witness` with its record, and the `witness`'s `agent_seq` and `agent_hash` with
+  its own log.
+
+A break is the check's result, and no checkpoint is sent past it.
+
+Each side then holds the other's last head: the agent's log records the relay row it verified,
+and the relay keeps the agent's newest entry. Neither can rewrite what came before without the
+other noticing at the next check.
 
 ## Claude's feedback reports (`feedback`, `feedback_saved`; added 2026-11-16, FR-690 to FR-695)
 

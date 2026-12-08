@@ -1,0 +1,13 @@
+{
+  "type": "audit",
+  "id": "a3",
+  "entries": [
+    {"call_id": "call_0123456789ABCDEFGHJKMNPQRS", "at": 1793160333843, "tool": "shell_run", "outcome": "ok", "duration_ms": 733,
+     "seq": 1, "hash": "fd63b3b5beacbf37cfffff4f2e88d4e8ae02a83fee08157083e3a2347050be05", "surface": "Claude"},
+    {"call_id": "call_7Q2MXK4RZB3N8P5TVWYC6DHJ9F", "at": 1793160334000, "tool": "shell_check", "outcome": "error", "duration_ms": 0}
+  ],
+  "next_since": null,
+  "witness": {"relay_seq": 1, "relay_hash": "fd63b3b5beacbf37cfffff4f2e88d4e8ae02a83fee08157083e3a2347050be05",
+    "agent_seq": 41, "agent_hash": "abababababababababababababababababababababababababababababababab",
+    "agent_time": 1793160300000, "relay_time": 1793160300120}
+}

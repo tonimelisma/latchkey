@@ -3,6 +3,7 @@ package hub_test
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"log/slog"
 	"strings"
 	"sync"
@@ -223,7 +224,15 @@ func TestAuditRequestIsAnswered(t *testing.T) {
 	page := nextAudit(t, c)
 	assert.Equal(t, "a1", page.ID)
 	require.Len(t, page.Entries, 2)
-	assert.Equal(t, agentproto.AuditEntry{CallID: "", At: t0.UnixMilli(), Tool: "shell_run", Outcome: "ok", DurationMS: 7}, page.Entries[0])
+	first := page.Entries[0]
+	assert.Equal(t, agentproto.AuditEntry{
+		CallID: "", At: t0.UnixMilli(), Tool: "shell_run", Outcome: "ok", DurationMS: 7,
+		Seq: 1, Hash: first.Hash,
+	}, first)
+	assert.Equal(t, hex.EncodeToString(agentproto.AuditHash(nil, agentproto.ChainedRow{
+		Seq: 1, At: t0.UnixMilli(), Tool: "shell_run", Outcome: "ok", DurationMS: 7,
+	})), first.Hash, "the chain's hash, as the machine recomputes it (FR-022c)")
+	assert.Nil(t, page.Witness, "only to an agent with the checkpoint feature")
 	assert.Equal(t, "offline", page.Entries[1].Outcome)
 	require.NotNil(t, page.NextSince)
 
@@ -270,4 +279,83 @@ func TestStartClosesUnfinishedAudits(t *testing.T) {
 	assert.EqualValues(t, 1, rows[0].Seq)
 	assert.Equal(t, store.OutcomeError, rows[0].Outcome)
 	assert.Contains(t, logs.String(), "closed=1")
+}
+
+// After a check the machine's checkpoint is kept and comes back in every later audit page; a
+// checkpoint naming a relay row that isn't in the chain is refused and changes nothing. Each one
+// is in the relay's event record, with a clock difference over a minute and a machine log that
+// went back named. Validates: FR-634b, FR-634c, FR-631
+func TestAuditCheckpoint(t *testing.T) {
+	e, out := setupWithEvents(t)
+	t0 := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	e.audit(t0, "call_A", store.OutcomeOK)
+	e.agent.Features = []string{agentproto.FeatureAudit, agentproto.FeatureAuditCheckpoint}
+	c := e.dial()
+
+	require.NoError(t, c.Send(ctxT(t), &agentproto.AuditRequest{ID: "a1", Since: 0, Limit: 10}))
+	page := nextAudit(t, c)
+	require.Len(t, page.Entries, 1)
+	assert.Nil(t, page.Witness, "no checkpoint yet")
+	head := page.Entries[0]
+
+	agentHash := strings.Repeat("ab", 32)
+	now := time.Now()
+	require.NoError(t, c.Send(ctxT(t), &agentproto.AuditCheckpoint{
+		ID: "k1", RelaySeq: head.Seq, RelayHash: head.Hash,
+		AgentSeq: 41, AgentHash: agentHash, AgentTime: now.Add(-2 * time.Minute).UnixMilli(),
+	}))
+	saved := nextCheckpoint(t, c)
+	assert.Equal(t, "k1", saved.ID)
+	assert.True(t, saved.Saved)
+	assert.InDelta(t, now.UnixMilli(), saved.RelayTime, 5000)
+	ev := e.waitEvent(events.AuditCheckpoint, "saved")
+	assert.Contains(t, ev.Detail, "relay row 1, machine entry 41")
+	assert.Contains(t, ev.Detail, "clocks differ by 2 minutes", "FR-634c")
+	assert.Contains(t, out.String(), `msg="audit checkpoint"`)
+
+	require.NoError(t, c.Send(ctxT(t), &agentproto.AuditRequest{ID: "a2", Since: 0, Limit: 10}))
+	page = nextAudit(t, c)
+	require.NotNil(t, page.Witness)
+	assert.Equal(t, agentproto.AuditWitness{
+		RelaySeq: 1, RelayHash: head.Hash, AgentSeq: 41, AgentHash: agentHash,
+		AgentTime: now.Add(-2 * time.Minute).UnixMilli(), RelayTime: saved.RelayTime,
+	}, *page.Witness)
+
+	// A relay row that isn't in this machine's chain: refused, nothing changes.
+	require.NoError(t, c.Send(ctxT(t), &agentproto.AuditCheckpoint{
+		ID: "k2", RelaySeq: 1, RelayHash: strings.Repeat("00", 32),
+		AgentSeq: 50, AgentHash: agentHash, AgentTime: time.Now().UnixMilli(),
+	}))
+	assert.False(t, nextCheckpoint(t, c).Saved)
+	e.waitEvent(events.AuditCheckpoint, "refused: the relay row it names isn't in this machine's chain")
+
+	// The machine's log went back (a wiped log): saved, and named.
+	require.NoError(t, c.Send(ctxT(t), &agentproto.AuditCheckpoint{
+		ID: "k3", RelaySeq: 1, RelayHash: head.Hash,
+		AgentSeq: 3, AgentHash: agentHash, AgentTime: time.Now().UnixMilli(),
+	}))
+	assert.True(t, nextCheckpoint(t, c).Saved)
+	e.waitEvent(events.AuditCheckpoint, "the machine's log went back from entry 41 to 3")
+}
+
+// A checkpoint from an agent that didn't announce the feature is a protocol violation.
+// Validates: FR-634b
+func TestAuditCheckpointNeedsTheFeature(t *testing.T) {
+	e := setup(t, nil)
+	e.agent.Features = []string{agentproto.FeatureAudit}
+	c := e.dial()
+	require.NoError(t, c.Send(ctxT(t), &agentproto.AuditCheckpoint{ID: "k1", AgentTime: 1}))
+	code, _ := c.Wait(ctxT(t))
+	assert.Equal(t, agentproto.CloseProtocolViolation, code)
+}
+
+func nextCheckpoint(t *testing.T, c *testagent.Conn) *agentproto.AuditCheckpointSaved {
+	t.Helper()
+	select {
+	case m := <-c.Checkpoints:
+		return m
+	case <-time.After(5 * time.Second):
+		t.Fatal("no audit_checkpoint_saved")
+		return nil
+	}
 }

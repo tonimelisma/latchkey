@@ -48,20 +48,28 @@ func (r *AuditRequest) Valid() bool { return r.Since >= 0 && r.Limit >= 1 }
 func (r *AuditRequest) PageSize() int { return min(r.Limit, MaxAuditEntries) }
 
 // AuditEntry is one row of the relay's audit as the Mac sees it. CallID is "" for calls from
-// before call ids.
+// before call ids. Seq and Hash (hex) are the row's place in this machine's chain and its hash
+// (FR-022c), left out while the call is still running. Surface is the Claude app, which the hash
+// covers.
 type AuditEntry struct {
 	CallID     string `json:"call_id"`
 	At         int64  `json:"at"`
 	Tool       string `json:"tool"`
 	Outcome    string `json:"outcome"`
 	DurationMS int64  `json:"duration_ms"`
+	Seq        int64  `json:"seq,omitempty"`
+	Hash       string `json:"hash,omitempty"`
+	Surface    string `json:"surface,omitempty"`
 }
 
 // Audit answers an AuditRequest. NextSince is the since of the next page, nil when there is none.
+// Witness is the relay's last checkpoint for this machine, only to an agent that announced
+// FeatureAuditCheckpoint.
 type Audit struct {
-	ID        string       `json:"id"`
-	Entries   []AuditEntry `json:"entries"`
-	NextSince *int64       `json:"next_since"`
+	ID        string        `json:"id"`
+	Entries   []AuditEntry  `json:"entries"`
+	NextSince *int64        `json:"next_since"`
+	Witness   *AuditWitness `json:"witness,omitempty"`
 }
 
 func (*AuditRequest) MessageType() Type { return TypeAuditRequest }

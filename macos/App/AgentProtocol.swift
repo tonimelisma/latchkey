@@ -267,9 +267,15 @@ struct AuditEntry: Codable, Equatable, Sendable {
     var tool: String
     var outcome: AuditOutcome
     var durationMS: Int64
+    /// The row's place in this Mac's chain on the relay and its hash in hex (FR-022c); nil while
+    /// the call is still running.
+    var seq: Int64? = nil
+    var hash: String? = nil
+    /// The Claude app, which the hash covers.
+    var surface: String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case callID = "call_id", at, tool, outcome, durationMS = "duration_ms"
+        case callID = "call_id", at, tool, outcome, durationMS = "duration_ms", seq, hash, surface
     }
 
     var date: Date { Date(timeIntervalSince1970: Double(at) / 1000) }
@@ -281,15 +287,60 @@ struct AuditPage: Codable, Equatable, Sendable {
     var entries: [AuditEntry]
     /// The `since` of the next page; nil when there are no more.
     var nextSince: Int64?
+    /// The relay's last checkpoint for this Mac (FR-634b); only to an app that announced
+    /// `audit_checkpoint`, nil before its first.
+    var witness: AuditWitness? = nil
 
-    enum CodingKeys: String, CodingKey { case id, entries, nextSince = "next_since" }
+    enum CodingKeys: String, CodingKey { case id, entries, nextSince = "next_since", witness }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id)
         try c.encode(entries, forKey: .entries)
         try c.encode(nextSince, forKey: .nextSince)  // null on the last page
+        try c.encodeIfPresent(witness, forKey: .witness)
     }
+}
+
+/// The relay's last checkpoint for this Mac (FR-634b): the relay row the Mac verified then and
+/// the Mac's own newest entry, hashes in hex, with both clocks in milliseconds since 1970.
+struct AuditWitness: Codable, Equatable, Sendable {
+    var relaySeq: Int64
+    var relayHash: String
+    var agentSeq: Int64
+    var agentHash: String
+    var agentTime: Int64
+    var relayTime: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case relaySeq = "relay_seq", relayHash = "relay_hash", agentSeq = "agent_seq", agentHash = "agent_hash"
+        case agentTime = "agent_time", relayTime = "relay_time"
+    }
+}
+
+/// App → relay: keep this checkpoint (FR-634b): the relay row the Mac verified last (0 and ""
+/// before the relay had one) and the Mac's newest entry, at the Mac's clock.
+struct AuditCheckpoint: Codable, Equatable, Sendable {
+    var id: String
+    var relaySeq: Int64
+    var relayHash: String
+    var agentSeq: Int64
+    var agentHash: String
+    var agentTime: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case id, relaySeq = "relay_seq", relayHash = "relay_hash", agentSeq = "agent_seq", agentHash = "agent_hash"
+        case agentTime = "agent_time"
+    }
+}
+
+/// Relay → app: whether the relay kept the checkpoint, and its clock when it answered.
+struct AuditCheckpointSaved: Codable, Equatable, Sendable {
+    var id: String
+    var saved: Bool
+    var relayTime: Int64
+
+    enum CodingKeys: String, CodingKey { case id, saved, relayTime = "relay_time" }
 }
 
 /// One report Claude filed with the relay's feedback tool (spec 001 FR-690, FR-693).
@@ -333,6 +384,7 @@ enum AgentMessage: Sendable {
     case progress(Progress), result(CallResult), goodbye(Goodbye), call(Call), cancel(Cancel), notice(Notice)
     case clients(ClientsUpdate), revokeClient(RevokeClient)
     case auditRequest(AuditRequest), audit(AuditPage)
+    case auditCheckpoint(AuditCheckpoint), auditCheckpointSaved(AuditCheckpointSaved)
     case feedback(FeedbackMessage), feedbackSaved(FeedbackSaved)
 
     var type: String {
@@ -352,6 +404,8 @@ enum AgentMessage: Sendable {
         case .revokeClient: "revoke_client"
         case .auditRequest: "audit_request"
         case .audit: "audit"
+        case .auditCheckpoint: "audit_checkpoint"
+        case .auditCheckpointSaved: "audit_checkpoint_saved"
         case .feedback: "feedback"
         case .feedbackSaved: "feedback_saved"
         }
@@ -396,6 +450,12 @@ enum AgentMessage: Sendable {
                 return .revokeClient(r)
             case "audit_request": return .auditRequest(try dec.decode(AuditRequest.self, from: data))
             case "audit": return .audit(try dec.decode(AuditPage.self, from: data))
+            case "audit_checkpoint":
+                let k = try dec.decode(AuditCheckpoint.self, from: data)
+                guard AuditCheckpointCheck.isValid(k) else { throw ProtocolError.violation("invalid audit_checkpoint") }
+                return .auditCheckpoint(k)
+            case "audit_checkpoint_saved":
+                return .auditCheckpointSaved(try dec.decode(AuditCheckpointSaved.self, from: data))
             case "feedback":
                 let f = try dec.decode(FeedbackMessage.self, from: data)
                 guard f.reports.count <= FeedbackReport.maxReports, f.reports.allSatisfy(\.isValid) else {
@@ -436,6 +496,8 @@ enum AgentMessage: Sendable {
         case .revokeClient(let m): body = try enc.encode(m)
         case .auditRequest(let m): body = try enc.encode(m)
         case .audit(let m): body = try enc.encode(m)
+        case .auditCheckpoint(let m): body = try enc.encode(m)
+        case .auditCheckpointSaved(let m): body = try enc.encode(m)
         case .feedback(let m): body = try enc.encode(m)
         case .feedbackSaved(let m): body = try enc.encode(m)
         }
@@ -502,4 +564,23 @@ enum AgentMessage: Sendable {
         }
         return d
     }()
+}
+
+/// The rules `audit_checkpoint` must meet (agent-protocol.md, "Checkpoints"), as the relay
+/// checks them: hex hashes, the relay's 32 bytes and only with its number, the Mac's with its.
+enum AuditCheckpointCheck {
+    static func isValid(_ k: AuditCheckpoint) -> Bool {
+        guard k.relaySeq >= 0, k.agentSeq >= 0, k.agentTime >= 0, !k.id.isEmpty, k.id.utf8.count <= 128 else {
+            return false
+        }
+        guard (k.relaySeq == 0) == k.relayHash.isEmpty, k.relayHash.isEmpty || k.relayHash.count == 64 else {
+            return false
+        }
+        guard (k.agentSeq == 0) == k.agentHash.isEmpty, k.agentHash.count <= 128 else { return false }
+        return isHex(k.relayHash) && isHex(k.agentHash)
+    }
+
+    static func isHex(_ s: String) -> Bool {
+        s.count % 2 == 0 && s.unicodeScalars.allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) }
+    }
 }

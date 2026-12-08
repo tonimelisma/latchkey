@@ -2,12 +2,14 @@ package hub
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/coder/websocket"
 
@@ -126,12 +128,89 @@ func (c *conn) answerAudit(ctx context.Context, m *agentproto.AuditRequest) {
 			for _, r := range rows {
 				answer.Entries = append(answer.Entries, agentproto.AuditEntry{
 					CallID: r.CallID, At: r.At.UnixMilli(), Tool: r.Tool, Outcome: r.Outcome,
-					DurationMS: r.Duration.Milliseconds(),
+					DurationMS: r.Duration.Milliseconds(), Seq: r.Seq, Hash: hex.EncodeToString(r.Hash), Surface: r.Surface,
 				})
 			}
 		}
 	}
+	if c.checkpointFeature {
+		answer.Witness = c.witness(ctx)
+	}
 	if err := c.send(ctx, answer); err != nil {
 		c.hub.cfg.Logger.Warn("send audit", "device", c.device.ID, "err", err)
 	}
+}
+
+// witness is the machine's last checkpoint for its audit pages (FR-634b); nil when it made none
+// or it can't be read (logged: the machine then checks against its own record alone).
+func (c *conn) witness(ctx context.Context) *agentproto.AuditWitness {
+	k, err := c.hub.store.LastAuditCheckpoint(ctx, c.device.ID)
+	if err != nil {
+		if !errors.Is(err, store.ErrNotFound) {
+			c.hub.cfg.Logger.Error("read audit checkpoint", "device", c.device.ID, "err", err)
+		}
+		return nil
+	}
+	return &agentproto.AuditWitness{
+		RelaySeq: k.RelaySeq, RelayHash: hex.EncodeToString(k.RelayHash), AgentSeq: k.AgentSeq,
+		AgentHash: hex.EncodeToString(k.AgentHash), AgentTime: k.AgentAt.UnixMilli(), RelayTime: k.RelayAt.UnixMilli(),
+	}
+}
+
+// clockSkewNamed is how far apart the machine's and the relay's clocks may be before a
+// checkpoint's event names it (FR-634c).
+const clockSkewNamed = time.Minute
+
+// saveCheckpoint keeps the machine's checkpoint if the relay row it names is in its chain, and
+// answers whether it did (FR-634b). Each one goes to the event record, naming a clock difference
+// over a minute and a machine log that went back (FR-634c).
+func (c *conn) saveCheckpoint(ctx context.Context, m *agentproto.AuditCheckpoint) {
+	now := c.hub.now()
+	relayHash, _ := hex.DecodeString(m.RelayHash) // checked by the protocol's validation
+	agentHash, _ := hex.DecodeString(m.AgentHash)
+	before, err := c.hub.store.SaveAuditCheckpoint(ctx, store.AuditCheckpoint{
+		DeviceID: c.device.ID, RelaySeq: m.RelaySeq, RelayHash: relayHash, AgentSeq: m.AgentSeq,
+		AgentHash: agentHash, AgentAt: time.UnixMilli(m.AgentTime).UTC(), RelayAt: now,
+	})
+	answer := &agentproto.AuditCheckpointSaved{ID: m.ID, Saved: err == nil, RelayTime: now.UnixMilli()}
+	var detail string
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		detail = "refused: the relay row it names isn't in this machine's chain"
+	case err != nil:
+		c.hub.cfg.Logger.Error("save audit checkpoint", "device", c.device.ID, "err", err)
+		detail = "not saved: the relay couldn't write it"
+	default:
+		detail = fmt.Sprintf("saved: relay row %d, machine entry %d", m.RelaySeq, m.AgentSeq)
+		if skew := now.Sub(time.UnixMilli(m.AgentTime)).Abs(); skew > clockSkewNamed {
+			detail += fmt.Sprintf("; clocks differ by %s", roughly(skew))
+		}
+		if before != nil && m.AgentSeq < before.AgentSeq {
+			detail += fmt.Sprintf("; the machine's log went back from entry %d to %d", before.AgentSeq, m.AgentSeq)
+		}
+	}
+	c.hub.cfg.Events.Record(ctx, store.Event{
+		Kind: events.AuditCheckpoint, UserID: c.device.UserID, DeviceID: c.device.ID, Detail: detail,
+	})
+	if err := c.send(ctx, answer); err != nil {
+		c.hub.cfg.Logger.Warn("send audit_checkpoint_saved", "device", c.device.ID, "err", err)
+	}
+}
+
+// roughly says a duration in whole minutes, hours or days, as the event detail's fixed words.
+func roughly(d time.Duration) string {
+	switch {
+	case d < time.Hour:
+		return plural(int(d/time.Minute), "minute")
+	case d < 24*time.Hour:
+		return plural(int(d/time.Hour), "hour")
+	}
+	return plural(int(d/(24*time.Hour)), "day")
+}
+
+func plural(n int, unit string) string {
+	if n == 1 {
+		return "1 " + unit
+	}
+	return fmt.Sprintf("%d %ss", n, unit)
 }

@@ -35,13 +35,17 @@ const (
 	// Operator events, without an account; detail: the free space found.
 	TracesPaused  = "traces_paused"
 	TracesResumed = "traces_resumed"
+	// A machine's checkpoint after its audit check (FR-634b, FR-634c); detail: saved or refused,
+	// the relay row and machine entry it names, a clock difference over a minute, and a machine
+	// log that went back.
+	AuditCheckpoint = "audit_checkpoint"
 )
 
 // Kinds lists every kind.
 var Kinds = []string{
 	MacConnected, MacDisconnected, MacRefused, KeepAwake, SignInPasskey, SignInCode, Recovery,
 	ClaudeApproved, ClaudeRefused, ClaudeRemoved, MacPaired, MacUnpaired, RequestRefused,
-	RequestFailed, AccountDeleted, TracesPaused, TracesResumed,
+	RequestFailed, AccountDeleted, TracesPaused, TracesResumed, AuditCheckpoint,
 }
 
 var titles = map[string]string{
@@ -62,6 +66,7 @@ var titles = map[string]string{
 	AccountDeleted:  "account deleted",
 	TracesPaused:    "traces paused: the disk is low",
 	TracesResumed:   "traces resumed",
+	AuditCheckpoint: "audit checkpoint",
 }
 
 // Title is the words of a kind's log line.

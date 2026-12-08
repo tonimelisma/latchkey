@@ -532,3 +532,73 @@ func (s *Store) MarkAllOffline(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE device_state SET online = 0 WHERE online = 1`)
 	return err
 }
+
+// AuditCheckpoint is a machine's last checkpoint (FR-634b): the relay's row it verified (0 and
+// nil before the relay had one) and its own log's newest entry, with both clocks.
+type AuditCheckpoint struct {
+	DeviceID  string
+	RelaySeq  int64
+	RelayHash []byte
+	AgentSeq  int64
+	AgentHash []byte
+	AgentAt   time.Time
+	RelayAt   time.Time
+}
+
+// SaveAuditCheckpoint replaces the machine's checkpoint and returns the one it replaced (nil
+// when there was none). It is ErrNotFound, and saves nothing, when the relay's row it names isn't
+// in the machine's chain with that hash.
+func (s *Store) SaveAuditCheckpoint(ctx context.Context, c AuditCheckpoint) (*AuditCheckpoint, error) {
+	var before *AuditCheckpoint
+	err := s.immediate(ctx, func(conn *sql.Conn) error {
+		if c.RelaySeq > 0 {
+			var n int
+			err := conn.QueryRowContext(ctx, `SELECT count(*) FROM audit_log WHERE chain = ? AND seq = ? AND hash = ?`,
+				c.DeviceID, c.RelaySeq, c.RelayHash).Scan(&n)
+			if err != nil {
+				return err
+			}
+			if n == 0 {
+				return ErrNotFound
+			}
+		}
+		prev, err := auditCheckpoint(ctx, conn, c.DeviceID)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		before = prev
+		_, err = conn.ExecContext(ctx, `
+			INSERT INTO audit_checkpoints (device_id, relay_seq, relay_hash, agent_seq, agent_hash, agent_at, relay_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (device_id) DO UPDATE SET relay_seq = excluded.relay_seq, relay_hash = excluded.relay_hash,
+				agent_seq = excluded.agent_seq, agent_hash = excluded.agent_hash, agent_at = excluded.agent_at,
+				relay_at = excluded.relay_at`,
+			c.DeviceID, c.RelaySeq, c.RelayHash, c.AgentSeq, c.AgentHash, c.AgentAt.UnixMilli(), c.RelayAt.UnixMilli())
+		return mapErr(err)
+	})
+	return before, err
+}
+
+// LastAuditCheckpoint returns the machine's checkpoint; ErrNotFound when it made none.
+func (s *Store) LastAuditCheckpoint(ctx context.Context, deviceID string) (*AuditCheckpoint, error) {
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = conn.Close() }()
+	return auditCheckpoint(ctx, conn, deviceID)
+}
+
+func auditCheckpoint(ctx context.Context, conn *sql.Conn, deviceID string) (*AuditCheckpoint, error) {
+	c := AuditCheckpoint{DeviceID: deviceID}
+	var agentAt, relayAt int64
+	err := conn.QueryRowContext(ctx, `
+		SELECT relay_seq, relay_hash, agent_seq, agent_hash, agent_at, relay_at
+		FROM audit_checkpoints WHERE device_id = ?`, deviceID).
+		Scan(&c.RelaySeq, &c.RelayHash, &c.AgentSeq, &c.AgentHash, &agentAt, &relayAt)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	c.AgentAt, c.RelayAt = time.UnixMilli(agentAt).UTC(), time.UnixMilli(relayAt).UTC()
+	return &c, nil
+}
