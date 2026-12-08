@@ -66,6 +66,17 @@ type Entry struct {
 	// Text without its private detail; empty: none (so also every event recorded before the
 	// mark, 2026-11-03).
 	Public string `json:"public,omitempty"`
+	// Checkpoint is on the audit event recorded when the relay kept a checkpoint (FR-634d): this
+	// server's own record of the relay row it verified, which the next check goes on from.
+	Checkpoint *Checkpoint `json:"checkpoint,omitempty"`
+}
+
+// Checkpoint is the relay row a check verified last: its place, hash (hex), and the relay's clock
+// when it kept the checkpoint (milliseconds since 1970).
+type Checkpoint struct {
+	RelaySeq  int64  `json:"relay_seq"`
+	RelayHash string `json:"relay_hash"`
+	RelayTime int64  `json:"relay_time"`
 }
 
 // shown reports whether Claude may see the entry: an event with public words, of the category
@@ -101,6 +112,7 @@ type line struct {
 	Text       string          `json:"text,omitempty"`
 	Category   string          `json:"category,omitempty"`
 	Public     string          `json:"public,omitempty"`
+	Checkpoint *Checkpoint     `json:"checkpoint,omitempty"`
 }
 
 // stored reads a line of any version.
@@ -162,6 +174,7 @@ func encode(e Entry) ([]byte, error) {
 		V: Version, At: e.At.Format(timeLayout), Kind: e.Kind, CallID: e.CallID, Tool: e.Tool, Client: e.Client,
 		Arguments: asJSON(e.Arguments, e.Kind == "call"), Result: asJSON(e.Result, e.Kind == "call"),
 		IsError: e.IsError, DurationMS: e.DurationMS, Text: e.Text, Category: e.Category, Public: e.Public,
+		Checkpoint: e.Checkpoint,
 	}
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
@@ -239,6 +252,15 @@ func (l *Log) Problem(category, format string, a ...any) {
 // address, a path, a call ID); public is the version without it that Claude may see, "" none.
 func (l *Log) Private(category string, isError bool, text, public string) {
 	_ = l.Add(Entry{Kind: "event", Category: category, IsError: isError, Text: text, Public: public})
+}
+
+// LastCheckpoint is the newest checkpoint the log records; nil when there is none.
+func (f Files) LastCheckpoint() (*Checkpoint, error) {
+	found, _, err := f.newest(1, []byte(`"checkpoint"`), func(e *Entry) bool { return e.Checkpoint != nil })
+	if err != nil || len(found) == 0 {
+		return nil, err
+	}
+	return found[0].Checkpoint, nil
 }
 
 // Recent is this run's newest n public events of the category ("" any), oldest first.

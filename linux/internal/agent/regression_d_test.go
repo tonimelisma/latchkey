@@ -78,7 +78,7 @@ func TestRegressionDAuditCountsTheLogsFirstCall(t *testing.T) {
 	defer ws.CloseNow() //nolint:errcheck // the test's end
 
 	a := &Agent{Paths: p, Log: log}
-	a.auditCheck(ctx, &conn{ws: ws}, answers)
+	a.auditCheck(ctx, &conn{ws: ws}, answers, nil)
 
 	events := log.Recent("audit", 5)
 	require.NotEmpty(t, events, "the check recorded its outcome")

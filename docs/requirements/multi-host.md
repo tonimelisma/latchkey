@@ -165,7 +165,9 @@ and pairing a second Mac replaces the first (spec 001 FR-053).
   the server, readable by the Owner with a command, and in the relay's audit trail; there are no
   notifications (decided 2026-10-31). The server's log shall be compared with the relay's as the
   Mac's is (spec 001 FR-630 to FR-637). Since 2026-11-15 the log is in daily files with
-  arguments and results in full (FR-1057). [verified]
+  arguments and results in full (FR-1057). Since 2026-12-08 a server also checks the relay's
+  chain from its last checkpoint and sends checkpoints as the Mac does (spec 001 FR-634b to
+  FR-634d), without a chain of its own. [verified]
 - **FR-1051** The activity log shall be readable only by the Owner's account. [verified]
 
 ### Linux server: full traces in daily files (decided 2026-11-15; spec 001 FR-680 to FR-686)

@@ -244,7 +244,7 @@ func (a *Agent) session(ctx context.Context, s config.Settings, key *devicekey.K
 	if err := c.send(hsCtx, &agentproto.Hello{
 		DeviceID: s.DeviceID, Signature: sig, AppVersion: a.Version, OSVersion: osVersion(),
 		Kind: agentproto.KindLinux, Name: s.MachineName(), Tools: defs(toolset), State: state(),
-		Features: []string{agentproto.FeatureAudit, agentproto.FeatureReportPart},
+		Features: []string{agentproto.FeatureAudit, agentproto.FeatureAuditCheckpoint, agentproto.FeatureReportPart},
 	}); err != nil {
 		return err
 	}
@@ -275,10 +275,11 @@ func (a *Agent) session(ctx context.Context, s config.Settings, key *devicekey.K
 	defer stop()
 	errs := make(chan error, 3)
 	audits := make(chan *agentproto.Audit, 4)
-	go func() { errs <- a.readLoop(sessCtx, c, audits) }()
+	saved := make(chan *agentproto.AuditCheckpointSaved, 4)
+	go func() { errs <- a.readLoop(sessCtx, c, audits, saved) }()
 	go func() { errs <- a.heartbeat(sessCtx, c, time.Duration(welcome.HeartbeatIntervalS)*time.Second) }()
 	go func() { errs <- a.watchSettings(sessCtx, c) }()
-	go a.auditCheck(sessCtx, c, audits)
+	go a.auditCheck(sessCtx, c, audits, saved)
 
 	select {
 	case err = <-errs:
@@ -332,7 +333,9 @@ func sortedKeys(m map[string]tools.Tool) []string {
 	return keys
 }
 
-func (a *Agent) readLoop(ctx context.Context, c *conn, audits chan<- *agentproto.Audit) error {
+func (a *Agent) readLoop(ctx context.Context, c *conn, audits chan<- *agentproto.Audit,
+	saved chan<- *agentproto.AuditCheckpointSaved,
+) error {
 	for {
 		msg, err := c.read(ctx)
 		if err != nil {
@@ -351,6 +354,11 @@ func (a *Agent) readLoop(ctx context.Context, c *conn, audits chan<- *agentproto
 		case *agentproto.Audit:
 			select {
 			case audits <- m:
+			default:
+			}
+		case *agentproto.AuditCheckpointSaved:
+			select {
+			case saved <- m:
 			default:
 			}
 		case *agentproto.Notice, *agentproto.Clients:
