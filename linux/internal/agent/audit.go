@@ -108,7 +108,11 @@ func (a *Agent) auditCheck(ctx context.Context, c *conn, answers <-chan *agentpr
 			"Audit check: the relay's audit doesn't hold together: "+broken)
 		return // no checkpoint past a break
 	case len(missingHere) == 0 && len(missingThere) == 0:
-		a.Log.Event("audit", "Audit check: all %d calls match the relay's audit", len(settled))
+		if len(settled) == 0 {
+			a.Log.Event("audit", "Audit check: no calls to compare")
+		} else {
+			a.Log.Event("audit", "Audit check: all %d calls match the relay's audit", len(settled))
+		}
 		// Only after a clean check: the next check starts near the checkpoint, so one past a
 		// difference would stop reporting it.
 		a.checkpoint(ctx, c, head, saved)
