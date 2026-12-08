@@ -72,9 +72,11 @@ final class EventLog: @unchecked Sendable {
     private var recentPublic: [Activity] = []
 
     /// `systemLog: false` for a line that must not be public in macOS's log (it carries the
-    /// relay's address); the caller logs it there with its own privacy.
+    /// relay's address); the caller logs it there with its own privacy. `arguments` is kept,
+    /// sealed, with an event that carries data of its own (FR-638); never in macOS's log.
     func record(
-        _ category: EventCategory, _ text: String, error: Bool = false, systemLog: Bool = true, at: Date = Date()
+        _ category: EventCategory, _ text: String, error: Bool = false, systemLog: Bool = true, at: Date = Date(),
+        arguments: String = ""
     ) {
         if systemLog {
             if error {
@@ -83,7 +85,7 @@ final class EventLog: @unchecked Sendable {
                 category.logger.notice("\(text, privacy: .public)")
             }
         }
-        let event = Activity.event(category, text, error: error, systemLog: systemLog, at: at)
+        let event = Activity.event(category, text, error: error, systemLog: systemLog, at: at, arguments: arguments)
         let kept = lock.withLock { () -> Bool in
             if systemLog {
                 recentPublic.append(event)

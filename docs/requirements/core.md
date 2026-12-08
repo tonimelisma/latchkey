@@ -396,6 +396,17 @@ days; nothing checked that the two sides agree.
 - **FR-637** The relay shall send with each call the name of the Claude app that made it (as it
   records it in its audit), and the Mac's activity log shall store and show it for that call
   (decided 2026-10-27: the audit found no way to tell on the Mac which app did what). [verified]
+- **FR-638** When the last comparison (FR-634) reported differences (calls missing on the Mac or
+  on the relay, recorded twice on the Mac, or listed twice by the relay) and the Owner chooses
+  Accept Differences… in the Activity window and confirms, the Mac app shall append one audit
+  event to its chained activity log naming the accepted call ids by kind and side, at most 1,000
+  ids of the allowed form (FR-632) per acceptance; it shall never accept differences on its own,
+  and never delete or change an entry on either side (decided 2026-12-08, issue #72, ADR 0235).
+  [verified]
+- **FR-639** Every later comparison shall read the acceptances back from the log and leave out a
+  difference of the kind and side its call id was accepted for, counting it as accepted earlier
+  in the event; any other difference still warns, and an id accepted as missing on one side that
+  turns up there simply matches. [verified]
 
 ### Full traces in daily files (decided 2026-11-15)
 

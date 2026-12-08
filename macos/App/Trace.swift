@@ -50,12 +50,15 @@ struct Activity: Identifiable, Sendable, Codable {
     }
 
     /// One of the app's own events (FR-633); `systemLog` as given to `EventLog.record`.
+    /// `arguments` is "" but for an event that carries data of its own (an audit acceptance,
+    /// FR-638).
     static func event(
-        _ category: EventCategory, _ text: String, error: Bool = false, systemLog: Bool = true, at: Date = Date()
+        _ category: EventCategory, _ text: String, error: Bool = false, systemLog: Bool = true, at: Date = Date(),
+        arguments: String = ""
     ) -> Activity {
         Activity(
-            at: at, tool: category.rawValue, arguments: "", result: text, isError: error, durationMS: 0, kind: .event,
-            inSystemLog: systemLog)
+            at: at, tool: category.rawValue, arguments: arguments, result: text, isError: error, durationMS: 0,
+            kind: .event, inSystemLog: systemLog)
     }
 }
 
@@ -846,6 +849,23 @@ struct ActivityReader: Sendable {
         return Set(
             files.allRows().rows.filter { $0.kind == ActivityKind.action.rawValue && callIDs.contains($0.callID) }.map(
                 \.callID))
+    }
+
+    /// Every acceptance of audit differences the Owner made (FR-638), oldest first: the audit
+    /// events that carry one. Reads only the days since acceptances exist
+    /// (`AuditAcceptance.firstDay`); an entry that can't be opened (another key) gives none.
+    func acceptances() throws -> [AuditAcceptance] {
+        let event = ActivityKind.event.rawValue
+        var found: [AuditAcceptance] = []
+        for day in files.days() where day >= AuditAcceptance.firstDay {
+            let rows = files.rows(day).rows.filter { $0.kind == event }.sorted { Self.before($0, $1.cursor) }
+            guard !rows.isEmpty else { continue }
+            for a in open(rows).compactMap({ $0 })
+            where a.tool == EventCategory.audit.rawValue && !a.arguments.isEmpty {
+                if let accepted = AuditAcceptance.decode(a.arguments) { found.append(accepted) }
+            }
+        }
+        return found
     }
 
     /// The text of the quit event apps from before FR-666 recorded; this app's own quit line

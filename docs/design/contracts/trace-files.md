@@ -115,7 +115,7 @@ relay's line and the machine's line of one call carry the same id).
 | `time` | ISO 8601 with its UTC offset and milliseconds (when the call began) |
 | `kind` | `action` (a tool call) or `event` |
 | `tool` | the tool's name; for an event its category or kind |
-| `arguments` | the arguments as JSON, or a string when they aren't JSON; `""` for an event |
+| `arguments` | the arguments as JSON, or a string when they aren't JSON; `""` for an event, but for the Mac's acceptance of audit differences: the accepted call ids by side as JSON (FR-638) |
 | `result` | the MCP content array as JSON, or a string when it isn't JSON; for an event its text |
 | `isError` | `true` when the call failed |
 | `durationMS` | the call's duration in milliseconds; `0` for an event |

@@ -1467,9 +1467,10 @@ final class AppModel {
         let reader = trace.reader
         let now = Date()
         let outcome = await Task.detached { () -> (AuditComparison, String)? in
-            guard let mine = try? reader.calls() else { return nil }
+            guard let mine = try? reader.calls(), let accepted = try? reader.acceptances() else { return nil }
             var c = AuditComparison.compare(
-                relay: relay, mac: mine.calls, macWithoutIDs: mine.withoutIDs, device: device, now: now)
+                relay: relay, mac: mine.calls, macWithoutIDs: mine.withoutIDs, device: device, now: now,
+                accepted: accepted)
             // A call missing on the Mac may have been cut off by an older app's quit (FR-668):
             // look for such quits in those calls' times only, and compare again.
             if !c.missingOnMac.isEmpty {
@@ -1478,7 +1479,7 @@ final class AppModel {
                 if !quits.isEmpty {
                     c = AuditComparison.compare(
                         relay: relay, mac: mine.calls, macWithoutIDs: mine.withoutIDs, device: device, now: now,
-                        oldQuits: quits)
+                        oldQuits: quits, accepted: accepted)
                 }
             }
             let tools = (try? reader.tools(of: Set(c.missingOnRelay.map(\.callID)))) ?? [:]
@@ -1488,6 +1489,15 @@ final class AppModel {
             return finishAudit(nil, "Audit check not possible: the activity log couldn't be read")
         }
         finishAudit(outcome.0, outcome.1)
+    }
+
+    /// The Owner accepted the differences a comparison reported (FR-638), from the Activity
+    /// window's confirmation only: records the acceptance as one more audit event in the
+    /// chained log, then compares again, which leaves those calls out (FR-639).
+    func acceptAuditDifferences(_ acceptance: AuditAcceptance) async {
+        guard trace != nil else { return }
+        EventLog.shared.record(.audit, acceptance.eventText, arguments: acceptance.arguments)
+        await checkAudit()
     }
 
     private func finishAudit(_ comparison: AuditComparison?, _ line: String) {

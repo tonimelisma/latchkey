@@ -27,6 +27,9 @@ struct ActivityView: View {
     @State private var exporting = false
     @State private var diskBytes: Int64 = 0
     @State private var selection: Activity.ID?
+    @State private var confirmingAccept = false
+    @State private var accepting: AuditAcceptance?
+    @State private var acceptingText = ""
 
     private static let pageSize = 200
 
@@ -166,9 +169,8 @@ struct ActivityView: View {
     }
 
     @ViewBuilder private var footer: some View {
-        let warnings =
-            (ActivityFormat.auditWarning(model.audit).map { [$0] } ?? [])
-            + ActivityFormat.warnings(check: check, changed: changed)
+        let warnings = ActivityFormat.warnings(check: check, changed: changed)
+        let acceptMessage = ActivityFormat.acceptMessage(model.audit)
         let notes = [
             model.audit == nil ? model.auditLine : nil,
             model.trace.flatMap { ActivityFormat.latestNote($0.latestState) },
@@ -178,6 +180,34 @@ struct ActivityView: View {
         ].compactMap { $0 }
         if let problem = model.activityLog.problem {
             Label(problem, systemImage: "exclamationmark.triangle").padding(.horizontal, 8).padding(.top, 8)
+        }
+        if let auditWarning = ActivityFormat.auditWarning(model.audit) {
+            // Only the Owner's click, confirmed, accepts the differences (FR-638).
+            HStack(alignment: .firstTextBaseline) {
+                Label(auditWarning, systemImage: "exclamationmark.triangle.fill")
+                Spacer()
+                if acceptMessage != nil {
+                    Button("Accept Differences…") {
+                        // Exactly what the confirmation describes, even if a check ends meanwhile.
+                        accepting = model.audit.flatMap(AuditAcceptance.init(accepting:))
+                        acceptingText = acceptMessage ?? ""
+                        confirmingAccept = accepting != nil
+                    }
+                    .disabled(model.auditing)
+                    .help("Stop warning about the differences this check found; new ones still warn")
+                }
+            }
+            .padding(.horizontal, 8).padding(.top, 8)
+            .confirmationDialog(
+                "Accept the differences this check found?", isPresented: $confirmingAccept, titleVisibility: .visible
+            ) {
+                Button("Accept Differences") {
+                    if let accepting { Task { await model.acceptAuditDifferences(accepting) } }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(verbatim: acceptingText)
+            }
         }
         ForEach(warnings, id: \.self) {
             Label($0, systemImage: "exclamationmark.triangle.fill").padding(.horizontal, 8).padding(.top, 8)
@@ -332,12 +362,13 @@ extension ActivityFormat {
         }
     }
 
-    /// The warning while the last comparison with the relay found calls missing (FR-634); nil
-    /// when all matched or none was made.
+    /// The warning while the last comparison with the relay found calls missing or repeated
+    /// (FR-634); nil when all matched or none was made.
     static func auditWarning(_ comparison: AuditComparison?) -> String? {
         guard let comparison, !comparison.allMatch else { return nil }
         let mac = comparison.missingOnMac.count
         let relay = comparison.missingOnRelay.count
+        let twice = comparison.twiceOnMac.count + comparison.twiceOnRelay.count
         var parts: [String] = []
         if mac > 0 {
             parts.append(
@@ -349,8 +380,26 @@ extension ActivityFormat {
                     ? "1 call in this log isn’t in the relay’s record"
                     : "\(relay) calls in this log aren’t in the relay’s record")
         }
-        return "The activity log and the relay disagree: " + parts.joined(separator: ", and ")
-            + ". Choose Latchkey Events to see which."
+        if twice > 0 { parts.append(twice == 1 ? "1 call is recorded twice" : "\(twice) calls are recorded twice") }
+        let listed =
+            parts.count > 1 ? parts.dropLast().joined(separator: ", ") + ", and " + parts[parts.count - 1] : parts[0]
+        return "The activity log and the relay disagree: " + listed + ". Choose Latchkey Events to see which."
+    }
+
+    /// The confirmation's text for accepting the last comparison's differences (FR-638): what
+    /// accepting does and doesn't do. Nil when there is nothing to accept.
+    static func acceptMessage(_ comparison: AuditComparison?) -> String? {
+        guard let comparison, let acceptance = AuditAcceptance(accepting: comparison) else { return nil }
+        let found =
+            comparison.missingOnMac.count + comparison.missingOnRelay.count + comparison.twiceOnMac.count
+            + comparison.twiceOnRelay.count
+        let number = { (n: Int) in n.formatted(.number.locale(Locale(identifier: "en_US"))) }
+        let which =
+            acceptance.count == found
+            ? (found == 1 ? "the difference" : "the \(number(found)) differences")
+            : "the first \(number(acceptance.count)) of the \(number(found)) differences"
+        return "Later checks won’t warn about \(which) this check found, and will still warn about any new one. "
+            + "Latchkey adds a record of your acceptance to the activity log; nothing in either log is deleted or changed."
     }
 
     static func footnote(bytes: Int64) -> String {
