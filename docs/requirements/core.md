@@ -383,6 +383,11 @@ days; nothing checked that the two sides agree.
   refused, the relay row and machine entry it names, the machines' and the relay's clocks
   when they differ by more than a minute, and the machine's log going back to an earlier entry
   than the last checkpoint named (issue #72). [verified]
+- **FR-634d** A machine that sends checkpoints shall check each audit page from its own record
+  of the last checkpoint: relay rows after it follow on one by one with the right hashes, the
+  checkpoint's own row is unchanged, and no row at or before it started after it was made; it
+  shall report any break as its audit check's result and send no checkpoint past it (issue
+  #72). [verified]
 - **FR-635** The relay's own output shall carry the events of FR-631 as readable lines, and not
   a line per request. [verified]
 - **FR-636** For every kind of event in FR-631 and FR-633 a test shall show that it is recorded,

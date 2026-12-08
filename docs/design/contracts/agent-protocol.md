@@ -365,6 +365,22 @@ before the first):
 "witness": {"relay_seq": 1, "relay_hash": "fd63b3b5…", "agent_seq": 41, "agent_hash": "abab…",
             "agent_time": 1793160300000, "relay_time": 1793160300120}
 ```
+The agent keeps its own record of each saved checkpoint: the relay row, its hash and
+`relay_time`. It never takes the relay's `witness` as its record. At the next check it:
+
+- asks for pages from at least 10 minutes before that `relay_time`, so the rows chained after
+  the checkpoint are in them (a call lasts at most 200 seconds);
+- checks the rows with `agentproto.VerifyAuditChain`'s rules (FR-634d):
+  - rows after the checkpoint follow on from it one by one, each with the right hash;
+  - the checkpoint's own row, if in a page, has the same hash;
+  - no row numbered at or before it started after `relay_time`, which would mean the relay's
+    chain went back;
+  - no row is listed twice;
+- compares the `witness` with its record, and the `witness`'s `agent_seq` and `agent_hash` with
+  its own log.
+
+A break is the check's result, and no checkpoint is sent past it.
+
 Each side then holds the other's last head: the agent's log records the relay row it verified,
 and the relay keeps the agent's newest entry. Neither can rewrite what came before without the
 other noticing at the next check.
