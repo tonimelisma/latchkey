@@ -47,6 +47,7 @@ var storedData = map[string]string{
 	"oauth_grants":          "Which Claude apps you approved",
 	"client_authorizations": "A note of each approval",
 	"audit_log":             "An activity log",
+	"audit_checkpoints":     "Each machine's last check of that log",
 	"events":                "A record of events on your account",
 	"report_outbox":         "Problem reports to Latchkey's developer",
 	"blocked_emails":        "A list of blocked email addresses",

@@ -76,7 +76,12 @@ The Latchkey app on your Mac or Linux server, and Claude, are mentioned where th
   Claude app made the call (the name it gave), how long it took, and the outcome (worked,
   failed, timed out, or your machine was offline). It holds no arguments and no results; those
   are in the full activity below. Removing an app's access from your Mac is logged the same way.
-  Your Mac can ask for its part of this log, to check it against its own.
+  Your Mac can ask for its part of this log, to check it against its own. Each machine's
+  entries are linked by checksums, so a change to an earlier entry shows.
+- Each machine's last check of that log: the number and checksum of the newest entry it checked,
+  the number and checksum of the newest entry in its own log, and both clocks at the time. It
+  holds nothing about what the calls did. It is replaced at each check and deleted with the
+  machine.
 - A record of events on your account, with the time and, where it applies, your machine: each
   time a machine connects and disconnects (and why), each change of keep-awake, each sign-in
   attempt and how it went (passkey, emailed code, or recovery), each Claude app you approved,
@@ -289,7 +294,8 @@ Every table is in [data-model.md](../design/data-model.md) (Constitution VI,
 | Linux pairing request, an hour after 10 minutes | `device_pairings` | [requirements/multi-host.md](../requirements/multi-host.md) |
 | Approvals; tokens as signatures; 1 hour, 90 days | `oauth_grants`, `oauth_requests` | FR-049a, FR-190, FR-191, [ADR 0013](../adr/0013-apps-with-access-one-row-per-approval-pushed-to-the-mac.md) |
 | Claude app descriptions | `oauth_clients` | FR-095 |
-| Activity log without arguments or results | `audit_log` | FR-022, FR-023, FR-024, FR-630 |
+| Activity log without arguments or results; chained by checksums | `audit_log` | FR-022, FR-023, FR-024, FR-630, FR-022c |
+| Each machine's last audit checkpoint: numbers, checksums, clocks | `audit_checkpoints` | FR-634b |
 | Event record, counted refusals | `events` | FR-631, [ADR 0017](../adr/0017-relay-audit-trail.md) |
 | Full activity: content, encrypted with the relay's key, no age limit, download; operator export | trace files | FR-680, FR-683, FR-684, FR-685, FR-687, FR-688, Constitution VI as amended 2026-11-15 |
 | Problem reports: off by default, contents, blanking and labels, sealed to the developer, 7 days on the relay, until dispositioned at the intake | `report_outbox`; the intake | FR-1400 to FR-1403, FR-1412, FR-1413, FR-1414, FR-1424, FR-1441 to FR-1449; [design/feedback-intake.md](../design/feedback-intake.md) |
