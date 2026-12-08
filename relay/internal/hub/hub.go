@@ -136,6 +136,13 @@ func New(st *store.Store, cfg Config) *Hub {
 	if err := st.MarkAllOffline(context.Background()); err != nil {
 		cfg.Logger.Error("mark devices offline", "err", err)
 	}
+	// No call survives a restart either: the rows of calls the last run left running are closed
+	// and chained now (FR-022c), so each machine's chain holds them before any new call.
+	if n, err := st.CloseUnfinishedAudits(context.Background()); err != nil {
+		cfg.Logger.Error("close unfinished audit rows", "err", err)
+	} else if n > 0 {
+		cfg.Logger.Warn("closed audit rows of calls the last run left running", "closed", n)
+	}
 	return h
 }
 

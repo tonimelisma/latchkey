@@ -243,3 +243,4 @@ saying so. New decisions get the next number.
 | [0233](0233-a-shell-wait-of-up-to-3-minutes-and-a-200-s-cap.md) | problem reports | A shell wait of up to 3 minutes, and a 200 s cap |
 | [0234](0234-the-relay-writes-a-calls-audit-row-before-sending-it.md) | relay outage 2026-12-08 | The relay writes a call's audit row before sending it, and names a rejected token |
 | [0235](0235-the-owner-accepts-audit-differences-in-the-chained-log.md) | issue #72 | The Owner accepts audit differences with an entry in the chained log |
+| [0236](0236-each-machines-audit-rows-form-a-hash-chain.md) | issue #72 | Each machine's audit rows form a hash chain on the relay |
