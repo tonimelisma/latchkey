@@ -522,6 +522,7 @@ func (h *Hub) start(ctx context.Context, c *conn, hello *agentproto.Hello, st *s
 	c.setTools(hello.Tools)
 	c.clientsFeature = hello.Has(agentproto.FeatureClients) && c.device.Kind == store.KindMac // only a Mac lists and removes apps (spec 010)
 	c.auditFeature = hello.Has(agentproto.FeatureAudit)
+	c.checkpointFeature = c.auditFeature && hello.Has(agentproto.FeatureAuditCheckpoint)
 	c.reportPart = hello.Has(agentproto.FeatureReportPart)
 	c.keepAwake = hello.State.KeepAwake
 
@@ -660,7 +661,9 @@ type conn struct {
 	done   chan struct{}
 
 	auditFeature bool // the agent announced audit_request and audit (FR-634)
-	reportPart   bool // the agent answers the report part tool (spec 014 FR-1443)
+	// the agent announced audit_checkpoint and reads the witness in audit pages (FR-634b)
+	checkpointFeature bool
+	reportPart        bool // the agent answers the report part tool (spec 014 FR-1443)
 
 	frames *rate.Limiter // frames the Mac may send (FR-091)
 
@@ -928,6 +931,12 @@ func (c *conn) handle(ctx context.Context, msg agentproto.Message, d Delivery) b
 			return false
 		}
 		c.answerAudit(ctx, m)
+	case *agentproto.AuditCheckpoint:
+		if !c.checkpointFeature {
+			c.closeWith(ErrDisconnected, agentproto.CloseProtocolViolation, "audit_checkpoint without the audit_checkpoint feature")
+			return false
+		}
+		c.saveCheckpoint(ctx, m)
 	case *agentproto.FeedbackSaved:
 		// Reports no longer go to the Mac (spec 014, replacing spec 001 FR-692): an older app's
 		// note that it saved some changes nothing.

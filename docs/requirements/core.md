@@ -375,6 +375,14 @@ days; nothing checked that the two sides agree.
   the Owner asks in the Activity window, record the result as an event naming every call
   missing on either side, and show a warning in the Activity window while any is missing.
   Calls from before call ids existed are left out and counted. [verified]
+- **FR-634b** When a machine that announced checkpoints sends one after its audit check, naming
+  the relay row it verified last and its own log's newest entry, the relay shall keep it if
+  that row is in the machine's chain with that hash, refuse it otherwise, answer which, and
+  return the last one it kept in every later audit page to that machine (issue #72). [verified]
+- **FR-634c** The relay shall record each checkpoint in its event record (FR-631): saved or
+  refused, the relay row and machine entry it names, the machines' and the relay's clocks
+  when they differ by more than a minute, and the machine's log going back to an earlier entry
+  than the last checkpoint named (issue #72). [verified]
 - **FR-635** The relay's own output shall carry the events of FR-631 as readable lines, and not
   a line per request. [verified]
 - **FR-636** For every kind of event in FR-631 and FR-633 a test shall show that it is recorded,

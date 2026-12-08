@@ -98,7 +98,7 @@ const RedirectThisComputer = "this computer"
 var AllTypes = []Type{
 	TypeChallenge, TypeHello, TypeWelcome, TypeState, TypeTools, TypeProgress,
 	TypeResult, TypeGoodbye, TypeCall, TypeCancel, TypeNotice, TypeClients, TypeRevokeClient,
-	TypeAuditRequest, TypeAudit, TypeFeedback, TypeFeedbackSaved,
+	TypeAuditRequest, TypeAudit, TypeFeedback, TypeFeedbackSaved, TypeAuditCheckpoint, TypeAuditCheckpointSaved,
 }
 
 // Message is any protocol message.
@@ -338,6 +338,10 @@ func newMessage(t Type) Message {
 		return &AuditRequest{}
 	case TypeAudit:
 		return &Audit{}
+	case TypeAuditCheckpoint:
+		return &AuditCheckpoint{}
+	case TypeAuditCheckpointSaved:
+		return &AuditCheckpointSaved{}
 	case TypeFeedback:
 		return &Feedback{}
 	case TypeFeedbackSaved:
@@ -406,6 +410,10 @@ func Decode(data []byte) (Message, error) {
 		return msg, validateAuditRequest(m)
 	case *Audit:
 		return msg, validateAudit(m)
+	case *AuditCheckpoint:
+		return msg, validateAuditCheckpoint(m)
+	case *AuditCheckpointSaved:
+		return msg, validateAuditCheckpointSaved(m)
 	case *Feedback:
 		return msg, validateFeedback(m)
 	case *FeedbackSaved:

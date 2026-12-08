@@ -1,0 +1,9 @@
+{
+  "type": "audit_checkpoint",
+  "id": "k1",
+  "relay_seq": 0,
+  "relay_hash": "",
+  "agent_seq": 0,
+  "agent_hash": "abab",
+  "agent_time": 1793160300000
+}
