@@ -257,7 +257,11 @@ struct AuditComparison: Equatable, Sendable {
         var parts: [String] = []
         if let chainBreak { parts.append("the relay's audit doesn't hold together: \(Self.clip(chainBreak))") }
         let calls = matched == 1 ? "1 call matches" : "\(matched) calls match"
-        parts.append(allMatch ? "all \(calls)" : calls)
+        if matched == 0 && allMatch {
+            parts.append("no calls to compare")
+        } else {
+            parts.append(allMatch ? "all \(calls)" : calls)
+        }
         if !missingOnMac.isEmpty {
             parts.append(
                 "missing on the Mac: "

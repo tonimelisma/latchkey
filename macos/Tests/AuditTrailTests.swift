@@ -277,6 +277,13 @@ enum LogBeforeEvents {
         #expect(c.summary(tools: [:]) == "Audit check: all 3 calls match; 3 calls from before call ids left out")
     }
 
+    /// A check from a checkpoint with no calls since says so, not "all 0 calls match".
+    @Test func aCheckWithNothingToCompareSaysSo() {
+        let c = AuditComparison.compare(relay: [], mac: [], macWithoutIDs: 0, device: Self.device, now: Self.now)
+        #expect(c.allMatch)
+        #expect(c.summary(tools: [:]) == "Audit check: no calls to compare")
+    }
+
     @Test func aCallMissingOnTheMacIsNamed() {
         let c = AuditComparison.compare(
             relay: [Self.relay("call_A", 30), Self.relay("call_B", 20, tool: "files_read")],
