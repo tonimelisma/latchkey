@@ -256,6 +256,25 @@ func TestUnauthenticatedChallenge(t *testing.T) {
 		resp.Header.Get("WWW-Authenticate"))
 }
 
+// FR-040a: a token that was sent and rejected gets error="invalid_token" (RFC 6750 section 3.1),
+// which tells Claude to refresh it; a request with no token gets the plain challenge.
+//
+// Validates: FR-040a
+func TestRejectedTokenChallenge(t *testing.T) {
+	e := setup(t)
+	req, err := http.NewRequestWithContext(ctxT(t), http.MethodPost, e.srv.URL+"/mcp", strings.NewReader(`{}`))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer expired-or-unknown")
+	resp, err := noRedirect().Do(req)
+	require.NoError(t, err)
+	_ = resp.Body.Close()
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+	assert.Equal(t,
+		`Bearer error="invalid_token", resource_metadata="`+e.srv.URL+`/.well-known/oauth-protected-resource/mcp", scope="mcp offline_access"`,
+		resp.Header.Get("WWW-Authenticate"))
+}
+
 func TestProtectedResourceMetadata(t *testing.T) {
 	e := setup(t)
 	for _, p := range []string{"/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"} {

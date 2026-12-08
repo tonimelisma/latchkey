@@ -285,28 +285,40 @@ func (s *Server) metadata(w http.ResponseWriter, _ *http.Request) {
 // the 401 the contract specifies, so Claude can discover how to sign in.
 func (s *Server) Protect(h http.Handler) http.Handler {
 	challenge := `Bearer resource_metadata="` + s.issuer + `/.well-known/oauth-protected-resource/mcp", scope="mcp offline_access"`
+	// FR-040a: a token that was sent and refused is named as such (RFC 6750 section 3.1), so the
+	// client refreshes it instead of treating the 401 as "not signed in".
+	rejected := `Bearer error="invalid_token", ` + strings.TrimPrefix(challenge, "Bearer ")
 	protected := auth.RequireBearerToken(s.verify, &auth.RequireBearerTokenOptions{
 		ResourceMetadataURL: s.issuer + "/.well-known/oauth-protected-resource/mcp",
 		Scopes:              []string{"mcp"},
 	})(h)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cw := &challengeWriter{ResponseWriter: w, challenge: challenge}
 		if r.Header.Get("Authorization") == "" {
 			events.Note(r.Context(), "no token")
+		} else {
+			cw.rejected = rejected
 		}
-		protected.ServeHTTP(&challengeWriter{ResponseWriter: w, challenge: challenge}, r)
+		protected.ServeHTTP(cw, r)
 	})
 }
 
-// challengeWriter replaces the SDK's WWW-Authenticate value on 401 and 403 responses.
+// challengeWriter replaces the SDK's WWW-Authenticate value on 401 and 403 responses; a 401 to
+// a request that sent a token gets rejected, when set.
 type challengeWriter struct {
 	http.ResponseWriter
 	challenge string
+	rejected  string
 	wrote     bool
 }
 
 func (c *challengeWriter) WriteHeader(code int) {
 	if !c.wrote && (code == http.StatusUnauthorized || code == http.StatusForbidden) {
-		c.Header().Set("WWW-Authenticate", c.challenge)
+		v := c.challenge
+		if code == http.StatusUnauthorized && c.rejected != "" {
+			v = c.rejected
+		}
+		c.Header().Set("WWW-Authenticate", v)
 	}
 	c.wrote = true
 	c.ResponseWriter.WriteHeader(code)

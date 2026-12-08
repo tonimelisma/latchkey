@@ -340,11 +340,34 @@ type AuditEntry struct {
 // AddAudit records a tool call. Entries are kept until the account is deleted; nothing is
 // deleted by age (FR-024, FR-630).
 func (s *Store) AddAudit(ctx context.Context, e AuditEntry) error {
-	_, err := s.db.ExecContext(ctx, `
+	_, err := s.StartAudit(ctx, e)
+	return err
+}
+
+// StartAudit adds an audit entry and returns its row id, for FinishAudit to complete once the
+// call ends (FR-022b).
+func (s *Store) StartAudit(ctx context.Context, e AuditEntry) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `
 		INSERT INTO audit_log (user_id, device_id, at, tool, surface, outcome, duration_ms, call_id)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		e.UserID, nullString(e.DeviceID), toMS(e.At), e.Tool, e.Surface, e.Outcome, e.Duration.Milliseconds(), e.CallID)
-	return mapErr(err)
+	if err != nil {
+		return 0, mapErr(err)
+	}
+	return res.LastInsertId()
+}
+
+// FinishAudit sets the outcome and duration of the entry StartAudit added (FR-022b).
+func (s *Store) FinishAudit(ctx context.Context, id int64, outcome string, d time.Duration) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE audit_log SET outcome = ?, duration_ms = ? WHERE id = ?`,
+		outcome, d.Milliseconds(), id)
+	if err != nil {
+		return mapErr(err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // AuditForUser returns the user's most recent entries, newest first.

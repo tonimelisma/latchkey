@@ -496,6 +496,9 @@ func (s *Server) forward(userID, toolName string) mcp.ToolHandler {
 		d := m.Device
 		deadline := agentproto.ToolDeadline(m.tool(toolName))
 		session := sessionOf(req)
+		// FR-022b: the row exists before the machine gets the call, as an error until it answers,
+		// so a relay that stops mid-call still has every call a machine ran.
+		row := s.auditStart(ctx, userID, d.ID, callID, client, toolName, start)
 		res, delivery, err := s.hub.CallWithID(ctx, d.ID, callID, toolName, args, deadline, hub.CallOptions{
 			Client: client, Progress: progressFunc(ctx, req),
 			// A late answer is the call's real outcome: the trace keeps it, so a report shows the
@@ -550,7 +553,7 @@ func (s *Server) forward(userID, toolName string) mcp.ToolHandler {
 		if result.IsError && s.sharing(ms) {
 			result.Content = append(result.Content, &mcp.TextContent{Text: feedbackLine})
 		}
-		s.audit(ctx, userID, d.ID, callID, client, toolName, outcome, start)
+		s.auditFinish(ctx, row, userID, d.ID, callID, client, toolName, outcome, start)
 		s.traceLine(userID, start, req.Params.Arguments, session, result, trace.Line{
 			Machine: d.Name, Tool: toolName, CallID: callID, Client: client, Outcome: outcome,
 			AnswerBytes: delivery.Bytes, TransferMS: delivery.TransferMS,
@@ -642,6 +645,32 @@ func (s *Server) audit(ctx context.Context, userID, deviceID, callID, surface, t
 		Outcome: outcome, Duration: s.opts.Now().Sub(start), CallID: callID,
 	})
 	if err != nil {
+		s.opts.Logger.Error("audit", "user", userID, "call", callID, "err", err)
+	}
+}
+
+// auditStart writes a call's row before it is sent to a machine (FR-022b), as an error: that is
+// what the call was if the relay never learns how it ended. It returns 0 when the write failed;
+// auditFinish then adds the row instead.
+func (s *Server) auditStart(ctx context.Context, userID, deviceID, callID, surface, tool string, start time.Time) int64 {
+	id, err := s.store.StartAudit(context.WithoutCancel(ctx), store.AuditEntry{
+		UserID: userID, DeviceID: deviceID, At: start.UTC(), Tool: tool, Surface: surface,
+		Outcome: store.OutcomeError, CallID: callID,
+	})
+	if err != nil {
+		s.opts.Logger.Error("audit", "user", userID, "call", callID, "err", err)
+		return 0
+	}
+	return id
+}
+
+// auditFinish sets the outcome and duration of the row auditStart wrote.
+func (s *Server) auditFinish(ctx context.Context, row int64, userID, deviceID, callID, surface, tool, outcome string, start time.Time) {
+	if row == 0 {
+		s.audit(ctx, userID, deviceID, callID, surface, tool, outcome, start)
+		return
+	}
+	if err := s.store.FinishAudit(context.WithoutCancel(ctx), row, outcome, s.opts.Now().Sub(start)); err != nil {
 		s.opts.Logger.Error("audit", "user", userID, "call", callID, "err", err)
 	}
 }

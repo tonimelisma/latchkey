@@ -285,6 +285,9 @@ Entries are this Mac's (`device_id` of the connection) audit rows with `at >= si
 first, at most `limit`. `next_since` is the `since` for the next page, or `null` when there are
 no more. Rows from before call ids (FR-632) have `call_id` `""`. `outcome` is `ok`, `error`,
 `timeout`, or `offline`; `offline` calls never reached the Mac and aren't expected in its log.
+The relay writes a call's row before sending it to the Mac, as `error` with `duration_ms` 0, and
+sets the outcome and duration from the answer (FR-022b): a call the relay never heard back from
+(it stopped, or lost the connection) stays `error`, and the Mac's log has it all the same.
 An `audit_request` with an out-of-range `since` or `limit` is answered with `entries` `[]` and
 `next_since` `null`; one whose `since` or `limit` isn't a number, or whose `id` is missing or
 longer than 128 bytes, is a malformed message (close 4005). An `audit_request` from an agent that
