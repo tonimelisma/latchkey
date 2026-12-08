@@ -868,6 +868,34 @@ struct ActivityReader: Sendable {
         return found
     }
 
+    /// Where the next audit check goes on from (FR-634d, FR-634e): the newest checkpoint the
+    /// relay saved, unless the Owner accepted a break in the relay's audit after it, which starts
+    /// the check afresh; nil without one. Reads the newest days first, back to the first day
+    /// checkpoints and acceptances exist.
+    func auditBaseline() throws -> AuditChain.Head? {
+        let event = ActivityKind.event.rawValue
+        for day in files.days().reversed() where day >= AuditAcceptance.firstDay {
+            let rows = files.rows(day).rows.filter { $0.kind == event }.sorted { Self.before($0, $1.cursor) }
+            guard !rows.isEmpty else { continue }
+            for a in open(rows).compactMap({ $0 }).reversed()
+            where a.tool == EventCategory.audit.rawValue && !a.arguments.isEmpty {
+                if let record = AuditCheckpointRecord.decode(a.arguments) { return record.head }
+                if AuditAcceptance.decode(a.arguments)?.resetCheckpoint == true { return nil }
+            }
+        }
+        return nil
+    }
+
+    /// The checksum of the log's entry with this number (FR-612), of any key; nil when the log
+    /// has no such entry. Reads the fields in the clear only.
+    func entryChecksum(seq: Int64) -> Data? {
+        guard seq > 0 else { return nil }
+        for day in files.days().reversed() {
+            if let row = files.rows(day).rows.first(where: { Int64($0.seq) == seq }) { return row.mac }
+        }
+        return nil
+    }
+
     /// The text of the quit event apps from before FR-666 recorded; this app's own quit line
     /// always says more (`CallsInFlight.quitLine`).
     static let oldQuitLine = "Quitting"

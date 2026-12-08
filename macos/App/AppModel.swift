@@ -1462,15 +1462,24 @@ final class AppModel {
             return finishAudit(nil, "Audit check not possible: the activity log is unavailable")
         }
         guard let connection, let device else { return finishAudit(nil, AuditFetch.notConnected.problem ?? "") }
-        let fetched = await connection.fetchAudit()
-        guard case .entries(let relay) = fetched else { return finishAudit(nil, fetched.problem ?? "") }
         let reader = trace.reader
+        // Where this check goes on from: the last checkpoint the relay saved (FR-634e).
+        guard
+            case .success(let baseline) = await Task.detached(operation: { Result { try reader.auditBaseline() } })
+                .value
+        else {
+            return finishAudit(nil, "Audit check not possible: the activity log couldn't be read")
+        }
+        let fetched = await connection.fetchAudit(since: AuditCheckpointRecord.since(baseline))
+        guard case .entries(let relay, let witness) = fetched else { return finishAudit(nil, fetched.problem ?? "") }
         let now = Date()
-        let outcome = await Task.detached { () -> (AuditComparison, String)? in
+        let outcome = await Task.detached { () -> (AuditComparison, String, AuditChain.Head?)? in
             guard let mine = try? reader.calls(), let accepted = try? reader.acceptances() else { return nil }
+            let from = AuditCheckpointRecord.windowStart(baseline)
+            let window = AuditCheckpointRecord.window(relay: relay, mac: mine.calls, from: from)
             var c = AuditComparison.compare(
-                relay: relay, mac: mine.calls, macWithoutIDs: mine.withoutIDs, device: device, now: now,
-                accepted: accepted)
+                relay: window.relay, mac: window.mac, macWithoutIDs: from == nil ? mine.withoutIDs : 0, device: device,
+                now: now, accepted: accepted)
             // A call missing on the Mac may have been cut off by an older app's quit (FR-668):
             // look for such quits in those calls' times only, and compare again.
             if !c.missingOnMac.isEmpty {
@@ -1478,17 +1487,50 @@ final class AppModel {
                 else { return nil }
                 if !quits.isEmpty {
                     c = AuditComparison.compare(
-                        relay: relay, mac: mine.calls, macWithoutIDs: mine.withoutIDs, device: device, now: now,
-                        oldQuits: quits, accepted: accepted)
+                        relay: window.relay, mac: window.mac, macWithoutIDs: from == nil ? mine.withoutIDs : 0,
+                        device: device, now: now, oldQuits: quits, accepted: accepted)
+                }
+            }
+            // The relay's chain from the last checkpoint, and its witness (FR-634d).
+            var head: AuditChain.Head?
+            if let problem = AuditCheckpointRecord.witnessProblem(
+                record: baseline, witness: witness, macEntry: { reader.entryChecksum(seq: $0) })
+            {
+                c.chainBreak = problem
+            } else {
+                switch AuditChain.verify(from: baseline ?? .start, relay) {
+                case .success(let h): head = h
+                case .failure(let b): c.chainBreak = b.reason
                 }
             }
             let tools = (try? reader.tools(of: Set(c.missingOnRelay.map(\.callID)))) ?? [:]
-            return (c, c.summary(tools: tools))
+            return (c, c.summary(tools: tools), head)
         }.value
         guard let outcome else {
             return finishAudit(nil, "Audit check not possible: the activity log couldn't be read")
         }
         finishAudit(outcome.0, outcome.1)
+        // Only after a clean check: the next one starts near the checkpoint, so one past a
+        // difference would stop reporting it (FR-634b).
+        if outcome.0.allMatch, let head = outcome.2, head.seq > 0, head != baseline {
+            await saveCheckpoint(head, on: connection, reader: reader)
+        }
+    }
+
+    /// Asks the relay to keep a checkpoint at `head` and this Mac's newest entry, and records the
+    /// answer in the log: the record the next check goes on from, or why there is none (FR-634b).
+    private func saveCheckpoint(_ head: AuditChain.Head, on connection: RelayConnection, reader: ActivityReader) async {
+        let tip = await Task.detached { reader.tip().mine }.value
+        guard let saved = await connection.saveCheckpoint(relay: head, mac: tip, at: Date()) else {
+            return event(.audit, "Audit checkpoint not saved: the relay didn't answer", error: true)
+        }
+        guard saved.saved else {
+            return event(
+                .audit, "Audit checkpoint refused: the relay doesn't have row \(head.seq) as this Mac checked it",
+                error: true)
+        }
+        let record = AuditCheckpointRecord(relay: head, saved: saved, macSeq: Int64(tip?.seq ?? 0))
+        EventLog.shared.record(.audit, record.eventText(now: Date()), arguments: record.arguments)
     }
 
     /// The Owner accepted the differences a comparison reported (FR-638), from the Activity

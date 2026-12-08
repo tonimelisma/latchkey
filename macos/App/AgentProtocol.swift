@@ -136,7 +136,7 @@ struct Hello: Codable, Sendable {
     /// feedback feature isn't announced, so no relay sends them.
     /// `report_part`: answer the relay's `latchkey_report_part` call with this Mac's part of a
     /// problem report (spec 014 FR-1443).
-    static let supportedFeatures = ["clients", "audit", ReportPart.feature]
+    static let supportedFeatures = ["clients", "audit", AuditCheckpointCheck.feature, ReportPart.feature]
 
     /// The hello this app sends: always with the features it supports, its kind, and its name.
     static func make(
@@ -569,6 +569,9 @@ enum AgentMessage: Sendable {
 /// The rules `audit_checkpoint` must meet (agent-protocol.md, "Checkpoints"), as the relay
 /// checks them: hex hashes, the relay's 32 bytes and only with its number, the Mac's with its.
 enum AuditCheckpointCheck {
+    /// In `hello`'s features: this app sends `audit_checkpoint` and reads the witness (FR-634b).
+    static let feature = "audit_checkpoint"
+
     static func isValid(_ k: AuditCheckpoint) -> Bool {
         guard k.relaySeq >= 0, k.agentSeq >= 0, k.agentTime >= 0, !k.id.isEmpty, k.id.utf8.count <= 128 else {
             return false

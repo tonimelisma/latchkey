@@ -277,6 +277,13 @@ enum LogBeforeEvents {
         #expect(c.summary(tools: [:]) == "Audit check: all 3 calls match; 3 calls from before call ids left out")
     }
 
+    /// A check from a checkpoint with no calls since says so, not "all 0 calls match".
+    @Test func aCheckWithNothingToCompareSaysSo() {
+        let c = AuditComparison.compare(relay: [], mac: [], macWithoutIDs: 0, device: Self.device, now: Self.now)
+        #expect(c.allMatch)
+        #expect(c.summary(tools: [:]) == "Audit check: no calls to compare")
+    }
+
     @Test func aCallMissingOnTheMacIsNamed() {
         let c = AuditComparison.compare(
             relay: [Self.relay("call_A", 30), Self.relay("call_B", 20, tool: "files_read")],
@@ -408,7 +415,7 @@ enum LogBeforeEvents {
             }
         }
         #expect(asked.value == [0, a.at + 1, b.at + 1])
-        guard case .entries(let all) = fetch else { Issue.record("no entries"); return }
+        guard case .entries(let all, _) = fetch else { Issue.record("no entries"); return }
         #expect(all.map(\.callID) == ["call_A", "call_B", "call_C"])
     }
 
@@ -653,7 +660,7 @@ enum LogBeforeEvents {
     @Test func helloAnnouncesTheAuditFeature() {
         let hello = Hello.make(
             deviceID: "dev_1", signature: "sig", appVersion: "0.8.24", osVersion: "26.1", tools: [], state: .sample)
-        #expect(hello.features == ["clients", "audit", "report_part"])
+        #expect(hello.features == ["clients", "audit", "audit_checkpoint", "report_part"])
     }
 
     @Test func anAuditAnswerDecodes() throws {
