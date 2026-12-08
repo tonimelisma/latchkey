@@ -133,20 +133,27 @@ func TestAuditCheckpoints(t *testing.T) {
 	require.NotNil(t, got.Checkpoint)
 	assert.EqualValues(t, 2, got.Checkpoint.RelaySeq)
 
+	// No calls since the checkpoint: the check says there was nothing to compare.
+	a.auditCheck(ctx, c, audits, saved)
+	recent := log.Recent("audit", 2)
+	require.Len(t, recent, 2)
+	assert.Equal(t, "Audit check: no calls to compare", recent[0].Public)
+	require.Len(t, relay.saved, 2, "a clean check sends a checkpoint even with nothing to compare")
+
 	// One more call; the check goes on from the checkpoint.
 	at := time.Now().Add(-2 * time.Minute).UTC().Truncate(time.Millisecond)
 	require.NoError(t, log.Add(activity.Entry{Kind: "call", CallID: "call_three", Tool: "shell_run", At: at}))
 	relay.add("call_three", at)
 	a.auditCheck(ctx, c, audits, saved)
-	require.Len(t, relay.saved, 2)
-	assert.EqualValues(t, 3, relay.saved[1].RelaySeq)
+	require.Len(t, relay.saved, 3)
+	assert.EqualValues(t, 3, relay.saved[2].RelaySeq)
 
 	// The relay's row 3 changes after the checkpoint: reported, and no checkpoint is sent.
 	relay.mu.Lock()
 	relay.rows[2].Outcome, relay.rows[2].Hash = "error", strings.Repeat("00", 32)
 	relay.mu.Unlock()
 	a.auditCheck(ctx, c, audits, saved)
-	assert.Len(t, relay.saved, 2, "no checkpoint past a break")
+	assert.Len(t, relay.saved, 3, "no checkpoint past a break")
 	got = lastAudit(t, log)
 	assert.True(t, got.IsError)
 	assert.Equal(t, "Audit check: the relay's audit doesn't hold together: the relay's row 3 changed since the last checkpoint", got.Public)
