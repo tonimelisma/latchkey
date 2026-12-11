@@ -248,4 +248,4 @@ saying so. New decisions get the next number.
 | [0238](0238-claude-says-who-is-calling-in-every-call.md) | | Claude says who is calling in every call |
 | [0239](0239-a-machine-confirms-each-call-it-gets.md) | audit check 2026-12-09 | A machine confirms each call it gets |
 | [0240](0240-a-call-right-after-the-relay-starts-waits-for-its-machine.md) | problem report 2026-12-10 | A call right after the relay starts waits for its machine |
-| [0241](0241-a-window-a-page-opens-is-another-page-of-claudes.md) | problem report 2026-12-06 | A window a page opens is another page of Claude's |
+| [0241](0241-a-window-a-page-opens-is-another-page-of-claudes.md) | problem report 2026-12-05 | A window a page opens is another page of Claude's |

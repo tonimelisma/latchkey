@@ -263,7 +263,7 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
   answer says so; a page opens no window on its own. A page has at most 2 windows, and a window
   never takes another page's place. A page and its windows share the stop on plain HTTP after a
   sign-in (FR-421b), a dialog that waits for Claude, and the pause of sound (FR-489). (Problem
-  report, 2026-12-06: the window's address replaced Claude's page, whose state was lost; ADR
+  report, 2026-12-05: the window's address replaced Claude's page, whose state was lost; ADR
   0241.) [verified]
 - **FR-447** Claude shall work in one of the Owner's tabs only in a call that names that tab; a
   call that names no tab shall work in Claude's own page. (2026-11-15, follows from FR-445: one
@@ -354,7 +354,7 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
   the page's. A value that can't be shown as text shall be answered as such, saying that the
   script ran (problem reports, 2026-12: "unsupported type", after the script had run). [verified]
 - **FR-463b** Claude may give a script as a file on the Mac (`code_path`, at most 1 MB of UTF-8)
-  instead of its text (problem report, 2026-12-06). [verified]
+  instead of its text (problem report, 2026-12-05). [verified]
 - **FR-464** A link or button inside a closed menu (a closed `<details>`, or what a button marked
   collapsed controls: `aria-expanded` false with `aria-controls`) shall be listed with the
   page's controls, marked "(in a closed menu «<the menu's name>»)", so Claude can click it even
