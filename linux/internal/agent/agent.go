@@ -244,7 +244,9 @@ func (a *Agent) session(ctx context.Context, s config.Settings, key *devicekey.K
 	if err := c.send(hsCtx, &agentproto.Hello{
 		DeviceID: s.DeviceID, Signature: sig, AppVersion: a.Version, OSVersion: osVersion(),
 		Kind: agentproto.KindLinux, Name: s.MachineName(), Tools: defs(toolset), State: state(),
-		Features: []string{agentproto.FeatureAudit, agentproto.FeatureAuditCheckpoint, agentproto.FeatureReportPart},
+		Features: []string{
+			agentproto.FeatureAudit, agentproto.FeatureAuditCheckpoint, agentproto.FeatureReportPart, agentproto.FeatureReceived,
+		},
 	}); err != nil {
 		return err
 	}
@@ -406,6 +408,10 @@ func (a *Agent) call(ctx context.Context, c *conn, m *agentproto.Call) {
 		delete(a.running, m.ID)
 		a.mu.Unlock()
 	}()
+	// The relay learns that this server has the call (FR-022d), on its own goroutine: the call
+	// doesn't wait for a slow network. When it can't be sent the connection is ending, and the
+	// relay records the call as one that never got here; the log has it all the same.
+	go func() { _ = c.send(ctx, &agentproto.Received{ID: m.ID}) }()
 
 	var res tools.Result
 	switch {

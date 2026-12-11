@@ -17,6 +17,7 @@ final class LoopbackRelay: @unchecked Sendable {
     private var helloTimes: [ContinuousClock.Instant] = []
     private var stateTimes: [(ContinuousClock.Instant, Int)] = []
     private var refuse = false
+    private var answers: [String] = []
 
     init(heartbeat: Int) throws {
         self.heartbeat = heartbeat
@@ -57,6 +58,15 @@ final class LoopbackRelay: @unchecked Sendable {
         all.forEach { $0.cancel() }
     }
 
+    /// Sends a call on every open connection.
+    func call(_ id: String) {
+        let call = Call(id: id, tool: "test", arguments: .object([:]), deadlineMS: 5000)
+        for c in lock.withLock({ open }) { send(.call(call), on: c) }
+    }
+
+    /// What came back for calls, in order: "received <id>" and "result <id>".
+    var answered: [String] { lock.withLock { answers } }
+
     func refusing(_ on: Bool) { lock.withLock { refuse = on } }
     var hellos: [ContinuousClock.Instant] { lock.withLock { helloTimes } }
     var states: [(ContinuousClock.Instant, Int)] { lock.withLock { stateTimes } }
@@ -89,6 +99,8 @@ final class LoopbackRelay: @unchecked Sendable {
                     self.lock.withLock { self.helloTimes.append(now) }
                     self.send(.welcome(Welcome(heartbeatIntervalS: self.heartbeat, serverTime: Date())), on: c)
                 case .state(let s): self.lock.withLock { self.stateTimes.append((now, s.state.batteryPercent)) }
+                case .received(let r): self.lock.withLock { self.answers.append("received \(r.id)") }
+                case .result(let r): self.lock.withLock { self.answers.append("result \(r.id)") }
                 default: break
                 }
             }
@@ -108,14 +120,19 @@ final class LoopbackRelay: @unchecked Sendable {
     init() throws { relay = try LoopbackRelay(heartbeat: 1) }
 
     /// `welcomed`: runs when the relay's welcome arrives, before the connection is open.
-    func connection(to url: URL, welcomed: @escaping @Sendable () -> Void = {}) -> RelayConnection {
+    /// `call`: runs a call, as the app does.
+    func connection(
+        to url: URL, welcomed: @escaping @Sendable () -> Void = {},
+        call: @escaping @Sendable (Call, @escaping @Sendable () -> Void) async -> ToolResult = { _, _ in .text("unused")
+        }
+    ) -> RelayConnection {
         let identity = DeviceIdentity(relayURL: url, deviceID: "dev_test", key: SoftwareSigningKey())
         let battery = self.battery
         let statuses = self.statuses
         let hooks = ConnectionHooks(
             state: { StateFramesTests.state(battery.value) },
             tools: { [] },
-            call: { _ in .text("unused") },
+            call: call,
             status: { s in statuses.mutate { $0.append(s) } },
             notice: { _ in },
             welcomed: { _ in welcomed() })
@@ -175,6 +192,30 @@ final class LoopbackRelay: @unchecked Sendable {
         #expect(try await waitFor(10) { relay.hellos.count == 2 })
         let took = try #require(relay.hellos.last) - back
         #expect(took < .seconds(3), "back \(took) after the network returned; SC-05 allows 10 s")
+        await c.stop(goodbye: nil)
+    }
+
+    /// The relay learns that the Mac has a call while the call still runs, so a call it never
+    /// confirmed is one that never got here (2026-12-09: one sent as the network went away was
+    /// reported as missing from the Mac's log).
+    // Validates: FR-022e
+    @Test func aCallIsConfirmedBeforeItEnds() async throws {
+        let url = try await relay.start()
+        defer { relay.stop() }
+        let finish = Locked(false)
+        let c = connection(
+            to: url,
+            call: { _, received in
+                received()
+                while !finish.value { try? await Task.sleep(for: .milliseconds(10)) }
+                return .text("done")
+            })
+        await c.start()
+        #expect(try await waitFor(10) { isConnected })
+        relay.call("call_A")
+        #expect(try await waitFor(10) { relay.answered == ["received call_A"] }, "\(relay.answered)")
+        finish.mutate { $0 = true }
+        #expect(try await waitFor(10) { relay.answered == ["received call_A", "result call_A"] }, "\(relay.answered)")
         await c.stop(goodbye: nil)
     }
 

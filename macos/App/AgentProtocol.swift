@@ -136,7 +136,10 @@ struct Hello: Codable, Sendable {
     /// feedback feature isn't announced, so no relay sends them.
     /// `report_part`: answer the relay's `latchkey_report_part` call with this Mac's part of a
     /// problem report (spec 014 FR-1443).
-    static let supportedFeatures = ["clients", "audit", AuditCheckpointCheck.feature, ReportPart.feature]
+    /// `received`: confirm each call this Mac gets (FR-022d).
+    static let supportedFeatures = [
+        "clients", "audit", AuditCheckpointCheck.feature, ReportPart.feature, CallReceived.feature,
+    ]
 
     /// The hello this app sends: always with the features it supports, its kind, and its name.
     static func make(
@@ -379,6 +382,9 @@ struct FeedbackMessage: Codable, Equatable, Sendable {
 /// App → relay: the Mac has this call, and its activity log will show it whatever happens next
 /// (FR-022d).
 struct CallReceived: Codable, Equatable, Sendable {
+    /// In `hello`'s features: this app sends `received` for each call.
+    static let feature = "received"
+
     var id: String
 }
 

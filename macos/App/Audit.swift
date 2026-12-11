@@ -77,7 +77,7 @@ enum AuditPaging {
 struct AuditComparison: Equatable, Sendable {
     /// Calls on both sides.
     var matched = 0
-    /// Calls the relay sent to the Mac (any outcome but `offline`) that aren't in the Mac's log.
+    /// Calls the Mac got (any outcome but `offline`, FR-022d) that aren't in the Mac's log.
     var missingOnMac: [AuditEntry] = []
     /// Calls in the Mac's log that aren't in the relay's audit.
     var missingOnRelay: [MacCall] = []
@@ -87,7 +87,7 @@ struct AuditComparison: Equatable, Sendable {
     /// Left out and counted: the Mac's calls through an earlier pairing (another device ID, so
     /// in another device's audit on the relay).
     var otherPairings = 0
-    /// Left out and counted: calls on one side only that are recent enough to be still running.
+    /// Left out and counted: calls on one side only that are still running, or recent enough to be.
     var stillRunning = 0
     /// Ids recorded more than once in the Mac's log, and listed more than once by the relay: each
     /// call has one id, so a repeat is a discrepancy (security review, 2026-10-27).
@@ -147,10 +147,12 @@ struct AuditComparison: Equatable, Sendable {
     /// `accepted`: the Owner's acceptances read from the Mac's log (FR-638). A difference of the
     /// kind and side an id was accepted for is counted, not listed (FR-639); an accepted id that
     /// turns up on its missing side simply matches.
+    ///
+    /// `running`: the calls this Mac is running now, recorded when they end, however long they take.
     static func compare(
         relay: [AuditEntry], mac: [MacCall], macWithoutIDs: Int, device: String, now: Date,
         grace: TimeInterval = AuditComparison.grace, switchOver: Date = AuditComparison.callIDSwitchOver,
-        oldQuits: [Date] = [], accepted: [AuditAcceptance] = []
+        oldQuits: [Date] = [], accepted: [AuditAcceptance] = [], running: Set<String> = []
     ) -> AuditComparison {
         var c = AuditComparison()
         let ok = AuditAcceptance.Sets(accepted)
@@ -195,7 +197,7 @@ struct AuditComparison: Equatable, Sendable {
             }
             if macIDs.contains(r.callID) {
                 c.matched += 1
-            } else if r.date > recent {
+            } else if r.date > recent || running.contains(r.callID) {
                 c.stillRunning += 1
             } else if let firstMacID, r.date < firstMacID {
                 c.beforeCallIDs += 1

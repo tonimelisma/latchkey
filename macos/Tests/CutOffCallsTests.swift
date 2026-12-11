@@ -54,6 +54,20 @@ import Testing
         #expect(try FileManager.default.contentsOfDirectory(atPath: other.directory.path).isEmpty)
     }
 
+    /// The relay is told the Mac has a call only once its mark is on disk, so that a call the
+    /// relay counts as received is in the log whatever happens next.
+    // Validates: FR-022e
+    @MainActor @Test func aCallIsConfirmedOnceItsMarkIsOnDisk() throws {
+        let dir = try TraceTests.scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let marks = Self.marks(dir)
+        let calls = CallsInFlight(marks: marks)
+        var onDisk: [CallMark]?
+        calls.begin(Self.mark(1), received: { onDisk = marks.leftovers().marks })
+        #expect(onDisk == [Self.mark(1)])
+        #expect(calls.runningIDs == ["call_CUT1"])
+    }
+
     // MARK: quit (FR-666)
 
     /// Calls still running when the app quits are recorded as cut off by the quit, with their call
