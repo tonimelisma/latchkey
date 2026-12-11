@@ -120,7 +120,7 @@ func TestACallThatCannotBeConfirmedIsNotRun(t *testing.T) {
 	}
 	a.call(ctx, &conn{ws: ws}, &agentproto.Call{ID: "call_A", Tool: "act", DeadlineMS: 5000})
 	assert.False(t, ran)
-	entries, _, err := log.Files().Calls(time.Time{}, time.Time{})
+	entries, _, err := log.Files().Newest(10, func(e *activity.Entry) bool { return e.Kind == "call" })
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
 	assert.Equal(t, "call_A", entries[0].CallID)
