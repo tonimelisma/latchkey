@@ -45,6 +45,9 @@ type Agent struct {
 	Name      string
 	OSVersion string
 
+	// ConfirmAfter delays received, which the agent sends for each call when Features has it.
+	ConfirmAfter time.Duration
+
 	// Misbehavior for tests.
 	NoSubprotocol bool   // dial without latchkey.v1
 	BadSignature  bool   // sign with a different key
@@ -242,6 +245,14 @@ func (c *Conn) readLoop() {
 		}
 		switch m := msg.(type) {
 		case *agentproto.Call:
+			if slices.Contains(c.agent.Features, agentproto.FeatureReceived) {
+				confirm := func() { _ = c.Send(context.Background(), &agentproto.Received{ID: m.ID}) }
+				if c.agent.ConfirmAfter > 0 {
+					time.AfterFunc(c.agent.ConfirmAfter, confirm)
+				} else {
+					confirm()
+				}
+			}
 			c.Calls <- m
 			go c.handle(m)
 		case *agentproto.Cancel:

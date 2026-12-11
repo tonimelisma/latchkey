@@ -194,6 +194,11 @@ type CallOptions struct {
 	Origin *agentproto.Origin
 	// Progress, if not nil, receives progress messages.
 	Progress func(*agentproto.Progress)
+	// Received, if not nil, is called at most once, before CallWithID returns and on its
+	// goroutine, when the machine is known to have the call (FR-022d): it said so. One that
+	// doesn't announce agentproto.FeatureReceived is taken to have it once it is sent. An answer
+	// says it too, so a call that returns a result may not have called this.
+	Received func()
 	// Late, if not nil, receives the machine's answer when it comes after the deadline, within
 	// LateKeep (FR-1458), on a goroutine of its own.
 	Late func(LateAnswer)
@@ -526,6 +531,7 @@ func (h *Hub) start(ctx context.Context, c *conn, hello *agentproto.Hello, st *s
 	c.auditFeature = hello.Has(agentproto.FeatureAudit)
 	c.checkpointFeature = c.auditFeature && hello.Has(agentproto.FeatureAuditCheckpoint)
 	c.reportPart = hello.Has(agentproto.FeatureReportPart)
+	c.receivedFeature = hello.Has(agentproto.FeatureReceived)
 	c.keepAwake = hello.State.KeepAwake
 
 	st.mark("stored")
@@ -639,8 +645,11 @@ func write(ctx context.Context, ws *websocket.Conn, m agentproto.Message) error 
 }
 
 type pendingCall struct {
-	result   chan answer
-	progress func(*agentproto.Progress)
+	result chan answer
+	// received gets the machine's received, once; receivedOnce, under conn.mu, says it did.
+	received     chan struct{}
+	receivedOnce bool
+	progress     func(*agentproto.Progress)
 }
 
 // answer is a result as it arrived.
@@ -654,6 +663,7 @@ type lateCall struct {
 	tool     string
 	deadline time.Time // when the relay stopped waiting
 	late     func(LateAnswer)
+	received bool // its received came, before or after the deadline
 }
 
 type conn struct {
@@ -666,6 +676,7 @@ type conn struct {
 	// the agent announced audit_checkpoint and reads the witness in audit pages (FR-634b)
 	checkpointFeature bool
 	reportPart        bool // the agent answers the report part tool (spec 014 FR-1443)
+	receivedFeature   bool // the agent confirms each call it gets (FR-022d)
 
 	frames *rate.Limiter // frames the Mac may send (FR-091)
 
@@ -802,6 +813,8 @@ func (c *conn) allow(msg agentproto.Message) bool {
 		id, result = m.ID, true
 	case *agentproto.Progress:
 		id = m.ID
+	case *agentproto.Received:
+		return c.firstReceived(m.ID) || c.frames.Allow()
 	}
 	if id != "" {
 		c.mu.Lock()
@@ -816,6 +829,30 @@ func (c *conn) allow(msg agentproto.Message) bool {
 		}
 	}
 	return c.frames.Allow()
+}
+
+// firstReceived notes the machine's received for a call the relay made and reports whether it is
+// the first: a second one, or one for a call the relay never made, counts as a frame the machine
+// sent unasked.
+func (c *conn) firstReceived(id string) bool {
+	if !c.receivedFeature {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if p := c.pending[id]; p != nil {
+		if p.receivedOnce {
+			return false
+		}
+		p.receivedOnce = true
+		p.received <- struct{}{} // buffered: never blocks
+		return true
+	}
+	if l := c.late[id]; l != nil && !l.received {
+		l.received = true
+		return true
+	}
+	return false
 }
 
 // run reads frames until the connection ends. Silence longer than OfflineAfter ends it.
@@ -886,6 +923,12 @@ func (c *conn) handle(ctx context.Context, msg agentproto.Message, d Delivery) b
 		if p != nil && p.progress != nil {
 			p.progress(m)
 		}
+	case *agentproto.Received:
+		if !c.receivedFeature {
+			c.closeWith(ErrDisconnected, agentproto.CloseProtocolViolation, "received without the received feature")
+			return false
+		}
+		// allow noted it for the call that waits; one for an unknown call is ignored.
 	case *agentproto.Result:
 		c.mu.Lock()
 		p := c.pending[m.ID]
@@ -988,7 +1031,7 @@ func (c *conn) call(ctx context.Context, id, tool string, args json.RawMessage, 
 	if args == nil {
 		args = json.RawMessage(`{}`)
 	}
-	p := &pendingCall{result: make(chan answer, 1), progress: o.Progress}
+	p := &pendingCall{result: make(chan answer, 1), received: make(chan struct{}, 1), progress: o.Progress}
 	c.mu.Lock()
 	if c.finished {
 		c.mu.Unlock()
@@ -1008,22 +1051,56 @@ func (c *conn) call(ctx context.Context, id, tool string, args json.RawMessage, 
 	if err != nil {
 		return nil, Delivery{}, c.failure()
 	}
-	select {
-	case a := <-p.result:
-		if a.d.TransferMS >= slowTransfer.Milliseconds() {
-			c.hub.cfg.Logger.Info("answer arrived slowly", "user", c.device.UserID, "device", c.device.ID, "call", id,
-				"tool", tool, "bytes", a.d.Bytes, "transfer_ms", a.d.TransferMS)
+	received := o.Received
+	if received == nil {
+		received = func() {}
+	}
+	known := false // whether the machine has the call
+	note := func() { known = true; received() }
+	if !c.receivedFeature {
+		note()
+	}
+	cancelled := ctx.Done()
+	// noAnswer ends the wait without an answer, after noting a received that came with its end.
+	noAnswer := func(err error) (*agentproto.Result, Delivery, error) {
+		select {
+		case <-p.received:
+			note()
+		default:
 		}
-		return a.res, a.d, nil
-	case <-timer.C:
-		c.rememberLate(id, tool, p, o.Late)
-		c.cancel(id, agentproto.CancelDeadline)
-		return nil, Delivery{}, ErrTimeout
-	case <-ctx.Done():
-		c.cancel(id, agentproto.CancelClientCancelled)
-		return nil, Delivery{}, ctx.Err()
-	case <-c.done:
-		return nil, Delivery{}, c.failure()
+		return nil, Delivery{}, err
+	}
+	for {
+		select {
+		case <-p.received:
+			if note(); ctx.Err() != nil {
+				return nil, Delivery{}, ctx.Err()
+			}
+		case a := <-p.result:
+			if a.d.TransferMS >= slowTransfer.Milliseconds() {
+				c.hub.cfg.Logger.Info("answer arrived slowly", "user", c.device.UserID, "device", c.device.ID, "call", id,
+					"tool", tool, "bytes", a.d.Bytes, "transfer_ms", a.d.TransferMS)
+			}
+			return a.res, a.d, nil
+		case <-timer.C:
+			if ctx.Err() != nil {
+				return noAnswer(ctx.Err())
+			}
+			c.rememberLate(id, tool, p, o.Late)
+			c.cancel(id, agentproto.CancelDeadline)
+			return noAnswer(ErrTimeout)
+		case <-cancelled:
+			c.cancel(id, agentproto.CancelClientCancelled)
+			if known {
+				return nil, Delivery{}, ctx.Err()
+			}
+			// Nobody waits for the answer any more, but whether the machine has the call is still
+			// to be learned, until its deadline: else cancelling at once would make a call that
+			// ran look like one that never got there.
+			cancelled = nil
+		case <-c.done:
+			return noAnswer(c.failure())
+		}
 	}
 }
 
@@ -1037,6 +1114,7 @@ func (c *conn) rememberLate(id, tool string, p *pendingCall, late func(LateAnswe
 	now := c.hub.now()
 	l := &lateCall{tool: tool, deadline: now, late: late}
 	c.mu.Lock()
+	l.received = p.receivedOnce
 	delete(c.pending, id) // from here on, its answer is a late one
 	select {
 	case a := <-p.result: // it came as the deadline passed

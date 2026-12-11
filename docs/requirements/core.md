@@ -160,14 +160,20 @@ Format: EARS ("When <trigger>, the <system> shall <response>"). IDs are stable; 
   no tool arguments; since 2026-11-15 the arguments and results are in the relay's trace files
   (FR-683). [verified]
 - **FR-022b** The relay shall write a call's audit entry before it sends the call to a machine,
-  with the outcome error until the machine's answer sets the outcome and duration, so that a
+  and set its outcome and duration from the machine's answer, so that a
   relay that stops while a machine runs a call still has that call in its audit (problem found
   2026-12-08: three shell calls cut off by a relay restart or a lost connection were in the Mac's
   log only, and its audit check reported them missing on the relay for good). [verified]
+- **FR-022d** The relay shall record a call that got no answer as offline unless the machine is
+  known to have it: a machine that confirms calls (`received`) said so, or the machine doesn't
+  confirm calls and the call was sent. Until then a call's entry is offline, and from then until
+  its answer an error, also when the relay stops in between (problem found 2026-12-09: a call sent
+  on a connection the Mac had lost 20 seconds before was an error in the relay's audit, and the
+  Mac's check reported it missing from a log it could never have been in; ADR 0239). [verified]
 - **FR-022c** When a call ends, the relay shall chain its audit entry to the machine's previous
   one: the entry's place in that machine's chain and a SHA-256 hash over the previous entry's
   hash and its own fields, after which the entry never changes. At startup it shall close and
-  chain, as error, every entry a stopped relay left unfinished (issue #72, ADR 0236). [verified]
+  chain, with the outcome it has (FR-022d), every entry a stopped relay left unfinished (issue #72, ADR 0236). [verified]
 - **FR-022a** The relay shall store a Claude surface's name only after removing control and
   formatting characters from it and cutting it to 64 characters, since the client chooses it
   (2026-10-25, security review). [verified]
