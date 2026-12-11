@@ -58,7 +58,8 @@ enum BrowserCapability {
     static func safariAnswer(_ p: PageScripts.Page, _ name: String, _ s: SafariBrowser, note: String = "") async
         -> ToolResult
     {
-        await told(.text(safariLine(name) + "\n" + note + PageScripts.answer(p)), nil, s)
+        await told(
+            .text(safariLine(name) + "\n" + PageScripts.undrawnNote(p) + note + PageScripts.answer(p)), nil, s)
     }
 
     static let marking = PageScripts.marking
@@ -149,8 +150,9 @@ enum BrowserCapability {
                         if let l = try await route(browser, own) {
                             return await told(page(try await l.read(offset: offset)), l)
                         }
+                        let p = try await here(browser).read(offset: offset)
                         return await told(
-                            page(try await here(browser).read(offset: offset), await here(browser).working()), nil,
+                            page(p, await here(browser).working(), note: PageScripts.undrawnNote(p)), nil,
                             browser)
                     }
                 }),
@@ -434,12 +436,13 @@ enum BrowserCapability {
                     input: [
                         "code": .stringParam(
                             "A JavaScript expression or statements; the last value is returned; await works"
-                        )
+                        ),
+                        "code_path": .stringParam("Instead of code: a JavaScript file on the Mac"),
                     ],
-                    required: ["code"], readOnly: false, destructive: true, openWorld: true, deadlineMS: 30_000),
+                    required: [], readOnly: false, destructive: true, openWorld: true, deadlineMS: 30_000),
                 handler: { args in
                     await run {
-                        guard let code = args["code"]?.stringValue else { throw Failure.failed("Give the script.") }
+                        let code = try scriptCode(args)
                         var result: String
                         let a = try answer(args)
                         let l = try await route(browser, own)
@@ -669,6 +672,21 @@ enum BrowserCapability {
     static func named(_ tab: String) -> String {
         if let n = Asked.safariName { return safariLine(n) }
         return "In the owner's Safari tab \(tab), not Claude's own."
+    }
+
+    /// Claude's script: its code, or a file of it on the Mac (FR-463b; any file the Owner's account
+    /// can read, as an upload's), so long code isn't pasted into each call.
+    static func scriptCode(_ args: JSONValue) throws -> String {
+        let code = args["code"]?.stringValue
+        guard let path = args["code_path"]?.stringValue else {
+            guard let code else { throw Failure.failed("Give the script: code, or code_path for a file of it.") }
+            return code
+        }
+        guard code == nil else { throw Failure.failed("Give code or code_path, not both.") }
+        guard let file = try BrowserDownloads.attachments([path], limit: 1_000_000).first,
+            let text = String(data: file.data, encoding: .utf8)
+        else { throw Failure.failed("\(path) isn't text (UTF-8), so it wasn't run.") }
+        return text
     }
 
     static func host(_ url: String) -> String { URL(string: url)?.host() ?? url }

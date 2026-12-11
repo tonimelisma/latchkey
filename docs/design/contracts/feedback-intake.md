@@ -119,6 +119,7 @@ The `result` has one text content whose text is the part's JSON, at most `max_by
     "cookies": [{"name": "…", "domain": "…"}, …],
     "storage": {"local": [{"key": "…", "size": 0}, …], "session": […]},
     "drawing": {"visibility": "visible", "hidden": false, "focus": false, "frames_half_second": 30,
+                "timer_ticks_half_second": 60,
                 "animations": {"running": 2, "finished": 1} | "unreadable",
                 "window": "1280x800", "screen": "1512x982", "mac_locked": true, "display_asleep": false},
     "record": [{"time": "…", "kind": "load|response|redirect|commit|finish|fail|request|error|blocked|visibility|ended", "address": "…",

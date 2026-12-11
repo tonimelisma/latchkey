@@ -38,8 +38,14 @@ final class PlainHTTPFetch: NSObject, WKDownloadDelegate {
         config.websiteDataStore = .nonPersistent()
         let view = WKWebView(frame: .zero, configuration: config)
         view.customUserAgent = LockedBrowser.safariUserAgent
-        let download = await view.startDownload(using: URLRequest(url: url, timeoutInterval: 15))
-        download.delegate = fetch
+        // The delegate is set as WebKit hands the download over: after an await it could come too
+        // late, and WebKit cancels a download whose answer arrives when nobody takes it.
+        let download = await withCheckedContinuation { (c: CheckedContinuation<WKDownload, Never>) in
+            view.startDownload(using: URLRequest(url: url, timeoutInterval: 15)) { d in
+                d.delegate = fetch
+                c.resume(returning: d)
+            }
+        }
         let ending = fetch.finished
         // A file that grows past the limit while it arrives (no length given) is stopped then.
         let watch = Task { @MainActor [weak download] in

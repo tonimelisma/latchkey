@@ -23,6 +23,7 @@ PageScriptTests
 PlainHTTPTests
 PublicToolsTests
 RegressionBrowserBTests
+RegressionBrowserDTests
 RegressionBusyInputTests
 RegressionBusyTabCTests
 RegressionCloseCTests
