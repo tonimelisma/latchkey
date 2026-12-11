@@ -148,7 +148,7 @@ final class WindowPresence {
                     let key = name == NSWindow.didBecomeKeyNotification ? note.object as? NSWindow : nil
                     MainActor.assumeIsolated {
                         // With "Show All Activity chosen", tells a window slow to open from one that
-                        // opened behind another app's (2026-10-27: about 10 s, not seen again).
+                        // opened behind another app's (FR-616a).
                         if key?.title == "Latchkey Activity" {
                             Diagnostics.activity.notice("Activity window in front (app active: \(NSApp.isActive))")
                         }
@@ -159,12 +159,42 @@ final class WindowPresence {
     }
 
     private func update(closing: NSWindow?) {
-        let open = NSApp.windows.contains {
-            $0 !== closing && $0.isVisible && $0.styleMask.contains(.titled) && !($0 is NSPanel)
-        }
+        let open = NSApp.ordinaryWindows.contains { $0 !== closing }
         let policy: NSApplication.ActivationPolicy = open ? .regular : .accessory
         guard NSApp.activationPolicy() != policy else { return }
         NSApp.setActivationPolicy(policy)
         if open { NSApp.activate() }
     }
+}
+
+/// What showing a window needs of the app.
+@MainActor
+protocol WindowFront {
+    /// The app's windows on screen, without panels and menus.
+    var ordinaryWindows: [NSWindow] { get }
+    /// In the Dock and Cmd-Tab (FR-079).
+    func becomeRegular()
+    func activate()
+}
+
+extension WindowFront {
+    /// Opens a window the Owner chose in the menu, in front of the app they are in (FR-616a).
+    /// Regular first: macOS refuses to activate an app that lives only in the menu bar, and the
+    /// window then opens behind the active app's, in neither the Dock nor Cmd-Tab. It can refuse a
+    /// regular app too, so the new window is also ordered front whether or not the app is active.
+    func showInFront(_ open: () -> Void) {
+        let before = ordinaryWindows
+        becomeRegular()
+        activate()
+        open()
+        for window in ordinaryWindows where !before.contains(window) { window.orderFrontRegardless() }
+    }
+}
+
+extension NSApplication: WindowFront {
+    var ordinaryWindows: [NSWindow] {
+        windows.filter { $0.isVisible && $0.styleMask.contains(.titled) && !($0 is NSPanel) }
+    }
+
+    func becomeRegular() { setActivationPolicy(.regular) }
 }

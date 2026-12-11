@@ -254,6 +254,10 @@ Format: EARS ("When <trigger>, the <system> shall <response>"). IDs are stable; 
   over the whole log on the main thread after every call; and the window marked entries
   "checked" before the check had run. A new line says when the window is in front and whether
   the app was active, in case a window opened behind another app is what looked slow. [verified]
+- **FR-616a** When the Owner chooses Show All Activity or Settings in the menu, the app shall open
+  that window in front of the app they are in (problem found 2026-12-10: the Activity window was
+  ready in 0.4 s but behind the active app's windows, and in neither the Dock nor Cmd-Tab, until
+  the menu was opened again 26 s later). [verified]
 
 ### Diagnostic log (decided 2026-10-27)
 - **FR-620** The Mac app and its helper shall write to macOS's log, each time it changes: the

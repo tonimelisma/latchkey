@@ -29,8 +29,7 @@ struct MenuContent: View {
             ForEach(ActivityFormat.menuItems(model.recentActivity)) { ActivityItem(entry: $0) }
             Button("Show All Activity…") {
                 Diagnostics.activity.notice("Show All Activity chosen")
-                openWindow(id: "activity")
-                NSApp.activate()
+                NSApp.showInFront { openWindow(id: "activity") }
             }
         }
         if model.capabilities.level(CapabilityRegistry.logins) != .off {  // spec 013 FR-1301
@@ -44,9 +43,7 @@ struct MenuContent: View {
         Button("Settings…") {
             // A menu-bar-only app opens no Settings window until it is a regular, active app;
             // WindowPresence returns it to the menu bar when the window closes.
-            NSApp.setActivationPolicy(.regular)
-            NSApp.activate()
-            openSettings()
+            NSApp.showInFront { openSettings() }
         }
         .keyboardShortcut(",")
         if model.updates.available {
