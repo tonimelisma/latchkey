@@ -247,3 +247,4 @@ saying so. New decisions get the next number.
 | [0237](0237-checkpoints-both-ways-between-each-machine-and-the-relay.md) | issue #72 | Checkpoints both ways between each machine and the relay |
 | [0238](0238-claude-says-who-is-calling-in-every-call.md) | | Claude says who is calling in every call |
 | [0239](0239-a-machine-confirms-each-call-it-gets.md) | audit check 2026-12-09 | A machine confirms each call it gets |
+| [0241](0241-a-window-a-page-opens-is-another-page-of-claudes.md) | problem report 2026-12-06 | A window a page opens is another page of Claude's |

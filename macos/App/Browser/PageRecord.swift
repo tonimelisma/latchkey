@@ -328,13 +328,15 @@ final class PageRecord {
         return v
     }
 
-    /// Counts the animation frames the page draws in half a second (an async function body).
+    /// Counts the animation frames the page draws and the ticks of a 0 ms timer in half a second,
+    /// as "frames,ticks" (an async function body). A page can draw while its timers crawl (FR-467a).
     nonisolated static let frames = """
         return await new Promise((done) => {
-          let n = 0; const t0 = performance.now();
+          let n = 0, ticks = 0; const t0 = performance.now();
           const f = () => { n++; if (performance.now() - t0 < 500) requestAnimationFrame(f); };
           requestAnimationFrame(f);
-          setTimeout(() => done(n), 600);
+          const timer = setInterval(() => { if (performance.now() - t0 < 500) ticks++; }, 0);
+          setTimeout(() => { clearInterval(timer); done(n + ',' + ticks); }, 600);
         });
         """
 

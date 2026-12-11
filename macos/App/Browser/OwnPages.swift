@@ -47,6 +47,7 @@ final class OwnPages {
     private let fileAge: @Sendable () -> TimeInterval?
     private let record: @Sendable (String) -> Void
     private var order: [String] = []
+    var names: [String] { order }
     private let cookies: @Sendable () -> [SafariCookies.Cookie]
     private let limit: Int
     /// Whether the Mac is locked, for what Claude is told about the Owner's Safari tabs, and for
@@ -133,6 +134,14 @@ final class OwnPages {
         b.name = newName()
         pages[b.name] = Entry(kind: .own(b), used: Date())
         order.append(b.name)
+        // FR-446b: a window the page opens is another page here; closing itself closes it. It never
+        // takes another page's place: that is for a page Claude opens (FR-446a), not for a site.
+        b.makeWindowPage = { [weak self] in
+            guard let self, self.pages.count < self.limit, let page = try? self.make() else { return nil }
+            let name = page.name
+            page.windowClosed = { [weak self] in _ = self?.close(name) }
+            return page
+        }
         return b
     }
 
@@ -216,7 +225,7 @@ final class OwnPages {
             let n = name.trimmingCharacters(in: .whitespaces).lowercased()
             guard var e = pages[n], e.browser != nil else {
                 throw Problem.none(
-                    "Claude has no page \"\(name.prefix(20))\" open (it may have been closed after 30 minutes unused, given way to a newer page after 5 minutes unused while 10 were open, or closed when Latchkey restarted). Open the address again with browser_look and url."
+                    "Claude has no page \"\(name.prefix(20))\" open (it may have been closed after 30 minutes unused, given way to a newer page after 5 minutes unused while 10 were open, been a window that closed itself, or closed when Latchkey restarted). Open the address again with browser_look and url."
                         + (pages.isEmpty ? "" : "\n\n" + listing()))
             }
             e.used = Date()
