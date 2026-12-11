@@ -17,7 +17,7 @@ The design it belongs to: [design/core.md](../design/core.md).
   (refused sign-in) and 4004 (version) retry every 5 minutes, showing what the relay said, as a
   suspension already did (FR-204); only 4002 stops, since the key is gone. Options for 4003 were
   (a) 30 s, chosen: with one copy per Mac the other connection is gone or about to be; (b) the
-  usual 1–30 s backoff, which would fight a second copy every few seconds; (c) never, the old
+  usual backoff, which would fight a second copy every few seconds; (c) never, the old
   behavior, which left the Mac offline.
 - `RelayConnection` keeps the socket being opened apart from the welcomed one; state, tools,
   goodbye, and audit requests go only to the welcomed one, so the relay never sees them before

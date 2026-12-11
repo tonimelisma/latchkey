@@ -66,6 +66,10 @@ func (e closeError) Error() string {
 	return fmt.Sprintf("closed by the relay (%d %s)", e.code, e.reason)
 }
 
+// nextBackoff is the wait after one of d: doubled, at most 10 s (FR-004a). Short, because the relay
+// restarts for every update and the server is unreachable until its next attempt.
+func nextBackoff(d time.Duration) time.Duration { return min(d*2, 10*time.Second) }
+
 // Run keeps the server connected until ctx ends, then says goodbye.
 func (a *Agent) Run(ctx context.Context) error {
 	if a.SettingsEvery == 0 {
@@ -117,7 +121,7 @@ func (a *Agent) Run(ctx context.Context) error {
 		if time.Since(start) > time.Minute { // it was up for a while: start the backoff again
 			backoff, wait = time.Second, min(wait, time.Second)
 		} else {
-			backoff = min(backoff*2, time.Minute)
+			backoff = nextBackoff(backoff)
 		}
 		a.Logger.Info("disconnected", "err", err, "retry_in", wait)
 		why := describe(err)

@@ -136,7 +136,7 @@ func TestTakeRelayArguments(t *testing.T) {
 	assert.Nil(t, rest)
 }
 
-// Validates: FR-1005, FR-1007
+// Validates: FR-014b, FR-1005, FR-1007
 func TestChooseMachine(t *testing.T) {
 	shell := &mcp.Tool{Name: "shell_run"}
 	notes := &mcp.Tool{Name: "notes_find"}
@@ -164,6 +164,16 @@ func TestChooseMachine(t *testing.T) {
 
 	// Not named, several offer it, one online: that one.
 	got, _ = pick([]machine{theMac, offServer}, "shell_run", "")
+	assert.Equal(t, "Sam's MacBook Pro", got)
+
+	// FR-014b: right after the relay's start, one that is about to reconnect counts as online, so
+	// the call doesn't run on the other only because that one came back first.
+	rejoining := theMac
+	rejoining.Online, rejoining.Rejoining = false, true
+	got, refusal = pick([]machine{rejoining, server}, "shell_run", "")
+	assert.Empty(t, got)
+	assert.Contains(t, refusal, "Name one with machine.")
+	got, _ = pick([]machine{rejoining, offServer}, "shell_run", "")
 	assert.Equal(t, "Sam's MacBook Pro", got)
 
 	// Not named, several online: no guess.

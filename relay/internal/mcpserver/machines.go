@@ -23,6 +23,7 @@ import (
 type machine struct {
 	Device        store.Device
 	Online        bool
+	Rejoining     bool // not connected yet after the relay's start, but about to be (FR-014b)
 	LastSeen      time.Time
 	OfflineReason string
 	State         *agentproto.State // last reported; nil if never reported
@@ -49,6 +50,7 @@ func (s *Server) machines(ctx context.Context, userID string) []machine {
 		m := machine{Device: d, Online: s.hub.Online(d.ID)}
 		if st, err := s.store.DeviceState(ctx, d.ID); err == nil {
 			m.LastSeen, m.OfflineReason = st.LastSeenAt, st.OfflineReason
+			m.Rejoining = !m.Online && s.hub.Rejoining(st)
 			if st.StateJSON != nil {
 				var state agentproto.State
 				if json.Unmarshal(st.StateJSON, &state) == nil {
@@ -385,7 +387,7 @@ func choose(ms []machine, tool, named string, now time.Time) (machine, string) {
 	}
 	var online []machine
 	for _, m := range offering {
-		if m.Online {
+		if m.Online || m.Rejoining { // never another machine only because it reconnected first
 			online = append(online, m)
 		}
 	}

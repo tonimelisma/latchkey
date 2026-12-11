@@ -44,6 +44,10 @@ type Config struct {
 	HeartbeatInterval time.Duration // told to the agent in welcome; default 15 s
 	OfflineAfter      time.Duration // silence that means offline; default 2 × heartbeat + 5 s
 	PingInterval      time.Duration // WebSocket pings; default 15 s
+	// For RejoinWindow after the relay starts, a call to a machine that is about to reconnect (see
+	// Rejoining) waits up to RejoinWait for it (FR-014b). Zero, either one: no wait.
+	RejoinWindow time.Duration
+	RejoinWait   time.Duration
 	// A connection may send FrameBurst frames at once, then one every FrameInterval; more closes
 	// it with 4005 (FR-091). Defaults 60 and 200 ms: the app sends state every 15 s and on change.
 	FrameBurst    int
@@ -74,8 +78,9 @@ type Config struct {
 
 // Hub is an http.Handler for /agent/v1.
 type Hub struct {
-	store *store.Store
-	cfg   Config
+	store   *store.Store
+	cfg     Config
+	started time.Time
 
 	mu     sync.Mutex
 	conns  map[string]*conn // device ID → live connection
@@ -132,7 +137,7 @@ func New(st *store.Store, cfg Config) *Hub {
 	if cfg.OnToolsChanged == nil {
 		cfg.OnToolsChanged = func(string) {}
 	}
-	h := &Hub{store: st, cfg: cfg, conns: map[string]*conn{}}
+	h := &Hub{store: st, cfg: cfg, started: cfg.Now(), conns: map[string]*conn{}}
 	if err := st.MarkAllOffline(context.Background()); err != nil {
 		cfg.Logger.Error("mark devices offline", "err", err)
 	}
@@ -161,6 +166,47 @@ func (h *Hub) Online(deviceID string) bool {
 	defer h.mu.Unlock()
 	_, ok := h.conns[deviceID]
 	return ok
+}
+
+// rejoinSeen is how shortly before the relay's start a machine must have been connected for it to
+// be expected back: longer than a slow restart (68 s, 2026-12-11).
+const rejoinSeen = 5 * time.Minute
+
+// Rejoining says whether a machine that isn't connected is about to be (FR-014b): the relay
+// started within RejoinWindow, and the machine was connected shortly before that and didn't say
+// goodbye.
+func (h *Hub) Rejoining(st store.DeviceState) bool {
+	return h.cfg.RejoinWait > 0 && h.cfg.Now().Sub(h.started) < h.cfg.RejoinWindow &&
+		st.OfflineReason == "" && !st.LastSeenAt.IsZero() && h.started.Sub(st.LastSeenAt) < rejoinSeen
+}
+
+// rejoined is the device's connection once it has one, waiting for a machine that is Rejoining;
+// nil when it has none.
+func (h *Hub) rejoined(ctx context.Context, deviceID string) *conn {
+	if c := h.conn(deviceID); c != nil || h.cfg.Now().Sub(h.started) >= h.cfg.RejoinWindow {
+		return c
+	}
+	st, err := h.store.DeviceState(ctx, deviceID)
+	if err != nil || !h.Rejoining(st) {
+		return h.conn(deviceID)
+	}
+	begin := time.Now()
+	wait, cancel := context.WithTimeout(ctx, h.cfg.RejoinWait)
+	defer cancel()
+	look := time.NewTicker(100 * time.Millisecond)
+	defer look.Stop()
+	for {
+		c := h.conn(deviceID)
+		if c != nil || wait.Err() != nil {
+			h.cfg.Logger.Info("a call waited for its machine after the relay's start",
+				"device", deviceID, "waited_ms", time.Since(begin).Milliseconds(), "connected", c != nil)
+			return c
+		}
+		select {
+		case <-wait.Done():
+		case <-look.C:
+		}
+	}
 }
 
 // AnswersReportPart says whether the machine is online and announced that it answers the
@@ -233,7 +279,7 @@ const maxLate = 256
 func (h *Hub) CallWithID(ctx context.Context, deviceID, callID, tool string, args json.RawMessage,
 	deadline time.Duration, o CallOptions,
 ) (*agentproto.Result, Delivery, error) {
-	c := h.conn(deviceID)
+	c := h.rejoined(ctx, deviceID)
 	if c == nil {
 		return nil, Delivery{}, ErrOffline
 	}

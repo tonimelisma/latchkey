@@ -20,6 +20,7 @@ import (
 
 	"github.com/tonimelisma/latchkey/relay/internal/account"
 	"github.com/tonimelisma/latchkey/relay/internal/diag"
+	"github.com/tonimelisma/latchkey/relay/internal/hub"
 	"github.com/tonimelisma/latchkey/relay/internal/keyvault"
 	"github.com/tonimelisma/latchkey/relay/internal/mcpserver"
 	"github.com/tonimelisma/latchkey/relay/internal/reportlog"
@@ -54,6 +55,7 @@ func main() {
 }
 
 func run(ctx context.Context) error {
+	begin := time.Now()
 	getenv, err := withVaultSMTPPassword(ctx, os.Getenv, keyvault.Get)
 	if err != nil {
 		return err
@@ -65,6 +67,7 @@ func run(ctx context.Context) error {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	slog.SetDefault(logger)
 
+	configured := time.Now()
 	db, err := store.OpenWithKeyFile(ctx, filepath.Join(cfg.DataDir, "relay.db"), cfg.KeyFile)
 	if err != nil {
 		return err
@@ -77,6 +80,8 @@ func run(ctx context.Context) error {
 		logger.Info("copied the database before updating its layout; to go back to the previous version, stop the relay and put this copy in place of relay.db", "copy", backup)
 	}
 
+	opened := time.Now()
+
 	// Every relay keeps each account's full trace beside its database (FR-683).
 	topts, err := server.TraceOptions(db, cfg.DataDir)
 	if err != nil {
@@ -87,11 +92,13 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	traced := time.Now()
 
 	r, err := server.New(ctx, server.Options{
 		PublicURL: cfg.PublicURL, Store: db, AllowedEmails: cfg.AllowedEmails, Logger: logger, Version: version,
 		TrustedProxies: cfg.TrustedProxies, AllowedClients: cfg.AllowedClientHosts, Operator: cfg.Operator,
 		Mailer: mailer(cfg), SetupCode: cfg.SetupCode, Traces: traces,
+		Hub:     hub.Config{RejoinWindow: 2 * time.Minute, RejoinWait: 20 * time.Second}, // FR-014b
 		Reports: mcpserver.ReportsOptions{IntakeURL: cfg.ReportsIntakeURL, DeveloperKey: cfg.ReportsKey, Blocked: cfg.ReportsBlocked},
 	})
 	if err != nil {
@@ -131,8 +138,11 @@ func run(ctx context.Context) error {
 	}
 	errc := make(chan error, 1)
 	go func() {
-		// The relay's start, for every account's problem reports: its version only (FR-1442a).
-		r.Logger.Info("relay started", "version", version, reportlog.RelayWide, true)
+		// The relay's start, for every account's problem reports: its version and how long each
+		// step of starting took, so a long outage says where it went (FR-1442a).
+		r.Logger.Info("relay started", "version", version,
+			"settings_ms", configured.Sub(begin).Milliseconds(), "database_ms", opened.Sub(configured).Milliseconds(), "trace_ms", traced.Sub(opened).Milliseconds(),
+			"server_ms", time.Since(traced).Milliseconds(), reportlog.RelayWide, true)
 		logger.Info("relay listening", "port", cfg.Port, "public_url", cfg.PublicURL.String(), "tls", cfg.ACMEEmail != "", "trusted_proxies", cfg.TrustedProxies.Strings(), "allowed_client_hosts", cfg.AllowedClientHosts.Strings(), "version", version)
 		if srv.TLSConfig != nil {
 			errc <- srv.ServeTLS(ln, "", "")

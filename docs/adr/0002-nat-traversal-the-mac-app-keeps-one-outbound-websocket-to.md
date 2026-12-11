@@ -24,8 +24,8 @@ second hop and a per-user provisioning step. A closed socket means "offline" ins
   is not sent), plus one per heartbeat; a `tools` list per level change the Owner makes (15
   tools, about 15 KiB; a test keeps it under 64 KiB); one `result` per call the relay sent.
 - Reconnect: immediately on network path change (`NWPathMonitor`) and on wake
-  (`NSWorkspace.didWakeNotification`); otherwise exponential backoff with jitter, 1 s to 30 s cap
-  (SC-05).
+  (`NSWorkspace.didWakeNotification`); otherwise exponential backoff with jitter, 1 s to 10 s cap
+  (SC-05; FR-004a, [ADR 0240](0240-a-call-right-after-the-relay-starts-waits-for-its-machine.md)).
 - Newest connection for a device wins; the old one is closed with code 4003.
 - What a connected Mac can cost the relay is bounded (FR-091, FR-092; security review,
   2026-10-25). Each connection has a token bucket (`golang.org/x/time/rate`, already used for the
