@@ -2,11 +2,12 @@
 SHELL := /bin/bash
 .SHELLFLAGS := -o pipefail -c
 GOLANGCI := github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.9.0
 # The commit's release tag, linux-<x.y.z> (server-v<x.y.z> before 2026-11-04; scripts/release.sh
 # passes it); dev otherwise.
 VERSION ?= $(or $(shell git describe --tags --exact-match --match 'linux-[0-9]*' --match 'server-v[0-9]*' HEAD 2>/dev/null | sed 's/^linux-//; s/^server-v//'),dev)
 
-.PHONY: test test-linux lint fmt build release check
+.PHONY: test test-linux lint vuln fmt build release check
 
 ## test: the tests that run anywhere (the Linux-only ones skip themselves)
 test:
@@ -19,6 +20,10 @@ test-linux:
 ## lint: golangci-lint with gofumpt, 0 issues
 lint:
 	go run $(GOLANGCI) run
+
+## vuln: known vulnerabilities the program can reach (Go itself and every module); fails on any
+vuln:
+	go run $(GOVULNCHECK) ./...
 
 fmt:
 	go run $(GOLANGCI) fmt

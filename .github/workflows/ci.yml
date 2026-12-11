@@ -1,6 +1,6 @@
 # The one CI workflow: every pull request, every push to main, daily (so a newly published
 # vulnerability fails CI without a push) and by hand. The relay's tests, lint and security checks
-# (known vulnerabilities, committed secrets, untidy modules); the Linux program's tests and lint;
+# (known vulnerabilities, committed secrets, untidy modules); the Linux program's tests, lint and known vulnerabilities;
 # the repository scripts' tests and the workflows themselves (actionlint); the process checks
 # (requirements, tests and doc links agree; the pull request's description); and the Mac app,
 # built, linted and tested on GitHub's macOS runner whenever macos/ changed (passing at once when
@@ -96,6 +96,8 @@ jobs:
         with:
           go-version-file: linux/go.mod
           cache-dependency-path: linux/go.sum
+      - name: Known vulnerabilities
+        run: make vuln
       - name: Lint (also the Linux-only files)
         run: make lint
       - name: Test (race detector)
