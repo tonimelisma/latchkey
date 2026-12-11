@@ -66,7 +66,7 @@ func TestSyncToolsNeverAppliesAnOlderList(t *testing.T) {
 }
 
 func TestCleanSurface(t *testing.T) {
-	assert.Equal(t, "claude-ai", cleanSurface("claude-ai"))
-	assert.Empty(t, cleanSurface("\x00\r\n\t"))
-	assert.Equal(t, "ab", cleanSurface("a\u200bb\xff"))
+	assert.Equal(t, "claude-ai", cleanText("claude-ai", maxSurfaceRunes))
+	assert.Empty(t, cleanText("\x00\r\n\t", maxSurfaceRunes))
+	assert.Equal(t, "ab", cleanText("a\u200bb\xff", maxSurfaceRunes))
 }

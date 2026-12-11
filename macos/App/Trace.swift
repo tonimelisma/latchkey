@@ -33,6 +33,9 @@ struct Activity: Identifiable, Sendable, Codable {
     /// The Claude app that made the call, as the relay named it (FR-637); nil when unknown, for
     /// events, and for entries from before. Sealed with the content; text from the network.
     var client: String?
+    /// What else is known of where the call came from (FR-637d); nil for events and for entries
+    /// from before. Sealed with the content; text from the network.
+    var origin: CallOrigin?
     /// For an event, whether its line went to macOS's log in public (FR-620): only those are
     /// ever shown to Claude (FR-663). Sealed with the content; nil for actions and for events
     /// recorded before 2026-11-03, which are never shown to Claude.
@@ -43,10 +46,10 @@ struct Activity: Identifiable, Sendable, Codable {
 
     var beforeCheck: Bool { seq == 0 }
 
-    /// The sealed content: everything but the fields kept beside it. `client`, `inSystemLog` and
-    /// `steps` are optional, so content sealed before they existed opens as before.
+    /// The sealed content: everything but the fields kept beside it. `client`, `origin`,
+    /// `inSystemLog` and `steps` are optional, so content sealed before they existed opens as before.
     enum CodingKeys: String, CodingKey {
-        case id, at, tool, arguments, result, isError, durationMS, client, inSystemLog, steps
+        case id, at, tool, arguments, result, isError, durationMS, client, origin, inSystemLog, steps
     }
 
     /// One of the app's own events (FR-633); `systemLog` as given to `EventLog.record`.
@@ -281,6 +284,7 @@ struct ActivityQuery: Sendable, Equatable {
         if let tool, a.tool != tool { return false }
         return matcher.isEmpty || matcher.found(in: a.tool) || matcher.found(in: a.arguments)
             || matcher.found(in: a.result) || a.client.map(matcher.found(in:)) == true
+            || [a.origin?.caller, a.origin?.chat, a.origin?.toolUse].contains { $0.map(matcher.found(in:)) == true }
     }
 }
 
@@ -1003,7 +1007,7 @@ struct ActivityExport {
     }
 
     func line(_ a: Activity) -> String {
-        let fields: [(String, String)] = [
+        var fields: [(String, String)] = [
             ("v", "1"), ("source", Self.json("mac")), ("machine", Self.json(machine)),
             ("time", Self.json(formatter.string(from: a.at))), ("kind", Self.json(a.kind.rawValue)),
             ("tool", Self.json(a.tool)), ("arguments", Self.embedded(a.arguments)),
@@ -1013,6 +1017,7 @@ struct ActivityExport {
             ("call_id", a.callID.map { Self.json($0) } ?? "null"),
             ("client", a.client.map { Self.json($0) } ?? "null"),
         ]
+        if let origin = a.origin?.json { fields.append(("origin", Self.embedded(origin))) }
         return "{" + fields.map { "\(Self.json($0.0)):\($0.1)" }.joined(separator: ",") + "}"
     }
 

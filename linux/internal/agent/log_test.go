@@ -105,12 +105,13 @@ func TestACallIsLoggedWhole(t *testing.T) {
 		{"type": "image", "data": "iVBORw0KGgo=", "mimeType": "image/png"},
 	}, IsError: true}
 	sent := res.Encode("call_1")
-	m := &agentproto.Call{ID: "call_1", Tool: "files_read", Client: "Claude", Arguments: json.RawMessage(`{"path":"/tmp/a.png"}`)}
+	m := &agentproto.Call{ID: "call_1", Tool: "files_read", Client: "Claude", Arguments: json.RawMessage(`{"path":"/tmp/a.png"}`), Origin: &agentproto.Origin{Caller: "Claude Duet: photos"}}
 	e := callEntry(m, sent, 1500*time.Millisecond)
 	assert.Equal(t, "call", e.Kind)
 	assert.Equal(t, "call_1", e.CallID)
 	assert.Equal(t, "files_read", e.Tool)
 	assert.Equal(t, "Claude", e.Client)
+	assert.Equal(t, m.Origin, e.Origin)
 	assert.JSONEq(t, `{"path":"/tmp/a.png"}`, string(e.Arguments))
 	assert.Equal(t, string(sent.Content), string(e.Result), "the content array as sent")
 	assert.Contains(t, string(e.Result), `"type":"image"`)

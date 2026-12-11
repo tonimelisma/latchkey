@@ -19,7 +19,7 @@ program's commands, files, install, updates). Data: `docs/design/data-model.md`.
 Three sources, by how fast they change:
 
 1. The tool list, which Claude's apps cache: the relay's `machines` tool, plus one copy of each
-   machine tool with an optional `machine` argument. It changes only when the set of tool names,
+   machine tool with an optional `machine` argument, each tool with `caller` (FR-637a). It changes only when the set of tool names,
    levels, or machine kinds changes, never when a machine goes on- or offline.
 2. The MCP `instructions` at initialize: one short paragraph (call `machines` when unsure; name
    the machine when more than one offers a tool). Claude Code uses it; other apps may not, so

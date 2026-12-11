@@ -183,6 +183,9 @@ and no relay tool; the 2026-10-22 status tool stays withdrawn.)
 - Every machine tool gets the optional property `machine` (string): "The machine to use, by name,
   as the machines tool lists it. Leave it out when only one machine offers this tool." The relay
   removes it before forwarding.
+- Every tool, the relay's own included, gets the required property `caller` (string; FR-637a,
+  2026-12-10): which Claude is calling, on which computer, for what. The relay removes it before
+  forwarding and answers a call without it all the same.
 - `feedback` (2026-11-16, FR-690 to FR-692): `summary` (string, required), `details` (string,
   required), `machine` (string, optional). Answered by the relay, whether or not a machine is
   online: the report is kept sealed and sent to the account's Macs that understand it (see the

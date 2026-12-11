@@ -229,16 +229,16 @@ struct AuditComparison: Equatable, Sendable {
     /// 2026-10-27).
     static let namedPerSide = 20
 
-    /// A relay-supplied value (call id, tool, Claude app name) cut to 64 characters.
+    /// A relay-supplied value (call id, tool, Claude app name) cut to `limit` characters.
     /// Bounded in Unicode scalars and bytes, not characters: one character can carry thousands of
-    /// combining marks (security review, 2026-10-27). At most 64 scalars and 256 bytes.
-    static func clip(_ s: String) -> String {
-        guard s.unicodeScalars.count > 64 || s.utf8.count > 256 else { return s }
+    /// combining marks (security review, 2026-10-27). At most `limit` scalars and 4 bytes for each.
+    static func clip(_ s: String, limit: Int = 64) -> String {
+        guard s.unicodeScalars.count > limit || s.utf8.count > 4 * limit else { return s }
         var kept = String.UnicodeScalarView()
         var bytes = 0
         for scalar in s.unicodeScalars {
             let size = String(scalar).utf8.count
-            guard kept.count < 63, bytes + size <= 253 else { break }  // room for "…" (3 bytes)
+            guard kept.count < limit - 1, bytes + size <= 4 * limit - 3 else { break }  // room for "…" (3 bytes)
             kept.append(scalar)
             bytes += size
         }
@@ -370,7 +370,7 @@ struct AuditAcceptance: Codable, Equatable, Sendable {
         missingOnRelay = take(c.missingOnRelay.map(\.callID))
         twiceOnMac = take(c.twiceOnMac)
         twiceOnRelay = take(c.twiceOnRelay)
-        chainBreak = c.chainBreak.map(AuditComparison.clip)
+        chainBreak = c.chainBreak.map { AuditComparison.clip($0) }
         guard count > 0 || resetCheckpoint else { return nil }
     }
 

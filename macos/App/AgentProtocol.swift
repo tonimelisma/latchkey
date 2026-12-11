@@ -191,7 +191,9 @@ struct Call: Codable, Sendable {
     /// The Claude app that made the call, as the relay records it (FR-637); nil or "" when the
     /// relay doesn't know or is older. Text from the network: shown with `Text(verbatim:)`.
     var client: String?
-    enum CodingKeys: String, CodingKey { case id, tool, arguments, deadlineMS = "deadline_ms", client }
+    /// What else the relay knows of where the call came from (FR-637d); nil from an older relay.
+    var origin: CallOrigin?
+    enum CodingKeys: String, CodingKey { case id, tool, arguments, deadlineMS = "deadline_ms", client, origin }
 }
 
 struct Cancel: Codable, Sendable { var id: String; var reason: String }

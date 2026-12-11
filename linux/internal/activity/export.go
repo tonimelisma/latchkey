@@ -10,23 +10,26 @@ import (
 	"os"
 	"slices"
 	"sort"
+
+	"github.com/tonimelisma/latchkey/relay/agentproto"
 )
 
 // exported is the export line every side writes (spec 001 FR-686; trace-files.md "The export
 // line"), fields in the contract's order.
 type exported struct {
-	V          int             `json:"v"`
-	Source     string          `json:"source"`
-	Machine    string          `json:"machine"`
-	Time       string          `json:"time"`
-	Kind       string          `json:"kind"`
-	Tool       string          `json:"tool"`
-	Arguments  json.RawMessage `json:"arguments"`
-	Result     json.RawMessage `json:"result"`
-	IsError    bool            `json:"isError"`
-	DurationMS int64           `json:"durationMS"`
-	CallID     *string         `json:"call_id"`
-	Client     *string         `json:"client"`
+	V          int                `json:"v"`
+	Source     string             `json:"source"`
+	Machine    string             `json:"machine"`
+	Time       string             `json:"time"`
+	Kind       string             `json:"kind"`
+	Tool       string             `json:"tool"`
+	Arguments  json.RawMessage    `json:"arguments"`
+	Result     json.RawMessage    `json:"result"`
+	IsError    bool               `json:"isError"`
+	DurationMS int64              `json:"durationMS"`
+	CallID     *string            `json:"call_id"`
+	Client     *string            `json:"client"`
+	Origin     *agentproto.Origin `json:"origin,omitempty"`
 }
 
 // Export writes the log from day from to day to (YYYY-MM-DD in UTC, both included; "" open) in
@@ -163,6 +166,7 @@ func exportLine(e *Entry, machine string) exported {
 	if e.Client != "" {
 		x.Client = &e.Client
 	}
+	x.Origin = e.Origin
 	return x
 }
 

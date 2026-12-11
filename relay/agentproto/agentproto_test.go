@@ -191,6 +191,10 @@ func TestValidateTools(t *testing.T) {
 	ok := []*mcp.Tool{{Name: "battery_status", InputSchema: obj}, {Name: "other.v2", InputSchema: obj, OutputSchema: obj}}
 	require.NoError(t, agentproto.ValidateTools(ok))
 	require.NoError(t, agentproto.ValidateTools(nil))
+	for _, relays := range []string{agentproto.MachineArgument, agentproto.CallerArgument} {
+		schema := map[string]any{"type": "object", "properties": map[string]any{relays: map[string]any{"type": "string"}}}
+		require.ErrorIs(t, agentproto.ValidateTools([]*mcp.Tool{{Name: "a", InputSchema: schema}}), agentproto.ErrProtocolViolation, relays)
+	}
 	require.ErrorIs(t, agentproto.ValidateTools([]*mcp.Tool{{Name: agentproto.RelayToolLaptopStatus, InputSchema: obj}}), agentproto.ErrProtocolViolation)
 	require.ErrorIs(t, agentproto.ValidateTools([]*mcp.Tool{nil}), agentproto.ErrProtocolViolation)
 }

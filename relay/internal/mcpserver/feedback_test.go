@@ -324,7 +324,7 @@ func TestFeedbackToolSaysWhenToFileOne(t *testing.T) {
 		Required   []string       `json:"required"`
 	}
 	require.NoError(t, json.Unmarshal(schema, &s))
-	assert.ElementsMatch(t, []string{"summary", "details"}, s.Required, "the machines are optional")
+	assert.ElementsMatch(t, []string{"summary", "details", "caller"}, s.Required, "the machines are optional")
 	assert.Contains(t, s.Properties, "machines")
 }
 

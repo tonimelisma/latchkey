@@ -25,6 +25,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/tonimelisma/latchkey/relay/agentproto"
 )
 
 // Version is the format of the lines this version writes.
@@ -50,6 +52,8 @@ type Entry struct {
 	CallID string    `json:"call_id,omitempty"` // the relay's call id
 	Tool   string    `json:"tool,omitempty"`
 	Client string    `json:"client,omitempty"` // the Claude app, as the relay names it
+	// Origin is what else the relay said of where the call came from (FR-637d).
+	Origin *agentproto.Origin `json:"origin,omitempty"`
 	// Arguments are the call's arguments as JSON exactly as they came; in a version 0 line a
 	// JSON string, the arguments' text cut to 4,000 characters.
 	Arguments json.RawMessage `json:"arguments,omitempty"`
@@ -99,20 +103,21 @@ func text(raw json.RawMessage) string {
 
 // line is how version 1 stores an entry (trace-files.md "Linux server"), fields in this order.
 type line struct {
-	V          int             `json:"v"`
-	At         string          `json:"at"`
-	Kind       string          `json:"kind"`
-	CallID     string          `json:"call_id,omitempty"`
-	Tool       string          `json:"tool,omitempty"`
-	Client     string          `json:"client,omitempty"`
-	Arguments  json.RawMessage `json:"arguments,omitempty"`
-	Result     json.RawMessage `json:"result,omitempty"`
-	IsError    bool            `json:"is_error,omitempty"`
-	DurationMS int64           `json:"duration_ms,omitempty"`
-	Text       string          `json:"text,omitempty"`
-	Category   string          `json:"category,omitempty"`
-	Public     string          `json:"public,omitempty"`
-	Checkpoint *Checkpoint     `json:"checkpoint,omitempty"`
+	V          int                `json:"v"`
+	At         string             `json:"at"`
+	Kind       string             `json:"kind"`
+	CallID     string             `json:"call_id,omitempty"`
+	Tool       string             `json:"tool,omitempty"`
+	Client     string             `json:"client,omitempty"`
+	Origin     *agentproto.Origin `json:"origin,omitempty"`
+	Arguments  json.RawMessage    `json:"arguments,omitempty"`
+	Result     json.RawMessage    `json:"result,omitempty"`
+	IsError    bool               `json:"is_error,omitempty"`
+	DurationMS int64              `json:"duration_ms,omitempty"`
+	Text       string             `json:"text,omitempty"`
+	Category   string             `json:"category,omitempty"`
+	Public     string             `json:"public,omitempty"`
+	Checkpoint *Checkpoint        `json:"checkpoint,omitempty"`
 }
 
 // stored reads a line of any version.
@@ -171,7 +176,7 @@ func (l *Log) Add(e Entry) error {
 // encode is the entry's version 1 line, with its line break.
 func encode(e Entry) ([]byte, error) {
 	l := line{
-		V: Version, At: e.At.Format(timeLayout), Kind: e.Kind, CallID: e.CallID, Tool: e.Tool, Client: e.Client,
+		V: Version, At: e.At.Format(timeLayout), Kind: e.Kind, CallID: e.CallID, Tool: e.Tool, Client: e.Client, Origin: e.Origin,
 		Arguments: asJSON(e.Arguments, e.Kind == "call"), Result: asJSON(e.Result, e.Kind == "call"),
 		IsError: e.IsError, DurationMS: e.DurationMS, Text: e.Text, Category: e.Category, Public: e.Public,
 		Checkpoint: e.Checkpoint,
@@ -503,16 +508,30 @@ func Print(w io.Writer, entries []Entry, n int) {
 		if e.IsError {
 			outcome = "error"
 		}
-		from := ""
-		if e.Client != "" {
-			from = " from " + e.Client
-		}
 		args := e.ArgumentsText()
 		if r := []rune(args); len(r) > maxShown {
 			args = string(r[:maxShown]) + "…"
 		}
-		_, _ = fmt.Fprintf(w, "%s  %s%s (%s, %d ms) %s\n", at, e.Tool, from, outcome, e.DurationMS, args)
+		_, _ = fmt.Fprintf(w, "%s  %s%s (%s, %d ms) %s\n", at, e.Tool, e.from(), outcome, e.DurationMS, args)
 	}
+}
+
+// from says where a call came from, for the Owner: Claude's own words for it, else the app's
+// name; and the chat.
+func (e Entry) from() string {
+	who, chat := e.Client, ""
+	if o := e.Origin; o != nil {
+		if o.Caller != "" {
+			who = o.Caller
+		}
+		if o.Chat != "" {
+			chat = " [chat " + o.Chat + "]"
+		}
+	}
+	if who != "" {
+		who = " from " + who
+	}
+	return who + chat
 }
 
 // Compare checks the log against the relay's audit entries over the same time (agent-protocol.md,

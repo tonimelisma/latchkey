@@ -76,7 +76,8 @@ Claude (web, Desktop, phone)  ──HTTPS──▶  Latchkey relay  ◀──out
 - **Keep-awake:** while connected, the app keeps the Mac awake, lid closed included, and lets it
   sleep when the battery reaches 15% or it gets too hot.
 - **What is kept:** a full trace of every call (what Claude asked, everything it got back,
-  screenshots included, how long it took, which Claude app) is kept on the Mac, on each Linux
+  screenshots included, how long it took, which Claude app, and Claude's own words for who it was
+  and why, like "Claude Duet: plan a trip") is kept on the Mac, on each Linux
   server, and on the relay, in files of one day each that are only ever added to: no age limit,
   and no update or migration rewrites them. On the Mac it is encrypted with a key in your
   Keychain and checked for changes, until you uninstall the app; on a Linux server it is a plain

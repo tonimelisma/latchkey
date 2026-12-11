@@ -127,7 +127,10 @@ struct ActivityView: View {
                 }
             }
             TableColumn("Time Taken") { e in Text(e.kind == .event ? "" : "\(e.durationMS) ms") }
-            TableColumn("Claude App") { e in Text(verbatim: e.client ?? "").lineLimit(1) }  // FR-637
+            // FR-637, FR-637d: Claude's own words for who called, else the app's name.
+            TableColumn("From") { e in Text(verbatim: e.from ?? "").lineLimit(1).help(Text(verbatim: e.from ?? "")) }
+            TableColumn("Chat") { e in Text(verbatim: e.chat ?? "").monospaced().lineLimit(1) }
+                .width(min: 60, ideal: 80)
             TableColumn("Check") { e in
                 if broken.contains(e.seq) {
                     Label("Changed", systemImage: "exclamationmark.triangle")
@@ -154,8 +157,8 @@ struct ActivityView: View {
                     Text(verbatim: e.arguments).monospaced().textSelection(.enabled)
                     Text("Result").font(.headline)
                     Text(verbatim: e.result).monospaced().textSelection(.enabled)
-                    if let client = e.client {
-                        Text(verbatim: "From \(client)").font(.footnote).foregroundStyle(.secondary)
+                    ForEach(e.origin, id: \.self) { line in
+                        Text(verbatim: line).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
                     }
                     if let id = e.callID {
                         Text(verbatim: "Call \(id)").font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
@@ -553,7 +556,9 @@ struct ActivityRow: Identifiable, Equatable, Sendable {
     var seq: Int
     /// An event's text, cut to `summaryLimit`; "" for an action.
     var summary: String
-    var client: String?
+    /// Who made the call (`Activity.from`), and its chat.
+    var from: String?
+    var chat: String?
 
     var beforeCheck: Bool { seq == 0 }
 
@@ -566,7 +571,8 @@ struct ActivityRow: Identifiable, Equatable, Sendable {
         durationMS = a.durationMS
         seq = a.seq
         summary = a.kind == .event ? ActivityFormat.clip(a.result, Self.summaryLimit) : ""
-        client = a.client
+        from = a.from
+        chat = a.origin?.chat
     }
 }
 
@@ -577,7 +583,8 @@ struct ActivityDetail: Sendable, Equatable {
     var tool: String
     var arguments: String
     var result: String
-    var client: String?
+    /// Where the call came from, a line each (`Activity.originLines`).
+    var origin: [String]
     var callID: String?
 
     init(_ a: Activity) {
@@ -586,7 +593,7 @@ struct ActivityDetail: Sendable, Equatable {
         tool = a.tool
         arguments = ActivityFormat.preview(a.arguments)
         result = a.kind == .event ? a.result : ActivityFormat.preview(a.result)
-        client = a.client
+        origin = a.originLines
         callID = a.callID
     }
 }

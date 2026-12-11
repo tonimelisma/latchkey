@@ -12,12 +12,14 @@ struct CallMark: Codable, Equatable, Sendable {
     var arguments: String
     var device: String?
     var client: String?
+    var origin: CallOrigin?
 
     /// The activity entry of a call that got no answer because the app stopped.
     func entry(_ text: String, durationMS: Int) -> Activity {
         Activity(
             at: at, tool: tool, arguments: arguments, result: ToolResult.text(text, isError: true).content.jsonText,
-            isError: true, durationMS: durationMS, callID: callID, device: device, client: client)
+            isError: true, durationMS: durationMS, callID: callID, device: device, client: client,
+            origin: origin)
     }
 }
 

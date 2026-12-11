@@ -30,6 +30,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/tonimelisma/latchkey/relay/agentproto"
 )
 
 // KeyInfo is the HKDF info that derives the trace key from the relay's key file.
@@ -70,7 +72,10 @@ type Line struct {
 	DurationMS int64           `json:"durationMS"`
 	CallID     string          `json:"-"`
 	Client     string          `json:"-"`
-	Outcome    string          `json:"outcome,omitempty"`
+	// Origin is what else is known of where the call came from (FR-637b); nil for events and for
+	// lines from before 2026-12-10.
+	Origin  *agentproto.Origin `json:"-"`
+	Outcome string             `json:"outcome,omitempty"`
 	// Session is the connector session the call came in on (spec 014 FR-1441), "" when the
 	// client has none; lines from before 2026-11-25 have none.
 	Session string `json:"-"`
@@ -89,24 +94,25 @@ const OutcomeLate = "late"
 
 // wire is Line as written: machine, call_id, and client are null when empty.
 type wire struct {
-	V           int             `json:"v"`
-	Source      string          `json:"source"`
-	Machine     *string         `json:"machine"`
-	Time        string          `json:"time"`
-	Kind        string          `json:"kind"`
-	Tool        string          `json:"tool"`
-	Arguments   json.RawMessage `json:"arguments"`
-	Result      json.RawMessage `json:"result"`
-	IsError     bool            `json:"isError"`
-	DurationMS  int64           `json:"durationMS"`
-	CallID      *string         `json:"call_id"`
-	Client      *string         `json:"client"`
-	Outcome     string          `json:"outcome,omitempty"`
-	Session     string          `json:"session,omitempty"`
-	AnswerBytes int             `json:"answerBytes,omitempty"`
-	TransferMS  int64           `json:"transferMS,omitempty"`
-	LateMS      int64           `json:"lateMS,omitempty"`
-	Account     string          `json:"account,omitempty"`
+	V           int                `json:"v"`
+	Source      string             `json:"source"`
+	Machine     *string            `json:"machine"`
+	Time        string             `json:"time"`
+	Kind        string             `json:"kind"`
+	Tool        string             `json:"tool"`
+	Arguments   json.RawMessage    `json:"arguments"`
+	Result      json.RawMessage    `json:"result"`
+	IsError     bool               `json:"isError"`
+	DurationMS  int64              `json:"durationMS"`
+	CallID      *string            `json:"call_id"`
+	Client      *string            `json:"client"`
+	Origin      *agentproto.Origin `json:"origin,omitempty"`
+	Outcome     string             `json:"outcome,omitempty"`
+	Session     string             `json:"session,omitempty"`
+	AnswerBytes int                `json:"answerBytes,omitempty"`
+	TransferMS  int64              `json:"transferMS,omitempty"`
+	LateMS      int64              `json:"lateMS,omitempty"`
+	Account     string             `json:"account,omitempty"`
 }
 
 func orNull(s string) *string {
@@ -127,7 +133,7 @@ func (l Line) wire() wire {
 	return wire{
 		V: l.V, Source: l.Source, Machine: orNull(l.Machine), Time: l.Time, Kind: l.Kind, Tool: l.Tool,
 		Arguments: orEmpty(l.Arguments), Result: orEmpty(l.Result), IsError: l.IsError, DurationMS: l.DurationMS,
-		CallID: orNull(l.CallID), Client: orNull(l.Client), Outcome: l.Outcome, Session: l.Session,
+		CallID: orNull(l.CallID), Client: orNull(l.Client), Origin: l.Origin, Outcome: l.Outcome, Session: l.Session,
 		AnswerBytes: l.AnswerBytes, TransferMS: l.TransferMS, LateMS: l.LateMS, Account: l.Account,
 	}
 }
@@ -136,7 +142,7 @@ func (w wire) line() Line {
 	return Line{
 		V: w.V, Source: w.Source, Machine: deref(w.Machine), Time: w.Time, Kind: w.Kind, Tool: w.Tool,
 		Arguments: w.Arguments, Result: w.Result, IsError: w.IsError, DurationMS: w.DurationMS,
-		CallID: deref(w.CallID), Client: deref(w.Client), Outcome: w.Outcome, Session: w.Session,
+		CallID: deref(w.CallID), Client: deref(w.Client), Origin: w.Origin, Outcome: w.Outcome, Session: w.Session,
 		AnswerBytes: w.AnswerBytes, TransferMS: w.TransferMS, LateMS: w.LateMS, Account: w.Account,
 	}
 }

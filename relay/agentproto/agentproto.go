@@ -38,6 +38,13 @@ const RelayToolMachines = "machines"
 // (spec 010 plan D2); no agent may define it.
 const MachineArgument = "machine"
 
+// CallerArgument is the input property the relay adds to every tool for Claude to say who is
+// calling (FR-637a); no agent may define it. Not "from": mail, calendar, maps and files have one.
+const CallerArgument = "caller"
+
+// MaxCaller is how many characters of a caller are kept.
+const MaxCaller = 200
+
 // Machine kinds (Hello.Kind).
 const (
 	KindMac   = "mac"
@@ -257,6 +264,28 @@ type Call struct {
 	// Client is the Claude app that made the call, as the relay's audit names it (FR-637);
 	// empty when unknown.
 	Client string `json:"client,omitempty"`
+	// Origin is what else the relay knows of where the call came from (FR-637a, FR-637b); nil
+	// when nothing.
+	Origin *Origin `json:"origin,omitempty"`
+}
+
+// Origin is where a call came from, beyond the Claude app's name: what Claude and its app say of
+// themselves, cleaned and bounded by the relay, none of it proven. It is for the Owner's own
+// record of who did what; nothing decides anything by it.
+type Origin struct {
+	// Caller is Claude's own words for who is calling: the app, the computer, the task.
+	Caller string `json:"caller,omitempty"`
+	// Chat is the same for every call of one chat, as far as the app tells chats apart: 8 hex
+	// digits of a hash, never the app's own id.
+	Chat string `json:"chat,omitempty"`
+	// ToolUse is Claude Code's id of the call, which its transcript on the computer it ran on
+	// holds too.
+	ToolUse string `json:"tool_use,omitempty"`
+	// Version and UserAgent are the app's version and the User-Agent of its request.
+	Version   string `json:"client_version,omitempty"`
+	UserAgent string `json:"user_agent,omitempty"`
+	// MetaKeys are the names, not the values, of what the app put in the call's `_meta`.
+	MetaKeys []string `json:"meta_keys,omitempty"`
 }
 
 // Cancel withdraws a call.
@@ -496,8 +525,10 @@ func ValidateTools(tools []*mcp.Tool) error {
 			return fmt.Errorf("%w: tool %q: inputSchema must have type \"object\"", ErrProtocolViolation, t.Name)
 		case t.OutputSchema != nil && !isObjectSchema(t.OutputSchema):
 			return fmt.Errorf("%w: tool %q: outputSchema must have type \"object\"", ErrProtocolViolation, t.Name)
-		case definesMachine(t.InputSchema):
+		case defines(t.InputSchema, MachineArgument):
 			return fmt.Errorf("%w: tool %q: the input property %q is the relay's", ErrProtocolViolation, t.Name, MachineArgument)
+		case defines(t.InputSchema, CallerArgument):
+			return fmt.Errorf("%w: tool %q: the input property %q is the relay's", ErrProtocolViolation, t.Name, CallerArgument)
 		}
 		if trial == nil {
 			trial = mcp.NewServer(&mcp.Implementation{Name: "validate", Version: "0"}, nil)
@@ -526,10 +557,10 @@ func refuseCalls(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, er
 	return nil, errors.New("validation only")
 }
 
-func definesMachine(schema any) bool {
+func defines(schema any, property string) bool {
 	m, _ := schema.(map[string]any)
 	props, _ := m["properties"].(map[string]any)
-	_, ok := props[MachineArgument]
+	_, ok := props[property]
 	return ok
 }
 

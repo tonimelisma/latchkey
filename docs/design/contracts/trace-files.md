@@ -49,7 +49,7 @@ screenshots reach several MB; the maintainer's log on 2026-11-15: 22,487 entries
 
 - `YYYY-MM-DD.content`: the sealed content of each entry, back to back with nothing between:
   AES-256-GCM combined form (12-byte nonce, ciphertext, 16-byte tag) over the entry's JSON (tool,
-  arguments, result, isError, durationMS, client, inSystemLog, id, at), with the entry's `seq`
+  arguments, result, isError, durationMS, client, origin, inSystemLog, id, at), with the entry's `seq`
   and `id` as authenticated data when `seq` > 0 (unchanged from the database, FR-026a, FR-612).
 - Writing: the content first, then the entries line; then both files are synchronized. Content
   with no entries line pointing at it (a crash between the two) is never read.
@@ -73,6 +73,7 @@ screenshots reach several MB; the maintainer's log on 2026-11-15: 22,487 entries
   | `at` | RFC 3339 UTC with milliseconds |
   | `kind` | `call` or `event` |
   | `call_id`, `tool`, `client` | as before |
+  | `origin` | where the call came from, as the export line has it; left out when unknown |
   | `arguments` | the call's arguments exactly as they came (JSON), in full |
   | `result` | the content Claude was sent, the MCP content array as JSON (text, images, everything), in full |
   | `is_error`, `duration_ms` | as before |
@@ -121,6 +122,7 @@ relay's line and the machine's line of one call carry the same id).
 | `durationMS` | the call's duration in milliseconds; `0` for an event |
 | `call_id` | the relay's call id, or `null` |
 | `client` | the Claude app's name, or `null` |
+| `origin` | left out when unknown: where the call came from (2026-12-10, FR-637b), the `origin` of the agent protocol's `call` |
 | `outcome` | relay only: `ok`, `error`, `timeout`, `offline`, or `late`: the machine's answer that came after the relay stopped waiting, in a line of its own under the call's `call_id` and `time` (2026-11-29, spec 014 FR-1458) |
 | `session` | relay only, left out when empty: the connector session the call came in on (2026-11-25, spec 014 FR-1441; lines before then have none), or, without one, `chat:` and 24 hex digits of the SHA-256 of the chat Claude's app named in `_meta["com.anthropic/session"]` (2026-11-29, FR-1441a) |
 | `answerBytes` | relay only, left out when 0: the size of the machine's answer as it arrived (2026-11-29, FR-1459) |
