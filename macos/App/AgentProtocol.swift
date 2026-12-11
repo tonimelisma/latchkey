@@ -376,6 +376,12 @@ struct FeedbackMessage: Codable, Equatable, Sendable {
     var reports: [FeedbackReport]
 }
 
+/// App → relay: the Mac has this call, and its activity log will show it whatever happens next
+/// (FR-022d).
+struct CallReceived: Codable, Equatable, Sendable {
+    var id: String
+}
+
 /// App → relay: the reports it saved.
 struct FeedbackSaved: Codable, Equatable, Sendable {
     var ids: [String]
@@ -388,6 +394,7 @@ enum AgentMessage: Sendable {
     case auditRequest(AuditRequest), audit(AuditPage)
     case auditCheckpoint(AuditCheckpoint), auditCheckpointSaved(AuditCheckpointSaved)
     case feedback(FeedbackMessage), feedbackSaved(FeedbackSaved)
+    case received(CallReceived)
 
     var type: String {
         switch self {
@@ -410,6 +417,7 @@ enum AgentMessage: Sendable {
         case .auditCheckpointSaved: "audit_checkpoint_saved"
         case .feedback: "feedback"
         case .feedbackSaved: "feedback_saved"
+        case .received: "received"
         }
     }
 
@@ -470,6 +478,10 @@ enum AgentMessage: Sendable {
                     throw ProtocolError.violation("invalid feedback id")
                 }
                 return .feedbackSaved(f)
+            case "received":
+                let r = try dec.decode(CallReceived.self, from: data)
+                guard !r.id.isEmpty else { throw ProtocolError.violation("received needs an id") }
+                return .received(r)
             default: throw ProtocolError.violation("unknown message type \(type)")
             }
         } catch let e as ProtocolError {
@@ -502,6 +514,7 @@ enum AgentMessage: Sendable {
         case .auditCheckpointSaved(let m): body = try enc.encode(m)
         case .feedback(let m): body = try enc.encode(m)
         case .feedbackSaved(let m): body = try enc.encode(m)
+        case .received(let m): body = try enc.encode(m)
         }
         guard var object = try JSONSerialization.jsonObject(with: body) as? [String: Any] else {
             throw ProtocolError.violation("message did not encode as an object")

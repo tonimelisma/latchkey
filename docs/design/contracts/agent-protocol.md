@@ -77,7 +77,8 @@ Limits: max frame 4 MiB. The relay closes connections that exceed it (code 1009)
 
 Message rate (added 2026-10-25, FR-091): after `welcome`, the agent may send 60 messages at once
 and then 5 per second on average (a token bucket: 60 tokens, one back every 200 ms). A `result`
-or `progress` for a call the relay is still waiting on is not counted, so answering every
+or `progress` for a call the relay is still waiting on is not counted, nor is the first `received`
+for a call it waits on or stopped waiting on in the last 10 minutes, so answering every
 running call at once is always fine. Counted are `state`, `tools`, `goodbye`, and a `result` or
 `progress` whose call the relay no longer waits on (timed out or cancelled). A message beyond
 the allowance is a protocol violation (close 4005, reason "too many messages"). The app's own
@@ -113,7 +114,8 @@ understands `audit_request` and `audit`, and `"feedback"` (2026-11-16) when it u
 answers the relay's `call` of the tool `latchkey_report_part` with its part of a problem report
 (arguments and answer: spec 014 contracts/feedback-intake.md). That tool is never in a machine's
 tool list: a `hello` or `tools` message offering it is a protocol violation (4005), like the
-relay's own tools. Unknown strings are ignored, and
+relay's own tools. `"received"` (2026-12-10, FR-022d) says the agent confirms every call it gets
+with `received`. Unknown strings are ignored, and
 a missing `features` means none. The relay sends `clients` messages ONLY to an agent that listed
 `"clients"`: the app up to 0.8.9 treats an unknown message type as a protocol violation.
 
@@ -164,6 +166,7 @@ Sent in `hello`, in every `state` message, and in `goodbye`.
 |---|---|---|
 | `state` | Every `heartbeat_interval_s` and on any change: the first at once, further changes within the same second as one message when the second is over (FR-036a); a change while the connection opened goes once `welcome` has come, if the state differs from the hello's (FR-036b) | `state` |
 | `tools` | Enabled capabilities changed | `tools` (full list, replaces the previous one) |
+| `received` | The agent has a `call` and its log will show it whatever happens next: sent before the call runs; only with the `received` feature (FR-022d) | `id` (the call's) |
 | `progress` | Optional, during a long call | `id`, `progress`, `total` (optional), `message` (optional) |
 | `result` | A call finished, or the Owner stopped it by turning its capability off or down (then `is_error` with the reason, FR-066) | `id`, `content` (MCP content array), `structured_content` (optional), `is_error` |
 | `goodbye` | Before an intentional disconnect | `reason`, `state` |
@@ -290,9 +293,16 @@ Entries are this Mac's (`device_id` of the connection) audit rows with `at >= si
 first, at most `limit`. `next_since` is the `since` for the next page, or `null` when there are
 no more. Rows from before call ids (FR-632) have `call_id` `""`. `outcome` is `ok`, `error`,
 `timeout`, or `offline`; `offline` calls never reached the Mac and aren't expected in its log.
-The relay writes a call's row before sending it to the Mac, as `error` with `duration_ms` 0, and
-sets the outcome and duration from the answer (FR-022b): a call the relay never heard back from
-(it stopped, or lost the connection) stays `error`, and the Mac's log has it all the same.
+The relay writes a call's row before sending it to the Mac, as `offline` with `duration_ms` 0
+(FR-022b), makes it `error` when the Mac is known to have the call (FR-022d), and sets the outcome
+and duration from the answer. The Mac has it once it sends `received` or an answer; an agent
+without the `received` feature is taken to have it once it is sent. So a call the relay never
+heard back from (it stopped, lost the connection, or the deadline passed) is `offline` when the
+Mac never confirmed it, and `error` or `timeout` when it did, which the Mac's log must then show.
+An `offline` call that reached the Mac after all, later than the relay waited, is in its log too
+and isn't missing on either side. As with `audit`, no backwards compatibility with older relays:
+`received` from an agent that didn't list it closes the connection with 4005, as does any
+message a relay doesn't know, so the relay is deployed first.
 An `audit_request` with an out-of-range `since` or `limit` is answered with `entries` `[]` and
 `next_since` `null`; one whose `since` or `limit` isn't a number, or whose `id` is missing or
 longer than 128 bytes, is a malformed message (close 4005). An `audit_request` from an agent that

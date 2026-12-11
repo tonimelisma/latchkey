@@ -65,9 +65,9 @@ func TestAuditCarriesTheCallID(t *testing.T) {
 	assert.NotEqual(t, entries[0].CallID, entries[1].CallID)
 }
 
-// FR-022b: the audit row is written before the call is sent to the machine, as an error until
-// the machine answers, so a relay that stops mid-call (an update, a crash) still has the call the
-// machine ran. The answer then sets its outcome and duration.
+// FR-022b: the audit row is written before the call is sent to the machine, so a relay that
+// stops while a machine runs a call still has it. Once the machine is known to have the call it
+// is an error, not offline (FR-022d), until the answer sets its outcome and duration.
 //
 // Validates: FR-022b
 func TestAuditRowIsWrittenBeforeTheCallIsSent(t *testing.T) {
@@ -98,8 +98,11 @@ func TestAuditRowIsWrittenBeforeTheCallIsSent(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, entries, 1, "the row exists while the machine is still running the call")
 	assert.Equal(t, sent.ID, entries[0].CallID)
-	assert.Equal(t, store.OutcomeError, entries[0].Outcome, "no answer yet reads as an error")
 	assert.Equal(t, e.device.ID, entries[0].DeviceID)
+	require.Eventually(t, func() bool {
+		entries, err := e.store.AuditForUser(context.Background(), e.user.ID, 10)
+		return err == nil && len(entries) == 1 && entries[0].Outcome == store.OutcomeError && entries[0].Seq == 0
+	}, 2*time.Second, 5*time.Millisecond, "a call the machine has, with no answer yet, reads as an error")
 
 	close(release)
 	select {
@@ -171,4 +174,63 @@ func TestNoLinePerRequest(t *testing.T) {
 	assert.NotContains(t, out.String(), "server connecting")
 	assert.NotContains(t, out.String(), "level=INFO", out.String())
 	assert.NotContains(t, out.String(), "level=DEBUG", out.String())
+}
+
+// A machine that confirms the calls it gets, and whose connection is dead without the relay
+// knowing yet (the network went away, 2026-12-09), never gets the call: the audit says offline,
+// so the machine's check doesn't report a call it never had as missing from its log. Both ways
+// the relay gives up: the connection ends, or the call's deadline passes first.
+//
+// Validates: FR-022d
+func TestACallTheMachineNeverGotIsOffline(t *testing.T) {
+	for name, deadline := range map[string]time.Duration{"disconnected": 10 * time.Second, "timed out": 300 * time.Millisecond} {
+		t.Run(name, func(t *testing.T) {
+			e := setup(t)
+			e.pair()
+			e.agent.Features = []string{"received"}
+			e.agent.Tools[0].Meta = mcp.Meta{agentproto.DeadlineMetaKey: float64(deadline.Milliseconds())}
+			c := e.connectMac()
+			cs := e.client(stateful, nil)
+			c.Freeze()
+			res, err := cs.CallTool(ctx(t), &mcp.CallToolParams{Name: "battery_status"})
+			require.NoError(t, err)
+			require.True(t, res.IsError)
+			entries, err := e.store.AuditForUser(context.Background(), e.user.ID, 10)
+			require.NoError(t, err)
+			require.Len(t, entries, 1)
+			assert.Equal(t, store.OutcomeOffline, entries[0].Outcome)
+			assert.NotZero(t, entries[0].Seq, "the row is final")
+		})
+	}
+}
+
+// A call the machine confirmed is one its log must show, however it ended: were it offline in
+// the audit, a machine's log that lost the call would go unnoticed.
+//
+// Validates: FR-022d
+func TestACallTheMachineConfirmedIsExpectedInItsLog(t *testing.T) {
+	for want, deadline := range map[string]time.Duration{
+		store.OutcomeError: 10 * time.Second, store.OutcomeTimeout: 300 * time.Millisecond,
+	} {
+		t.Run(want, func(t *testing.T) {
+			e := setup(t)
+			e.pair()
+			e.agent.Features = []string{agentproto.FeatureReceived}
+			e.agent.Tools[0].Meta = mcp.Meta{agentproto.DeadlineMetaKey: float64(deadline.Milliseconds())}
+			e.agent.Handler = nil // it gets the call, confirms it, and never answers
+			c := e.connectMac()
+			cs := e.client(stateful, nil)
+			go func() {
+				<-c.Calls // confirmed before it is put here
+				c.Freeze()
+			}()
+			res, err := cs.CallTool(ctx(t), &mcp.CallToolParams{Name: "battery_status"})
+			require.NoError(t, err)
+			require.True(t, res.IsError)
+			entries, err := e.store.AuditForUser(context.Background(), e.user.ID, 10)
+			require.NoError(t, err)
+			require.Len(t, entries, 1)
+			assert.Equal(t, want, entries[0].Outcome)
+		})
+	}
 }

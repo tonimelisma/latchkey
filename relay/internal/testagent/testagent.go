@@ -242,6 +242,9 @@ func (c *Conn) readLoop() {
 		}
 		switch m := msg.(type) {
 		case *agentproto.Call:
+			if slices.Contains(c.agent.Features, agentproto.FeatureReceived) {
+				_ = c.Send(context.Background(), &agentproto.Received{ID: m.ID})
+			}
 			c.Calls <- m
 			go c.handle(m)
 		case *agentproto.Cancel:

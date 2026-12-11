@@ -495,11 +495,17 @@ func (s *Server) forward(userID, toolName string) mcp.ToolHandler {
 		d := m.Device
 		deadline := agentproto.ToolDeadline(m.tool(toolName))
 		session := sessionOf(req)
-		// FR-022b: the row exists before the machine gets the call, as an error until it answers,
-		// so a relay that stops mid-call still has every call a machine ran.
+		// FR-022b: the row exists before the machine gets the call, so a relay that stops mid-call
+		// still has every call a machine ran. FR-022d: it is offline until the machine is known
+		// to have the call, so a call the machine never got isn't expected in its log.
 		row := s.auditStart(ctx, userID, d.ID, callID, client, toolName, start)
+		received := false
 		res, delivery, err := s.hub.CallWithID(ctx, d.ID, callID, toolName, args, deadline, hub.CallOptions{
 			Client: client, Origin: origin, Progress: progressFunc(ctx, req),
+			Received: func() {
+				received = true
+				s.auditReceived(ctx, row, userID, callID)
+			},
 			// A late answer is the call's real outcome: the trace keeps it, so a report shows the
 			// action ran though Claude was told it timed out (FR-1458).
 			Late: func(l hub.LateAnswer) {
@@ -547,6 +553,11 @@ func (s *Server) forward(userID, toolName string) mcp.ToolHandler {
 				line += "\n" + others
 			}
 			appendStatusLine(result, line)
+		}
+		if err != nil && !received && outcome != store.OutcomeOffline {
+			s.opts.Logger.Info("a call got no answer, and the machine never confirmed it", "user", userID,
+				"device", d.ID, "call", callID, "tool", toolName, "ended", outcome)
+			outcome = store.OutcomeOffline
 		}
 		// FR-1406: while the Owner shares problem reports, an error reminds Claude of feedback.
 		if result.IsError && s.sharing(ms) {
@@ -630,19 +641,30 @@ func (s *Server) audit(ctx context.Context, userID, deviceID, callID, surface, t
 	}
 }
 
-// auditStart writes a call's row before it is sent to a machine (FR-022b), as an error: that is
-// what the call was if the relay never learns how it ended. It returns 0 when the write failed;
-// auditFinish then adds the row instead.
+// auditStart writes a call's row before it is sent to a machine (FR-022b), as offline: that is
+// what the call was if the relay never learns that the machine got it (FR-022d). It returns 0
+// when the write failed; auditFinish then adds the row instead.
 func (s *Server) auditStart(ctx context.Context, userID, deviceID, callID, surface, tool string, start time.Time) int64 {
 	id, err := s.store.StartAudit(context.WithoutCancel(ctx), store.AuditEntry{
 		UserID: userID, DeviceID: deviceID, At: start.UTC(), Tool: tool, Surface: surface,
-		Outcome: store.OutcomeError, CallID: callID,
+		Outcome: store.OutcomeOffline, CallID: callID,
 	})
 	if err != nil {
 		s.opts.Logger.Error("audit", "user", userID, "call", callID, "err", err)
 		return 0
 	}
 	return id
+}
+
+// auditReceived marks the row auditStart wrote as one the machine has (FR-022d): an error until
+// its answer, which is what the call was if the relay stops before that.
+func (s *Server) auditReceived(ctx context.Context, row int64, userID, callID string) {
+	if row == 0 {
+		return
+	}
+	if err := s.store.AuditReceived(context.WithoutCancel(ctx), row); err != nil {
+		s.opts.Logger.Error("audit", "user", userID, "call", callID, "err", err)
+	}
 }
 
 // auditFinish sets the outcome and duration of the row auditStart wrote.

@@ -123,3 +123,34 @@ func TestCloseUnfinishedAudits(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, n, "nothing left to close")
 }
+
+// A relay that stops mid-call leaves the row as it knew it: offline when the machine never
+// confirmed the call, an error once it did; and a chained row is final. Validates: FR-022d
+func TestAuditReceived(t *testing.T) {
+	ctx := context.Background()
+	s := open(t)
+	u := newUser(t, s)
+	d := newDevice(t, s, u.ID)
+	var ids []int64
+	for i := range 3 {
+		id, err := s.StartAudit(ctx, store.AuditEntry{
+			UserID: u.ID, DeviceID: d.ID, At: t0.Add(time.Duration(i) * time.Second), Tool: "shell_run",
+			Outcome: store.OutcomeOffline, CallID: fmt.Sprintf("call_%026d", i),
+		})
+		require.NoError(t, err)
+		ids = append(ids, id)
+	}
+	require.NoError(t, s.AuditReceived(ctx, ids[1]))
+	require.NoError(t, s.FinishAudit(ctx, ids[2], store.OutcomeOffline, time.Second))
+	require.NoError(t, s.AuditReceived(ctx, ids[2]), "too late: nothing to change")
+	_, err := s.CloseUnfinishedAudits(ctx)
+	require.NoError(t, err)
+
+	rows, _, err := s.AuditForDevice(ctx, d.ID, 0, 10)
+	require.NoError(t, err)
+	require.Len(t, rows, 3)
+	assert.Equal(t, store.OutcomeOffline, rows[0].Outcome)
+	assert.Equal(t, store.OutcomeError, rows[1].Outcome)
+	assert.Equal(t, store.OutcomeOffline, rows[2].Outcome)
+	checkChain(t, []store.AuditEntry{rows[2], rows[0], rows[1]}) // in the order they ended
+}

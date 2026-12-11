@@ -367,6 +367,14 @@ func (s *Store) StartAudit(ctx context.Context, e AuditEntry) (int64, error) {
 	return res.LastInsertId()
 }
 
+// AuditReceived makes the entry StartAudit added as offline an error: the machine has the call,
+// and how it ends isn't known yet (FR-022d). A chained row is final and stays as it is.
+func (s *Store) AuditReceived(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE audit_log SET outcome = ? WHERE id = ? AND seq IS NULL AND outcome = ?`,
+		OutcomeError, id, OutcomeOffline)
+	return mapErr(err)
+}
+
 // FinishAudit sets the outcome and duration of the entry StartAudit added and chains it as its
 // machine's next row (FR-022b, FR-022c). A chained row is final: finishing it again is
 // ErrNotFound.
@@ -376,7 +384,8 @@ func (s *Store) FinishAudit(ctx context.Context, id int64, outcome string, d tim
 	})
 }
 
-// CloseUnfinishedAudits chains, oldest first and as they are (outcome error, no duration),
+// CloseUnfinishedAudits chains, oldest first and as they are (outcome offline, or error once the
+// machine had the call; no duration),
 // the rows of calls that were still running when the relay stopped, and the rows from before the
 // chain (FR-022c). The hub calls it at startup, when no call can be running; it returns how many
 // it closed.

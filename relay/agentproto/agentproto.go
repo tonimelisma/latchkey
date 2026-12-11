@@ -106,6 +106,7 @@ var AllTypes = []Type{
 	TypeChallenge, TypeHello, TypeWelcome, TypeState, TypeTools, TypeProgress,
 	TypeResult, TypeGoodbye, TypeCall, TypeCancel, TypeNotice, TypeClients, TypeRevokeClient,
 	TypeAuditRequest, TypeAudit, TypeFeedback, TypeFeedbackSaved, TypeAuditCheckpoint, TypeAuditCheckpointSaved,
+	TypeReceived,
 }
 
 // Message is any protocol message.
@@ -371,6 +372,8 @@ func newMessage(t Type) Message {
 		return &AuditCheckpoint{}
 	case TypeAuditCheckpointSaved:
 		return &AuditCheckpointSaved{}
+	case TypeReceived:
+		return &Received{}
 	case TypeFeedback:
 		return &Feedback{}
 	case TypeFeedbackSaved:
@@ -443,6 +446,8 @@ func Decode(data []byte) (Message, error) {
 		return msg, validateAuditCheckpoint(m)
 	case *AuditCheckpointSaved:
 		return msg, validateAuditCheckpointSaved(m)
+	case *Received:
+		return msg, validateReceived(m)
 	case *Feedback:
 		return msg, validateFeedback(m)
 	case *FeedbackSaved:
