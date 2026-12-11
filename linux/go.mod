@@ -2,6 +2,8 @@ module github.com/tonimelisma/latchkey/linux
 
 go 1.26.10
 
+toolchain go1.27.5
+
 replace github.com/tonimelisma/latchkey/relay => ../relay
 
 require (
