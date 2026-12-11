@@ -171,8 +171,8 @@ Format: EARS ("When <trigger>, the <system> shall <response>"). IDs are stable; 
   on a connection the Mac had lost 20 seconds before was an error in the relay's audit, and the
   Mac's check reported it missing from a log it could never have been in; ADR 0239). [verified]
 - **FR-022e** A machine shall confirm each of Claude's calls to the relay (`received`) before the
-  call runs, the Mac once the call's mark is on disk (FR-667), without making the call wait for
-  the confirmation to be sent (ADR 0239). [verified]
+  call runs: the Mac once the call's mark is on disk (FR-667), a Linux server, which keeps no such
+  mark, by sending the confirmation first and running nothing when it can't (ADR 0239). [verified]
 - **FR-022c** When a call ends, the relay shall chain its audit entry to the machine's previous
   one: the entry's place in that machine's chain and a SHA-256 hash over the previous entry's
   hash and its own fields, after which the entry never changes. At startup it shall close and

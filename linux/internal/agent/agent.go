@@ -408,13 +408,15 @@ func (a *Agent) call(ctx context.Context, c *conn, m *agentproto.Call) {
 		delete(a.running, m.ID)
 		a.mu.Unlock()
 	}()
-	// The relay learns that this server has the call (FR-022d), on its own goroutine: the call
-	// doesn't wait for a slow network. When it can't be sent the connection is ending, and the
-	// relay records the call as one that never got here; the log has it all the same.
-	go func() { _ = c.send(ctx, &agentproto.Received{ID: m.ID}) }()
+	// The relay learns that this server has the call before anything runs (FR-022e). The log gets
+	// a call only when it ends, so one that killed this program first would otherwise be in
+	// neither record (security review, 2026-12-10). When it can't be sent the connection is ending.
+	unconfirmed := c.send(ctx, &agentproto.Received{ID: m.ID})
 
 	var res tools.Result
 	switch {
+	case unconfirmed != nil:
+		res = tools.Failf("The connection to the relay ended as this call arrived. Nothing was done.")
 	case s.Paused:
 		res = tools.Failf("The server's owner paused Claude's access to this server (latchkey resume turns it back on).")
 	case !ok:

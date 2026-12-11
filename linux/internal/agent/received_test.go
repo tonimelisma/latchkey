@@ -84,3 +84,45 @@ func TestACallIsConfirmedBeforeItEnds(t *testing.T) {
 	assert.Equal(t, "call_A", res.ID)
 	<-done
 }
+
+// A call that can't be confirmed isn't run: the relay records it as one that never got here, so
+// running it would leave the relay's audit saying nothing happened (a command that kills the
+// program would be in neither log). The server's log says it wasn't run.
+// Validates: FR-022e
+func TestACallThatCannotBeConfirmedIsNotRun(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if ws, err := websocket.Accept(w, req, nil); err == nil {
+			_ = ws.CloseNow()
+		}
+	}))
+	t.Cleanup(srv.Close)
+	ws, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+	require.NoError(t, err)
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
+	_ = ws.CloseNow()
+
+	p := config.PathsFor(t.TempDir(), "", "", "")
+	log, err := activity.Open(activity.Files{Dir: p.Activity, Old: p.ActivityV0})
+	require.NoError(t, err)
+	sh := shell.New(p)
+	t.Cleanup(sh.Close)
+	ran := false
+	a := &Agent{
+		Paths: p, Log: log, Shell: sh, Logger: slog.New(slog.DiscardHandler), running: map[string]context.CancelFunc{},
+		toolset: map[string]tools.Tool{"act": {Run: func(context.Context, tools.Args) tools.Result {
+			ran = true
+			return tools.Result{}
+		}}},
+	}
+	a.call(ctx, &conn{ws: ws}, &agentproto.Call{ID: "call_A", Tool: "act", DeadlineMS: 5000})
+	assert.False(t, ran)
+	entries, _, err := log.Files().Calls(time.Time{}, time.Time{})
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Equal(t, "call_A", entries[0].CallID)
+	assert.Contains(t, string(entries[0].Result), "Nothing was done")
+}
