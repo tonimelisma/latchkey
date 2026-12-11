@@ -190,10 +190,13 @@ enum LoginsCapability {
                 ], required: ["field", "fill"], readOnly: false, destructive: false, openWorld: true,
                 deadlineMS: 30_000),
             handler: { args in
-                await BrowserCapability.run {
-                    let (f, c) = await MainActor.run { (finder ?? CodeFinder.shared, cleanup ?? PendingCleanup.shared) }
-                    return try await fill(args, store: store, own: own, finder: f, cleanup: c, events: events)
-                }
+                own.secrets.blanked(
+                    await BrowserCapability.run {
+                        let (f, c) = await MainActor.run {
+                            (finder ?? CodeFinder.shared, cleanup ?? PendingCleanup.shared)
+                        }
+                        return try await fill(args, store: store, own: own, finder: f, cleanup: c, events: events)
+                    })
             })
     }
 
@@ -261,9 +264,7 @@ enum LoginsCapability {
             clearing = { try await s.signInScript(PageScripts.clearSignIn, navigates: false) }
             click = { try await s.click($0) }
         }
-        var secret = ""
-        func answer(_ said: String, _ shown: PageScripts.Page, isError: Bool = false) async -> ToolResult {
-            let page = PageScripts.redacted(shown, secret)
+        func answer(_ said: String, _ page: PageScripts.Page, isError: Bool = false) async -> ToolResult {
             var r: ToolResult
             switch target {
             case .own(let l): r = await BrowserCapability.told(.text(said + "\n\n" + PageScripts.answer(page)), l)
@@ -393,7 +394,8 @@ enum LoginsCapability {
             }
         }
 
-        if kind != "user" { secret = value }
+        // Before anything is typed: no answer shows it from here on (FR-1372).
+        if kind != "user" { own.secrets.add(value, code: kind == "code") }
         // The button is on the page before anything is typed, so a button gone after the typing
         // can only be the page going on by itself (review 2026-11-22: a wrong reference must not
         // count as sent and clean up the code's message).

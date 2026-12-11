@@ -212,8 +212,10 @@ interface another app can read (`docs/research/2026-11-20-sign-in.md`), so the o
   code; the boxes together then hold the code); a code only into a field that
   is one (a password field, a one-character box, or a field marked or named for a code:
   one-time-code, numeric, code, PIN, digit), and the typed value is blanked out of the answer
-  (security review 2026-11-22: typed into a search box, a code could come back as page text). A
-  code's text is used up only once typed. A field Latchkey can't type
+  (security review 2026-11-22: typed into a search box, a code could come back as page text), of
+  every later answer of the browser tools, and of problem reports, however the page shows it (a
+  password for an hour, a code for 10 minutes; security review 2026-12-10). A code's text is used up only once typed. A
+  field Latchkey can't type
   into, or one that doesn't hold what was typed, is said so, and nothing is pressed. All of it
   only on the page's own site (FR-1321, FR-1328), in the page itself, never in a frame. [verified]
 - **FR-1373** The tool's description shall tell Claude to read the page after each fill and judge

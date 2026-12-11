@@ -153,9 +153,14 @@ Claude only connects over HTTPS. Pick one:
 
   ```
   relay.example.com {
-      reverse_proxy 127.0.0.1:8080
+      reverse_proxy 127.0.0.1:8080 {
+          lb_try_duration 60s
+      }
   }
   ```
+
+  `lb_try_duration` keeps a request that arrives while the relay restarts (an update) until the
+  relay is back, for up to a minute; without it Claude is told "Bad Gateway".
 
   Never publish the port as `-p 8080:8080` behind a proxy: that opens it on every network
   interface, so visitors can skip the proxy, and on some Docker setups they then arrive from
@@ -170,7 +175,8 @@ Claude only connects over HTTPS. Pick one:
   ```
 
   Run the relay with `--network proxy -e TRUSTED_PROXIES=172.18.0.0/16` (your range), and point
-  the proxy at the container by name: `reverse_proxy latchkey-relay:8080`. Every container on
+  the proxy at the container by name: `reverse_proxy latchkey-relay:8080`, with the same
+  `lb_try_duration`. Every container on
   that network is believed, so keep it to the proxy and the sites behind it.
 
   *If you leave `TRUSTED_PROXIES` empty* in either setup, the relay still works, but it sees
@@ -276,7 +282,8 @@ sudo install -d -m 700 -o 65532 -g 65532 /srv/latchkey-key
 The `Caddyfile`. Redirects carry one-time codes (the pairing code in `latchkey://paired?code=…`,
 OAuth authorization codes), so the access log leaves out the `Location` response header; it
 also drops the `Cookie` and `Authorization` request headers, which Caddy redacts by default,
-so that stays true if a global option ever turns the redaction off.
+so that stays true if a global option ever turns the redaction off. `lb_try_duration` keeps a
+request that arrives while the relay restarts until it is back, instead of "Bad Gateway".
 
 ```
 relay.example.com {
@@ -294,7 +301,9 @@ relay.example.com {
 			}
 		}
 	}
-	reverse_proxy relay:8080
+	reverse_proxy relay:8080 {
+		lb_try_duration 60s
+	}
 }
 ```
 

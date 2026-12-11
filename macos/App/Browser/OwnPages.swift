@@ -8,6 +8,9 @@ import WebKit
 /// (FR-421): a restart forgets them.
 @MainActor
 final class OwnPages {
+    /// What Latchkey typed for Claude and no answer shows (FR-1372).
+    nonisolated let secrets = HiddenSecrets()
+
     enum Problem: Error, Equatable {
         /// No page is open (or none with that name).
         case none(String)
@@ -437,7 +440,7 @@ final class OwnPages {
             case .safari(let s): out.append(await s.describeForReport(name: n))
             }
         }
-        return (out, notes)
+        return (out.map { secrets.blanked($0) }, notes)
     }
 
     func list() -> [(name: String, title: String, address: String)] {

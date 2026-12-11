@@ -549,6 +549,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             dialogs[last] = String(dialogs[last].dropLast()) + ", \(why)."
         }
         h.reply(false, nil)
+        Task { @MainActor [weak self] in await self?.emptyTyped() }
     }
 
     /// Claude's answer to the held dialog (FR-448): OK or Cancel, and for a prompt its text (or
@@ -567,7 +568,29 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             h.reply(ok, h.kind == "prompt" ? (text ?? h.defaultText) : nil)
         }
         await settle(from: before, atMost: .seconds(2))
+        await emptyTyped()
         return try await page(offset: 0)
+    }
+
+    /// FR-1311: a dialog holds the scripts of a page and its windows, so a password or code typed
+    /// just before one is emptied once it ends, also when the call was cancelled. Only the fields
+    /// Latchkey typed into, and not as an action of Claude's, during which a page may open windows
+    /// and save files.
+    private func emptyTyped() async {
+        for b in family.browsers {
+            _ = await Deadline.shielded(within: .seconds(5)) { @MainActor @Sendable [weak b] in
+                await b?.emptyTypedHere()
+            }
+        }
+    }
+
+    private func emptyTypedHere() async {
+        _ = try? await script(PageScripts.emptyTyped, world: Self.signInWorld)
+        guard !signInFrames.isEmpty, let w = web, let frames = await OtherFrames.tree(of: w, within: .seconds(2))
+        else { return }
+        for f in frames.dropFirst() where signInFrames[f.id] == f.info.securityOrigin.host.lowercased() {
+            _ = try? await inFrame(PageScripts.emptyTyped, f.info, within: .seconds(2), world: Self.signInWorld)
+        }
     }
 
     /// WebKit's question for the page's window (`windowFrame`). WebKit's own name for it, which

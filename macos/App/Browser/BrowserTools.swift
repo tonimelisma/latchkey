@@ -117,9 +117,10 @@ extension BrowserCapability {
                 handler: { args in
                     // FR-491: answered within the call's limit; a page it opens is named then.
                     let named = BrowserCapability.OpenedName()
-                    return await bounded(CallKind(tool: "browser_look", opened: named)) {
-                        await look(args, ops, browser: browser, own: own, named: named)
-                    }
+                    return own.secrets.blanked(
+                        await bounded(CallKind(tool: "browser_look", opened: named)) {
+                            await look(args, ops, browser: browser, own: own, named: named)
+                        })
                 })
         ]
     }
@@ -239,7 +240,7 @@ extension BrowserCapability {
                     let action = args["action"]?.stringValue
                     guard actions.contains(action ?? "") else { return .unknown("action", action, allowed: actions) }
                     // FR-491: answered within the call's limit, saying whether the action may have run.
-                    return await bounded(CallKind(tool: "browser_act", action: action)) {
+                    let answer = await bounded(CallKind(tool: "browser_act", action: action)) {
                         await asked(args, ops, browser: browser, own: own) {
                             switch action {
                             case "click": return await ops.call("browser_click", args)
@@ -257,6 +258,7 @@ extension BrowserCapability {
                             }
                         }
                     }
+                    return own.secrets.blanked(answer)
                 })
         ]
     }

@@ -31,7 +31,7 @@ decided 2026-11-22: "Fill-only tool". Latchkey types; Claude reads the page and 
   across one-character boxes starting at `field`, or into a text, number, or phone input marked or
   named for a code (one-time-code, numeric, code, otp, verif, PIN, digit, 2FA, token, security);
   else "… (it is a text (not a code) field)". A password or code Latchkey typed is shown as •••
-  wherever it appears in the answer. A Passwords code a refused field didn't take stays for the
+  wherever it appears, in this answer and the browser tools' later ones. A Passwords code a refused field didn't take stays for the
   next call.
 - Where the code comes from (FR-1375): the code `code` Claude passed (read by Claude from the
   owner's texts with messages_find and messages_read, or email with its own tool or mail_find and

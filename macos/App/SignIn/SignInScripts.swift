@@ -36,26 +36,6 @@ extension PageScripts {
         return fillHost(login, address: "https://\(first.host)/").map { ("https:", $0) }
     }
 
-    /// The page with `secret` blanked out of its text, title, address, and controls (security
-    /// review 2026-11-22: a page that shows what was typed must not show it to Claude).
-    static func redacted(_ p: Page, _ secret: String) -> Page {
-        guard secret.count >= 4 else { return p }
-        let forms = Set([secret, secret.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? secret])
-        func blank(_ s: String) -> String { forms.reduce(s) { $0.replacingOccurrences(of: $1, with: "•••") } }
-        var r = p
-        r.title = blank(p.title)
-        r.url = blank(p.url)
-        r.text = blank(p.text)
-        r.elements = p.elements.map { e in
-            var x = e
-            x.label = blank(e.label)
-            x.href = e.href.map(blank)
-            x.value = e.value.map(blank)
-            return x
-        }
-        return r
-    }
-
     /// Types `value` into the field `ref`, as `kind` allows (FR-1372): "password" only into a
     /// password field that isn't a one-character box; "user" only into a text, email, or phone
     /// field; "code" into a text, number, phone, or password field, or, from a one-character box
@@ -438,6 +418,20 @@ extension PageScripts {
           });
           if (window.__latchkeyFilled) window.__latchkeyFilled.length = 0;
           return 'ok\\t' + JSON.stringify({ cleared: n });
+        })()
+        """
+
+    /// Empties only the fields Latchkey typed into and hasn't emptied, never a user name's: after a
+    /// dialog, when Claude may have typed into the page's other password fields itself.
+    static let emptyTyped = """
+        (function () {
+          var setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+          var filled = window.__latchkeyFilled || [];
+          filled.forEach(function (e) {
+            if (e && e.isConnected && e.value && e.type !== 'email' && !/(^|\\s)(username|email)(\\s|$)/i.test(e.getAttribute('autocomplete') || '')) setter.call(e, '');
+          });
+          filled.length = 0;
+          return 'ok';
         })()
         """
 }
