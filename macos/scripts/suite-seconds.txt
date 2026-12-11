@@ -32,6 +32,7 @@
 5 PlainHTTPTests
 9 PublicToolsTests
 10 RegressionBrowserBTests
+14 RegressionBrowserDTests
 1 RegressionBusyInputTests
 1 RegressionBusyTabCTests
 3 RegressionCloseCTests

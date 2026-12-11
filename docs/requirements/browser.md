@@ -257,6 +257,14 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
   FR-446, saying each was used in the last 5 minutes. (decided 2026-11-23, "Close the oldest idle":
   on 2026-11-22 pages left by finished chats filled the limit eleven times, and chats then closed
   each other's pages to make room.) [verified]
+- **FR-446b** When a page's script opens a new window during Claude's action, the window shall be
+  another page of Claude's that knows its opener, and the answer shall name it; one that closes
+  itself closes that page. A link made for a new window shall open in the same page, and the
+  answer says so; a page opens no window on its own. A page has at most 2 windows, and a window
+  never takes another page's place. A page and its windows share the stop on plain HTTP after a
+  sign-in (FR-421b), a dialog that waits for Claude, and the pause of sound (FR-489). (Problem
+  report, 2026-12-05: the window's address replaced Claude's page, whose state was lost; ADR
+  0241.) [verified]
 - **FR-447** Claude shall work in one of the Owner's tabs only in a call that names that tab; a
   call that names no tab shall work in Claude's own page. (2026-11-15, follows from FR-445: one
   chat's tab no longer becomes another chat's. Amends FR-425's "Claude shall keep working in
@@ -341,6 +349,12 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
   `await`, shall run as the body of a function, as a script with `await` does, in both browsers
   (live 2026-11-22: it failed with "Return statements are only valid inside functions"). Which
   way it runs is decided before it runs, from its syntax alone, and it runs once. [verified]
+- **FR-463a** When the last value of a script Claude runs in Latchkey's own browser is a Promise,
+  the answer shall be what the Promise gives; the script runs once, whole, and its variables stay
+  the page's. A value that can't be shown as text shall be answered as such, saying that the
+  script ran (problem reports, 2026-12: "unsupported type", after the script had run). [verified]
+- **FR-463b** Claude may give a script as a file on the Mac (`code_path`, at most 1 MB of UTF-8)
+  instead of its text (problem report, 2026-12-05). [verified]
 - **FR-464** A link or button inside a closed menu (a closed `<details>`, or what a button marked
   collapsed controls: `aria-expanded` false with `aria-controls`) shall be listed with the
   page's controls, marked "(in a closed menu «<the menu's name>»)", so Claude can click it even
@@ -352,6 +366,10 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
   screen, see-through, takes no mouse or keyboard, is in no window list, behind every other
   window, and never brought forward (Bank B's sign-in, 2026-11-22: with the page hidden its
   components never started and its code step was blank). [verified]
+- **FR-467a** A page's timers in Latchkey's own browser shall run at their normal pace also while
+  the Mac is locked or its display asleep, when WebKit would run them once a second (issue #19:
+  a site that saves its sign-in in some 230 timer steps never finished, so loading its page again
+  signed it out). [verified]
 - **FR-466** Controls inside a page's open shadow roots (web components) shall be listed, acted
   on, and typed into like any other, in the page's order (Etsy's sign-in, 2026-11-22: its email
   and password fields were never listed). [verified]
@@ -364,7 +382,10 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
   say so, as the page's own word: Safari draws no frames for a tab in the background or a window
   out of sight, so a page that waits on an animation or a frame to show its next view stays as
   it is (problem report, 2026-12-03: an account picker in a background tab took three clicks and
-  drew nothing). A page that says something other than true or false is read as not saying.
+  drew nothing). A reading of such a page in Safari shall start by saying that Safari isn't
+  drawing it and that a page of Claude's own is drawn (problem report, 2026-12: a sign-in page
+  read as empty four times). A page that says something other than true or false is read as not
+  saying.
   [verified]
 - **FR-468** A call with an address and no page shall open a new page (FR-445), never load the
   address into the one page open, which may be another chat's (2026-11-22: a parent portal sync loaded

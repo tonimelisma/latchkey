@@ -82,7 +82,10 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     private var droppedDialogs = 0
     /// True while Claude's own click, typing, or script runs: only then may the page open a new
     /// window (security review 2026-11-02: a page's own pop-up can't take Claude's page away).
-    private var acting = false
+    /// Not past a call's limit: a script whose Promise the page never settles would otherwise leave
+    /// the page acting on Claude's behalf after Claude's call was answered.
+    private var acting: Bool { inAction && ContinuousClock.now - actionBegan < BrowserCapability.CallLimit.limit }
+    private var inAction = false
     private var finished: CheckedContinuation<Bool, Never>?
     /// Where a load failed, for the answer.
     private var failure: String?
@@ -142,16 +145,16 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// The sites whose Safari cookies this page has taken (by host), so a page going back and forth
     /// doesn't take them again.
     private var taken: Set<String> = []
-    /// Until when no frame of the page may go to a plain-HTTP address: a sign-in was typed
-    /// (FR-421b, ADR 0228). Decided from WebKit's own request, also for a redirect.
-    private var plainHTTPRefusedUntil: ContinuousClock.Instant?
+    /// This page with the windows it opened, or the one it is a window of (FR-446b).
+    private(set) var family = WindowFamily()
 
     /// logins_fill is about to type a secret: for `time`, any navigation to plain HTTP (the form
-    /// sent, a redirect after it, a script's own navigation) is stopped.
+    /// sent, a redirect after it, a script's own navigation), of any frame and of any window that
+    /// can reach the page, is stopped (FR-421b, ADR 0228). Decided from WebKit's own request.
     func refusePlainHTTP(for time: Duration) {
         let until = ContinuousClock.now + time
-        if let was = plainHTTPRefusedUntil, was > until { return }
-        plainHTTPRefusedUntil = until
+        if let was = family.plainHTTPRefusedUntil, was > until { return }
+        family.plainHTTPRefusedUntil = until
     }
     /// Other sites' frames (FR-496): each frame's number in this page's references, by WebKit's
     /// lasting number for the frame, and the number its next new page's references start at,
@@ -184,6 +187,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         self.store = store
         self.holdLimit = holdLimit
         self.presetWindow = presetWindow
+        super.init()
+        family.add(self)
     }
 
     /// Takes Safari's cookies for a site again, as they are now (FR-441): Safari's cookies whose
@@ -319,7 +324,12 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         if let web { return web }
         let config = WKWebViewConfiguration()
         config.websiteDataStore = store ?? .nonPersistent()  // memory only: nothing written to disk
+        return makeView(config)
+    }
+
+    private func makeView(_ config: WKWebViewConfiguration) -> WKWebView {
         config.defaultWebpagePreferences.allowsContentJavaScript = pageScripts
+        Self.keepTimersRunning(config.preferences)
         if pageScripts { record.install(in: config) }  // the hidden world's recorder (spec 014 FR-1446)
         // FR-485: counts the trusted events the page took, in Latchkey's input world.
         config.userContentController.addUserScript(RealInput.userScript)
@@ -340,6 +350,25 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         RealInput.register(signal, for: w)
         web = w
         return w
+    }
+
+    /// FR-467a: with the Mac locked or its display asleep, WebKit counts every page "visually idle",
+    /// though the page still says it is visible, runs its timers once a second and lets macOS
+    /// slow its process. A site that saves its sign-in in steps on a timer then never finished
+    /// (issue #19). WebKit's own two settings turn that off; neither has a public name.
+    private static func keepTimersRunning(_ preferences: WKPreferences) {
+        for name in ["_setHiddenPageDOMTimerThrottlingEnabled:", "_setPageVisibilityBasedProcessSuppressionEnabled:"] {
+            set(preferences, name, false)
+        }
+    }
+
+    /// A setting of WebKit's without a public name. Called directly: key-value coding has no such
+    /// key and throws (2026-11-22, a hang in the tests). One this macOS lacks is left alone.
+    private static func set(_ object: NSObject, _ name: String, _ value: Bool) {
+        let selector = Selector((name))
+        guard let method = class_getInstanceMethod(Swift.type(of: object), selector) else { return }
+        typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+        unsafeBitCast(method_getImplementation(method), to: Setter.self)(object, selector, value)
     }
 
     /// A window for the view that never comes on screen: far off every screen, see-through,
@@ -365,14 +394,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         // The view takes the keys of its window (FR-480); the window counts as key only while
         // Claude acts (`HolderWindow.active`, FR-483), and never really becomes key.
         window.makeFirstResponder(view)
-        // Called directly: key-value coding has no such key and throws (2026-11-22, a hang in the
-        // tests). Only the window ordered in with this off makes the page visible (tried: no
-        // window, a window not ordered in, and the check left on all leave it hidden).
-        let occlusion = Selector(("_setWindowOcclusionDetectionEnabled:"))
-        if let method = class_getInstanceMethod(Swift.type(of: view), occlusion) {
-            typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
-            unsafeBitCast(method_getImplementation(method), to: Setter.self)(view, occlusion, false)
-        }
+        // Only the window ordered in with this off makes the page visible (tried: no window, a
+        // window not ordered in, and the check left on all leave it hidden).
+        set(view, "_setWindowOcclusionDetectionEnabled:", false)
         window.orderBack(nil)
         return window
     }
@@ -490,15 +514,30 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         let h = Held(kind: kind, message: message, defaultText: defaultText, reply: reply)
         held = h
         let told = SafariBrowser.Failure.dialogHeld(page: name, kind: kind, message: message)
-        let waiting = waiters
-        waiters = [:]
-        for w in waiting.values { w(.failure(told)) }
+        // The dialog stops the web process, which a page shares with its windows (FR-446b).
+        for b in family.browsers { b.failWaiters(told) }
+        failWaiters(told)
         let limit = holdLimit
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: limit)
             guard let self, self.held?.id == h.id else { return }
             self.cancelHeld(why: "after 5 minutes without Claude's answer")
         }
+    }
+
+    private func failWaiters(_ failure: SafariBrowser.Failure) {
+        let waiting = waiters
+        waiters = [:]
+        for w in waiting.values { w(.failure(failure)) }
+    }
+
+    /// The dialog that keeps this page's scripts from running: its own, or one of a window that
+    /// shares its web process (FR-446b).
+    private var holding: SafariBrowser.Failure? {
+        for b in [self] + family.browsers {
+            if let h = b.held { return .dialogHeld(page: b.name, kind: h.kind, message: h.message) }
+        }
+        return nil
     }
 
     /// Gives a held dialog Cancel (a prompt: no text) and notes it for Claude (FR-449).
@@ -540,23 +579,90 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         }
     }
 
-    /// A link that opens a new window or tab (target=_blank, window.open) opens here instead:
-    /// this browser has one page.
+    /// FR-446b: what makes the page for a window this page opens (`OwnPages`); without it (a page
+    /// not among Claude's), or when it makes none, no window opens.
+    var makeWindowPage: (@MainActor () -> LockedBrowser?)?
+    /// Told when a window a page opened closes itself.
+    var windowClosed: (@MainActor () -> Void)?
+    /// A window that closed itself (an "Allow" button in a sign-in's window): its view isn't made
+    /// again, and a call still working in it is told why it is gone.
+    private var closedItself = false
+    private var goneFailure: SafariBrowser.Failure {
+        .failed(
+            "The window (Claude's page \"\(name)\") closed itself, as a site does when it is done with one. Don't repeat the action: go on in the page that opened it."
+        )
+    }
+
+    /// What Claude is told of a new window, in Latchkey's own words (`place` is the site's host).
+    private func windowNote(_ said: String) {
+        guard dialogs.count < 5 else {
+            droppedDialogs += 1
+            return
+        }
+        dialogs.append(said)
+    }
+
+    /// FR-446b: a window the page's script opens during Claude's action (window.open, a form for a
+    /// new window) is another page of Claude's, which knows its opener as in Safari. A link made
+    /// for a new window opens here: Claude asked for that page. On its own a page opens none.
     nonisolated func webView(
         _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
         for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
         MainActor.assumeIsolated {
-            guard let url = navigationAction.request.url else { return }
-            if acting, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-                (navigationAction.request.httpMethod ?? "GET") == "GET"
-            {
+            let url = navigationAction.request.url
+            let scheme = url?.scheme?.lowercased() ?? ""
+            let web = ["http", "https"].contains(scheme)
+            let place = "«\(PageScripts.dialogText(url?.host() ?? "an empty page"))»"
+            if acting, web, navigationAction.navigationType == .linkActivated {
+                windowNote("The link is made for a new window; it opened in this page instead (back returns).")
                 webView.load(navigationAction.request)
-            } else {
-                note("The page tried to open a new window at", url.host() ?? "?", " (ignored).")
+                return nil
             }
+            // window.open() without an address gives an empty page the script fills.
+            let empty = scheme.isEmpty || url?.absoluteString == "about:blank"
+            guard acting, web || empty, let makeWindowPage else {
+                windowNote("The page tried to open a new window at \(place) (ignored).")
+                return nil
+            }
+            guard family.hasRoom, let page = makeWindowPage() else {
+                windowNote(
+                    "The page tried to open a new window at \(place); it wasn't opened, because this page has \(WindowFamily.windowLimit) already or all of Claude's pages are in use. Close one that isn't needed, then try again."
+                )
+                return nil
+            }
+            windowNote(
+                "The page opened a new window at \(place): Claude's page \"\(page.name)\". This page stays as it is.")
+            return page.window(with: configuration, of: self)
         }
-        return nil
+    }
+
+    /// The view of a window another page opened: WebKit gives the configuration that ties it to
+    /// its opener; Latchkey's own scripts in it are this page's, not the opener's.
+    private func window(with config: WKWebViewConfiguration, of opener: LockedBrowser) -> WKWebView {
+        config.userContentController = WKUserContentController()
+        // No sound (FR-489): the opener's click doesn't let the window play.
+        config.mediaTypesRequiringUserActionForPlayback = .all
+        family.remove(self)
+        family = opener.family
+        family.add(self)
+        // A window opened for a file saves it, as the same address in the opener would: one, of the
+        // opener's saves for this action (FR-476).
+        if opener.savesInWindow < Self.savesPerAction {
+            opener.savesInWindow += 1
+            actedUntil = ContinuousClock.now + downloadWindow
+            savesInWindow = Self.savesPerAction - 1
+        }
+        return makeView(config)
+    }
+
+    /// A window a page opened closes itself (window.close); any other page stays.
+    nonisolated func webViewDidClose(_ webView: WKWebView) {
+        MainActor.assumeIsolated {
+            guard let windowClosed else { return }
+            closedItself = true
+            windowClosed()
+        }
     }
 
     /// Drops the page and its cookies (Claude closed it, or left it unused). A held dialog gets
@@ -566,9 +672,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             held = nil
             h.reply(false, nil)
         }
-        let waiting = waiters
-        waiters = [:]
-        for w in waiting.values { w(.failure(SafariBrowser.Failure.noWindow)) }
+        failWaiters(closedItself ? goneFailure : .noWindow)
+        family.remove(self)
         // A save running when the page closes stops; its staging file goes (FR-475).
         let running = saving.values
         saving = [:]
@@ -607,8 +712,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         }
         o["address"] = .string(PageRecord.shownAddress(w.url?.absoluteString ?? ""))
         o["title"] = .string(w.title ?? "")
-        if held != nil { notes.append("the page holds a dialog for Claude, so its scripts can't run") }
-        if held == nil, pageScripts {
+        if holding != nil { notes.append("the page holds a dialog for Claude, so its scripts can't run") }
+        if holding == nil, pageScripts {
             let snap: String? = await Deadline.first(within: step) { @MainActor @Sendable [weak self] in
                 await self?.hidden(PageRecord.snapshot, async: false)
             }
@@ -626,11 +731,14 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             } else {
                 notes.append("the page's source couldn't be read within \(step)")
             }
-            let frames: Int? = await Deadline.first(within: step) { @MainActor @Sendable [weak self] in
-                await self?.hidden(PageRecord.frames, async: true).flatMap { Int($0) }
+            let counted: [Int]? = await Deadline.first(within: step) { @MainActor @Sendable [weak self] in
+                await self?.hidden(PageRecord.frames, async: true).map {
+                    $0.split(separator: ",").compactMap { Int($0) }
+                }
             }
             if case .object(var d)? = o["drawing"] {
-                d["frames_half_second"] = frames.map { .number(Double($0)) } ?? .null
+                d["frames_half_second"] = counted?.first.map { .number(Double($0)) } ?? .null
+                d["timer_ticks_half_second"] = counted?.dropFirst().first.map { .number(Double($0)) } ?? .null
                 o["drawing"] = .object(d)
             }
         }
@@ -914,7 +1022,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             record.loading(navigationAction.request, mainFrame: mainFrame)
             let url = navigationAction.request.url
             if mainFrame { asked = url }
-            if let until = plainHTTPRefusedUntil, ContinuousClock.now < until, url?.scheme?.lowercased() == "http" {
+            if let until = family.plainHTTPRefusedUntil, ContinuousClock.now < until,
+                url?.scheme?.lowercased() == "http"
+            {
                 saved(
                     "The page tried to go to a plain-HTTP address (\(url?.host() ?? "?")) right after a sign-in was typed: Latchkey stopped it, and the page stayed."
                 )
@@ -1190,7 +1300,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         let deadline = ContinuousClock.now + atMost
         while ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(100))
-            guard let w = web, held == nil else { return }
+            guard let w = web, holding == nil else { return }
             if w.url?.absoluteString != address, !w.isLoading { return }
             // No new page after a second: the action changed this one; `quiet` waits for it.
             if !w.isLoading, ContinuousClock.now > deadline - atMost + .seconds(1) { return }
@@ -1204,7 +1314,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         _ code: String, async: Bool = false, world: WKContentWorld = .page,
         text: @escaping @MainActor @Sendable (Any?) -> String
     ) async throws -> String {
-        if let h = held { throw SafariBrowser.Failure.dialogHeld(page: name, kind: h.kind, message: h.message) }
+        if let holding { throw holding }
+        if closedItself, web == nil { throw goneFailure }
         if let file { throw SafariBrowser.Failure.failed(Self.fileNote(name, file)) }
         let w = await view()
         let id = UUID()
@@ -1259,7 +1370,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
 
     /// Claude's action starts: its answers in advance count until it ends (FR-432).
     private func begin(_ answer: DialogAnswer) {
-        acting = true
+        inAction = true
         dialogAnswer = answer
         presetUntil = nil
         actionBegan = ContinuousClock.now
@@ -1271,7 +1382,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         // A page's own script can set a cookie WebKit doesn't announce (macOS 26, 2026-11-25):
         // the store is looked at after each of Claude's actions too (FR-454).
         watch?.check()
-        acting = false
+        inAction = false
         presetUntil = dialogAnswer.given ? ContinuousClock.now + presetWindow : nil
         actedUntil = ContinuousClock.now + downloadWindow
     }
@@ -1305,7 +1416,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// page their text. At most 10 frames, 40 controls each, 400 in all; 2 s per frame, 4 s in all:
     /// a frame that doesn't answer is left out (Constitution II).
     private func addOtherFrames(to p: inout PageScripts.Page, offset: Int) async {
-        guard pageScripts, held == nil, file == nil, let w = web else { return }
+        guard pageScripts, holding == nil, file == nil, let w = web else { return }
         guard let frames = await OtherFrames.tree(of: w) else { return }
         var seen: [JSONValue] = []
         let deadline = ContinuousClock.now + .seconds(4)
@@ -1365,7 +1476,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     private func inFrame(
         _ code: String, _ frame: WKFrameInfo, within: Duration = .seconds(10), world: WKContentWorld = OtherFrames.world
     ) async throws -> String {
-        if let h = held { throw SafariBrowser.Failure.dialogHeld(page: name, kind: h.kind, message: h.message) }
+        if let holding { throw holding }
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
         nonisolated(unsafe) let info = frame
         let r: Result<String, SafariBrowser.Failure>? = await Deadline.first(within: within) { @MainActor @Sendable in
@@ -1671,7 +1782,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         // Not while the page holds a dialog or is a file (the script would wait, and typing must
         // fail at once as before), and at most 2 s. Fails closed: anything but "no" keeps the
         // text to blank (security review 2026-11-25).
-        if held == nil, file == nil {
+        if holding == nil, file == nil {
             let answer: String? = await Deadline.first(within: .seconds(2)) { @MainActor @Sendable [weak self] in
                 await self?.hidden(PageRecord.secretField(ref), async: false)
             }
@@ -1810,6 +1921,16 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 return value.map { "\($0)" } ?? "undefined"
             }
             if !PageScripts.usesAwait(code), !PageScripts.returnsOutsideFunction(code) {
+                // FR-463a: all of Claude's code in one run, in the page as it is, so its variables
+                // stay the page's and no line of it can run in another page; its last value, which
+                // may be a Promise, is kept in the page, and the second script only waits for it.
+                if let parts = PageScripts.promiseLast(code) {
+                    let key = "latchkey" + UUID().uuidString.replacing("-", with: "")
+                    return try await CallSteps.step("Claude's script", acts: true) {
+                        _ = try await evaluate(PageScripts.keepingLast(parts, key: key), text: shown)
+                        return try await evaluate(PageScripts.keptValue(key), async: true, text: shown)
+                    }
+                }
                 // Given to WebKit as it is: a page's Content Security Policy forbids the eval that
                 // Safari's wrapper uses (seen live on GitHub), but not a script the app itself runs.
                 return try await CallSteps.step("Claude's script", acts: true) { try await evaluate(code, text: shown) }
@@ -1826,6 +1947,11 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             // A script that sends the page elsewhere ends with the page it ran in (seen live).
             await settle(from: before)
             if let now = w.url?.absoluteString, now != before { return "The page went to \(now)." }
+            if (error as? WKError)?.code == .javaScriptResultTypeIsUnsupported {
+                throw SafariBrowser.Failure.failed(
+                    "The script ran, but its last value can't be shown as text (a page element, a function or a Promise). Don't run it again for that: read what you need with another script. A Promise's value comes with await."
+                )
+            }
             throw SafariBrowser.Failure.failed("Error: \(PageScripts.failure(error))")
         }
     }
@@ -2516,8 +2642,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     }
 
     /// Pauses the page's media, at most 1 s (suspending all media held the page's scripts up
-    /// on GitHub's runner).
+    /// on GitHub's runner), and that of the windows it can play in (FR-446b).
     private func pauseMedia() async {
+        for b in family.browsers where b !== self { b.web?.pauseAllMediaPlayback(completionHandler: nil) }
         guard let w = web else { return }
         _ = await Deadline.first(within: .seconds(1)) { @MainActor @Sendable in
             await w.pauseAllMediaPlayback()
@@ -2676,7 +2803,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             // The frame's script showed a dialog (its change handler's confirm): WebKit holds the
             // script until it is answered, so the step ran out; the dialog is what to say
             // (security review 2026-11-29: "didn't answer" was wrong, the change had fired).
-            if let h = held { throw SafariBrowser.Failure.dialogHeld(page: name, kind: h.kind, message: h.message) }
+            if let holding { throw holding }
             throw error
         }
         let detail = try SafariBrowser.detail(out, ref: ref)

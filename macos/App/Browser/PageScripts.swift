@@ -110,6 +110,13 @@ enum PageScripts {
             + "The page says it is hidden (document.hidden): Safari draws no frames for a tab in the background or a window out of sight, so a page that waits on an animation or a frame to show its next view stays as it is.\n"
     }
 
+    /// FR-465a: what a reading of a page in Safari that says it is hidden starts with.
+    static func undrawnNote(_ p: Page) -> String {
+        guard p.hidden == true else { return "" }
+        return
+            "Safari isn't drawing this tab (document.hidden: it is in the background or out of sight), so what the site shows with an animation, such as a sign-in form, may be missing below. The same address as a page of Claude's own (browser_look with url, without show_in_safari) is drawn.\n"
+    }
+
     static func decode(_ json: String) throws -> Page {
         try JSONDecoder().decode(Page.self, from: Data(json.utf8))
     }
@@ -776,6 +783,69 @@ enum PageScripts {
         let valid = bodies.filter { SyntaxCheck.valid("(async function () {\n" + $0 + "\n})") }
         // None valid: as written, so the page's own error says what is wrong.
         return valid.isEmpty ? [code] : valid
+    }
+
+    /// FR-463a: Claude's script cut before its last value, when that may be a Promise: an
+    /// expression that calls `then`, `catch`, `finally`, `fetch` or Promise, or an async function.
+    /// Nil for any other script, which runs as it is. Cut only at a `;`, and only into parts that
+    /// are each valid JavaScript (decided here, before anything runs).
+    static func promiseLast(_ code: String) -> (before: String, last: String)? {
+        var one = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        while one.hasSuffix(";") { one.removeLast() }
+        func mayBePromise(_ s: String) -> Bool {
+            s.range(
+                of: #"\.(then|catch|finally)\s*\(|\bPromise\b|\bfetch\s*\(|\basync\b"#, options: .regularExpression)
+                != nil
+        }
+        func expression(_ s: String) -> Bool { SyntaxCheck.valid("(async function () {\nreturn (\n" + s + "\n);\n})") }
+        // A declaration is valid as an expression too, but run as one it would declare nothing. No
+        // backtracking: a long file that starts with comments would take for ever.
+        func declares(_ s: String) -> Bool {
+            s.range(
+                of: #"^(?>\s+|//[^\n]*\n|/\*[\s\S]*?\*/)*+(?:async\s+function|function|class)\b"#,
+                options: .regularExpression) != nil
+        }
+        guard mayBePromise(one) else { return nil }
+        if !declares(one), expression(one) { return ("", one) }
+        guard let cut = lastStatement(one), cut > one.startIndex, one[one.index(before: cut)] == ";" else { return nil }
+        let before = String(one[..<cut]), last = String(one[cut...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        // `lastStatement` doesn't know regular expressions, so a quote in one can hide a comment: no
+        // cut on a line that may have one, or what is commented out would run.
+        let line = before.split(separator: "\n", omittingEmptySubsequences: false).last ?? ""
+        guard !last.isEmpty, line.range(of: "(?<!:)//", options: .regularExpression) == nil, mayBePromise(last),
+            !declares(last), expression(last),
+            SyntaxCheck.valid(before)
+        else { return nil }
+        return (before, last)
+    }
+
+    /// FR-463a: `promiseLast`'s script as one, which keeps its last value in the page under `key`
+    /// (Latchkey's own, new each time). A Promise that fails is Claude's to hear of, so the page
+    /// isn't told of it as one nobody handles.
+    static func keepingLast(_ parts: (before: String, last: String), key: String) -> String {
+        // Claude's own code, spliced in as code on purpose (`asyncFunction`).
+        // nosemgrep: latchkey-page-script-literal
+        """
+        \(parts.before)
+        ;(function (v) {
+          try { if (v instanceof Promise) v.then(undefined, function () {}); } catch (e) {}
+          Object.defineProperty(window, \(literal(key)), { value: v, configurable: true });
+        })((
+        \(parts.last)
+        ));0
+        """
+    }
+
+    /// Waits for the value `keepingLast` kept, as text, and removes it.
+    static func keptValue(_ key: String) -> String {
+        asyncFunction(
+            """
+            if (!Object.prototype.hasOwnProperty.call(window, \(literal(key))))
+              throw new Error('The script ran, but the page was replaced before its last value came.');
+            const v = window[\(literal(key))];
+            delete window[\(literal(key))];
+            return v;
+            """)
     }
 
     /// Where the last top-level statement starts: after the last `;` or line break outside

@@ -195,7 +195,7 @@ extension BrowserCapability {
                         amount in pixels; ref to scroll inside an element), upload (ref: a file field or drop \
                         place, paths: files on the Mac), download (ref: a link, or url, or neither for the page \
                         itself, e.g. a PDF: saved to the Mac's Downloads folder, and the answer names the path \
-                        for files_read), script (code: JavaScript run in the page; its result is returned, or the error the page gave; await works, and it runs also where the page forbids eval), \
+                        for files_read), script (code: JavaScript run in the page, or code_path: a file of it on the Mac; its result is returned, or the error the page gave; await works, and it runs also where the page forbids eval), \
                         dialog (answers the dialog Claude's page waits on: confirm true for OK or false for \
                         Cancel, prompt_text for a prompt), close (closes the page or the owner's tab). In Claude's own \
                         pages, click, type, key and hover are a real mouse's and keyboard's, inside Latchkey's \
@@ -222,6 +222,7 @@ extension BrowserCapability {
                         "text": .stringParam("For type: the text, or the option to choose"),
                         "submit": .boolParam("For type: send the form afterwards"),
                         "code": .stringParam("For script: the JavaScript"),
+                        "code_path": .stringParam("For script, instead of code: a JavaScript file on the Mac"),
                         "confirm": .boolParam(
                             "OK (true) or Cancel (false) to a confirm dialog: for dialog, or in advance for this action"
                         ),
