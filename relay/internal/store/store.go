@@ -53,7 +53,9 @@ func Open(ctx context.Context, path string) (*Store, error) {
 
 // openDB opens the database and applies pending migrations; the stored keys are not usable yet.
 func openDB(ctx context.Context, path string) (*Store, error) {
-	dsn := "file:" + path + "?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)"
+	// A write waits 20 s for another to finish: one has taken 15 s (2026-12-03), and a
+	// write that gives up loses a call's audit row (FR-022f).
+	dsn := "file:" + path + "?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(20000)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
