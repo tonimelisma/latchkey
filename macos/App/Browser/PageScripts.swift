@@ -829,7 +829,7 @@ enum PageScripts {
         \(parts.before)
         ;(function (v) {
           try { if (v instanceof Promise) v.then(undefined, function () {}); } catch (e) {}
-          Object.defineProperty(window, '\(key)', { value: v, configurable: true });
+          Object.defineProperty(window, \(literal(key)), { value: v, configurable: true });
         })((
         \(parts.last)
         ));0
@@ -840,10 +840,10 @@ enum PageScripts {
     static func keptValue(_ key: String) -> String {
         asyncFunction(
             """
-            if (!Object.prototype.hasOwnProperty.call(window, '\(key)'))
+            if (!Object.prototype.hasOwnProperty.call(window, \(literal(key))))
               throw new Error('The script ran, but the page was replaced before its last value came.');
-            const v = window['\(key)'];
-            delete window['\(key)'];
+            const v = window[\(literal(key))];
+            delete window[\(literal(key))];
             return v;
             """)
     }
