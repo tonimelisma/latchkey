@@ -1055,14 +1055,17 @@ func (c *conn) call(ctx context.Context, id, tool string, args json.RawMessage, 
 	if received == nil {
 		received = func() {}
 	}
+	known := false // whether the machine has the call
+	note := func() { known = true; received() }
 	if !c.receivedFeature {
-		received()
+		note()
 	}
+	cancelled := ctx.Done()
 	// noAnswer ends the wait without an answer, after noting a received that came with its end.
 	noAnswer := func(err error) (*agentproto.Result, Delivery, error) {
 		select {
 		case <-p.received:
-			received()
+			note()
 		default:
 		}
 		return nil, Delivery{}, err
@@ -1070,7 +1073,9 @@ func (c *conn) call(ctx context.Context, id, tool string, args json.RawMessage, 
 	for {
 		select {
 		case <-p.received:
-			received()
+			if note(); ctx.Err() != nil {
+				return nil, Delivery{}, ctx.Err()
+			}
 		case a := <-p.result:
 			if a.d.TransferMS >= slowTransfer.Milliseconds() {
 				c.hub.cfg.Logger.Info("answer arrived slowly", "user", c.device.UserID, "device", c.device.ID, "call", id,
@@ -1078,12 +1083,21 @@ func (c *conn) call(ctx context.Context, id, tool string, args json.RawMessage, 
 			}
 			return a.res, a.d, nil
 		case <-timer.C:
+			if ctx.Err() != nil {
+				return noAnswer(ctx.Err())
+			}
 			c.rememberLate(id, tool, p, o.Late)
 			c.cancel(id, agentproto.CancelDeadline)
 			return noAnswer(ErrTimeout)
-		case <-ctx.Done():
+		case <-cancelled:
 			c.cancel(id, agentproto.CancelClientCancelled)
-			return noAnswer(ctx.Err())
+			if known {
+				return nil, Delivery{}, ctx.Err()
+			}
+			// Nobody waits for the answer any more, but whether the machine has the call is still
+			// to be learned, until its deadline: else cancelling at once would make a call that
+			// ran look like one that never got there.
+			cancelled = nil
 		case <-c.done:
 			return noAnswer(c.failure())
 		}

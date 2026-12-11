@@ -234,3 +234,40 @@ func TestACallTheMachineConfirmedIsExpectedInItsLog(t *testing.T) {
 		})
 	}
 }
+
+// A client that cancels a call at once doesn't make it offline in the audit: the machine may have
+// it and run it, and the audit of a call that ran can't say it never got there.
+//
+// Validates: FR-022d
+func TestCancellingACallDoesNotHideIt(t *testing.T) {
+	e := setup(t)
+	e.pair()
+	e.agent.Features = []string{agentproto.FeatureReceived}
+	e.agent.ConfirmAfter = 300 * time.Millisecond
+	e.agent.Handler = nil
+	c := e.connectMac()
+	cs := e.client(stateful, nil)
+	cctx, cancel := context.WithCancel(context.Background())
+	go func() { _, _ = cs.CallTool(cctx, &mcp.CallToolParams{Name: "battery_status"}) }()
+	select {
+	case <-c.Calls:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the call never reached the Mac")
+	}
+	cancel()
+	select {
+	case <-c.Cancels: // at once: the machine stops what it can
+	case <-time.After(250 * time.Millisecond):
+		t.Error("the machine wasn't told of the cancel")
+	}
+	var last store.AuditEntry
+	require.Eventually(t, func() bool {
+		entries, err := e.store.AuditForUser(context.Background(), e.user.ID, 10)
+		if err != nil || len(entries) != 1 {
+			return false
+		}
+		last = entries[0]
+		return last.Seq != 0
+	}, 5*time.Second, 10*time.Millisecond, "the row is final")
+	assert.Equal(t, store.OutcomeError, last.Outcome)
+}
