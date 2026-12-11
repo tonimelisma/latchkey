@@ -1,7 +1,7 @@
 #!/bin/sh
 # Everything CI checks that runs on Linux (or a Mac with Go), in one command: the relay's security
-# checks, build, lint and tests; the Linux program's lint and tests; the repository scripts'
-# tests; the workflows (actionlint); and the requirement/doc traceability check. CI runs these
+# checks, build, lint and tests; the Linux program's vulnerability check, lint and tests; the
+# repository scripts' tests; the workflows (actionlint); and the requirement/doc traceability check. CI runs these
 # checks; a session doesn't run this before pushing (CLAUDE.md, "Increment lifecycle" 4: locally
 # only the tests it touched), only to reproduce what CI runs. On a Mac with Xcode,
 # `VERIFY_MAC=1 script/verify` also lints and tests the Mac app (CI does that on GitHub's macOS
@@ -10,7 +10,7 @@ set -eu
 cd "$(dirname "$0")/.."
 script/process-check
 make -C relay security build lint test
-make -C linux lint test
+make -C linux vuln lint test
 make -C relay script-tests
 go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.8
 if [ "${VERIFY_MAC:-}" = 1 ]; then
