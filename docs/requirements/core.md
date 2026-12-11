@@ -138,9 +138,9 @@ Format: EARS ("When <trigger>, the <system> shall <response>"). IDs are stable; 
   stop taking new requests at once, let the calls already running on the machines be answered
   (within 8 seconds), and only then disconnect the machines. Why: a hosted relay restart on
   2026-11-27 dropped its Macs first, and a running shell_run failed with "lost its connection
-  while the request was running" (problem report; `TestShutdownLetsRunningCallsFinish`). The
-  proxy in front of a hosted relay keeps a request that arrives during the restart until the next
-  relay answers, instead of "Bad Gateway" (the hosted server's own repository). [verified]
+  while the request was running" (problem report; `TestShutdownLetsRunningCallsFinish`). A
+  proxy set up as `docs/self-hosting.md` says keeps a request that arrives during the restart until
+  the next relay answers, instead of "Bad Gateway". [verified]
 - **FR-014b** When Claude calls a machine within 2 minutes of the relay's start, and the machine
   was connected in the 5 minutes before the start and said no goodbye, the relay shall wait up to 20
   seconds for it to reconnect before it answers that the machine is offline, and shall not choose

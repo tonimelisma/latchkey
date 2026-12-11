@@ -344,6 +344,77 @@ import Testing
         #expect(r.plainText.range(of: #"You typed \d"#, options: .regularExpression) == nil)
     }
 
+    /// Security review 2026-12-10: nor by a dialog the page shows, told with the answer (an alert)
+    /// or held for Claude to answer (a confirm).
+    // Validates: FR-1372
+    @Test(arguments: ["alert", "confirm"])
+    func aPasswordIsNeverShownBackInADialog(_ dialog: String) async throws {
+        let s = try setup()
+        defer { s.own.closeAll() }
+        let html = """
+            <label>Password <input data-latchkey="e1" name="pw" type="password"></label><button data-latchkey="e2" id="b">Go</button>
+            <input name="other" type="password" value="Claude own">
+            <script>document.getElementById('b').onclick = function () { \(dialog)('You typed ' + document.querySelector('[name=pw]').value); };</script>
+            """
+        let p = try await s.own.open(html: html, base: Self.base)
+        let r = await call(s, p, ["field": .string("e1"), "fill": .string("password"), "press": .string("e2")])
+        #expect(r.plainText.contains("You typed •••"), "\(r.plainText)")
+        #expect(!r.plainText.contains("pw-a"), "\(r.plainText)")
+        // FR-1311: a dialog that waits holds the page's scripts; the field is emptied after it.
+        if dialog == "confirm" {
+            _ = try await s.own.page(p).answerDialog(ok: true, text: nil)
+            #expect(try await run(s, p, "document.querySelector('[name=other]').value") == "Claude own")
+        }
+        #expect(try await run(s, p, "document.querySelector('[name=pw]').value") == "")
+    }
+
+    /// Security review 2026-12-10: nor in a later answer or a problem report, in the page's text,
+    /// its title, or its address as a form writes it.
+    // Validates: FR-1372
+    @Test func aPasswordIsNotShownBackLaterOrInAReport() async throws {
+        let s = try setup()
+        defer { s.own.closeAll() }
+        let html = """
+            <label>Password <input data-latchkey="e1" name="pw" type="password"></label><button data-latchkey="e2" id="b">Go</button><p id="m"></p>
+            <script>document.getElementById('b').onclick = function () {
+              var v = document.querySelector('[name=pw]').value;
+              setTimeout(function () {
+                document.getElementById('m').textContent = 'You typed ' + v; document.title = 'For ' + v;
+                history.replaceState(null, '', '?' + new URLSearchParams({ pw: v }));
+              }, 3000);
+            };</script>
+            """
+        let p = try await s.own.open(html: html, base: Self.base)
+        _ = await call(s, p, ["field": .string("e1"), "fill": .string("password"), "press": .string("e2")])
+        let b = try s.own.page(p)
+        for _ in 0..<100 where try await b.run("document.title") == "" { try await Task.sleep(for: .milliseconds(100)) }
+        let look = BrowserCapability.readTools(browser: SafariBrowser(scripts: FakeSafariTabs()), own: s.own)[0]
+        let r = await look.handler(.object(["page": .string(p)]))
+        #expect(r.plainText.contains("You typed •••") && r.plainText.contains("For •••"), "\(r.plainText)")
+        #expect(!r.plainText.contains("pw-a"), "\(r.plainText)")
+        let report = await s.own.describe([p], displayAsleep: false).pages
+        #expect(!JSONValue.array(report).jsonText.contains("pw-a"))
+        #expect(JSONValue.array(report).jsonText.contains("You typed •••"))
+    }
+
+    // Validates: FR-1372
+    @Test func aSecretIsBlankedInEachFormAPageWritesIt() {
+        let h = HiddenSecrets()
+        h.add("p@ss-w d!", code: false)
+        for form in ["p@ss-w d!", "p%40ss-w%20d!", "p%40ss-w+d%21", "p%40ss%2Dw%20d%21"] {
+            #expect(h.blanked("x=\(form)&y") == "x=•••&y", "\(form)")
+        }
+        h.add("abcd", code: false)
+        h.add("abcdef", code: false)
+        #expect(h.blanked("abcdef abcd") == "••• •••")
+        h.add("abc", code: false)
+        #expect(h.blanked("abc") == "abc", "too short to hide")
+        let now = Date()
+        h.add("320518", code: true, now: now)
+        #expect(h.blanked("320518", now: now) == "•••")
+        #expect(h.blanked("320518", now: now + HiddenSecrets.codeLife + 1) == "320518", "a code's digits come back")
+    }
+
     // Validates: FR-1375
     @Test func aCodeFromPasswordsIsTypedOncePerStep() async throws {
         let s = try setup([SavedSignIn(title: "A", site: "a.test", user: "ann", password: "p", otp: Self.otp)])

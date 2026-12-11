@@ -32,6 +32,7 @@ notes_find with only a bad limit listed the folders and wasn't an error.
 
 | Case | Covered by | Test | Why |
 |---|---|---|---|
+| `typed_password_in_a_dialog` | test | macos/Tests/SignInFillTests.swift › aPasswordIsNeverShownBackInADialog, aPasswordIsNotShownBackLaterOrInAReport | Security review 2026-12-10: a page that showed the password Latchkey typed in a dialog, or after the answer, showed it to Claude, and a dialog that waited left it in the field (FR-1311, FR-1372) |
 | `linux_call_cut_off_by_a_kill` | test | linux/internal/agent/marks_test.go › TestACallCutOffByAKillIsRecordedAtTheNextStart | Issue #83: a call running when the Linux program was killed was in the relay's audit and not in the server's log, so the audit check reported it missing for good (FR-1050a) |
 | `relay_restart_reads_as_offline` | test | relay/internal/hub/rejoin_test.go › TestACallRightAfterTheStartWaitsForItsMachine; relay/internal/mcpserver/machines_test.go › TestChooseMachine; macos/Tests/ReconnectPolicyTests.swift › backoffDoublesFromOneSecondToTen; linux/internal/agent/backoff_test.go | Problem report 2026-12-10: the relay restarted for an update, the Mac waited up to 30 s between attempts, and calls meanwhile were told it was offline (FR-004a, FR-014b, ADR 0240) |
 | `relay_slow_write_loses_audit` | test | relay/internal/store/busy_test.go › TestAWriteWaitsForASlowOne | Problem report 2026-12-03: a 15-second write made another write fail after 5 (`SQLITE_BUSY`), so a call had no audit entry (FR-022f) |
