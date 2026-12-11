@@ -63,6 +63,7 @@ endpoints' per-address limit.
 | `~/.local/share/latchkey/activity/` | activity log, one file a day (spec 001 `contracts/trace-files.md`, "Linux server") | 700 |
 | `~/.local/share/latchkey/activity/YYYY-MM-DD.jsonl` | the day's entries (UTC), one JSON object per line, version 1, in full; only appended to | 600 |
 | `~/.local/share/latchkey/activity.jsonl` | activity log of versions before 2026-11-15 (version 0, cut short); left as it is, read, never written | 600 |
+| `~/.local/share/latchkey/running/<call id>.json` | a call running now, as its log entry without a result; removed once the entry is in the log, and one left at a start is recorded then (FR-1050a) | 600 |
 | `~/.local/share/latchkey/update.json` | last update: version, previous, confirmed, starts, skip list | 600 |
 | `~/.cache/latchkey/jobs/<id>/` | each command's scratch folder (`TMPDIR`, `LATCHKEY_SCRATCH`) | 700 |
 | `~/.cache/latchkey/bin/sudo` | `exec <real sudo> -n "$@"`, first on every command's `PATH` | 755 |
