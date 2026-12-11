@@ -108,8 +108,9 @@ paths:
 - Never pause, disconnect, or turn down capabilities on the installed app for a check: its user's own
   Claude sessions use it (a live Pause test once stalled such a session mid-task).
   Test those in unit tests, `e2e mac`, or the sandbox Mac. No `claude -p` live checks (2026-11-23).
-- Settings… sets the activation policy to `.regular` and activates before `openSettings()`, the
-  usual advice for menu-bar-only apps (otherwise the window may not open or opens behind).
+- A window chosen in the menu opens with `NSApp.showInFront { … }`: `.regular` first, then activate,
+  then open. macOS refuses `NSApp.activate()` from a menu-bar-only app, and the window then opens
+  behind the active app's, in neither the Dock nor Cmd-Tab (the Activity window until 2026-12-10).
 
 - The keep-awake helper keeps running across installs: launchd doesn't restart it when the app
   is replaced. Anything it reads from its own file must be read once at start (its team ID for
