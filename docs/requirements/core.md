@@ -118,6 +118,8 @@ Format: EARS ("When <trigger>, the <system> shall <response>"). IDs are stable; 
   the Mac goes offline or changes networks. unverified: a property of the deployment (the operator's DNS name and TLS certificate), not of the code; the relay only refuses a PUBLIC_URL that is not HTTPS
 - **FR-004** When the network changes, the Mac wakes, or the relay restarts, the Mac app shall
   reconnect automatically, without user action. [verified]
+- **FR-004a** While it can't reach the relay, a machine shall wait at most 10 seconds between
+  attempts (problem report 2026-12-10: the Mac came back 38 seconds after the relay did). [verified]
 
 ### Offline and timeouts
 - **FR-010** When Claude calls a Mac tool and the Mac is not connected, the relay shall return an
@@ -139,6 +141,10 @@ Format: EARS ("When <trigger>, the <system> shall <response>"). IDs are stable; 
   while the request was running" (problem report; `TestShutdownLetsRunningCallsFinish`). The
   proxy in front of a hosted relay keeps a request that arrives during the restart until the next
   relay answers, instead of "Bad Gateway" (the hosted server's own repository). [verified]
+- **FR-014b** When Claude calls a machine within 2 minutes of the relay's start, and the machine
+  was connected in the 5 minutes before the start and said no goodbye, the relay shall wait up to 20
+  seconds for it to reconnect before it answers that the machine is offline, and shall not choose
+  another machine only because it reconnected first (problem report 2026-12-10, ADR 0240). [verified]
 
 ### State the relay remembers
 - **FR-020** The relay shall record, per Mac: connected or not, last seen time, last known battery
@@ -173,6 +179,9 @@ Format: EARS ("When <trigger>, the <system> shall <response>"). IDs are stable; 
 - **FR-022e** A machine shall confirm each of Claude's calls to the relay (`received`) before the
   call runs: once the call's mark is on disk (FR-667, FR-1050a). A Linux server runs nothing
   when it can't send the confirmation (ADR 0239). [verified]
+- **FR-022f** When another database write is in progress, the relay shall wait up to 20 seconds
+  for it before a write fails (problem report 2026-12-03: one write took 15 seconds,
+  and a call's audit entry was lost after 5). [verified]
 - **FR-022c** When a call ends, the relay shall chain its audit entry to the machine's previous
   one: the entry's place in that machine's chain and a SHA-256 hash over the previous entry's
   hash and its own fields, after which the entry never changes. At startup it shall close and

@@ -31,10 +31,14 @@ struct ReconnectPolicy: Sendable {
 
     var jitter: @Sendable () -> Double = { Double.random(in: 0.8...1.2) }
 
-    /// Seconds to wait before attempt n (0-based): 1, 2, 4, … capped at 30, with jitter.
+    /// The longest wait between attempts (FR-004a). Short, because the relay restarts for every
+    /// update and the machine is unreachable until its next attempt.
+    static let longestRetry: TimeInterval = 10
+
+    /// Seconds to wait before attempt n (0-based): 1, 2, 4, 8, then 10, with jitter.
     func delay(attempt: Int) -> TimeInterval {
         let base = pow(2, Double(min(attempt, 10)))
-        return min(base * jitter(), 30)
+        return min(base * jitter(), Self.longestRetry)
     }
 
     static func action(forClose code: Int, reason: String? = nil) -> Action {

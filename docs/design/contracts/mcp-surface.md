@@ -304,8 +304,8 @@ then: "Your Mac").
 |---|---|
 | Paired, never connected | "Sam's MacBook Pro is offline. It hasn't connected to Latchkey yet." |
 | Offline, reason known | "Sam's MacBook Pro is offline. It went to sleep for low battery at 14%, at 2:02 PM (3 hours ago)." |
-| Offline, reason unknown | "Sam's MacBook Pro is offline. It was last seen at 2:02 PM (3 hours ago) with 62% battery, on battery power. It didn't give a reason (going to sleep, shutting down or quitting Latchkey). While it's on and has a network, it reconnects by itself, trying at least every 36 seconds." |
-| Linux server offline | "homeserver is offline. It shut down at 2:02 PM (3 hours ago)." / "… Latchkey was stopped on it at …" / "… It was last seen at …. It didn't give a reason (shutting down or Latchkey being stopped). While it's on and has a network, it reconnects by itself, trying at least once a minute." |
+| Offline, reason unknown | "Sam's MacBook Pro is offline. It was last seen at 2:02 PM (3 hours ago) with 62% battery, on battery power. It didn't give a reason (going to sleep, shutting down or quitting Latchkey). While it's on and has a network, it reconnects by itself, trying at least every 20 seconds." |
+| Linux server offline | "homeserver is offline. It shut down at 2:02 PM (3 hours ago)." / "… Latchkey was stopped on it at …" / "… It was last seen at …. It didn't give a reason (shutting down or Latchkey being stopped). While it's on and has a network, it reconnects by itself, trying at least every 45 seconds." |
 | Deadline passed | "homeserver didn't answer within 5 seconds. It may be busy or losing its connection." |
 | Revoked during call | "homeserver was disconnected from this account while the request was running." |
 | Connection lost during call | "homeserver lost its connection while the request was running." |

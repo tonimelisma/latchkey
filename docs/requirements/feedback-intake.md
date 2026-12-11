@@ -184,7 +184,7 @@ plainly"; "Always record, memory only"; "5 MB, screenshots included"; "Hidden wo
   log; `TestEachEventIsOnceInTheRelaysLog`). [verified]
 - **FR-1442a** The time span a report's logs cover (FR-1442, FR-1444) shall start at the chat's
   first call, and at least 15 minutes before the report. The relay's log lines about itself (its
-  start with its version, its shutdown; never an account, a machine, or an address) shall be in
+  start with its version and how long each step took, its shutdown; never an account, a machine, or an address) shall be in
   every account's report for that span, so a call that failed while the relay restarted can be
   told from one Latchkey lost (problem report 2026-11-27: "Bad Gateway" during a restart, which
   the report couldn't show). [verified]

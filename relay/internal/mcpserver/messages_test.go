@@ -73,40 +73,40 @@ func TestOfflineText(t *testing.T) {
 		{
 			"reason unknown, battery",
 			machine{Device: m, LastSeen: threeHoursAgo, State: lastState(62, "battery")},
-			"Sam's MacBook Pro is offline. It was last seen at 2:02 PM (3 hours ago) with 62% battery, on battery power. It didn't give a reason (going to sleep, shutting down or quitting Latchkey). While it's on and has a network, it reconnects by itself, trying at least every 36 seconds.",
+			"Sam's MacBook Pro is offline. It was last seen at 2:02 PM (3 hours ago) with 62% battery, on battery power. It didn't give a reason (going to sleep, shutting down or quitting Latchkey). While it's on and has a network, it reconnects by itself, trying at least every 20 seconds.",
 		},
 		{
 			"reason unknown, plugged in",
 			machine{Device: m, LastSeen: threeHoursAgo, State: lastState(100, "ac")},
-			"Sam's MacBook Pro is offline. It was last seen at 2:02 PM (3 hours ago) with 100% battery, plugged in. It didn't give a reason (going to sleep, shutting down or quitting Latchkey). While it's on and has a network, it reconnects by itself, trying at least every 36 seconds.",
+			"Sam's MacBook Pro is offline. It was last seen at 2:02 PM (3 hours ago) with 100% battery, plugged in. It didn't give a reason (going to sleep, shutting down or quitting Latchkey). While it's on and has a network, it reconnects by itself, trying at least every 20 seconds.",
 		},
 		{
 			"reason unknown, power unknown",
 			machine{Device: m, LastSeen: threeHoursAgo, State: lastState(50, "unknown")},
-			"Sam's MacBook Pro is offline. It was last seen at 2:02 PM (3 hours ago) with 50% battery. It didn't give a reason (going to sleep, shutting down or quitting Latchkey). While it's on and has a network, it reconnects by itself, trying at least every 36 seconds.",
+			"Sam's MacBook Pro is offline. It was last seen at 2:02 PM (3 hours ago) with 50% battery. It didn't give a reason (going to sleep, shutting down or quitting Latchkey). While it's on and has a network, it reconnects by itself, trying at least every 20 seconds.",
 		},
 		{
 			// FR-065a (found by the sandbox Mac, 2026-11-26): a Mac without a battery was "100% battery".
 			"reason unknown, no battery",
 			machine{Device: m, LastSeen: threeHoursAgo, State: withoutBattery(lastState(100, "ac"))},
-			"Sam's MacBook Pro is offline. It was last seen at 2:02 PM (3 hours ago). It didn't give a reason (going to sleep, shutting down or quitting Latchkey). While it's on and has a network, it reconnects by itself, trying at least every 36 seconds.",
+			"Sam's MacBook Pro is offline. It was last seen at 2:02 PM (3 hours ago). It didn't give a reason (going to sleep, shutting down or quitting Latchkey). While it's on and has a network, it reconnects by itself, trying at least every 20 seconds.",
 		},
 		{
 			"unrecognized reason",
 			machine{Device: m, LastSeen: threeHoursAgo, OfflineReason: "future_reason", State: lastState(62, "ups")},
-			"Sam's MacBook Pro is offline. It was last seen at 2:02 PM (3 hours ago) with 62% battery, on UPS power. It didn't give a reason (going to sleep, shutting down or quitting Latchkey). While it's on and has a network, it reconnects by itself, trying at least every 36 seconds.",
+			"Sam's MacBook Pro is offline. It was last seen at 2:02 PM (3 hours ago) with 62% battery, on UPS power. It didn't give a reason (going to sleep, shutting down or quitting Latchkey). While it's on and has a network, it reconnects by itself, trying at least every 20 seconds.",
 		},
 		{
 			// A problem report (2026-12-02): "last seen just now" read as a Mac that was off, so
 			// Claude stopped and told the owner so, while the Mac was reconnecting by itself.
 			"connection dropped just now",
 			machine{Device: m, LastSeen: now.Add(-5 * time.Second), State: lastState(80, "ac")},
-			"Sam's MacBook Pro is offline. It was last seen at 5:01 PM (just now) with 80% battery, plugged in. It didn't give a reason (going to sleep, shutting down or quitting Latchkey). While it's on and has a network, it reconnects by itself, trying at least every 36 seconds.",
+			"Sam's MacBook Pro is offline. It was last seen at 5:01 PM (just now) with 80% battery, plugged in. It didn't give a reason (going to sleep, shutting down or quitting Latchkey). While it's on and has a network, it reconnects by itself, trying at least every 20 seconds.",
 		},
 		{
 			"no state",
 			machine{Device: m, LastSeen: threeHoursAgo},
-			"Sam's MacBook Pro is offline. It was last seen at 9:02 PM UTC on Oct 19 (3 hours ago). It didn't give a reason (going to sleep, shutting down or quitting Latchkey). While it's on and has a network, it reconnects by itself, trying at least every 36 seconds.",
+			"Sam's MacBook Pro is offline. It was last seen at 9:02 PM UTC on Oct 19 (3 hours ago). It didn't give a reason (going to sleep, shutting down or quitting Latchkey). While it's on and has a network, it reconnects by itself, trying at least every 20 seconds.",
 		},
 		{
 			"Linux server shut down",
@@ -121,7 +121,7 @@ func TestOfflineText(t *testing.T) {
 		{
 			"Linux server gone silent: no battery talk",
 			machine{Device: linux("homeserver"), LastSeen: threeHoursAgo, State: lastState(0, "unknown")},
-			"homeserver is offline. It was last seen at 2:02 PM (3 hours ago). It didn't give a reason (shutting down or Latchkey being stopped). While it's on and has a network, it reconnects by itself, trying at least once a minute.",
+			"homeserver is offline. It was last seen at 2:02 PM (3 hours ago). It didn't give a reason (shutting down or Latchkey being stopped). While it's on and has a network, it reconnects by itself, trying at least every 45 seconds.",
 		},
 	}
 	for _, tt := range tests {
