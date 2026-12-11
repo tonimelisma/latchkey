@@ -177,8 +177,8 @@ Format: EARS ("When <trigger>, the <system> shall <response>"). IDs are stable; 
   on a connection the Mac had lost 20 seconds before was an error in the relay's audit, and the
   Mac's check reported it missing from a log it could never have been in; ADR 0239). [verified]
 - **FR-022e** A machine shall confirm each of Claude's calls to the relay (`received`) before the
-  call runs: the Mac once the call's mark is on disk (FR-667), a Linux server, which keeps no such
-  mark, by sending the confirmation first and running nothing when it can't (ADR 0239). [verified]
+  call runs: once the call's mark is on disk (FR-667, FR-1050a). A Linux server runs nothing
+  when it can't send the confirmation (ADR 0239). [verified]
 - **FR-022f** When another database write is in progress, the relay shall wait up to 20 seconds
   for it before a write fails (problem report 2026-12-03: one write took 15 seconds,
   and a call's audit entry was lost after 5). [verified]

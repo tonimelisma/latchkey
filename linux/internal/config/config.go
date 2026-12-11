@@ -95,6 +95,7 @@ type Paths struct {
 	// ActivityV0 is Data/activity.jsonl, the single log file of versions before 2026-11-15:
 	// only read, never written (FR-1058).
 	ActivityV0 string
+	Running    string // Data/running: a file for each call running now (FR-1050a)
 	Update     string // Data/update.json
 	Jobs       string // Cache/jobs: each command's scratch folder
 	Bin        string // Cache/bin: the sudo wrapper, first on every command's PATH
@@ -133,6 +134,7 @@ func PathsFor(home, xdgConfig, xdgData, xdgCache string) Paths {
 	p.Key = filepath.Join(p.Data, "device.key")
 	p.Activity = filepath.Join(p.Data, "activity")
 	p.ActivityV0 = filepath.Join(p.Data, "activity.jsonl")
+	p.Running = filepath.Join(p.Data, "running")
 	p.Update = filepath.Join(p.Data, "update.json")
 	p.Jobs = filepath.Join(p.Cache, "jobs")
 	p.Bin = filepath.Join(p.Cache, "bin")

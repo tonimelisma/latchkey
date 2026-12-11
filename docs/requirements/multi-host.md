@@ -168,6 +168,10 @@ and pairing a second Mac replaces the first (spec 001 FR-053).
   arguments and results in full (FR-1057). Since 2026-12-08 a server also checks the relay's
   chain from its last checkpoint and sends checkpoints as the Mac does (spec 001 FR-634b to
   FR-634d), without a chain of its own. [verified]
+- **FR-1050a** When the program stops on a server while calls are running (it is killed, or the
+  server restarts), it shall record each at its next start, before its first comparison with the
+  relay's audit, as ended by that stop, with its tool and arguments; never a call the log already
+  has (issue #83; the Mac's FR-667). [verified]
 - **FR-1051** The activity log shall be readable only by the Owner's account. [verified]
 
 ### Linux server: full traces in daily files (decided 2026-11-15; spec 001 FR-680 to FR-686)

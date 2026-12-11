@@ -75,6 +75,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	if a.SettingsEvery == 0 {
 		a.SettingsEvery = time.Second
 	}
+	a.recordCutOff() // before the first audit check
 	backoff := time.Second
 	for ctx.Err() == nil {
 		s, err := config.Load(a.Paths)
@@ -410,9 +411,9 @@ func (a *Agent) call(ctx context.Context, c *conn, m *agentproto.Call) {
 		delete(a.running, m.ID)
 		a.mu.Unlock()
 	}()
-	// The relay learns that this server has the call before anything runs (FR-022e). The log gets
-	// a call only when it ends, so one that killed this program first would otherwise be in
-	// neither record (security review, 2026-12-10). When it can't be sent the connection is ending.
+	a.mark(m, start)
+	// The relay learns that this server has the call before anything runs (FR-022e), so a call
+	// that kills this program is in its audit too. When it can't be sent the connection is ending.
 	unconfirmed := c.send(ctx, &agentproto.Received{ID: m.ID})
 	// Read only now: sending can wait, and a pause or a cancel meanwhile holds.
 	a.mu.Lock()
@@ -442,7 +443,10 @@ func (a *Agent) call(ctx context.Context, c *conn, m *agentproto.Call) {
 		a.Log.Private("connection", true, fmt.Sprintf("The answer to call %s couldn't be sent: %v", m.ID, err),
 			"An answer couldn't be sent to the relay: "+describe(err))
 	}
-	_ = a.Log.Add(callEntry(m, sent, time.Since(start))) // a call never fails for its log
+	// A call never fails for its log; one that couldn't be logged keeps its mark for the next start.
+	if a.Log.Add(callEntry(m, sent, time.Since(start))) == nil {
+		a.unmark(m.ID)
+	}
 }
 
 // callEntry is a call's line in the activity log (FR-1057): the arguments as they came and the
