@@ -57,7 +57,9 @@ Requirements: FR-022d ([requirements/core.md](../requirements/core.md)); FR-022b
 ## Decision
 
 - `received` (agent to relay, with the call's id): the machine has the call and its log will show
-  it. The Mac sends it once the call's mark is on disk (FR-667), before the call runs.
+  it. The Mac sends it once the call's mark is on disk (FR-667), before the call runs. A Linux
+  server keeps no mark, so it sends `received` first and doesn't run a call it can't confirm:
+  a command that kills the program is then in the relay's audit as one that got there.
 - The relay writes a call's row as `offline`, makes it `error` at `received`, and sets the rest
   from the answer. A wait that ends without an answer or a `received` ends as `offline`, and so
   does a row the relay's stop left unfinished.

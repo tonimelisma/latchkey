@@ -87,8 +87,13 @@ final class CallsInFlight {
 
     init(marks: CallMarks?) { self.marks = marks }
 
-    /// Before the call runs: kept in memory, and its mark written.
-    func begin(_ mark: CallMark) {
+    /// The calls running now, by id.
+    var runningIDs: Set<String> { Set(running.keys) }
+
+    /// Before the call runs: kept in memory, and its mark written. Then `received` runs: from here
+    /// on the log will show the call, however the app stops (FR-022d).
+    func begin(_ mark: CallMark, received: () -> Void = {}) {
+        defer { received() }
         running[mark.callID] = mark
         lastChange = Date()
         do {

@@ -170,6 +170,9 @@ Format: EARS ("When <trigger>, the <system> shall <response>"). IDs are stable; 
   its answer an error, also when the relay stops in between (problem found 2026-12-09: a call sent
   on a connection the Mac had lost 20 seconds before was an error in the relay's audit, and the
   Mac's check reported it missing from a log it could never have been in; ADR 0239). [verified]
+- **FR-022e** A machine shall confirm each of Claude's calls to the relay (`received`) before the
+  call runs: the Mac once the call's mark is on disk (FR-667), a Linux server, which keeps no such
+  mark, by sending the confirmation first and running nothing when it can't (ADR 0239). [verified]
 - **FR-022c** When a call ends, the relay shall chain its audit entry to the machine's previous
   one: the entry's place in that machine's chain and a SHA-256 hash over the previous entry's
   hash and its own fields, after which the entry never changes. At startup it shall close and
@@ -380,7 +383,7 @@ days; nothing checked that the two sides agree.
   must be in the relay's audit. It shall do this after each connection to the relay and when
   the Owner asks in the Activity window, record the result as an event naming every call
   missing on either side, and show a warning in the Activity window while any is missing.
-  Calls from before call ids existed are left out and counted. [verified]
+  Calls from before call ids existed, and calls still running on the Mac, are left out and counted. [verified]
 - **FR-634b** When a machine that announced checkpoints sends one after its audit check, naming
   the relay row it verified last and its own log's newest entry, the relay shall keep it if
   that row is in the machine's chain with that hash, refuse it otherwise, answer which, and

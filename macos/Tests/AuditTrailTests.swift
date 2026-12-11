@@ -316,6 +316,20 @@ enum LogBeforeEvents {
         #expect(c.summary(tools: [:]) == "Audit check: all 1 call matches; 2 calls still running left out")
     }
 
+    /// A call that still runs long after it began is recorded when it ends: not missing yet.
+    // Validates: FR-634
+    @Test func aCallRunningNowIsNotMissing() {
+        let relay = [Self.relay("call_A", 30), Self.relay("call_R", 20, .timeout)]
+        func compare(running: Set<String>) -> AuditComparison {
+            AuditComparison.compare(
+                relay: relay, mac: [Self.mac("call_A", 30)], macWithoutIDs: 0, device: Self.device, now: Self.now,
+                running: running)
+        }
+        #expect(compare(running: ["call_R"]).allMatch)
+        #expect(compare(running: ["call_R"]).stillRunning == 1)
+        #expect(compare(running: []).missingOnMac.map(\.callID) == ["call_R"])
+    }
+
     /// Entries of an earlier pairing are in another device's audit on the relay; ids from relays
     /// before global ids ("c_1") can't be compared.
     @Test func earlierPairingsAndOldIDsAreLeftOutAndCounted() {
@@ -660,7 +674,7 @@ enum LogBeforeEvents {
     @Test func helloAnnouncesTheAuditFeature() {
         let hello = Hello.make(
             deviceID: "dev_1", signature: "sig", appVersion: "0.8.24", osVersion: "26.1", tools: [], state: .sample)
-        #expect(hello.features == ["clients", "audit", "audit_checkpoint", "report_part"])
+        #expect(hello.features == ["clients", "audit", "audit_checkpoint", "report_part", "received"])
     }
 
     @Test func anAuditAnswerDecodes() throws {

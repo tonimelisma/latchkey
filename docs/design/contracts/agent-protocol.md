@@ -485,7 +485,7 @@ A Linux server's state adds `uptime_s` (seconds, optional) and sends the Mac-onl
 fixed values the relay ignores for it: `battery_percent` 0, `power_source` "unknown", `charging`
 and `low_power_mode` false, `time_remaining_min` and `lid_closed` null, `thermal_state` "nominal",
 `keep_awake` "on" (fixtures `valid/hello-linux.json`, `valid/state-linux.json`,
-`valid/welcome-name.json`). A Linux server announces the `audit`, `audit_checkpoint` and `report_part` features (its
+`valid/welcome-name.json`). A Linux server announces the `audit`, `audit_checkpoint`, `report_part` and `received` features (its
 log has no chain of its own, so its checkpoints carry `agent_seq` 0 and `agent_hash` `""`; it
 records each saved checkpoint as an audit event with a `checkpoint` field and sends one only after
 a check where every call matched); `clients` and

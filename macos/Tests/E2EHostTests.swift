@@ -27,7 +27,10 @@ struct E2EHostTests {
         let hooks = ConnectionHooks(
             state: { PowerReader.read().agentState(keepAwake: .on) },
             tools: { registry.value.tools },
-            call: { call in await registry.value.call(tool: call.tool, arguments: call.arguments) },
+            call: { call, received in
+                received()
+                return await registry.value.call(tool: call.tool, arguments: call.arguments)
+            },
             status: { s in statuses.mutate { $0.append(s) } },
             notice: { _ in })
         let connection = RelayConnection(identity: identity, hooks: hooks)

@@ -1252,7 +1252,9 @@ final class AppModel {
                 await MainActor.run { self?.stateNow() } ?? PowerReader.read().agentState(keepAwake: .offUser)
             },
             tools: { [weak self] in await MainActor.run { self?.capabilities.tools } ?? [] },
-            call: { [weak self] call in await self?.handle(call) ?? .text("The app is shutting down.", isError: true) },
+            call: { [weak self] call, received in
+                await self?.handle(call, received: received) ?? .text("The app is shutting down.", isError: true)
+            },
             status: { [weak self] s in await self?.connectionChanged(s) },
             notice: { [weak self] n in await self?.show(n) },
             clients: { [weak self] list in await self?.clientsChanged(list) },
@@ -1278,7 +1280,7 @@ final class AppModel {
     }
 
     /// Runs a call and records it in the local trace (FR-026).
-    private func handle(_ call: Call) async -> ToolResult {
+    private func handle(_ call: Call, received: @escaping @Sendable () -> Void) async -> ToolResult {
         if let refused = CallCheck.refusal(callID: call.id) {
             EventLog.shared.record(
                 .audit, "Refused a call of \(AuditComparison.clip(call.tool)): its id isn't of the allowed form",
@@ -1296,7 +1298,7 @@ final class AppModel {
         inFlight.begin(
             CallMark(
                 callID: call.id, at: started, tool: tool, arguments: call.arguments.jsonText, device: device,
-                client: client, origin: origin))
+                client: client, origin: origin), received: received)
         let registry = capabilities
         let wasPaused = paused
         // FR-492: the steps the call takes, kept with its entry; its clock started as it arrived
@@ -1474,13 +1476,14 @@ final class AppModel {
         let fetched = await connection.fetchAudit(since: AuditCheckpointRecord.since(baseline))
         guard case .entries(let relay, let witness) = fetched else { return finishAudit(nil, fetched.problem ?? "") }
         let now = Date()
+        let running = inFlight.runningIDs
         let outcome = await Task.detached { () -> (AuditComparison, String, AuditChain.Head?)? in
             guard let mine = try? reader.calls(), let accepted = try? reader.acceptances() else { return nil }
             let from = AuditCheckpointRecord.windowStart(baseline)
             let window = AuditCheckpointRecord.window(relay: relay, mac: mine.calls, from: from)
             var c = AuditComparison.compare(
                 relay: window.relay, mac: window.mac, macWithoutIDs: from == nil ? mine.withoutIDs : 0, device: device,
-                now: now, accepted: accepted)
+                now: now, accepted: accepted, running: running)
             // A call missing on the Mac may have been cut off by an older app's quit (FR-668):
             // look for such quits in those calls' times only, and compare again.
             if !c.missingOnMac.isEmpty {
@@ -1489,7 +1492,7 @@ final class AppModel {
                 if !quits.isEmpty {
                     c = AuditComparison.compare(
                         relay: window.relay, mac: window.mac, macWithoutIDs: from == nil ? mine.withoutIDs : 0,
-                        device: device, now: now, oldQuits: quits, accepted: accepted)
+                        device: device, now: now, oldQuits: quits, accepted: accepted, running: running)
                 }
             }
             // The relay's chain from the last checkpoint, and its witness (FR-634d).

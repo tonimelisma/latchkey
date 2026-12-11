@@ -25,7 +25,9 @@ enum ConnectionStatus: Equatable, Sendable {
 struct ConnectionHooks: Sendable {
     var state: @Sendable () async -> AgentState
     var tools: @Sendable () async -> [Tool]
-    var call: @Sendable (Call) async -> ToolResult
+    /// Runs a call. It calls `received` once the activity log is sure to show the call, which tells
+    /// the relay that this Mac has it (FR-022d).
+    var call: @Sendable (Call, _ received: @escaping @Sendable () -> Void) async -> ToolResult
     var status: @Sendable (ConnectionStatus) async -> Void
     var notice: @Sendable (Notice) async -> Void
     /// The Claude apps with access, each time the relay sends the list (FR-192).
@@ -410,7 +412,18 @@ actor RelayConnection {
     }
 
     private func startCall(_ call: Call, on t: URLSessionWebSocketTask) async {
-        await calls.start(call, run: hooks.call) { id, result in await self.answer(id, result, on: t) }
+        let run = hooks.call
+        // Its own task: the call doesn't wait for a slow network to take the message.
+        let received: @Sendable () -> Void = { Task { await self.confirm(call.id, on: t) } }
+        await calls.start(call, run: { await run($0, received) }) { id, result in
+            await self.answer(id, result, on: t)
+        }
+    }
+
+    /// Tells the relay this Mac has the call (FR-022d). When it can't, the connection is ending and
+    /// the relay records the call as one that never got here; the activity log has it all the same.
+    private func confirm(_ id: String, on t: URLSessionWebSocketTask) async {
+        try? await send(.received(CallReceived(id: id)), on: t)
     }
 
     private func answer(_ id: String, _ result: ToolResult, on t: URLSessionWebSocketTask) async {
