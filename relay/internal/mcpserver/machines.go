@@ -89,7 +89,8 @@ var machinesTool = &mcp.Tool{
 func ptr[T any](v T) *T { return &v }
 
 // mergedTools is what Claude sees: the machines tool (while any machine is paired) and one tool
-// per name any machine offers, with descriptions per kind of machine and the machine argument.
+// per name any machine offers, with descriptions per kind of machine and the machine
+// and caller arguments.
 func mergedTools(ms []machine, sharing bool) []*mcp.Tool {
 	if len(ms) == 0 {
 		return nil
@@ -103,9 +104,9 @@ func mergedTools(ms []machine, sharing bool) []*mcp.Tool {
 		}
 	}
 	slices.Sort(names)
-	out := []*mcp.Tool{machinesTool}
+	out := []*mcp.Tool{withCaller(machinesTool)}
 	if sharing { // spec 014 FR-1401: no tool while the Owner doesn't share
-		out = append(out, feedbackTool)
+		out = append(out, withCaller(feedbackTool))
 	}
 	for _, name := range names {
 		out = append(out, mergeTool(name, ms))
@@ -174,6 +175,7 @@ func mergeTool(name string, ms []machine) *mcp.Tool {
 	}
 	props[agentproto.MachineArgument] = map[string]any{"type": "string", "description": machineArgDescription}
 	schema["properties"] = props
+	addCaller(schema)
 	merged.InputSchema = schema
 	return merged
 }
@@ -329,18 +331,21 @@ func unionAnnotations(a, b *mcp.ToolAnnotations) *mcp.ToolAnnotations {
 	}
 }
 
-// takeMachine removes the machine argument from a call's arguments and returns it.
-func takeMachine(args json.RawMessage) (name string, rest json.RawMessage) {
+// takeRelayArguments removes the arguments that are the relay's (the machine, which it returns,
+// and the caller) from a call's arguments.
+func takeRelayArguments(args json.RawMessage) (name string, rest json.RawMessage) {
 	var m map[string]json.RawMessage
 	if len(args) == 0 || json.Unmarshal(args, &m) != nil {
 		return "", args
 	}
-	raw, ok := m[agentproto.MachineArgument]
-	if !ok {
+	raw, named := m[agentproto.MachineArgument]
+	_, called := m[agentproto.CallerArgument]
+	if !named && !called {
 		return "", args
 	}
 	_ = json.Unmarshal(raw, &name)
 	delete(m, agentproto.MachineArgument)
+	delete(m, agentproto.CallerArgument)
 	rest, err := json.Marshal(m)
 	if err != nil {
 		return name, args

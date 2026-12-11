@@ -55,7 +55,7 @@ func TestMergedToolsOneKind(t *testing.T) {
 	shell := tools[3]
 	assert.Equal(t, "Runs a command on the Mac (zsh).", shell.Description, "one kind: its description as is")
 	assert.Equal(t, map[string]any{"type": "string", "description": machineArgDescription}, props(t, shell)["machine"])
-	assert.Equal(t, []any{"command"}, schemaOf(t, shell)["required"], "machine is never required")
+	assert.Equal(t, []any{"command", "caller"}, schemaOf(t, shell)["required"], "machine is never required, caller always")
 	_, hasMachine := props(t, ms[0].Tools[0])["machine"]
 	assert.False(t, hasMachine, "the machine's own definition is left alone")
 	notes := tools[1]
@@ -106,7 +106,7 @@ func TestMergedToolsPerKindNotes(t *testing.T) {
 	assert.Equal(t, "Folders the command will write (Mac only)", p["writes"].(map[string]any)["description"])
 	assert.Equal(t, "The command line", p["command"].(map[string]any)["description"], "a shared option isn't marked")
 	assert.Contains(t, p, "machine")
-	assert.Equal(t, []any{"command"}, schemaOf(t, shell)["required"])
+	assert.Equal(t, []any{"command", "caller"}, schemaOf(t, shell)["required"])
 	assert.Equal(t, 50*time.Second, agentproto.ToolDeadline(shell), "the longest deadline")
 	require.NotNil(t, shell.Annotations)
 	assert.True(t, *shell.Annotations.DestructiveHint)
@@ -118,20 +118,20 @@ func TestMergedToolsPerKindNotes(t *testing.T) {
 	assert.Equal(t, "(trash: Mac only; delete: Linux servers only)", fp["action"].(map[string]any)["description"],
 		"values one kind lacks are marked")
 	assert.NotContains(t, fp["path"].(map[string]any), "description", "an option whose values all kinds share isn't marked")
-	assert.Equal(t, []any{"action"}, schemaOf(t, files)["required"], "required only what both require")
+	assert.Equal(t, []any{"action", "caller"}, schemaOf(t, files)["required"], "required only what both require")
 	assert.Contains(t, files.Description, "On a Linux server: Changes files on the server; delete removes for good.")
 }
 
-func TestTakeMachine(t *testing.T) {
-	name, rest := takeMachine(json.RawMessage(`{"machine":" homeserver ","command":"df -h"}`))
+func TestTakeRelayArguments(t *testing.T) {
+	name, rest := takeRelayArguments(json.RawMessage(`{"machine":" homeserver ","caller":"Claude Duet: tidy up","command":"df -h"}`))
 	assert.Equal(t, "homeserver", name)
-	assert.JSONEq(t, `{"command":"df -h"}`, string(rest), "the machine never sees it")
+	assert.JSONEq(t, `{"command":"df -h"}`, string(rest), "the machine never sees them")
 
-	name, rest = takeMachine(json.RawMessage(`{"command":"df -h"}`))
+	name, rest = takeRelayArguments(json.RawMessage(`{"command":"df -h"}`))
 	assert.Empty(t, name)
 	assert.JSONEq(t, `{"command":"df -h"}`, string(rest))
 
-	name, rest = takeMachine(nil)
+	name, rest = takeRelayArguments(nil)
 	assert.Empty(t, name)
 	assert.Nil(t, rest)
 }

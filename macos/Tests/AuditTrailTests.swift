@@ -708,6 +708,71 @@ enum LogBeforeEvents {
         let none = try #require(
             JSONSerialization.jsonObject(with: Data(format.line(entries[1]).utf8)) as? [String: Any])
         #expect(none["client"] is NSNull)
-        #expect(ActivityRow(entries[0]).client == "Claude Code")
+        #expect(ActivityRow(entries[0]).from == "Claude Code")
+    }
+
+    // MARK: where each call came from (FR-637d)
+
+    // Validates: FR-637d
+    @Test func aCallSaysWhereItCameFromOrNot() throws {
+        guard case .call(let call) = try AgentMessage.decode(Data(contentsOf: Fixtures.file("valid/call-origin.json")))
+        else { Issue.record("not a call"); return }
+        let origin = try #require(call.origin)
+        #expect(origin.caller == "Claude Code on Work Mac: fix the login page")
+        #expect(origin.chat == "3f9a51c2")
+        #expect(origin.toolUse == "toolu_01AbC")
+        #expect(origin.userAgent == "claude-code/2.1.330 (claude-desktop)")
+        #expect(origin.bounded == origin, "nothing within the limits is cut")
+        guard case .call(let older) = try AgentMessage.decode(Data(contentsOf: Fixtures.file("valid/call-client.json")))
+        else { Issue.record("not a call"); return }
+        #expect(older.origin == nil, "a relay from before sends none")
+        let long = CallOrigin(
+            caller: String(repeating: "x", count: 9000), chat: "", metaKeys: Array(repeating: "k", count: 99))
+        #expect(long.bounded.caller?.count == 200)
+        #expect(long.bounded.chat == nil)
+        #expect(long.bounded.metaKeys?.count == 16)
+    }
+
+    /// Where a call came from is sealed with its entry, found by search (who, chat, Claude Code's
+    /// id), shown, and exported; and kept for a call the app's stop cut off.
+    // Validates: FR-637d
+    @MainActor @Test func whereACallCameFromIsKeptShownAndExported() throws {
+        let dir = try TraceTests.scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let keys = MemoryTraceKey()
+        let latest = MemoryLatestEntry()
+        let now = Date()
+        let origin = CallOrigin(
+            caller: "Claude Duet: plan a trip", chat: "3f9a51c2", toolUse: "toolu_01AbC", clientVersion: "1.0.0",
+            userAgent: "Claude-User")
+        do {
+            let trace = try TraceStore(directory: dir, keys: keys, latest: latest)
+            var named = Self.call(1, at: now)
+            named.client = "Anthropic/ClaudeAI"
+            named.origin = origin
+            try trace.record([named, Self.call(2, at: now.addingTimeInterval(1))])
+        }
+        let trace = try TraceStore(directory: dir, keys: keys, latest: latest)
+        let entries = try trace.reader.page(ActivityQuery(), limit: 10, oldestFirst: true).entries
+        #expect(entries.map(\.origin) == [origin, nil])
+        for text in ["claude duet", "3f9a51c2", "toolu_01abc"] {
+            #expect(try trace.reader.page(ActivityQuery(text: text), limit: 10).entries.count == 1, "\(text)")
+        }
+        #expect(ActivityRow(entries[0]).from == "Claude Duet: plan a trip", "Claude's words over the app's name")
+        #expect(ActivityRow(entries[0]).chat == "3f9a51c2")
+        #expect(
+            ActivityDetail(entries[0]).origin == [
+                "From Claude Duet: plan a trip", "Claude app: Anthropic/ClaudeAI 1.0.0", "Chat 3f9a51c2",
+                "Claude Code call toolu_01AbC", "User agent: Claude-User",
+            ])
+        let format = ActivityExport(timeZone: TimeZone(secondsFromGMT: 0)!, machine: "Mac")
+        let line = try #require(
+            JSONSerialization.jsonObject(with: Data(format.line(entries[0]).utf8)) as? [String: Any])
+        #expect((line["origin"] as? [String: Any])?["tool_use"] as? String == "toolu_01AbC")
+        #expect(!format.line(entries[1]).contains("origin"))
+        let mark = CallMark(
+            callID: "call_1", at: now, tool: "mail_find", arguments: "{}", device: nil, client: "Claude", origin: origin
+        )
+        #expect(mark.entry("cut off", durationMS: 1).origin == origin)
     }
 }

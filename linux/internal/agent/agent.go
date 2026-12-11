@@ -432,7 +432,7 @@ func (a *Agent) call(ctx context.Context, c *conn, m *agentproto.Call) {
 // content exactly as sent to the relay, images included, nothing cut.
 func callEntry(m *agentproto.Call, sent *agentproto.Result, took time.Duration) activity.Entry {
 	return activity.Entry{
-		Kind: "call", CallID: m.ID, Tool: m.Tool, Client: m.Client, Arguments: m.Arguments,
+		Kind: "call", CallID: m.ID, Tool: m.Tool, Client: m.Client, Origin: m.Origin, Arguments: m.Arguments,
 		Result: sent.Content, IsError: sent.IsError, DurationMS: took.Milliseconds(),
 	}
 }

@@ -486,7 +486,7 @@ func (s *Server) fullReport(ctx context.Context, userID, session, client string,
 	r.Chat = &reports.Chat{Sessions: c.sessions, From: c.from.UTC(), To: now.UTC(), How: c.how}
 	for _, l := range c.calls {
 		r.Calls = append(r.Calls, reports.Call{
-			Time: l.Time, Tool: l.Tool, Machine: label(l.Machine), CallID: l.CallID, Arguments: l.Arguments,
+			Time: l.Time, Tool: l.Tool, Machine: label(l.Machine), CallID: l.CallID, Arguments: withoutCaller(l.Arguments),
 			Result: l.Result, IsError: l.IsError, DurationMS: l.DurationMS, Outcome: l.Outcome,
 			AnswerBytes: l.AnswerBytes, TransferMS: l.TransferMS, LateMS: l.LateMS,
 		})

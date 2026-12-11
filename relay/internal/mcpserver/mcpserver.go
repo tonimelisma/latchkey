@@ -20,8 +20,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/tonimelisma/latchkey/relay/internal/limit"
 
@@ -478,6 +476,7 @@ func (s *Server) forward(userID, toolName string) mcp.ToolHandler {
 		start := s.opts.Now()
 		callID := agentproto.NewCallID() // made here, so a call that never reaches a machine has one too (FR-632)
 		client := surface(req)           // the same name in the call and in the audit (FR-637)
+		origin := originOf(req)
 		ms := s.machines(ctx, userID)
 		if len(ms) == 0 {
 			s.audit(ctx, userID, "", callID, client, toolName, store.OutcomeOffline, start)
@@ -485,7 +484,7 @@ func (s *Server) forward(userID, toolName string) mcp.ToolHandler {
 			s.trace(userID, start, callID, client, toolName, req, result, store.OutcomeOffline)
 			return result, nil
 		}
-		named, args := takeMachine(req.Params.Arguments)
+		named, args := takeRelayArguments(req.Params.Arguments)
 		m, refusal := choose(ms, toolName, named, start)
 		if refusal != "" {
 			s.audit(ctx, userID, "", callID, client, toolName, store.OutcomeError, start)
@@ -500,11 +499,11 @@ func (s *Server) forward(userID, toolName string) mcp.ToolHandler {
 		// so a relay that stops mid-call still has every call a machine ran.
 		row := s.auditStart(ctx, userID, d.ID, callID, client, toolName, start)
 		res, delivery, err := s.hub.CallWithID(ctx, d.ID, callID, toolName, args, deadline, hub.CallOptions{
-			Client: client, Progress: progressFunc(ctx, req),
+			Client: client, Origin: origin, Progress: progressFunc(ctx, req),
 			// A late answer is the call's real outcome: the trace keeps it, so a report shows the
 			// action ran though Claude was told it timed out (FR-1458).
 			Late: func(l hub.LateAnswer) {
-				s.traceLate(userID, start, callID, client, toolName, d.Name, session, req.Params.Arguments, deadline, l)
+				s.traceLate(userID, start, callID, client, origin, toolName, d.Name, session, req.Params.Arguments, deadline, l)
 			},
 		})
 		var result *mcp.CallToolResult
@@ -555,7 +554,7 @@ func (s *Server) forward(userID, toolName string) mcp.ToolHandler {
 		}
 		s.auditFinish(ctx, row, userID, d.ID, callID, client, toolName, outcome, start)
 		s.traceLine(userID, start, req.Params.Arguments, session, result, trace.Line{
-			Machine: d.Name, Tool: toolName, CallID: callID, Client: client, Outcome: outcome,
+			Machine: d.Name, Tool: toolName, CallID: callID, Client: client, Origin: origin, Outcome: outcome,
 			AnswerBytes: delivery.Bytes, TransferMS: delivery.TransferMS,
 		})
 		return result, nil
@@ -564,12 +563,12 @@ func (s *Server) forward(userID, toolName string) mcp.ToolHandler {
 
 // traceLate adds the line of a machine's answer that came after the deadline (FR-1458): under
 // the call's id and start, in its session, with the answer as Claude would have got it.
-func (s *Server) traceLate(userID string, start time.Time, callID, client, tool, machine, session string,
-	args json.RawMessage, deadline time.Duration, l hub.LateAnswer,
+func (s *Server) traceLate(userID string, start time.Time, callID, client string, origin *agentproto.Origin,
+	tool, machine, session string, args json.RawMessage, deadline time.Duration, l hub.LateAnswer,
 ) {
 	result := toResult(machine, l.Result)
 	s.traceLine(userID, start, args, session, result, trace.Line{
-		Machine: machine, Tool: tool, CallID: callID, Client: client, Outcome: trace.OutcomeLate,
+		Machine: machine, Tool: tool, CallID: callID, Client: client, Origin: origin, Outcome: trace.OutcomeLate,
 		AnswerBytes: l.Delivery.Bytes, TransferMS: l.Delivery.TransferMS, LateMS: l.Late.Milliseconds(),
 		DurationMS: (deadline + l.Late).Milliseconds(),
 	})
@@ -611,31 +610,13 @@ func progressFunc(ctx context.Context, req *mcp.CallToolRequest) func(*agentprot
 // the client sent none.
 func surface(req *mcp.CallToolRequest) string {
 	if info := req.ClientInfo(); info != nil {
-		return cleanSurface(info.Name)
+		return cleanText(info.Name, maxSurfaceRunes)
 	}
 	return ""
 }
 
 // maxSurfaceRunes caps the audit log's "surface" (FR-022a).
 const maxSurfaceRunes = 64
-
-// cleanSurface makes a client's self-chosen name safe to store and show: no control or
-// formatting characters (newlines, escapes, direction overrides), at most maxSurfaceRunes.
-func cleanSurface(name string) string {
-	var b strings.Builder
-	n := 0
-	for _, r := range name {
-		if n == maxSurfaceRunes {
-			break
-		}
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == utf8.RuneError {
-			continue
-		}
-		b.WriteRune(r)
-		n++
-	}
-	return b.String()
-}
 
 // audit records the call, whatever its outcome (FR-022). The write doesn't end with the request:
 // a client that went away still leaves its call in the audit.
@@ -683,7 +664,9 @@ func (s *Server) trace(userID string, start time.Time, callID, client, tool stri
 	if req != nil && req.Params != nil {
 		args = req.Params.Arguments
 	}
-	s.traceLine(userID, start, args, sessionOf(req), result, trace.Line{Tool: tool, CallID: callID, Client: client, Outcome: outcome})
+	s.traceLine(userID, start, args, sessionOf(req), result, trace.Line{
+		Tool: tool, CallID: callID, Client: client, Origin: originOf(req), Outcome: outcome,
+	})
 }
 
 // traceLine writes an action's line: l with the arguments, the result, and, unless l has one,

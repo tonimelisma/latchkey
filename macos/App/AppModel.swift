@@ -1292,10 +1292,11 @@ final class AppModel {
         // Relay-supplied names (tool, call id, Claude app) are bounded before they're kept.
         let tool = AuditComparison.clip(call.tool)
         let client = call.client.flatMap { $0.isEmpty ? nil : AuditComparison.clip($0) }
+        let origin = call.origin?.bounded
         inFlight.begin(
             CallMark(
                 callID: call.id, at: started, tool: tool, arguments: call.arguments.jsonText, device: device,
-                client: client))
+                client: client, origin: origin))
         let registry = capabilities
         let wasPaused = paused
         // FR-492: the steps the call takes, kept with its entry; its clock started as it arrived
@@ -1320,7 +1321,7 @@ final class AppModel {
             at: started, tool: tool, arguments: call.arguments.jsonText,
             result: told.content.jsonText, isError: told.isError,
             durationMS: Int(Date().timeIntervalSince(started) * 1000), callID: call.id,
-            device: device, client: client)
+            device: device, client: client, origin: origin)
         let taken = steps.list
         if !taken.isEmpty { entry.steps = taken }
         try? trace?.record(entry)

@@ -396,6 +396,19 @@ days; nothing checked that the two sides agree.
 - **FR-637** The relay shall send with each call the name of the Claude app that made it (as it
   records it in its audit), and the Mac's activity log shall store and show it for that call
   (decided 2026-10-27: the audit found no way to tell on the Mac which app did what). [verified]
+- **FR-637a** Every tool the relay lists shall ask Claude for `caller`, its own words for who is
+  calling (the Claude app, the computer if it knows it, the task); the relay shall remove it from
+  the arguments before a machine gets them, and shall run a call without it all the same
+  (decided 2026-12-10, [ADR 0238](../adr/0238-claude-says-who-is-calling-in-every-call.md)). [verified]
+- **FR-637b** The relay shall send with each call, and keep in its trace of the call, where it came
+  from: the caller, a mark that is the same for every call of one chat and reveals nothing of the
+  app's own id, Claude Code's id of the call, the app's version and User-Agent, and the names of
+  the `_meta` keys it sent; each bounded and without control characters, none in the relay's
+  database. [verified]
+- **FR-637c** A problem report shall hold none of what FR-637b lists. [verified]
+- **FR-637d** A machine's activity log shall keep, show and export where each call came from
+  (FR-637b), naming Claude's own words for who called, or the app when there are none; on the Mac
+  the Owner shall find calls by the caller, the chat or Claude Code's id of the call. [verified]
 - **FR-638** When the last comparison (FR-634) reported differences (calls missing on the Mac or
   on the relay, recorded twice on the Mac, or listed twice by the relay) and the Owner chooses
   Accept Differences… in the Activity window and confirms, the Mac app shall append one audit

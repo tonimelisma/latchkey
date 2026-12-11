@@ -190,6 +190,8 @@ type CallOptions struct {
 	// Client is the name of the Claude app that made the call, as the audit records it (FR-637;
 	// "" when unknown).
 	Client string
+	// Origin is what else is known of where the call came from (FR-637b); nil when nothing.
+	Origin *agentproto.Origin
 	// Progress, if not nil, receives progress messages.
 	Progress func(*agentproto.Progress)
 	// Late, if not nil, receives the machine's answer when it comes after the deadline, within
@@ -1002,7 +1004,7 @@ func (c *conn) call(ctx context.Context, id, tool string, args json.RawMessage, 
 
 	timer := time.NewTimer(deadline)
 	defer timer.Stop()
-	err := c.send(ctx, &agentproto.Call{ID: id, Tool: tool, Arguments: args, DeadlineMS: deadline.Milliseconds(), Client: o.Client})
+	err := c.send(ctx, &agentproto.Call{ID: id, Tool: tool, Arguments: args, DeadlineMS: deadline.Milliseconds(), Client: o.Client, Origin: o.Origin})
 	if err != nil {
 		return nil, Delivery{}, c.failure()
 	}

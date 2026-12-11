@@ -69,7 +69,7 @@ struct ActivityItem: View {
             Text("Asked: \(ActivityFormat.clip(entry.arguments))")
             Text("\(entry.isError ? "Failed" : "Result"): \(ActivityFormat.clip(entry.result))")
             Text("Took \(entry.durationMS) ms")
-            if let client = entry.client { Text(verbatim: "From \(client)") }  // FR-637; text from the network
+            if let from = entry.from { Text(verbatim: "From \(from)") }  // FR-637d; text from the network
         }
     }
 }
