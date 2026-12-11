@@ -61,13 +61,15 @@ Requirements: FR-022d ([requirements/core.md](../requirements/core.md)); FR-022b
 - The relay writes a call's row as `offline`, makes it `error` at `received`, and sets the rest
   from the answer. A wait that ends without an answer or a `received` ends as `offline`, and so
   does a row the relay's stop left unfinished.
+- A call Claude's app cancels isn't settled at once: the relay tells the machine, then waits for
+  `received` up to the call's deadline. Otherwise cancelling at once would hide a call that ran.
 - What Claude is told doesn't change: a call that timed out may still arrive late and run.
 - A machine that doesn't announce `received` is taken to have a call once it is sent, as before.
 
 ## Confirmation
 
-`TestACallTheMachineNeverGotIsOffline` and `TestACallTheMachineConfirmedIsExpectedInItsLog`
-(relay/internal/mcpserver), `TestAuditReceived` (relay/internal/store),
+`TestACallTheMachineNeverGotIsOffline`, `TestACallTheMachineConfirmedIsExpectedInItsLog` and
+`TestCancellingACallDoesNotHideIt` (relay/internal/mcpserver), `TestAuditReceived` (relay/internal/store),
 `TestReceivedIsFreeOncePerCall` (relay/internal/hub).
 
 ## Retirement proof
