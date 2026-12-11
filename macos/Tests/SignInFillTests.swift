@@ -344,6 +344,23 @@ import Testing
         #expect(r.plainText.range(of: #"You typed \d"#, options: .regularExpression) == nil)
     }
 
+    /// Security review 2026-12-10: nor by a dialog the page shows, told with the answer (an alert)
+    /// or held for Claude to answer (a confirm).
+    // Validates: FR-1372
+    @Test(arguments: ["alert", "confirm"])
+    func aPasswordIsNeverShownBackInADialog(_ dialog: String) async throws {
+        let s = try setup()
+        defer { s.own.closeAll() }
+        let html = """
+            <label>Password <input data-latchkey="e1" name="pw" type="password"></label><button data-latchkey="e2" id="b">Go</button>
+            <script>document.getElementById('b').onclick = function () { \(dialog)('You typed ' + document.querySelector('[name=pw]').value); };</script>
+            """
+        let p = try await s.own.open(html: html, base: Self.base)
+        let r = await call(s, p, ["field": .string("e1"), "fill": .string("password"), "press": .string("e2")])
+        #expect(r.plainText.contains("You typed •••"), "\(r.plainText)")
+        #expect(!r.plainText.contains("pw-a"), "\(r.plainText)")
+    }
+
     // Validates: FR-1375
     @Test func aCodeFromPasswordsIsTypedOncePerStep() async throws {
         let s = try setup([SavedSignIn(title: "A", site: "a.test", user: "ann", password: "p", otp: Self.otp)])
