@@ -119,11 +119,12 @@ func offlineText(m machine, now time.Time) string {
 // A machine whose connection ended without a goodbye gave no reason, and Claude hears that it
 // comes back by itself, with how often it tries: "last seen just now" alone read as a machine that
 // was off, and Claude gave up while the Mac was reconnecting (problem report, 2026-12-02). The
-// intervals are the apps' own: the Mac's backoff is capped at 30 s with up to 20% jitter
-// (ReconnectPolicy.delay), the Linux program's at a minute (agent.Run).
+// intervals are the apps' own: each waits at most 10 s between attempts (FR-004a), and an attempt
+// that gets no answer ends after 10 s on a Mac (RelayConnection.handshake) and after at most 35 s
+// on Linux (agent.session).
 const (
-	noReasonMac   = " It didn't give a reason (going to sleep, shutting down or quitting Latchkey). While it's on and has a network, it reconnects by itself, trying at least every 36 seconds."
-	noReasonLinux = " It didn't give a reason (shutting down or Latchkey being stopped). While it's on and has a network, it reconnects by itself, trying at least once a minute."
+	noReasonMac   = " It didn't give a reason (going to sleep, shutting down or quitting Latchkey). While it's on and has a network, it reconnects by itself, trying at least every 20 seconds."
+	noReasonLinux = " It didn't give a reason (shutting down or Latchkey being stopped). While it's on and has a network, it reconnects by itself, trying at least every 45 seconds."
 )
 
 // noBattery is true when the Mac said it has no battery (FR-065a).

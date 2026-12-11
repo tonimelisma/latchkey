@@ -247,3 +247,4 @@ saying so. New decisions get the next number.
 | [0237](0237-checkpoints-both-ways-between-each-machine-and-the-relay.md) | issue #72 | Checkpoints both ways between each machine and the relay |
 | [0238](0238-claude-says-who-is-calling-in-every-call.md) | | Claude says who is calling in every call |
 | [0239](0239-a-machine-confirms-each-call-it-gets.md) | audit check 2026-12-09 | A machine confirms each call it gets |
+| [0240](0240-a-call-right-after-the-relay-starts-waits-for-its-machine.md) | problem report 2026-12-10 | A call right after the relay starts waits for its machine |
