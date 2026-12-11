@@ -400,8 +400,6 @@ func (a *Agent) call(ctx context.Context, c *conn, m *agentproto.Call) {
 	defer cancel()
 	a.mu.Lock()
 	a.running[m.ID] = cancel
-	s := a.settings
-	tool, ok := a.toolset[m.Tool]
 	a.mu.Unlock()
 	defer func() {
 		a.mu.Lock()
@@ -412,11 +410,18 @@ func (a *Agent) call(ctx context.Context, c *conn, m *agentproto.Call) {
 	// a call only when it ends, so one that killed this program first would otherwise be in
 	// neither record (security review, 2026-12-10). When it can't be sent the connection is ending.
 	unconfirmed := c.send(ctx, &agentproto.Received{ID: m.ID})
+	// Read only now: sending can wait, and a pause or a cancel meanwhile holds.
+	a.mu.Lock()
+	s := a.settings
+	tool, ok := a.toolset[m.Tool]
+	a.mu.Unlock()
 
 	var res tools.Result
 	switch {
 	case unconfirmed != nil:
 		res = tools.Failf("The connection to the relay ended as this call arrived. Nothing was done.")
+	case callCtx.Err() != nil:
+		res = tools.Failf("The call was cancelled or ran out of time before it started. Nothing was done.")
 	case s.Paused:
 		res = tools.Failf("The server's owner paused Claude's access to this server (latchkey resume turns it back on).")
 	case !ok:

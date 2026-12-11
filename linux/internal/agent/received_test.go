@@ -126,3 +126,69 @@ func TestACallThatCannotBeConfirmedIsNotRun(t *testing.T) {
 	assert.Equal(t, "call_A", entries[0].CallID)
 	assert.Contains(t, string(entries[0].Result), "Nothing was done")
 }
+
+// The owner pauses, or the call is cancelled, while the confirmation waits to be sent: the call
+// isn't run.
+// Validates: FR-022e, FR-1034
+func TestAPauseOrCancelDuringTheConfirmationHolds(t *testing.T) {
+	for name, stop := range map[string]func(*Agent){
+		"pause":  func(a *Agent) { a.settings.Paused = true },
+		"cancel": func(a *Agent) { a.running["call_A"]() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				ws, err := websocket.Accept(w, req, nil)
+				if err != nil {
+					return
+				}
+				defer ws.CloseNow() //nolint:errcheck // the test's end
+				for {
+					if _, _, err := ws.Read(req.Context()); err != nil {
+						return
+					}
+				}
+			}))
+			t.Cleanup(srv.Close)
+			ws, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+			require.NoError(t, err)
+			if resp != nil && resp.Body != nil {
+				_ = resp.Body.Close()
+			}
+			t.Cleanup(func() { _ = ws.CloseNow() })
+			p := config.PathsFor(t.TempDir(), "", "", "")
+			log, err := activity.Open(activity.Files{Dir: p.Activity, Old: p.ActivityV0})
+			require.NoError(t, err)
+			sh := shell.New(p)
+			t.Cleanup(sh.Close)
+			ran := false
+			a := &Agent{
+				Paths: p, Log: log, Shell: sh, Logger: slog.New(slog.DiscardHandler), running: map[string]context.CancelFunc{},
+				toolset: map[string]tools.Tool{"act": {Run: func(context.Context, tools.Args) tools.Result {
+					ran = true
+					return tools.Result{}
+				}}},
+			}
+			c := &conn{ws: ws}
+			c.mu.Lock() // another frame is going out: the confirmation waits
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				a.call(ctx, c, &agentproto.Call{ID: "call_A", Tool: "act", DeadlineMS: 5000})
+			}()
+			require.Eventually(t, func() bool {
+				a.mu.Lock()
+				defer a.mu.Unlock()
+				if a.running["call_A"] == nil {
+					return false
+				}
+				stop(a)
+				return true
+			}, 5*time.Second, time.Millisecond)
+			c.mu.Unlock()
+			<-done
+			assert.False(t, ran)
+		})
+	}
+}
