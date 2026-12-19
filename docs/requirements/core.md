@@ -304,6 +304,14 @@ Format: EARS ("When <trigger>, the <system> shall <response>"). IDs are stable; 
   opening the app hidden as its script would, so an app turned off since its last answer is
   named as turned off (issue #28: Mail, allowed while it ran once, was turned off and quit, and
   Ask Now said nothing was off; [ADR 0219](../adr/0219-ask-now-asks-again-about-apps-that-are-closed.md)). [verified]
+- **FR-623b** When the app starts within 10 minutes of opening a System Settings page for the
+  Owner in setup, and a switch is still off, it shall show the setup window at once, in front,
+  and open the page of the next switch without a click. When the Owner chooses Finish Later, or
+  every switch is on, no page shall open by itself any more. Why: macOS quits and reopens the app
+  to apply Full Disk Access and Screen Recording; on 2026-12-19 the app that came back waited 5
+  seconds, opened its window behind System Settings, and opened no page until the Owner found
+  Finish Setting Up… in the menu and clicked Open System Settings again
+  ([ADR 0242](../adr/0242-setup-goes-on-after-the-restart-macos-asks-for.md)). [verified]
 - **FR-624** When macOS's periodic screen question ("continue to allow", about once a month) is
   due for Latchkey and the Owner is at the Mac (the keyboard or pointer used within the last
   minute, the screen unlocked), the app shall take one throwaway screenshot, so that macOS asks
@@ -527,6 +535,10 @@ Why: on 2026-10-25 commands left processes and files on the Mac that nobody list
 ### Keep-awake and power
 - **FR-030** While keep-awake is on, the Mac shall not sleep, on battery or power, with the lid
   open or closed. unverified: live-only: needs the approved keep-awake helper (a root launch daemon macOS approves in System Settings) on a real Mac with the lid closed on battery; the sandbox Mac's keep-awake-real check is skipped there because macOS refuses its self-signed helper
+- **FR-031a** While keep-awake is on, the Mac app shall check every minute that macOS's sleep
+  setting is still disabled, and when it is not, apply keep-awake again and record it. Why: on
+  2026-12-19 a development build's helper restored sleep when its own app quit, and the installed
+  app went on reporting "keep-awake on" with sleep enabled, until the next power change. [verified]
 - **FR-031** When the power source changes, the Mac app shall re-apply keep-awake and verify that
   it took effect. unverified: live-only: needs the approved keep-awake helper and a real power-source change (the charger plugged in and out)
 - **FR-032** When the battery is at or below the low-battery threshold and on battery power, the Mac
@@ -669,6 +681,14 @@ So that a stolen account or a rogue connector shows up in the Owner's inbox at o
 - **FR-071** The app shall offer to start at login. unverified: live-only: registering the login item (SMAppService.mainApp) from a test would add the test app to this Mac's real login items
 - **FR-076** On first launch, the app shall be set to start at login; the Owner can turn this off
   in the Settings window (FR-601). unverified: live-only: a first launch of the installed app; registering its login item from a test would change this Mac's real login items
+- **FR-076a** A development build shall never be set to start at login: it shall not register at
+  its first launch, shall remove its login item at start when an earlier build left one, and its
+  Settings shall not offer Start at Login. Why: on 2026-12-19 a Debug build in Xcode's build
+  folder, registered by FR-076 weeks earlier, started at login beside the installed app, unpaired
+  and with none of its permissions, and its setup was taken for the installed app's having lost
+  everything ([ADR 0242](../adr/0242-setup-goes-on-after-the-restart-macos-asks-for.md)). [verified]
+- **FR-076b** The setup window's title and the menu's Quit item shall carry the build's own name
+  ("Latchkey", or "Latchkey Dev" for a development build), the name macOS shows for it. [verified]
 - **FR-077** When the Owner moves the app to the Trash while it runs, the app shall disconnect the
   Mac from the account, restore normal sleep, remove its login and background items and all its
   local data, and quit. When a newer copy replaces it instead (an update), the app shall hand over

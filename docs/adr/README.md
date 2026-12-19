@@ -249,3 +249,4 @@ saying so. New decisions get the next number.
 | [0239](0239-a-machine-confirms-each-call-it-gets.md) | audit check 2026-12-09 | A machine confirms each call it gets |
 | [0240](0240-a-call-right-after-the-relay-starts-waits-for-its-machine.md) | problem report 2026-12-10 | A call right after the relay starts waits for its machine |
 | [0241](0241-a-window-a-page-opens-is-another-page-of-claudes.md) | problem report 2026-12-05 | A window a page opens is another page of Claude's |
+| [0242](0242-setup-goes-on-after-the-restart-macos-asks-for.md) | maintainer 2026-12-19 | Setup goes on after the restart macOS asks for, and a development build never starts at login |

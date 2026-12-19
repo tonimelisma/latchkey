@@ -25,6 +25,10 @@ enum KeepAwakePolicy {
         return .on
     }
 
+    /// Whether the sleep setting was changed under the app and has to be applied again (FR-031a):
+    /// keep-awake is on, and macOS says sleep is not disabled. Unreadable is not "changed".
+    static func lostSetting(_ k: KeepAwake, sleepDisabled: Bool?) -> Bool { k == .on && sleepDisabled == false }
+
     /// The goodbye reason to send when macOS announces sleep.
     static func sleepReason(_ k: KeepAwake) -> GoodbyeReason {
         switch k {

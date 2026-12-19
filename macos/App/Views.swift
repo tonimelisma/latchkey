@@ -52,7 +52,7 @@ struct MenuContent: View {
             Button("Download Latchkey \(notice.version)…") { model.updates.openDownload() }
         }
         Divider()
-        Button("Quit Latchkey") { NSApp.terminate(nil) }
+        Button("Quit \(AppIdentity.current.name)") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
     }
 }
@@ -344,6 +344,7 @@ struct GeneralPane: View {
     var body: some View {
         Form {
             Toggle("Start at Login", isOn: Binding(get: { model.startsAtLogin }, set: { model.setStartsAtLogin($0) }))
+                .disabled(!LoginItem.offered())  // FR-076a
             // Spec 014 FR-1400 to FR-1402, FR-1415a: off until the Owner turns it on, after
             // reading what it means.
             Section {
@@ -363,7 +364,6 @@ struct GeneralPane: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             }
-            LabeledContent("Version", value: AppModel.version)
             LabeledContent("Version", value: AppModel.version)
             if model.updates.available {
                 LabeledContent("Updates") {
@@ -787,15 +787,19 @@ final class SetupWindow {
         if window == nil {
             let w = NSWindow(
                 contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
-            w.title = "Latchkey"
+            w.title = AppIdentity.current.name  // FR-076b
             w.isReleasedWhenClosed = false
-            w.contentViewController = NSHostingController(rootView: SetupView(model: model) { [weak w] in w?.close() })
+            w.contentViewController = NSHostingController(
+                rootView: SetupView(model: model) { [weak w] in
+                    model.stopSwitches()  // Finish Later
+                    w?.close()
+                })
             w.center()
             window = w
         }
-        NSApp.setActivationPolicy(.regular)  // in the Dock and Cmd-Tab while open (FR-079)
-        window?.makeKeyAndOrderFront(nil)
-        NSApp.activate()
+        // In the Dock and Cmd-Tab while open (FR-079), and in front of System Settings, which is
+        // the active app when macOS has just restarted Latchkey for a switch (FR-623b).
+        NSApp.showInFront { window?.makeKeyAndOrderFront(nil) }
     }
 }
 
