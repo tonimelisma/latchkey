@@ -182,9 +182,14 @@ final class AppModel {
     // MARK: lifecycle
 
     func start() {
-        if !defaults.bool(forKey: Keys.launchedBefore) {
-            defaults.set(true, forKey: Keys.launchedBefore)
-            setStartsAtLogin(true)  // FR-076
+        let launchedBefore = defaults.bool(forKey: Keys.launchedBefore)
+        defaults.set(true, forKey: Keys.launchedBefore)
+        switch LoginItem.atStart(launchedBefore: launchedBefore, registered: startsAtLogin) {
+        case .register: setStartsAtLogin(true)  // FR-076
+        case .unregister:  // FR-076a
+            setStartsAtLogin(false)
+            event(.app, "A development build doesn't start at login: removed its login item")
+        case nil: break
         }
         keepAwakeController.helper.registerIfNeeded()
         keepAwakeController.helper.onInterrupted = { [weak self] in
@@ -307,13 +312,22 @@ final class AppModel {
         }
     }
 
-    /// An unpaired Mac sees setup at once. A paired one waits until macOS has said what every
-    /// permission is (at most 5 seconds), then opens setup only for steps that are certainly not
-    /// done, and logs them (FR-621; the window opened over a finished setup on 2026-10-27).
+    /// An unpaired Mac sees setup at once, and so does one macOS restarted in the middle of the
+    /// System Settings switches (FR-623b). Any other paired one waits until macOS has said what
+    /// every permission is (at most 5 seconds), then opens setup only for steps that are certainly
+    /// not done, and logs them (FR-621; the window opened over a finished setup on 2026-10-27).
     private func decideSetupAtStart() {
-        guard isPaired else {
+        let start = SetupStart.decide(paired: isPaired, walking: walk.inProgress())
+        if start == .connect {
             event(.setup, "Opening setup: not paired")
             return showSetup()
+        }
+        if start == .goOn {
+            // FR-623b: macOS restarted the app for a switch the Owner just turned on. The window
+            // comes back at once and the next look at the approvals opens the next page.
+            event(.setup, "Opening setup: going on with System Settings after the restart")
+            openingSwitches = true
+            showSetup()
         }
         Task {
             var waited = 0
@@ -333,6 +347,9 @@ final class AppModel {
             }
             if missing.isEmpty {
                 event(.setup, "Setup is finished")
+            } else if start == .goOn {
+                // The window is open; opening it again would put it over System Settings.
+                event(.setup, "Setup still misses \(missing.joined(separator: ", "))")
             } else {
                 event(.setup, "Opening setup: missing \(missing.joined(separator: ", "))")
                 showSetup()
@@ -1010,6 +1027,14 @@ final class AppModel {
     private(set) var openingSwitches = false
     private var openedSwitch: Switch?
     private var screenConfirmed = false
+    /// The walk as a restart finds it (FR-623b).
+    private let walk = SetupWalk(defaults: .standard)
+
+    /// The Owner put setup off: no page opens by itself any more, now or after a restart.
+    func stopSwitches() {
+        openingSwitches = false
+        walk.ended()
+    }
 
     func openSwitches() {
         openingSwitches = true
@@ -1022,7 +1047,7 @@ final class AppModel {
     private func advanceSwitches() {
         guard openingSwitches else { return }
         guard let next = Switch.allCases.first(where: { !isOn($0) }) else {
-            openingSwitches = false
+            stopSwitches()
             return
         }
         if next == .screen, screenRecording, !screenConfirmed, openedSwitch == .screen {
@@ -1033,6 +1058,8 @@ final class AppModel {
         }
         guard next != openedSwitch else { return }
         openedSwitch = next
+        walk.opened()
+        event(.setup, "Opening System Settings for \(next)")
         open(next)
     }
 

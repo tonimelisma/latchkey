@@ -173,6 +173,15 @@ paths:
 
 Add new gotchas here as they are discovered.
 
+- A Debug build run by hand is a second app on the Mac, and macOS keeps what it was given: its
+  login item, its helper, its privacy permissions, its machine on the account. One registered to
+  start at login was taken for the installed app with everything lost (2026-12-19; ADR 0242). A
+  development build no longer starts at login, and names itself "Latchkey Dev". Before believing
+  the installed app lost a permission, read which app logged it:
+  `log show --predicate 'subsystem BEGINSWITH "net.melisma.latchkey"'` shows `.dev` lines apart,
+  and `sfltool dumpbtm` lists every login and background item with its path. Under zsh call
+  `/usr/bin/log`: `log` alone is the shell's own command.
+
 - Another app's save or open panel runs in a process of its own (`openAndSavePanelService`):
   keys sent to the app alone (`CGEvent.postToPid`) never reach it, and a full path typed into its
   name field is saved in the current folder with each `/` turned into `:`. And never walk a whole

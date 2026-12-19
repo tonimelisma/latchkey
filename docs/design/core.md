@@ -188,6 +188,10 @@ Pairing comes before the Mac app, so the app connects the real way from its firs
 
 Decision record: [ADR 0021](../adr/0021-every-permission-at-first-run.md).
 
+The walk through the switches survives macOS's "Quit & Reopen", and only the installed app
+starts at login (FR-623b, FR-076a, FR-076b):
+[ADR 0242](../adr/0242-setup-goes-on-after-the-restart-macos-asks-for.md).
+
 ### D21. macOS's monthly screen question while the Owner is here (FR-624)
 
 Decision record: [ADR 0022](../adr/0022-macoss-monthly-screen-question-while-the-owner-is-here.md).

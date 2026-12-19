@@ -15,6 +15,9 @@ struct AppIdentity: Sendable, Equatable {
     let urlScheme: String
     /// The folder in Application Support with the activity log.
     let supportFolderName: String
+    /// What the build is called in its own windows and menu (FR-076b): the name macOS shows for it
+    /// (`LATCHKEY_DISPLAY_NAME`), so a development build is never taken for the installed app.
+    let name: String
 
     var helperBundleID: String { bundleID + ".helper" }
     /// The helper's launchd label and Mach service name.
@@ -31,10 +34,11 @@ struct AppIdentity: Sendable, Equatable {
     /// The installed app. These strings must never change: the pairing, the activity log's key,
     /// the settings, and the privacy permissions are all filed under them.
     static let release = AppIdentity(
-        bundleID: "net.melisma.latchkey", urlScheme: "latchkey", supportFolderName: "Latchkey")
+        bundleID: "net.melisma.latchkey", urlScheme: "latchkey", supportFolderName: "Latchkey", name: "Latchkey")
     /// Debug and test builds.
     static let development = AppIdentity(
-        bundleID: "net.melisma.latchkey.dev", urlScheme: "latchkey-dev", supportFolderName: "Latchkey Dev")
+        bundleID: "net.melisma.latchkey.dev", urlScheme: "latchkey-dev", supportFolderName: "Latchkey Dev",
+        name: "Latchkey Dev")
 
     /// This build's own identity.
     static let current: AppIdentity = {
