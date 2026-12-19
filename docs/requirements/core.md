@@ -535,6 +535,10 @@ Why: on 2026-10-25 commands left processes and files on the Mac that nobody list
 ### Keep-awake and power
 - **FR-030** While keep-awake is on, the Mac shall not sleep, on battery or power, with the lid
   open or closed. unverified: live-only: needs the approved keep-awake helper (a root launch daemon macOS approves in System Settings) on a real Mac with the lid closed on battery; the sandbox Mac's keep-awake-real check is skipped there because macOS refuses its self-signed helper
+- **FR-031a** While keep-awake is on, the Mac app shall check every minute that macOS's sleep
+  setting is still disabled, and when it is not, apply keep-awake again and record it. Why: on
+  2026-12-19 a development build's helper restored sleep when its own app quit, and the installed
+  app went on reporting "keep-awake on" with sleep enabled, until the next power change. [verified]
 - **FR-031** When the power source changes, the Mac app shall re-apply keep-awake and verify that
   it took effect. unverified: live-only: needs the approved keep-awake helper and a real power-source change (the charger plugged in and out)
 - **FR-032** When the battery is at or below the low-battery threshold and on battery power, the Mac

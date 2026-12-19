@@ -758,6 +758,13 @@ final class AppModel {
                 guard let self else { return }
                 pass += 1
                 await self.lookForLosses(network: pass % 10 == 0)
+                // FR-031a: another program turned the sleep setting off under keep-awake.
+                if KeepAwakePolicy.lostSetting(self.keepAwake, sleepDisabled: PowerReader.sleepDisabled()) {
+                    self.event(
+                        .keepAwake, "Sleep was enabled by something else while keep-awake is on: applying again",
+                        error: true)
+                    await self.refresh()
+                }
             }
         }
     }

@@ -68,4 +68,14 @@ import Testing
         #expect(KeepAwakePolicy.sleepReason(.on) == .systemSleep)
         #expect(KeepAwakePolicy.sleepReason(.offUser) == .systemSleep)
     }
+
+    /// Something else enabled sleep under keep-awake (a development build's helper, 2026-12-19).
+    // Validates: FR-031a
+    @Test func aSleepSettingChangedUnderKeepAwakeIsAppliedAgain() {
+        #expect(KeepAwakePolicy.lostSetting(.on, sleepDisabled: false))
+        #expect(!KeepAwakePolicy.lostSetting(.on, sleepDisabled: true))
+        #expect(!KeepAwakePolicy.lostSetting(.on, sleepDisabled: nil), "unreadable is not changed")
+        #expect(!KeepAwakePolicy.lostSetting(.offUser, sleepDisabled: false))
+        #expect(!KeepAwakePolicy.lostSetting(.offLowBattery, sleepDisabled: false))
+    }
 }
