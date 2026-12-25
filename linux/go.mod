@@ -7,7 +7,7 @@ toolchain go1.27.5
 replace github.com/tonimelisma/latchkey/relay => ../relay
 
 require (
-	github.com/chromedp/cdproto v0.162.4
+	github.com/chromedp/cdproto v0.162.5
 	github.com/chromedp/chromedp v0.24.8
 	github.com/coder/websocket v1.8.17
 	github.com/creack/pty v1.1.24
