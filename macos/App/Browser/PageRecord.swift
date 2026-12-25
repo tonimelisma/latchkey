@@ -75,39 +75,39 @@ final class PageRecord {
         return out + shownWord(word)
     }
 
-    /// One word of a text. In a web address everything from its first ? or # goes; elsewhere only
-    /// what reads as ?name=value or #name=value, so code (a?.b, x ?? y) stays. A script's line and
-    /// column after it (:12:34) stay, and what closes a bracket around it.
-    private nonisolated static func shownWord(_ word: String) -> String {
-        var word = Substring(word)
-        var before = ""
-        let scheme = word.range(of: "://")
-        if let scheme {
-            before = String(word[..<scheme.upperBound])
-            word = word[scheme.upperBound...]
-            let host = word.prefix { !"/?#".contains($0) }
-            if let at = host.lastIndex(of: "@") { word = word[word.index(after: at)...] }
-        }
+    /// One word of a text, without any address's name and password. After a slash (a web
+    /// address, a path) everything from the first ? or # goes; elsewhere only what reads as ?name=value or
+    /// #name=value, so code (a?.b, x ?? y) stays. A script's line and column after it (:12:34) stay,
+    /// and what closes a bracket around it.
+    private nonisolated static func shownWord(_ given: String) -> String {
+        let parts = given.components(separatedBy: "://")
+        let word = parts.enumerated().map { n, part in
+            let host = part.prefix { !"/?#".contains($0) }
+            guard n > 0, let at = host.lastIndex(of: "@") else { return part }
+            return String(part[part.index(after: at)...])
+        }.joined(separator: "://")
+        let slash = word.firstIndex(of: "/")
         guard
             let cut = word.indices.first(where: { i in
                 guard word[i] == "?" || word[i] == "#" else { return false }
-                if scheme != nil { return true }
-                // Names are short: looking no further keeps this one pass.
+                if let slash, i > slash { return true }
+                // Names are short: looking no further keeps this one pass, and a longer one counts.
                 let rest = word[word.index(after: i)...].prefix(64)
-                let name = rest.prefix { $0.isLetter || $0.isNumber || "_-.%[]~".contains($0) }
-                guard let first = name.first, first != ".", name.endIndex < rest.endIndex else { return false }
+                let name = rest.prefix { $0.isLetter || $0.isNumber || "_-.%[]~&;+$!*,/|:@".contains($0) }
+                guard let first = name.first, first != "." else { return false }
+                if name.endIndex == rest.endIndex { return rest.count == 64 }
                 return rest[name.endIndex] == "=" && !rest[name.endIndex...].hasPrefix("==")
             })
-        else { return before + word }
+        else { return word }
         var tail = word[word.index(after: cut)...]
         let closing = String(tail.reversed().prefix { ").,;]".contains($0) }.reversed())
         tail = tail.dropLast(closing.count)
-        let parts = tail.split(separator: ":", omittingEmptySubsequences: false).suffix(2)
+        let numbers = tail.split(separator: ":", omittingEmptySubsequences: false).suffix(2)
         let place =
-            parts.count == 2 && tail.filter { $0 == ":" }.count >= 2
-                && parts.allSatisfy { (1...7).contains($0.count) && $0.allSatisfy(\.isNumber) }
-            ? ":" + parts.joined(separator: ":") : ""
-        return before + word[...cut] + "…" + place + closing
+            numbers.count == 2 && tail.filter { $0 == ":" }.count >= 2
+                && numbers.allSatisfy { (1...7).contains($0.count) && $0.allSatisfy(\.isNumber) }
+            ? ":" + numbers.joined(separator: ":") : ""
+        return word[...cut] + "…" + place + closing
     }
 
     /// The record for a report: its events, then the requests that have no end so far.

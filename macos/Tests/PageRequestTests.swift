@@ -186,6 +186,13 @@ final class PathServer: @unchecked Sendable {
                 "undefined is not an object (evaluating 'a?.b.c==d.e')",
                 "undefined is not an object (evaluating 'a?.b.c==d.e')"
             ),
+            ("/verify?confirm&token=secret-1", "/verify?…"),
+            ("verify?confirm&token=secret-1", "verify?…"),
+            ("shop/cb?new:x&token=secret-1", "shop/cb?…"),
+            ("cb?user:id=secret-1", "cb?…"),
+            ("/cb?token=secret-1&next=https://shop.example/a", "/cb?…"),
+            ("https://a.example,https://u:secret-1@b.example/x", "https://a.example,https://b.example/x"),
+            ("go?" + String(repeating: "n", count: 80) + "=secret-1", "go?…"),
             ("x ?? y == 2, #submit is missing", "x ?? y == 2, #submit is missing"),
             ("two  spaces\nand a line", "two  spaces\nand a line"),
         ] {
