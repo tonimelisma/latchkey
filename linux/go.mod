@@ -7,7 +7,7 @@ toolchain go1.27.5
 replace github.com/tonimelisma/latchkey/relay => ../relay
 
 require (
-	github.com/coder/websocket v1.8.16
+	github.com/coder/websocket v1.8.17
 	github.com/creack/pty v1.1.24
 	github.com/ledongthuc/pdf v0.0.0-20261020125853-5e46805f718e
 	github.com/modelcontextprotocol/go-sdk v1.9.1
