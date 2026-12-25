@@ -1,0 +1,348 @@
+// What Latchkey runs in a page, in a JavaScript world of its own (Page.createIsolatedWorld): it
+// shares the page's document but none of the page's functions, so a page can't change what these
+// answer. Called with an operation's name and its arguments; answers JSON.
+//
+// read and the __lk functions are the Mac app's (macos/App/Browser/PageScripts.swift), so both
+// machines list a page the same way: a fix to one goes into the other.
+(function (op, args) {
+  function __lkAll(sel) {
+    var out = [], roots = 0;
+    (function walk(root) {
+      if (++roots > 200) return;
+      var all = root.querySelectorAll('*');
+      for (var j = 0; j < all.length; j++) {
+        var x = all[j];
+        if (x.matches(sel)) out.push(x);
+        if (x.shadowRoot) walk(x.shadowRoot);
+        // A frame of the same site, as its page shows it (Bank B's sign-in form, 2026-11-22);
+        // another site's frame can't be read and stays out.
+        if (x.tagName === 'IFRAME' || x.tagName === 'FRAME') {
+          var d = null;
+          try { d = x.contentDocument; } catch (err) { d = null; }
+          if (d && d.documentElement) walk(d);
+        }
+      }
+    })(document);
+    return out;
+  }
+  function __lkFrameText() {
+    var t = '';
+    var fs = __lkAll('iframe, frame');
+    for (var j = 0; j < fs.length && j < 20; j++) {
+      var d = null;
+      try { d = fs[j].contentDocument; } catch (err) { d = null; }
+      var r = fs[j].getBoundingClientRect();
+      if (d && d.body && r.width > 0 && r.height > 0) t += '\n' + (d.body.innerText || '');
+    }
+    return t;
+  }
+  function __lkFind(sel) { return document.querySelector(sel) || __lkAll(sel)[0] || null; }
+
+  // The page's title, address, text and what can be acted on, each with a reference that stays on
+  // the element.
+  function read(offset, max) {
+    var root = document.documentElement;
+    var next = parseInt(root.getAttribute('data-latchkey-next') || '1', 10);
+    // A link with no address is a button by script (Bank A's Sign Off, 2026-11-22).
+    var sel = 'a[href], a:not([href]), button, input:not([type=hidden]), textarea, select, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=checkbox], [role=option], [contenteditable=true], [role=combobox], [role=listbox], [role=menu], [role=radio], [role=switch], [aria-haspopup]';
+    var nodes = __lkAll(sel), out = [], listedEls = [];
+    // What an open menu or dialog shows goes first, so the 400-item cap never hides it
+    // (Etsy's opened "You" menu with its Sign out, 2026-11-22).
+    var opened = [];
+    Array.prototype.slice.call(document.querySelectorAll('[aria-expanded=true][aria-controls]'), 0, 50).forEach(function (b) {
+      (b.getAttribute('aria-controls') || '').split(/\s+/).slice(0, 4).forEach(function (id) {
+        var t = id && document.getElementById(id);
+        if (t) opened.push(t);
+      });
+    });
+    Array.prototype.slice.call(document.querySelectorAll('[role=menu], [role=dialog], dialog[open], [popover]'), 0, 50).forEach(function (t) { opened.push(t); });
+    function inOpened(x) { for (var k = 0; k < opened.length; k++) if (opened[k].contains(x)) return true; return false; }
+    if (opened.length) nodes = nodes.filter(inOpened).concat(nodes.filter(function (x) { return !inOpened(x); }));
+    var unlisted = 0;
+    function shortText(x) { return (x.innerText || x.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40); }
+    // What a collapsed button opens (aria-expanded false, aria-controls): GitHub's two-factor
+    // "More options" list, hidden by its CSS, not a <details> (2026-11-22, 0.8.223).
+    var collapsed = [];
+    // At most 50, so a page with thousands can't make the reading slow.
+    Array.prototype.slice.call(document.querySelectorAll('[aria-expanded=false][aria-controls]'), 0, 50).forEach(function (b) {
+      (b.getAttribute('aria-controls') || '').split(/\s+/).slice(0, 4).forEach(function (id) {
+        var t = id && document.getElementById(id);
+        if (t && !t.contains(b)) collapsed.push({ button: b, body: t });
+      });
+    });
+    for (var i = 0; i < nodes.length; i++) {
+      if (out.length >= 400) { unlisted++; continue; }
+      var e = nodes[i], r = e.getBoundingClientRect(), st = getComputedStyle(e);
+      // A file field is listed also when the page hides it behind a button of its own (FR-437).
+      var fileField = e.tagName === 'INPUT' && (e.type || '').toLowerCase() === 'file' && !e.disabled;
+      // A link or button in a closed menu (a closed <details>, GitHub's "More options" with its
+      // "SMS Code" link, 2026-11-22: never listed, so Claude couldn't click it) is listed, marked.
+      var closedMenu = null, summaryText = '';
+      if (e.tagName === 'A' || e.tagName === 'BUTTON') {
+        var d = e.closest && e.closest('details:not([open])'), sum = d && d.querySelector('summary');
+        if (d && !(sum && sum.contains(e))) { closedMenu = d; summaryText = sum ? shortText(sum) : ''; }
+        else if (st.display === 'none' || st.visibility === 'hidden' || (r.width === 0 && r.height === 0)) {
+          // Only what the page hides: a nav a hamburger "controls" but shows on a wide
+          // window isn't a closed menu (review 2026-11-22).
+          for (var k = 0; k < collapsed.length; k++) {
+            if (collapsed[k].body.contains(e)) { closedMenu = collapsed[k].body; summaryText = shortText(collapsed[k].button); break; }
+          }
+        }
+      }
+      if (!fileField && !closedMenu && (st.display === 'none' || st.visibility === 'hidden' || (r.width === 0 && r.height === 0))) continue;
+      // A link without an address and without words is an anchor, not a button.
+      if (e.tagName === 'A' && !e.hasAttribute('href') && !(e.innerText || e.getAttribute('aria-label') || '').trim()) continue;
+      var ref = e.getAttribute('data-latchkey');
+      if (!ref) { ref = 'e' + (next++); e.setAttribute('data-latchkey', ref); }
+      var tag = e.tagName.toLowerCase(), type = (e.getAttribute('type') || 'text').toLowerCase();
+      // A list's own text is its options' (WebKit on macOS 27), which would hide its label:
+      // a list is named by its label, else by its options, below (FR-486a).
+      var label = (e.getAttribute('aria-label') || (e.tagName === 'SELECT' ? '' : e.innerText) || e.getAttribute('placeholder') || e.getAttribute('title') || e.getAttribute('name') || e.getAttribute('alt') || (e.labels && e.labels.length ? e.labels[0].innerText : '') || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+      // A web component's button shows the text the page puts in the component (its slot),
+      // not inside its shadow root (Etsy's Submit, 2026-11-22: listed with no name).
+      if (!label && e.getRootNode && e.getRootNode().host) {
+        var slot = e.querySelector('slot'), host = e.getRootNode().host;
+        var slotted = slot && slot.assignedNodes ? slot.assignedNodes({ flatten: true }).map(function (n) { return n.textContent || ''; }).join(' ') : '';
+        label = (slotted || host.getAttribute('aria-label') || host.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+      }
+      var kind = tag === 'a' ? 'link' : tag === 'input' ? ((type === 'submit' || type === 'button') ? 'button' : 'field:' + type) : tag === 'textarea' ? 'field:text' : tag === 'select' ? 'choice' : (e.getAttribute('role') || tag);
+      if (!label && tag === 'input' && (type === 'submit' || type === 'button')) label = e.value || '';
+      // A list's options, as its menu shows them: WebKit on macOS 26 gives a list no text
+      // of its own (GitHub's runner 2026-11-25: every list listed without a name).
+      if (!label && tag === 'select') label = Array.prototype.map.call(e.options, function (o) { return (o.text || '').trim(); }).join(' ').replace(/\s+/g, ' ').slice(0, 100);
+      var item = { ref: ref, kind: kind, label: label };
+      if (tag === 'a' && e.hasAttribute('href')) item.href = e.href;
+      if (type === 'checkbox' || type === 'radio') item.checked = e.checked;
+      else if (tag === 'input' || tag === 'textarea') {
+        var secret = type === 'password' || e.type === 'password' || /(^|\s)(current-password|new-password|one-time-code|cc-number|cc-csc)(\s|$)/i.test(e.getAttribute('autocomplete') || '');
+        item.value = secret ? (e.value ? '(hidden)' : '') : String(e.value || '').slice(0, 100);
+      }
+      else if (tag === 'select' && e.selectedIndex >= 0) item.value = e.options[e.selectedIndex].text;
+      // A toggle's state as the page tells it (Amazon's "Yes" button, 2026-11-22: only
+      // aria-pressed changed, so a click that worked read as "nothing changed").
+      var states = [];
+      [['pressed', 'pressed', 'not pressed'], ['checked', 'checked', 'not checked'], ['selected', 'selected', 'not selected'], ['expanded', 'expanded', 'collapsed']].forEach(function (a) {
+        var v = e.getAttribute('aria-' + a[0]);
+        if (a[0] === 'checked' && item.checked !== undefined) return;
+        if (v === 'true' || v === 'mixed') states.push(a[1]); else if (v === 'false') states.push(a[2]);
+      });
+      if (states.length) item.state = states.join(', ');
+      if (fileField && (st.display === 'none' || st.visibility === 'hidden' || r.width < 2 || r.height < 2)) item.label = (item.label ? item.label + ' ' : '') + '(hidden file field)';
+      if (closedMenu) {
+        if (!item.label) item.label = (e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+        item.label += ' (in a closed menu' + (summaryText ? ' «' + summaryText + '»' : '') + ')';
+      }
+      // Under another element at its centre, as the page shows it: a mouse can't reach it
+      // (Gmail draws its filter form twice, one copy over the other, 2026-11-16).
+      // Checkboxes and radio buttons are often drawn over on purpose, so they aren't marked.
+      var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      if (!fileField && !closedMenu && type !== 'checkbox' && type !== 'radio' && cx >= 0 && cy >= 0 && cx < innerWidth && cy < innerHeight) {
+        // Inside a shadow root, its own elementFromPoint (the document's names the host).
+        // In a frame, the frame's document (its coordinates are the frame's).
+        var place = e.getRootNode && e.getRootNode().elementFromPoint ? e.getRootNode() : (e.ownerDocument || document);
+        var over = place.elementFromPoint(cx, cy);
+        if (over && over !== e && !e.contains(over) && !over.contains(e) && !(e.labels && Array.prototype.some.call(e.labels, function (l) { return l.contains(over); }))) item.label = (item.label ? item.label + ' ' : '') + '(under another element)';
+      }
+      out.push(item);
+      listedEls.push(e);
+    }
+    // FR-486: what a person sees as something to click, though the page doesn't mark it a
+    // control: drawn with the pointing-hand cursor where the element around it isn't, or
+    // with a click handler of its own (the parent portal's STAFF and PARENT, 2026-11-25). Not inside
+    // a listed control, holding none; at most 100, from at most 3,000 elements looked at.
+    if (document.body && typeof Set === 'function') {
+      var mark = new Set(listedEls), all = document.body.getElementsByTagName('*'), looked = 0, extra = 0;
+      var classState = /(^|[\s_-])(selected|active|checked)($|[\s_-])/i;
+      for (var q = 0; q < all.length && looked < 3000 && extra < 100 && out.length < 400; q++) {
+        var c = all[q];
+        if (mark.has(c)) continue;
+        looked++;
+        var handler = typeof c.onclick === 'function';
+        var cs = getComputedStyle(c);
+        var pointer = cs.cursor === 'pointer' && !(c.parentElement && getComputedStyle(c.parentElement).cursor === 'pointer');
+        if (!handler && !pointer) continue;
+        if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+        var cr = c.getBoundingClientRect();
+        if (cr.width === 0 || cr.height === 0) continue;
+        var skip = false;
+        for (var up = c.parentElement; up && !skip; up = up.parentElement) if (mark.has(up)) skip = true;
+        for (var m = 0; m < listedEls.length && !skip; m++) if (c.contains(listedEls[m])) skip = true;
+        if (skip) continue;
+        var cref = c.getAttribute('data-latchkey');
+        if (!cref) { cref = 'e' + (next++); c.setAttribute('data-latchkey', cref); }
+        var words = (c.innerText || c.getAttribute('aria-label') || c.getAttribute('title') || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+        if (!words) { var img = c.querySelector('img[alt]'); if (img) words = img.getAttribute('alt').trim().slice(0, 100); }
+        var citem = { ref: cref, kind: 'clickable', label: words };
+        var cst = [];
+        [['pressed', 'pressed', 'not pressed'], ['checked', 'checked', 'not checked'], ['selected', 'selected', 'not selected'], ['expanded', 'expanded', 'collapsed']].forEach(function (a) {
+          var v = c.getAttribute('aria-' + a[0]);
+          if (v === 'true' || v === 'mixed') cst.push(a[1]); else if (v === 'false') cst.push(a[2]);
+        });
+        var cls = typeof c.className === 'string' ? c.className : (c.getAttribute('class') || '');
+        var said = classState.exec(cls);
+        if (said && cst.indexOf(said[2].toLowerCase()) < 0) cst.push(said[2].toLowerCase());
+        if (cst.length) citem.state = cst.join(', ');
+        out.push(citem);
+        listedEls.push(c);
+        mark.add(c);
+        extra++;
+      }
+    }
+    // Parts of the page that scroll on their own (FR-435), at most 20.
+    var boxes = document.body ? document.body.querySelectorAll('div, section, main, aside, nav, ul, ol, article, pre, table, tbody, form') : [];
+    for (var j = 0, found = 0; j < boxes.length && found < 20 && out.length < 400; j++) {
+      var b = boxes[j];
+      if (b.scrollHeight <= b.clientHeight + 20 && b.scrollWidth <= b.clientWidth + 20) continue;
+      var bs = getComputedStyle(b);
+      if (!/(auto|scroll)/.test(bs.overflowY + ' ' + bs.overflowX) || bs.display === 'none' || bs.visibility === 'hidden' || b.clientHeight === 0) continue;
+      var bref = b.getAttribute('data-latchkey');
+      if (!bref) { bref = 'e' + (next++); b.setAttribute('data-latchkey', bref); }
+      out.push({ ref: bref, kind: 'scrollable', label: (b.getAttribute('aria-label') || b.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60) });
+      found++;
+    }
+    root.setAttribute('data-latchkey-next', String(next));
+    var text = ((document.body && document.body.innerText) || '') + __lkFrameText();
+    return { title: document.title, url: location.href, total: text.length, offset: offset, text: text.slice(offset, offset + max), elements: out, unlisted: unlisted };
+  }
+
+  // How much the page has changed: loading state, changes counted since the first call, text length.
+  function changes() {
+    var w = window;
+    if (!w.__lkChanges) {
+      w.__lkChanges = 1;
+      new MutationObserver(function (l) { w.__lkChanges += l.length; }).observe(document, { subtree: true, childList: true, characterData: true });
+    }
+    return document.readyState + '|' + w.__lkChanges + '|' + ((document.body && document.body.innerText) || '').length;
+  }
+
+  function byRef(ref) { return __lkFind('[data-latchkey=' + JSON.stringify(ref) + ']'); }
+
+  function describe(e) {
+    var tag = e.tagName.toLowerCase(), type = tag === 'input' ? (e.type || 'text').toLowerCase() : '';
+    return {
+      found: true, tag: tag, type: type, editable: !!e.isContentEditable,
+      disabled: !!e.disabled || !!e.readOnly,
+      autocomplete: (e.getAttribute('autocomplete') || '').toLowerCase(),
+      length: 'value' in e && typeof e.value === 'string' ? e.value.length : 0
+    };
+  }
+
+  // The element, scrolled into view, and its middle in the view of the document's own process
+  // (frames of the same site are added up; a frame of another site is added by Latchkey).
+  function locate(ref) {
+    var e = byRef(ref);
+    if (!e) return { found: false };
+    var out = describe(e);
+    e.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+    var r = e.getBoundingClientRect();
+    // A link broken over two lines has its middle between them: press its first piece.
+    var rects = e.getClientRects();
+    if (rects.length > 1 && rects[0].width > 0 && rects[0].height > 0) r = rects[0];
+    out.shown = r.width > 0 && r.height > 0;
+    var x = r.left + r.width / 2, y = r.top + r.height / 2;
+    var root = e.getRootNode && e.getRootNode().elementFromPoint ? e.getRootNode() : e.ownerDocument;
+    var over = root.elementFromPoint(x, y);
+    var label = e.labels && Array.prototype.some.call(e.labels, function (l) { return l.contains(over); });
+    if (over && over !== e && !e.contains(over) && !over.contains(e) && !label) {
+      out.over = (over.tagName.toLowerCase() + ' ' + (over.innerText || over.getAttribute('aria-label') || '')).replace(/\s+/g, ' ').trim().slice(0, 80);
+    }
+    for (var w = e.ownerDocument.defaultView; w && w !== window; w = w.parent) {
+      var f = w.frameElement;
+      if (!f) break;
+      var fr = f.getBoundingClientRect();
+      x += fr.left + f.clientLeft;
+      y += fr.top + f.clientTop;
+    }
+    out.x = x;
+    out.y = y;
+    return out;
+  }
+
+  // Puts the keyboard in the field with all it holds selected, so typing replaces it. false when
+  // the page gave the keyboard to something else.
+  function focusAll(ref) {
+    var e = byRef(ref);
+    if (!e) return false;
+    e.focus();
+    var doc = e.ownerDocument;
+    if (e.isContentEditable) {
+      var range = doc.createRange();
+      range.selectNodeContents(e);
+      var s = doc.defaultView.getSelection();
+      s.removeAllRanges();
+      s.addRange(range);
+    } else if (e.select) {
+      e.select();
+    }
+    return holds(ref);
+  }
+
+  // Whether what is typed now goes into the element. Its document must have the keyboard too: the
+  // page around a frame can take it while the frame's own element stays the active one.
+  function holds(ref) {
+    var e = byRef(ref);
+    if (!e || !e.ownerDocument.hasFocus()) return false;
+    // The element itself, not something in it: an editable text can hold another site's frame.
+    return e.getRootNode().activeElement === e;
+  }
+
+  function focus(ref) {
+    var e = byRef(ref);
+    if (!e) return false;
+    e.focus();
+    return holds(ref);
+  }
+
+  function changed(e) {
+    var W = e.ownerDocument.defaultView;
+    e.dispatchEvent(new W.Event('input', { bubbles: true, composed: true }));
+    e.dispatchEvent(new W.Event('change', { bubbles: true }));
+  }
+
+  // Sets a field no keyboard fills (a date, a colour, a slider), or empties one.
+  function setValue(ref, value) {
+    var e = byRef(ref);
+    if (!e) return null;
+    var W = e.ownerDocument.defaultView;
+    var proto = e.tagName === 'TEXTAREA' ? W.HTMLTextAreaElement.prototype : W.HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(e, value);
+    changed(e);
+    return e.value;
+  }
+
+  // Chooses options of a list by their text or value.
+  function choose(ref, wanted) {
+    var e = byRef(ref);
+    if (!e) return { error: 'missing' };
+    if (e.tagName !== 'SELECT') return { error: 'not a list' };
+    var tidy = function (s) { return String(s).replace(/\s+/g, ' ').trim().toLowerCase(); };
+    var options = Array.prototype.slice.call(e.options), picked = [];
+    if (wanted.length > 1 && !e.multiple) return { error: 'one only' };
+    for (var i = 0; i < wanted.length; i++) {
+      var want = tidy(wanted[i]);
+      var hit = options.filter(function (o) { return tidy(o.text) === want; })[0] || options.filter(function (o) { return tidy(o.value) === want; })[0];
+      if (!hit || hit.disabled) return { error: 'no option', option: wanted[i], options: options.slice(0, 50).map(function (o) { return o.text.trim(); }) };
+      picked.push(hit);
+    }
+    options.forEach(function (o) { o.selected = picked.indexOf(o) >= 0; });
+    changed(e);
+    return { chosen: picked.map(function (o) { return o.text.trim(); }) };
+  }
+
+  function scroll(ref, direction, amount) {
+    var e = ref ? byRef(ref) : (document.scrollingElement || document.documentElement);
+    if (!e) return false;
+    var page = !ref, h = page ? innerHeight : e.clientHeight, w = page ? innerWidth : e.clientWidth;
+    var by = { down: [0, amount || h * 0.8], up: [0, -(amount || h * 0.8)], right: [amount || w * 0.8, 0], left: [-(amount || w * 0.8), 0] }[direction];
+    if (by) e.scrollBy({ left: by[0], top: by[1], behavior: 'instant' });
+    else e.scrollTo({ top: direction === 'top' ? 0 : e.scrollHeight, behavior: 'instant' });
+    return true;
+  }
+
+  // Whether the document around this frame can read it, and so already lists what is in it.
+  function joined() {
+    try { return parent !== window && !!parent.document; } catch (err) { return false; }
+  }
+
+  return JSON.stringify({ joined: joined, read: read, changes: changes, locate: locate, focus: focus, focusAll: focusAll, holds: holds, setValue: setValue, choose: choose, scroll: scroll }[op].apply(null, args));
+})

@@ -14,7 +14,8 @@ screen), and Claude reaches all of them through the one connector. On a Linux se
 Shell and Files, the same tools as on the Mac.
 Out of scope for now (decided 2026-10-31): status tools for a machine (the Mac has none either;
 spec 001 FR-063 withdrawn), and server tools for services, containers, packages, processes, and
-the network. Linux desktops (screen, browser, apps). Windows.
+the network. Linux desktops (screen, apps). Windows. The browser on Linux is a container of its own
+([the browser container](linux-browser.md)).
 
 ## Problem
 

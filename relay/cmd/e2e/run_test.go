@@ -17,7 +17,7 @@ func fakeChecks(t *testing.T, failing string) *[]string {
 	oldLinux, oldMac := linuxChecks, macChecks
 	t.Cleanup(func() { linuxChecks, macChecks = oldLinux, oldMac })
 	linuxChecks = map[string]func() error{}
-	for _, name := range []string{"relay", "linux"} {
+	for _, name := range []string{"relay", "linux", "browser-container"} {
 		linuxChecks[name] = func() error {
 			ran = append(ran, name)
 			if name == failing {
@@ -43,8 +43,8 @@ func TestRunStartsTheSelectedChecksOfItsRunner(t *testing.T) {
 		want []string
 	}{
 		{"a relay change, on Linux", []string{"-files", "relay/cmd/relay/main.go"}, []string{"relay"}},
-		{"a Linux program change", []string{"-files", "linux/cmd/latchkey/main.go"}, []string{"linux"}},
-		{"a shared path selects both", []string{"-files", "relay/internal/hub/hub.go"}, []string{"linux", "relay"}},
+		{"a Linux program change", []string{"-files", "linux/cmd/latchkey/main.go"}, []string{"browser-container", "linux"}},
+		{"a shared path selects both", []string{"-files", "relay/internal/hub/hub.go"}, []string{"browser-container", "linux", "relay"}},
 		{"nothing for Linux in a Mac change", []string{"-files", "macos/App/Files/Files.swift"}, nil},
 		{"the Mac's checks with its build", []string{"-files", "macos/App/Files/Files.swift", "-runner", "mac", "-derived-data", "/dd"}, []string{"mac core,files /dd"}},
 		{"nothing for the Mac in a relay change", []string{"-files", "relay/cmd/relay/main.go", "-runner", "mac"}, nil},
@@ -68,8 +68,8 @@ func TestRunRunsEveryCheckAndFailsWhenOneFailed(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "linux: it failed") {
 		t.Fatalf("err = %v", err)
 	}
-	if len(*ran) != 2 {
-		t.Errorf("ran %q, want both checks", *ran)
+	if len(*ran) != 3 {
+		t.Errorf("ran %q, want every check", *ran)
 	}
 }
 

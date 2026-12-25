@@ -160,6 +160,32 @@ Latchkey's own recent log on the server (connections, settings, pause, updates),
 did there, file names, or the relay's address. Details:
 [docs/design/contracts/server-program.md](../docs/design/contracts/server-program.md).
 
+## Add a browser that works while your Mac is off
+
+A container with a Chromium of Claude's own, for any computer that runs Docker, the relay's too.
+Save [seccomp.json](../linux/browser/seccomp.json) beside where you run this (it lets Chromium's own
+sandbox work inside Docker), and put in your relay's address:
+
+```sh
+docker run -d --name latchkey-browser --restart unless-stopped \
+  --security-opt seccomp=seccomp.json --security-opt no-new-privileges --cap-drop ALL \
+  -v latchkey-browser:/home/latchkey -e LATCHKEY_RELAY=https://relay.example.com \
+  ghcr.io/tonimelisma/latchkey-browser:latest
+```
+
+`docker logs latchkey-browser` shows a code; type it on your relay's `/link` page as for a server.
+The container appears as a machine called Browser (`-e LATCHKEY_NAME=…` for another name).
+
+Claude can open and read pages there, click, type, choose from lists, answer a page's questions
+and look at a picture of the page. It has no Shell and no Files, saves and sends no files, and runs no
+scripts in pages. Its sign-ins are its own, not your Mac's or Safari's, and stay on the volume when you
+replace the container. Some sites (Reddit and Etsy on
+2026-12-25) refuse a browser like this one. It can open whatever that
+computer's network reaches, a router's page too. To update, pull the image and make the container again: a new one comes out at
+least every week. Anyone who can read the volume can use the browser's sign-ins.
+
+If you removed the machine on your relay's page, restart the container to get a new code.
+
 ## Run your own relay
 
 One container with one data volume, behind HTTPS. See

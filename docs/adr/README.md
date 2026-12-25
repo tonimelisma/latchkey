@@ -252,3 +252,5 @@ saying so. New decisions get the next number.
 | [0243](0243-a-pages-requests-are-recorded-from-webkits-loader.md) | problem report 2026-12-21 | A page's requests are recorded from WebKit's loader |
 | [0244](0244-latchkey-always-does-captchas-automatically.md) | maintainer 2026-12-25 | Latchkey always does CAPTCHAs automatically |
 | [0245](0245-production-is-investigated-through-the-private-sampo-repository.md) | replaces 0225 | Production is investigated through the private sampo repository |
+| [0246](0246-a-browser-container-beside-the-relay.md) | maintainer 2026-12-25 | A browser container that can run beside the relay |
+| [0247](0247-the-browser-container-is-driven-with-chromedp.md) | maintainer 2026-12-25 | The browser container is driven with chromedp |

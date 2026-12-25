@@ -57,6 +57,7 @@ person running the session asks for); started with `claude --cloud` it has none.
   |---|---|---|---|---|
   | `ci.yml` | every push, pull request, daily | | | relay, Linux, scripts, process checks, the Mac app (when `macos/` changed); `CI gate` |
   | `relay-image.yml` | `relay/` | `relay-image` | `production` | checks, then the signed image; hosts that verify the signature pull it |
+  | `browser-image.yml` | `linux/`; weekly | `browser-image` | `production` | the browser container: checked end to end, then the signed image |
   | `linux-release.yml` | `linux/` | `linux-release` | `release` | tag `linux-<x.y.z>`, signed release; servers update within a day |
   | `mac-tag.yml` | `macos/` | `mac-tag` | `release` | tag `mac-<x.y.z>`, signed release and update feed; installed Macs update themselves |
   | `branch-cleanup.yml` | a pull request closes; daily | `branch-cleanup` | `branches` | deletes branches whose pull request is closed (`scripts/branch-cleanup.sh`) |

@@ -18,6 +18,7 @@ users: [README](../README.md).
   - [Mail](requirements/mail.md) (spec 008)
   - [Easy relay setup](requirements/easy-relay-setup.md) (spec 009)
   - [Several machines and Linux servers](requirements/multi-host.md) (spec 010)
+  - [The browser container](requirements/linux-browser.md) (spec 017)
   - [The Claude plugin (withdrawn)](requirements/claude-plugin.md) (spec 011)
   - [WhatsApp](requirements/whatsapp.md) (spec 012)
   - [Signing in](requirements/sign-in.md) (spec 013)
@@ -35,6 +36,7 @@ users: [README](../README.md).
   - [Mail](design/mail.md)
   - [Easy relay setup](design/easy-relay-setup.md)
   - [Several machines and Linux servers](design/multi-host.md)
+  - [The browser container](design/linux-browser.md)
   - [The Claude plugin (withdrawn)](design/claude-plugin.md)
   - [WhatsApp](design/whatsapp.md)
   - [Signing in](design/sign-in.md)
@@ -81,6 +83,7 @@ Dated research behind the designs, findings as of their dates:
   - [2026-11-24-e2e-evals](research/2026-11-24-e2e-evals.md)
   - [2026-11-25-test-strategy](research/2026-11-25-test-strategy.md)
   - [2026-11-29-safari-apple-event-wedge](research/2026-11-29-safari-apple-event-wedge.md)
+  - [2026-12-25-linux-browser](research/2026-12-25-linux-browser.md)
 - [Best practices](best-practices.md) for an app like Latchkey, checked against it.
 - [Screen states](screen-states.md): what works locked, unlocked and with the lid closed.
 

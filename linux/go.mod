@@ -7,6 +7,8 @@ toolchain go1.27.5
 replace github.com/tonimelisma/latchkey/relay => ../relay
 
 require (
+	github.com/chromedp/cdproto v0.162.4
+	github.com/chromedp/chromedp v0.24.8
 	github.com/coder/websocket v1.8.17
 	github.com/creack/pty v1.1.24
 	github.com/ledongthuc/pdf v0.0.0-20261020125853-5e46805f718e
@@ -17,6 +19,7 @@ require (
 )
 
 require (
+	github.com/go-json-experiment/json v0.0.0-20260213210345-44df1a37e875 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/segmentio/asm v1.2.1 // indirect
 	github.com/segmentio/encoding v0.5.4 // indirect

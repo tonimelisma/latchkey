@@ -54,6 +54,7 @@ Claude (web, Desktop, phone)  ──HTTPS, MCP, OAuth 2.1──▶  relay  ◀�
 | Calendar, Reminders, Contacts, Location and Maps | `macos/App/Calendar/` and the others | [calendar-reminders-contacts-location](design/calendar-reminders-contacts-location.md) | [calendar-reminders-contacts-location](requirements/calendar-reminders-contacts-location.md) |
 | Mail | `macos/App/Mail/` | [mail](design/mail.md), [mail-tools](design/contracts/mail-tools.md) | [mail](requirements/mail.md) |
 | WhatsApp | `macos/App/WhatsApp/` | [whatsapp](design/whatsapp.md) | [whatsapp](requirements/whatsapp.md) |
+| Browser container | `linux/browser/`, `linux/internal/browser/` | [linux-browser](design/linux-browser.md) | [linux-browser](requirements/linux-browser.md) |
 | Several machines, Linux servers | `linux/` | [multi-host](design/multi-host.md) | [multi-host](requirements/multi-host.md) |
 | Relay setup | `docs/setup-with-claude.md`, `relay/cmd/relay/` | [easy-relay-setup](design/easy-relay-setup.md) | [easy-relay-setup](requirements/easy-relay-setup.md) |
 | Problem reports | `relay/internal/intake/` | [feedback-intake](design/feedback-intake.md) | [feedback-intake](requirements/feedback-intake.md) |

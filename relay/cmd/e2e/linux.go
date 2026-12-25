@@ -350,9 +350,10 @@ func (c *linuxCheck) waitLinuxOnline(db *store.Store, r *server.Relay, userID st
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+	started, _ := docker(c.ctx, "logs", "--tail", "40", c.container)
 	logs, _ := docker(c.ctx, "exec", c.container, "journalctl", "-u", "latchkey", "--no-pager", "-n", "40")
 	if want {
-		return store.Device{}, fmt.Errorf("the server didn't come online; its log:\n%s", logs)
+		return store.Device{}, fmt.Errorf("the server didn't come online; its log:\n%s%s", started, logs)
 	}
 	return store.Device{}, fmt.Errorf("the server is still paired after uninstalling; its log:\n%s", logs)
 }
