@@ -67,10 +67,9 @@ private repositories that manage them, not here.
   | Variable | Used by | What it is |
   |---|---|---|
   | `AZURE_TENANT_ID` | every sign-in | the Entra tenant |
-  | `AZURE_CLIENT_ID` | the client secret, the VM's identity and the certificate (not `az login`) | the Entra app that signs in |
+  | `AZURE_CLIENT_ID` | the client secret and the certificate (not `az login`) | the Entra app that signs in |
   | `MELISMA_SECRETS_CLIENT_SECRET` | cloud sessions | that app's client secret; when set, it is the sign-in |
-  | `LATCHKEY_KEYVAULT_AUTH=gce` | a relay on a Google VM | sign in as `AZURE_CLIENT_ID` with the VM's identity token |
-  | `LATCHKEY_KEYVAULT_AUTH=certificate` | a relay on any other server | sign in as `AZURE_CLIENT_ID` with a certificate |
+  | `LATCHKEY_KEYVAULT_AUTH=certificate` | a relay on a server | sign in as `AZURE_CLIENT_ID` with a certificate |
   | `AZURE_CLIENT_CERTIFICATE_PATH` | the certificate | the PEM file with the app's private key and certificate |
   | `LATCHKEY_KEYVAULT_HOSTS` | the relay | the vault with `resend-api-key` (its `SMTP_PASSWORD`) |
   | `LATCHKEY_KEYVAULT_DEV` | `latchkey-reports` | the vault with `latchkey-intake-developer-token` |
@@ -84,8 +83,9 @@ private repositories that manage them, not here.
   names. Cloud sessions sign in with the
   client secret their environment holds (`docs/cloud-sessions.md`). The hosted relay, with
   `SMTP_USER` set and no `SMTP_PASSWORD`, reads its email key at startup, signing in as
-  `LATCHKEY_KEYVAULT_AUTH` says; its `relay.env` (that, `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`,
-  `LATCHKEY_KEYVAULT_HOSTS`) lives in the repository that runs that server.
+  `LATCHKEY_KEYVAULT_AUTH` says; its settings (that, `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`,
+  `AZURE_CLIENT_CERTIFICATE_PATH`, `LATCHKEY_KEYVAULT_HOSTS`)
+  live in the repository that runs that server.
 - ghcr.io packages `latchkey-relay`, `latchkey-intake` and `latchkey-browser`: Package settings → Manage Actions
   access → this repository with Write (so the image workflow can publish them).
 - Optional: required reviewers on the environments `release` and `production`; a tag ruleset so
