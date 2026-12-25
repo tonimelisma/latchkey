@@ -489,10 +489,13 @@ enum RealInput {
     /// Types `text` into what has the focus, a key per character, one after the other (FR-480),
     /// and waits until the page has taken them. Answers how many characters were typed and
     /// whether the page took them all; typing stops at a character that can't follow in order.
-    static func type(_ text: String, in view: WKWebView) async -> (count: Int, taken: Bool) {
+    /// `going`: asked before each character; typing stops once it says no.
+    static func type(
+        _ text: String, in view: WKWebView, while going: () -> Bool = { true }
+    ) async -> (count: Int, taken: Bool) {
         var n = 0
         for ch in text {
-            if Task.isCancelled { return (n, false) }
+            if Task.isCancelled || !going() { return (n, false) }
             if let s = stroke(for: ch) {
                 await press(s, in: view, wait: false)
             } else if !(await insert(String(ch), in: view)) {

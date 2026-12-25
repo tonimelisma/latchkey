@@ -43,9 +43,15 @@ enum BrowserCapability {
     final class OpenedName: @unchecked Sendable {
         private let lock = NSLock()
         private var stored: String?
+        private var storedLoad: Int?
         var name: String? {
             get { lock.withLock { stored } }
             set { lock.withLock { stored = newValue } }
+        }
+        /// The load of that page the call was answered with: its picture is of no other (FR-445b).
+        var load: Int? {
+            get { lock.withLock { storedLoad } }
+            set { lock.withLock { storedLoad = newValue } }
         }
     }
 
@@ -83,10 +89,13 @@ enum BrowserCapability {
                         let offset = try args.integer("offset", in: 0...Int.max) ?? 0
                         // FR-455: a page that is a Safari tab of Claude's loads the address there.
                         if let s = Asked.safari, let n = Asked.safariName {
-                            let p = try await s.load(url)
-                            if let opened = Asked.opened { opened.name = n }
+                            let (p, load) = try await s.opened(url, offset: offset)
+                            if let opened = Asked.opened {
+                                opened.name = n
+                                opened.load = load
+                            }
                             await MainActor.run { own.noteAddress(n, p.url) }
-                            return await safariAnswer(offset > 0 ? try await s.read(offset: offset) : p, n, s)
+                            return await safariAnswer(p, n, s)
                         }
                         // FR-444, FR-445: in the page the call names, else in a new page.
                         let named = Asked.page
@@ -109,10 +118,14 @@ enum BrowserCapability {
                             let s = browser.sibling()
                             do {
                                 if let p = try await s.openTab(url) {
+                                    let load = await s.loads
                                     let n = try await MainActor.run {
                                         try own.adopt(s, address: p.url, name: named?.lowercased())
                                     }
-                                    if let opened = Asked.opened { opened.name = n }
+                                    if let opened = Asked.opened {
+                                        opened.name = n
+                                        opened.load = load
+                                    }
                                     return await safariAnswer(offset > 0 ? try await s.read(offset: offset) : p, n, s)
                                 }
                             } catch {
@@ -124,15 +137,19 @@ enum BrowserCapability {
                         }
                         let l = try await MainActor.run { try named.map { try own.page($0) } ?? own.make() }
                         if let opened = Asked.opened { opened.name = await l.name }
-                        let opened: PageScripts.Page
-                        do { opened = try await l.open(url) } catch {
+                        let opened: (page: PageScripts.Page, load: Int)
+                        do { opened = try await l.opened(url, offset: offset) } catch SafariBrowser.Failure.replaced {
+                            // Another call works in the page now: it stays, also when this one made it.
+                            throw SafariBrowser.Failure.replaced(acted: false)
+                        } catch {
                             // Cut off at the call's limit, the page stays: the answer names it
                             // (FR-491), so it is never left open unheard of.
                             if named == nil, !Task.isCancelled { _ = await own.close(l.name) }
                             throw error
                         }
                         // With an offset too, the page Claude opened is read on from there.
-                        var r = await told(page(offset > 0 ? try await l.read(offset: offset) : opened), l)
+                        if let named = Asked.opened { named.load = opened.load }
+                        var r = await told(page(opened.page), l)
                         if !note.isEmpty { r.prependText(note) }
                         return r
                     }
@@ -250,24 +267,36 @@ enum BrowserCapability {
                     await run {
                         // Claude's own page: Latchkey's own browser draws it, no screen needed.
                         if let l = try await route(browser, own) {
+                            if let load = Asked.opened?.load { try await l.check(load) }
                             let image = try await CallSteps.step("screenshot") { try await l.screenshot() }
+                            if let load = Asked.opened?.load { try await l.check(load) }
                             var r = ToolResult.image(image.data, mimeType: image.mimeType)
                             // FR-443
                             r.appendText(
                                 ownBrowser(await l.name, signedIn: await l.signedInFromSafari, own: await l.ownSite))
                             return r
                         }
+                        // Of the address the same call opened, or of none (FR-445b).
+                        let s = here(browser)
+                        let load = Asked.opened?.load
+                        if let load { try await s.check(load) }
+                        func picture(_ taken: ToolResult) async throws -> ToolResult {
+                            if let load { try await s.check(load) }
+                            return taken
+                        }
                         // FR-439: when the screen can't be captured (locked, display asleep, lid
                         // closed, no permission), Latchkey draws the page from what it holds now.
                         if !CGPreflightScreenCaptureAccess() {
-                            return try await drawn(
-                                browser,
-                                why:
-                                    "Latchkey may not capture the screen (the Mac's owner can allow it in System Settings → Privacy & Security → Screen & System Audio Recording)"
-                            )
+                            return try await picture(
+                                drawn(
+                                    browser,
+                                    why:
+                                        "Latchkey may not capture the screen (the Mac's owner can allow it in System Settings → Privacy & Security → Screen & System Audio Recording)"
+                                ))
                         }
                         if let problem = await ScreenCheck.problem(SystemScreen()) {
-                            return try await drawn(browser, why: String(problem.prefix { $0 != "," && $0 != "." }))
+                            return try await picture(
+                                drawn(browser, why: String(problem.prefix { $0 != "," && $0 != "." })))
                         }
                         // FR-423: Claude's tab comes to the front of the Owner's window for the
                         // picture only while the Owner can't see that window; otherwise the
@@ -277,10 +306,12 @@ enum BrowserCapability {
                         if plan.needed, !plan.address.isEmpty,
                             ScreenCapture.windowVisible(app: "Safari", title: plan.shownTitle)
                         {
-                            return try await drawn(
-                                browser,
-                                why: "The Mac's owner can see the Safari window, so the tab wasn't brought to the front"
-                            )
+                            return try await picture(
+                                drawn(
+                                    browser,
+                                    why:
+                                        "The Mac's owner can see the Safari window, so the tab wasn't brought to the front"
+                                ))
                         }
                         let image = try await here(browser).showing { title in
                             try await CallSteps.step("screenshot") {
@@ -289,7 +320,7 @@ enum BrowserCapability {
                         }
                         var r = ToolResult.image(image.data, mimeType: image.mimeType)
                         if let tab = await here(browser).working() { r.appendText(named(tab)) }
-                        return r
+                        return try await picture(r)
                     }
                 }),
         ]
@@ -379,13 +410,16 @@ enum BrowserCapability {
                         let a = try answer(args)
                         // The page as it is, to say when the click changed nothing (FR-492a: no
                         // wait for the page's own work first).
+                        // The click is for the page as it was before that look (FR-445b).
                         let before: PageScripts.Page?
                         if let l {
+                            let load = await l.loads
                             before = try? await l.current()
-                            p = try await l.click(ref, answer: a)
+                            p = try await l.click(ref, answer: a, load: load)
                         } else {
+                            let load = await here(browser).loads
                             before = try? await here(browser).current()
-                            p = try await here(browser).click(ref, answer: a)
+                            p = try await here(browser).click(ref, answer: a, load: load)
                         }
                         let note =
                             before.map { PageScripts.unchanged($0, p) } == true
@@ -705,6 +739,11 @@ enum BrowserCapability {
             // Whose tab it was: a tab of Claude's own was called the owner's (the sandbox's
             // third run, 2026-11-26).
             "Done: the action ran in \(Asked.safariName.map { "Claude's Safari tab \"\($0)\"" } ?? "the owner's Safari tab"), and the tab then went to a page Latchkey can't surely tell apart from another tab, so it stopped working in it. To see the page, list the tabs with browser_look and tabs, and pick it again."
+        case .replaced(let acted):
+            (acted
+                ? "The action had begun, and may be done or only partly done, when another call loaded its own address in this page, so what it led to wasn't read."
+                : "Not read, and nothing was clicked or typed: another call loaded its own address in this page first, and a page holds one address at a time.")
+                + " To work with several addresses at once, open each with browser_look and url without page: each gets a page of its own."
         case .tabGone:
             "The Safari tab Claude was working in isn't where it was (it was closed, or the tabs in its window changed), so nothing was done to any tab. List the tabs with browser_look and tabs, and pick it again."
         case .javaScriptOff:

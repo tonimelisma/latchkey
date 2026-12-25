@@ -4,12 +4,14 @@ import WebKit
 /// A running record of one page in Latchkey's own browser, for problem reports (spec 014
 /// FR-1446; decided 2026-11-25: "Always record, memory only", "Hidden world"): the last `limit`
 /// page loads, requests, uncaught errors, blocked content, and visibility
-/// changes. In memory only, never written to disk, gone 30 minutes after its page closes
+/// changes, and besides them the last `troubleLimit` of what went wrong. In memory only, never written to disk, gone 30 minutes after its page closes
 /// (`OwnPages.keptFor`), and sent only inside a report (`ReportPart`). It records from a content world of its own, which the page can't see or
 /// reach: no function of the page is replaced, so recording never changes how a site behaves.
 @MainActor
 final class PageRecord {
     nonisolated static let limit = 300
+    /// How many events of things that went wrong are kept besides (FR-1446b).
+    nonisolated static let troubleLimit = 200
     /// The longest text one event keeps (an error's stack, an address).
     nonisolated static let maxText = 2000
 
@@ -34,18 +36,102 @@ final class PageRecord {
 
     init(now: @escaping @Sendable () -> Date = Date.init) { self.now = now }
 
-    func add(_ e: Event) {
+    /// What the page asked the network for, told by WebKit (`PageRequests`).
+    private(set) lazy var requests = PageRequests(self)
+
+    /// Whether an event is of something that went wrong: a load or request refused or failed, an
+    /// error, blocked content, the web process gone. These are kept apart from the rest, so a busy
+    /// page's ordinary requests don't push them out (FR-1446b).
+    nonisolated static func isTrouble(_ e: Event) -> Bool {
+        if ["fail", "error", "blocked", "ended"].contains(e.kind) { return true }
+        return (e.status ?? 0) >= 400 || (e.kind == "request" && (e.text ?? "").hasPrefix("failed"))
+    }
+
+    /// An event as a report may hold it: the address without its query's values, every text cut.
+    nonisolated static func shown(_ e: Event) -> Event {
         var e = e
-        e.address = e.address.map { Self.shownAddress($0) }
-        e.text = e.text.map { String($0.prefix(Self.maxText)) }
+        e.address = e.address.map { shownAddress($0) }
+        e.text = e.text.map { shownText($0) }
         e.type = e.type.map { String($0.prefix(40)) }
         e.method = e.method.map { String($0.prefix(16)) }
+        return e
+    }
+
+    /// A text as a report may hold it: cut, and the addresses in it without their query, fragment,
+    /// name or password (a page's own errors often quote the address that failed). One pass over the
+    /// text, word by word: a page chooses it, and patterns over all of it could be made slow.
+    nonisolated static func shownText(_ text: String) -> String {
+        var out = ""
+        var word = ""
+        for c in text.prefix(maxText) {
+            if c.isWhitespace || "\"'`<>".contains(c) {
+                out += shownWord(word)
+                out.append(c)
+                word = ""
+            } else {
+                word.append(c)
+            }
+        }
+        return out + shownWord(word)
+    }
+
+    /// One word of a text. In a web address everything from its first ? or # goes; elsewhere only
+    /// what reads as ?name=value or #name=value, so code (a?.b, x ?? y) stays. A script's line and
+    /// column after it (:12:34) stay, and what closes a bracket around it.
+    private nonisolated static func shownWord(_ word: String) -> String {
+        var word = Substring(word)
+        var before = ""
+        let scheme = word.range(of: "://")
+        if let scheme {
+            before = String(word[..<scheme.upperBound])
+            word = word[scheme.upperBound...]
+            let host = word.prefix { !"/?#".contains($0) }
+            if let at = host.lastIndex(of: "@") { word = word[word.index(after: at)...] }
+        }
+        guard
+            let cut = word.indices.first(where: { i in
+                guard word[i] == "?" || word[i] == "#" else { return false }
+                if scheme != nil { return true }
+                // Names are short: looking no further keeps this one pass.
+                let rest = word[word.index(after: i)...].prefix(64)
+                let name = rest.prefix { $0.isLetter || $0.isNumber || "_-.%[]~".contains($0) }
+                guard let first = name.first, first != ".", name.endIndex < rest.endIndex else { return false }
+                return rest[name.endIndex] == "=" && !rest[name.endIndex...].hasPrefix("==")
+            })
+        else { return before + word }
+        var tail = word[word.index(after: cut)...]
+        let closing = String(tail.reversed().prefix { ").,;]".contains($0) }.reversed())
+        tail = tail.dropLast(closing.count)
+        let parts = tail.split(separator: ":", omittingEmptySubsequences: false).suffix(2)
+        let place =
+            parts.count == 2 && tail.filter { $0 == ":" }.count >= 2
+                && parts.allSatisfy { (1...7).contains($0.count) && $0.allSatisfy(\.isNumber) }
+            ? ":" + parts.joined(separator: ":") : ""
+        return before + word[...cut] + "…" + place + closing
+    }
+
+    /// The record for a report: its events, then the requests that have no end so far.
+    var reported: [Event] { events + requests.unanswered().map { Self.shown($0) } }
+
+    /// An event that came too fast after others to be kept.
+    func skipped() { dropped += 1 }
+
+    func add(_ e: Event) {
+        let e = Self.shown(e)
         events.append(e)
-        if events.count > Self.limit {
-            dropped += events.count - Self.limit
-            events.removeFirst(events.count - Self.limit)
+        let trouble = Self.isTrouble(e)
+        counts[trouble, default: 0] += 1
+        if counts[trouble]! > (trouble ? Self.troubleLimit : Self.limit),
+            let oldest = events.firstIndex(where: { Self.isTrouble($0) == trouble })
+        {
+            events.remove(at: oldest)
+            counts[trouble]! -= 1
+            dropped += 1
         }
     }
+
+    /// How many events are of trouble, and how many are not.
+    private var counts: [Bool: Int] = [:]
 
     /// Values Claude typed into this page's password and code fields: never sent, only given to
     /// the relay so it blanks them wherever they appear in a report (FR-1448).
@@ -61,6 +147,8 @@ final class PageRecord {
     /// The page closed: nothing stays (FR-1446).
     func clear() {
         events = []
+        counts = [:]
+        requests.clear()
         dropped = 0
         secrets = []
     }
@@ -106,6 +194,8 @@ final class PageRecord {
     /// A request's address with its query values left out (names kept), so sign-in links, tokens
     /// and ids in addresses don't go into a report; cut to `maxText` (plan.md D7, research.md).
     nonisolated static func shownAddress(_ address: String) -> String {
+        // Cut before it is taken apart: a page can ask for addresses of many megabytes.
+        let address = String(address.prefix(maxText))
         guard var c = URLComponents(string: address) else {
             // Not readable as an address: only what comes before its query or fragment.
             let cut = address.firstIndex { $0 == "?" || $0 == "#" }.map { String(address[..<$0]) } ?? address
@@ -126,55 +216,80 @@ final class PageRecord {
     static let world = WKContentWorld.world(name: "latchkey-record")
     nonisolated static let handlerName = "latchkeyRecord"
 
-    /// Watches the page from the hidden world: resource timing entries (requests), errors,
-    /// failed promises, blocked content, visibility. Nothing here touches the page's own objects.
-    nonisolated static let recorder = """
-        (() => {
-          // At most 50 events a second, and only the browser's own events, not ones the page made up
-          // (dispatchEvent): a page can't flood the app or write the record (security review 2026-11-25).
-          let second = 0, sent = 0;
-          const post = (e) => {
-            const now = Math.floor(performance.now() / 1000);
-            if (now !== second) { second = now; sent = 0; }
-            if (++sent > 50) return;
-            try { window.webkit.messageHandlers.\(handlerName).postMessage(e); } catch (_) {}
-          };
-          const cut = (s) => { s = String(s == null ? '' : s); return s.length > \(maxText) ? s.slice(0, \(maxText)) : s; };
-          try {
-            new PerformanceObserver((list) => {
-              for (const r of list.getEntries()) {
-                post({kind: 'request', address: cut(r.name), type: cut(r.initiatorType), status: r.responseStatus || 0,
-                      ms: Math.round(r.duration) || 0, bytes: r.transferSize || 0});
-              }
-            }).observe({type: 'resource', buffered: true});
-          } catch (_) {}
-          addEventListener('error', (e) => {
-            if (!e.isTrusted) return;
-            if (e instanceof ErrorEvent) {
-              post({kind: 'error', text: cut(e.message), address: cut(e.filename), type: 'line ' + (e.lineno || 0)});
-            } else if (e.target && e.target !== window) {
-              const t = e.target;
-              post({kind: 'error', text: 'failed to load', type: cut(t.tagName || ''), address: cut(t.currentSrc || t.src || t.href || '')});
-            }
-          }, true);
-          // A failed promise isn't told to another world (seen on GitHub's macOS runner, 2026-11-25), so
-          // there is no listener for it here.
-          document.addEventListener('securitypolicyviolation', (e) => {
-            if (!e.isTrusted) return;
-            post({kind: 'blocked', text: cut(e.violatedDirective), address: cut(e.blockedURI)});
-          });
-          document.addEventListener('visibilitychange', (e) => {
-            if (e.isTrusted) post({kind: 'visibility', text: document.visibilityState});
-          });
-        })();
-        """
+    /// Watches the page from the hidden world: errors, failed promises, blocked content,
+    /// visibility; with `requests`, also the page's timing entries (without a status, which WebKit
+    /// doesn't give there), for a macOS without `PageRequests`. Nothing here touches the page's
+    /// own objects.
+    nonisolated static func recorder(requests: Bool) -> String {
+        let timing =
+            requests
+            ? """
+            try {
+              new PerformanceObserver((list) => {
+                for (const r of list.getEntries()) {
+                  post({kind: 'request', address: cut(r.name), type: cut(r.initiatorType),
+                        ms: Math.round(r.duration) || 0, bytes: r.transferSize || 0});
+                }
+              }).observe({type: 'resource', buffered: true});
+            } catch (_) {}
+            """ : ""
+        return """
+            (() => {
+              // At most 50 events a second, and only the browser's own events, not ones the page made up
+              // (dispatchEvent): a page can't flood the app or write the record (security review 2026-11-25).
+              let second = 0, sent = 0;
+              const post = (e) => {
+                const now = Math.floor(performance.now() / 1000);
+                if (now !== second) { second = now; sent = 0; }
+                if (++sent > 50) return;
+                try { window.webkit.messageHandlers.\(handlerName).postMessage(e); } catch (_) {}
+              };
+              const cut = (s) => { s = String(s == null ? '' : s); return s.length > \(maxText) ? s.slice(0, \(maxText)) : s; };
+              \(timing)
+              addEventListener('error', (e) => {
+                if (!e.isTrusted) return;
+                if (e instanceof ErrorEvent) {
+                  post({kind: 'error', text: cut(e.message), address: cut(e.filename), type: 'line ' + (e.lineno || 0)});
+                } else if (e.target && e.target !== window) {
+                  const t = e.target;
+                  post({kind: 'error', text: 'failed to load', type: cut(t.tagName || ''), address: cut(t.currentSrc || t.src || t.href || '')});
+                }
+              }, true);
+              // WebKit doesn't mark this event as its own (isTrusted is false, macOS 27.2), so a page can
+              // make one up, as it can throw any error: only text is kept, within the limits above.
+              // Only a reason that is text, or an error's own message when it is plain text, is read: no
+              // getter or method of the page's runs. (A reason the page wraps in a Proxy could notice, as
+              // it does WebKit's own reading of it.)
+              addEventListener('unhandledrejection', (e) => {
+                let text = 'a failed promise';
+                try {
+                  const r = e.reason;
+                  if (typeof r === 'string') text = r;
+                  else if (r && typeof r === 'object') {
+                    const d = Object.getOwnPropertyDescriptor(r, 'message');
+                    if (d && typeof d.value === 'string') text = d.value;
+                  }
+                } catch (_) {}
+                post({kind: 'error', text: cut(text), type: 'promise'});
+              });
+              document.addEventListener('securitypolicyviolation', (e) => {
+                if (!e.isTrusted) return;
+                post({kind: 'blocked', text: cut(e.violatedDirective), address: cut(e.blockedURI)});
+              });
+              document.addEventListener('visibilitychange', (e) => {
+                if (e.isTrusted) post({kind: 'visibility', text: document.visibilityState});
+              });
+            })();
+            """
+    }
 
     /// Puts the recorder into a page's configuration, before its view is made.
     func install(in config: WKWebViewConfiguration) {
         let content = config.userContentController
         content.addUserScript(
             WKUserScript(
-                source: Self.recorder, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.world))
+                source: Self.recorder(requests: !PageRequests.available), injectionTime: .atDocumentStart,
+                forMainFrameOnly: true, in: Self.world))
         content.add(Handler(self), contentWorld: Self.world, name: Self.handlerName)
     }
 
@@ -197,6 +312,7 @@ final class PageRecord {
 
     /// A page load the browser starts (from its navigation delegate): its method and address.
     func loading(_ request: URLRequest, mainFrame: Bool) {
+        if mainFrame { requests.pageStarts() }
         add(
             Event(
                 time: time(), kind: "load", address: request.url?.absoluteString, method: request.httpMethod,
@@ -239,7 +355,7 @@ final class PageRecord {
         let list =
             requests
             ? "requests: performance.getEntriesByType('resource').slice(-\(limit)).map((r) => ({address: r.name, "
-                + "type: r.initiatorType, status: r.responseStatus || 0, ms: Math.round(r.duration) || 0, "
+                + "type: r.initiatorType, ms: Math.round(r.duration) || 0, "
                 + "bytes: r.transferSize || 0, time: Number.isFinite(performance.timeOrigin + r.startTime) ? new Date(performance.timeOrigin + r.startTime).toISOString() : null})),"
             : ""
         // The page's stored keys with their sizes, never a value (FR-1447): only for Latchkey's own
@@ -301,7 +417,7 @@ final class PageRecord {
             rs.prefix(limit).map { r in
                 guard case .object(let given) = r else { return .null }
                 var e: [String: JSONValue] = ["kind": .string("request")]
-                for k in ["status", "ms", "bytes"] {
+                for k in ["ms", "bytes"] {
                     if case .number? = given[k] { e[k] = given[k] }
                 }
                 for k in ["type", "time"] {

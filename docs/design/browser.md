@@ -52,6 +52,17 @@ Decision record: [ADR 0069](../adr/0069-keys-hover-scrolling-lists-files-and-pic
 
 Decision record: [ADR 0070](../adr/0070-claudes-pages-in-latchkeys-own-browser-by-name-with-dialogs.md).
 
+A page holds one address, and calls to it may overlap. Each load a call starts gets the page's next
+number (`LockedBrowser.loads`, and the same in `SafariBrowser` for a Safari tab of Claude's); a call
+remembers the number its page has and checks it when the load ends and after reading. An action's is
+its `PageTurn`, checked also right before each click, key and script, as an action waits before and
+between them and references like e12 exist on most pages; `acted` says whether any of it reached the
+page. Another number means another call loaded over it: the call answers `Failure.replaced`, never
+with that page (FR-445b). Calls aren't queued: eight loads one after another wouldn't fit a call's 27 seconds.
+
+What a page asked the network for is recorded by `PageRequests` (WebKit's loader) into its
+`PageRecord` ([ADR 0243](../adr/0243-a-pages-requests-are-recorded-from-webkits-loader.md)).
+
 ## D12. Sign-in cookies in Latchkey's log (FR-453, FR-454, 2026-11-15)
 
 Decision record: [ADR 0071](../adr/0071-sign-in-cookies-in-latchkeys-log.md).
