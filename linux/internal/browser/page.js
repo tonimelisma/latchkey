@@ -282,8 +282,8 @@
   function holds(ref) {
     var e = byRef(ref);
     if (!e || !e.ownerDocument.hasFocus()) return false;
-    var root = e.getRootNode();
-    return root.activeElement === e || e.contains(root.activeElement);
+    // The element itself, not something in it: an editable text can hold another site's frame.
+    return e.getRootNode().activeElement === e;
   }
 
   function focus(ref) {

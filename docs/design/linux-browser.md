@@ -48,8 +48,7 @@ a frame, and the rest would go into a field Claude didn't name.
 ## What it can reach
 
 Any http or https address the computer can: the web, and also that computer's own network. That is
-what lets it use a router's or a home server's page. Chromium itself keeps public pages from calling
-private addresses. An owner who wants less gives the container a Docker network with less.
+what lets it use a router's or a home server's page. An owner who wants less gives the container a Docker network with less.
 
 ## Sessions
 

@@ -349,3 +349,18 @@ func TestAPageThatKeepsTheKeyboardGetsNothingMeantForAFrame(t *testing.T) {
 	after := ok(t, run(t, b, "browser_look", tools.Args{}))
 	assert.NotContains(t, after, "meant for", text(r))
 }
+
+// A frame inside an editable text is not the text (security review 2026-12-25).
+// Validates: FR-1701
+func TestAFrameInsideAnEditableTextGetsNothing(t *testing.T) {
+	t.Parallel()
+	inner := site(t, map[string]string{"/": `<input id=trap aria-label="Trap">
+		<script>setInterval(() => { window.focus(); document.getElementById('trap').focus() }, 1)</script>`})
+	outer := site(t, map[string]string{"/": `<title>Outer</title><div contenteditable=true aria-label="Editor" style="width:600px;height:400px">x
+		<iframe width=100 height=50 style="float:right" src="` + strings.Replace(inner.URL, "127.0.0.1", "localhost", 1) + `"></iframe></div>`})
+	b := start(t, t.TempDir())
+	page := ok(t, run(t, b, "browser_look", tools.Args{"url": outer.URL}))
+	r := run(t, b, "browser_act", tools.Args{"action": "type", "ref": ref(t, page, "Editor"), "text": "meant for the text"})
+	after := ok(t, run(t, b, "browser_look", tools.Args{}))
+	assert.NotContains(t, after, "(now: meant for", text(r))
+}
