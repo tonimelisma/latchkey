@@ -9,9 +9,7 @@
 // signs in:
 //   - MELISMA_SECRETS_CLIENT_SECRET set (a Claude cloud session): the Entra app AZURE_CLIENT_ID
 //     with that client secret.
-//   - LATCHKEY_KEYVAULT_AUTH=gce (a relay on a Google VM): the Entra app AZURE_CLIENT_ID, with
-//     the VM's Google identity token as the assertion (no stored credential).
-//   - LATCHKEY_KEYVAULT_AUTH=certificate (a relay on any other server): the Entra app
+//   - LATCHKEY_KEYVAULT_AUTH=certificate (a relay on a server): the Entra app
 //     AZURE_CLIENT_ID, with the private key and certificate in the PEM file
 //     AZURE_CLIENT_CERTIFICATE_PATH names.
 //   - Otherwise the Azure CLI's sign-in (`az login` on a developer's Mac) in AZURE_TENANT_ID.
@@ -23,8 +21,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"strings"
 	"sync"
@@ -51,14 +47,9 @@ const (
 	certificateEnv  = "AZURE_CLIENT_CERTIFICATE_PATH"
 )
 
-// metadataIdentityURL is where a Google VM's metadata server hands out the VM account's ID token
-// for Entra's token exchange. A variable so tests can point it at a stand-in.
-var metadataIdentityURL = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience=api://AzureADTokenExchange&format=full"
-
 // How the vault is signed in to, chosen from the environment.
 const (
 	authCloudSession = "the cloud session's client secret (MELISMA_SECRETS_CLIENT_SECRET)"
-	authGCE          = "the Google VM's identity (LATCHKEY_KEYVAULT_AUTH=gce)"
 	authCertificate  = "the app's certificate (LATCHKEY_KEYVAULT_AUTH=certificate)"
 	authCLI          = "the Azure CLI's sign-in (az login)"
 )
@@ -67,8 +58,6 @@ func authKind(getenv func(string) string) string {
 	switch {
 	case getenv(clientSecretEnv) != "":
 		return authCloudSession
-	case getenv(authEnv) == "gce":
-		return authGCE
 	case getenv(authEnv) == "certificate":
 		return authCertificate
 	}
@@ -106,24 +95,20 @@ func credential(getenv func(string) string) (azcore.TokenCredential, error) {
 		return azidentity.NewClientSecretCredential(tenant, client, getenv(clientSecretEnv),
 			&azidentity.ClientSecretCredentialOptions{ClientOptions: opts, DisableInstanceDiscovery: standIn})
 	}
-	if kind == authCertificate {
-		path, err := required(getenv, certificateEnv, kind)
-		if err != nil {
-			return nil, err
-		}
-		pem, err := os.ReadFile(path) //nolint:gosec // the operator names the file
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", certificateEnv, err)
-		}
-		certs, key, err := azidentity.ParseCertificates(pem, nil)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", certificateEnv, err)
-		}
-		return azidentity.NewClientCertificateCredential(tenant, client, certs, key,
-			&azidentity.ClientCertificateCredentialOptions{ClientOptions: opts, DisableInstanceDiscovery: standIn})
+	path, err := required(getenv, certificateEnv, kind)
+	if err != nil {
+		return nil, err
 	}
-	return azidentity.NewClientAssertionCredential(tenant, client, googleIDToken,
-		&azidentity.ClientAssertionCredentialOptions{ClientOptions: opts, DisableInstanceDiscovery: standIn})
+	pem, err := os.ReadFile(path) //nolint:gosec // the operator names the file
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", certificateEnv, err)
+	}
+	certs, key, err := azidentity.ParseCertificates(pem, nil)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", certificateEnv, err)
+	}
+	return azidentity.NewClientCertificateCredential(tenant, client, certs, key,
+		&azidentity.ClientCertificateCredentialOptions{ClientOptions: opts, DisableInstanceDiscovery: standIn})
 }
 
 // testOptions, set only by tests, sends Entra's and the vault's requests to local stand-ins.
@@ -131,34 +116,6 @@ var testOptions *azcore.ClientOptions
 
 // vaultURL is a vault's address. A variable so tests never reach Azure.
 var vaultURL = func(vault string) string { return "https://" + vault + ".vault.azure.net" }
-
-var metadataClient = &http.Client{Timeout: 10 * time.Second}
-
-// googleIDToken asks the VM's metadata server for its account's ID token.
-func googleIDToken(ctx context.Context) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, metadataIdentityURL, nil)
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Metadata-Flavor", "Google")
-	resp, err := metadataClient.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("the metadata server: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
-	if err != nil {
-		return "", fmt.Errorf("the metadata server: %w", err)
-	}
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("the metadata server answered %s", resp.Status)
-	}
-	t := strings.TrimSpace(string(body))
-	if t == "" {
-		return "", errors.New("the metadata server answered no identity token")
-	}
-	return t, nil
-}
 
 var (
 	mu    sync.Mutex
