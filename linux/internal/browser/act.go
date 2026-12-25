@@ -157,27 +157,52 @@ func (p *webPage) fill(ctx context.Context, f *frame, inner string, s spot, text
 			return err
 		}
 	}
-	var focused bool
-	if err := f.call(ctx, &focused, "focusAll", inner); err != nil {
+	if err := f.takeKeyboard(ctx, "focusAll", inner); err != nil {
 		return err
-	}
-	if !focused {
-		return errKeyboard
 	}
 	if text == "" {
 		return p.keys(ctx, []keyPress{{key: kb.Delete}})
 	}
-	return p.write(ctx, text)
+	return p.write(ctx, f, inner, text)
+}
+
+// takeKeyboard puts the keyboard in an element. A frame in another process learns that it has it a
+// moment later, so it is asked for up to half a second.
+func (f *frame) takeKeyboard(ctx context.Context, op, inner string) error {
+	for range 10 {
+		var focused bool
+		if err := f.call(ctx, &focused, op, inner); err != nil {
+			return err
+		}
+		if focused {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	return errKeyboard
 }
 
 // typedByKey is the longest text typed key by key; the rest of a longer one goes in at once, as a
 // paste does, so it fits the call's time.
 const typedByKey = 300
 
-func (p *webPage) write(ctx context.Context, text string) error {
+// write types into the element that has the keyboard, and stops when the page moves the keyboard
+// away: it would type the rest into something Claude didn't name.
+func (p *webPage) write(ctx context.Context, f *frame, inner, text string) error {
 	c, cancel := within(p.ctx, ctx)
 	defer cancel()
 	for i, r := range []rune(text) {
+		var held bool
+		if err := f.call(ctx, &held, "holds", inner); err != nil {
+			return err
+		}
+		if !held {
+			return fmt.Errorf("the page gave the keyboard to something else after %d characters, so the typing stopped there", i)
+		}
 		if i == typedByKey {
 			_, err := chromedp.Call(c, input.InsertText, input.InsertTextParams{Text: string([]rune(text)[i:])})
 			return err
@@ -315,12 +340,11 @@ func (p *webPage) focus(ctx context.Context, ref string) error {
 	if err != nil {
 		return err
 	}
-	var ok bool
-	if err := f.call(ctx, &ok, "focus", inner); err != nil {
+	if err := f.takeKeyboard(ctx, "focus", inner); err != nil {
+		if errors.Is(err, errKeyboard) {
+			return fmt.Errorf("%s doesn't take the keyboard, so no key was pressed", ref)
+		}
 		return err
-	}
-	if !ok {
-		return fmt.Errorf("%s doesn't take the keyboard, so no key was pressed", ref)
 	}
 	return nil
 }

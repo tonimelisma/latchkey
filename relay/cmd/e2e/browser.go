@@ -241,10 +241,11 @@ func (c *browserCheck) site() (string, error) {
 }
 
 // sandboxed checks that every page's process is in a process namespace of its own, which only
-// Chromium's sandbox makes, and that nothing turned the sandbox off.
+// Chromium's sandbox makes, and that nothing turned the sandbox off. (The brackets keep the search
+// from finding its own command line.)
 func (c *browserCheck) sandboxed() error {
 	out, err := exec.CommandContext(c.ctx, "docker", "exec", c.container, "sh", "-c", //nolint:gosec // docker exec in the check's own container
-		`for p in /proc/[0-9]*; do a=$(tr '\0' ' ' < $p/cmdline 2>/dev/null); case "$a" in *--no-sandbox*) echo OFF;; *--type=renderer*) echo "renderer $(grep NSpid $p/status)";; esac; done`).Output()
+		`for p in /proc/[0-9]*; do a=$(tr '\0' ' ' < $p/cmdline 2>/dev/null); case "$a" in *--no-sandbo[x]*) echo OFF;; *--type=rendere[r]*) echo "renderer $(grep NSpid $p/status)";; esac; done`).Output()
 	if err != nil {
 		return err
 	}

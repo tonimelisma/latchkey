@@ -333,3 +333,19 @@ func TestKeysAreRead(t *testing.T) {
 func processOf(root context.Context) *os.Process {
 	return chromedp.FromContext(root).Browser.Process()
 }
+
+// Typing goes into the field Claude named or nowhere: a page that takes the keyboard back from a
+// frame gets none of it (security review 2026-12-25).
+// Validates: FR-1701
+func TestAPageThatKeepsTheKeyboardGetsNothingMeantForAFrame(t *testing.T) {
+	t.Parallel()
+	inner := site(t, map[string]string{"/": `<input aria-label="Inside">`})
+	outer := site(t, map[string]string{"/": `<title>Outer</title><input id=trap aria-label="Trap">
+		<iframe width=300 height=100 src="` + strings.Replace(inner.URL, "127.0.0.1", "localhost", 1) + `"></iframe>
+		<script>const grab = () => { window.focus(); document.getElementById('trap').focus() }; addEventListener('blur', grab); setInterval(grab, 1)</script>`})
+	b := start(t, t.TempDir())
+	page := ok(t, run(t, b, "browser_look", tools.Args{"url": outer.URL}))
+	r := run(t, b, "browser_act", tools.Args{"action": "type", "ref": ref(t, page, "Inside"), "text": "meant for the frame"})
+	after := ok(t, run(t, b, "browser_look", tools.Args{}))
+	assert.NotContains(t, after, "meant for", text(r))
+}

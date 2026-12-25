@@ -274,7 +274,15 @@
     } else if (e.select) {
       e.select();
     }
-    var root = e.getRootNode && e.getRootNode().activeElement !== undefined ? e.getRootNode() : doc;
+    return holds(ref);
+  }
+
+  // Whether what is typed now goes into the element. Its document must have the keyboard too: the
+  // page around a frame can take it while the frame's own element stays the active one.
+  function holds(ref) {
+    var e = byRef(ref);
+    if (!e || !e.ownerDocument.hasFocus()) return false;
+    var root = e.getRootNode();
     return root.activeElement === e || e.contains(root.activeElement);
   }
 
@@ -282,8 +290,7 @@
     var e = byRef(ref);
     if (!e) return false;
     e.focus();
-    var root = e.getRootNode();
-    return root.activeElement === e || e.contains(root.activeElement);
+    return holds(ref);
   }
 
   function changed(e) {
@@ -337,5 +344,5 @@
     try { return parent !== window && !!parent.document; } catch (err) { return false; }
   }
 
-  return JSON.stringify({ joined: joined, read: read, changes: changes, locate: locate, focus: focus, focusAll: focusAll, setValue: setValue, choose: choose, scroll: scroll }[op].apply(null, args));
+  return JSON.stringify({ joined: joined, read: read, changes: changes, locate: locate, focus: focus, focusAll: focusAll, holds: holds, setValue: setValue, choose: choose, scroll: scroll }[op].apply(null, args));
 })

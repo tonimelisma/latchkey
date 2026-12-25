@@ -42,6 +42,15 @@ up. After an action the page is read once it has loaded and stayed the same for 
 
 Chromium answers nothing about a page while a dialog waits, so each step ends when one opens.
 
+Before each character the element's document must still have the keyboard: a page can take it back from
+a frame, and the rest would go into a field Claude didn't name.
+
+## What it can reach
+
+Any http or https address the computer can: the web, and also that computer's own network. That is
+what lets it use a router's or a home server's page. Chromium itself keeps public pages from calling
+private addresses. An owner who wants less gives the container a Docker network with less.
+
 ## Sessions
 
 Chromium writes only cookies with an end date to its profile. The others are read over the pipe

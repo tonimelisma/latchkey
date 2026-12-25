@@ -179,7 +179,8 @@ The container appears as a machine called Browser (`-e LATCHKEY_NAME=…` for an
 Claude can open and read pages there, click, type, choose from lists, answer a page's questions
 and look at a picture of the page. It has no Shell and no Files, saves and sends no files, and runs no
 scripts in pages. Its sign-ins are its own, not your Mac's or Safari's, and stay on the volume when you
-replace the container. To update, pull the image and make the container again: a new one comes out at
+replace the container. It can open whatever that
+computer's network reaches, a router's page too. To update, pull the image and make the container again: a new one comes out at
 least every week. Anyone who can read the volume can use the browser's sign-ins.
 
 If you removed the machine on your relay's page, restart the container to get a new code.
