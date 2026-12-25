@@ -249,6 +249,14 @@ phone, Claude can't check a reservation in the Owner's account or fill in a form
   "Page names": Claude's apps send every chat's calls over one connection, so Latchkey can't tell
   chats apart; on 2026-11-15 two other chats' pages loaded over the Target cart in Claude's one
   tab.) [verified]
+- **FR-445b** When a call loads an address in a page of Claude's that another call is still
+  loading, reading or acting in, the earlier call shall answer that the page was replaced before it
+  was read (and that its action ran, if it had), and how to work with several addresses at once,
+  never with the page the other call loaded. An action shall go no further once another call loaded
+  its address: no click, key or script of it, and no character of a saved sign-in, reaches the other
+  page. An address that is refused replaces nothing. A picture asked for with an address shall be of that
+  address or left out. (Problem report, 2026-12-21: eight orders opened at once in one page; every
+  answer was the same order, and nothing said so.) [verified]
 - **FR-446** A page of Claude's unused for 30 minutes shall be closed with its cookies (as
   FR-411). At most 10 pages shall be open at once: an eleventh is refused with the list of pages
   and how to close one, so no chat's page is closed for another's. [verified]

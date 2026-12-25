@@ -315,8 +315,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     func signInAgain() async throws -> PageScripts.Page {
         guard web != nil else { throw SafariBrowser.Failure.noWindow }
         await takeSafarisCookies()
-        try await navigate { $0.reload() }
-        return try await page(offset: 0)
+        let load = try await navigate { $0.reload() }
+        return try await page(offset: 0, load: load)
     }
 
     /// The view, made on first use; Safari's cookies come per site, as pages go there.
@@ -348,6 +348,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         w.customUserAgent = Self.safariUserAgent
         holderWindow = Self.holder(for: w)
         RealInput.register(signal, for: w)
+        if pageScripts { record.requests.watch(w) }  // FR-1446a
         web = w
         return w
     }
@@ -555,6 +556,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// Claude's answer to the held dialog (FR-448): OK or Cancel, and for a prompt its text (or
     /// the page's own suggestion). Then the page as it is once it settled.
     func answerDialog(ok: Bool, text: String?) async throws -> PageScripts.Page {
+        let load = loads
         guard let h = held else {
             throw SafariBrowser.Failure.failed(
                 "No dialog is waiting in page \"\(name)\". Read the page with browser_look to see it as it is.")
@@ -569,7 +571,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         }
         await settle(from: before, atMost: .seconds(2))
         await emptyTyped()
-        return try await page(offset: 0)
+        return try await page(offset: 0, load: load, acted: true)
     }
 
     /// FR-1311: a dialog holds the scripts of a page and its windows, so a password or code typed
@@ -785,7 +787,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             o["cookies"] = .array(named.map { .object(["name": .string($0[0]), "domain": .string($0[1])]) })
         }
         o["record"] = .array(
-            record.events.map { e in
+            record.reported.map { e in
                 (try? JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(e))) ?? .null
             })
         o["record_dropped"] = .number(Double(record.dropped))
@@ -1149,6 +1151,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
 
     nonisolated func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         MainActor.assumeIsolated {
+            record.requests.pageShown()
             record.add(PageRecord.Event(time: record.time(), kind: "commit", address: webView.url?.absoluteString))
             if pending?.navigation === navigation { pending = nil }
         }
@@ -1275,13 +1278,52 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// The load `navigate` waits for, as WebKit named it.
     private var current: WKNavigation?
 
-    /// Runs `start`, then waits for the page it loads to finish, at most `loadLimit`.
-    private func navigate(_ start: (WKWebView) -> WKNavigation?) async throws {
+    /// How many loads calls have started in this page. A call remembers the number its page has:
+    /// another number later means another call loaded its own address, so what the page shows
+    /// isn't this call's to answer with (FR-445b; problem report 2026-12-21: eight orders opened at
+    /// once in one page, and every answer was the same order).
+    private(set) var loads = 0
+
+    /// Stops a call whose page another call has loaded over since `load`.
+    func check(_ load: Int, acted: Bool = false) throws {
+        guard load == loads else { throw SafariBrowser.Failure.replaced(acted: acted) }
+    }
+
+    /// An action of Claude's on the page of `load` (now's when nil): it goes no further once another
+    /// call loaded over that page, and what it fails with then is that, not what the other page made
+    /// of it.
+    private func turn<T>(_ load: Int?, _ work: () async throws -> T) async throws -> T {
+        let turn = PageTurn(load: load ?? loads)
+        do {
+            let r = try await PageTurn.$current.withValue(turn) {
+                try check(turn.load)
+                return try await work()
+            }
+            try check(turn.load, acted: turn.acted)
+            return r
+        } catch {
+            try check(turn.load, acted: turn.acted)
+            throw error
+        }
+    }
+
+    /// Right before each click, key or script of an action: the page is still the one it is for.
+    private func touch() throws {
+        guard let t = PageTurn.current else { return }
+        try check(t.load, acted: t.acted)
+        t.begins()
+    }
+
+    /// Runs `start`, then waits for the page it loads to finish, at most `loadLimit`. The load's number.
+    @discardableResult
+    private func navigate(_ start: (WKWebView) -> WKNavigation?) async throws -> Int {
         try await CallSteps.step("loading the page", acts: true) { try await loading(start) }
     }
 
-    private func loading(_ start: (WKWebView) -> WKNavigation?) async throws {
+    private func loading(_ start: (WKWebView) -> WKNavigation?) async throws -> Int {
         let w = await view()
+        loads += 1
+        let mine = loads
         cancelHeld(why: "before the page was replaced")  // FR-449
         failure = nil
         file = nil
@@ -1297,18 +1339,21 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 let deadline = ContinuousClock.now + Self.loadLimit
                 while ContinuousClock.now < deadline {
                     try? await Task.sleep(for: .milliseconds(200))
-                    guard let self, self.finished != nil else { return }
+                    guard let self, self.loads == mine, self.finished != nil else { return }
                     if w.url != before, !w.isLoading {
                         self.done(true)
                         return
                     }
                 }
-                self?.done(false)
+                guard let self, self.loads == mine else { return }
+                self.done(false)
             }
         }
+        try check(mine)  // before `failure`, which is the newer load's by then
         if !ok, let failure {
             throw SafariBrowser.Failure.failed("The page didn't load: \(failure)")
         }
+        return mine
     }
 
     /// After a click or a form: waits up to 5 s for the address to change and the page to
@@ -1416,7 +1461,26 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         acting || actedUntil.map { ContinuousClock.now < $0 } == true
     }
 
-    private func page(offset: Int, waiting: Bool = true) async throws -> PageScripts.Page {
+    /// `load`: the load whose page this call answers with (its turn's, else now's, when nil); `acted`: the call's
+    /// action ran before. A page another call loads meanwhile is never read as this one's (FR-445b).
+    private func page(offset: Int, waiting: Bool = true, load: Int? = nil, acted: Bool = false) async throws
+        -> PageScripts.Page
+    {
+        let load = load ?? PageTurn.current?.load ?? loads
+        let acted = acted || PageTurn.current?.acted == true
+        try check(load, acted: acted)
+        do {
+            let p = try await reading(offset: offset, waiting: waiting)
+            try check(load, acted: acted)
+            return p
+        } catch {
+            // A reading the other load cut off failed because of it.
+            try check(load, acted: acted)
+            throw error
+        }
+    }
+
+    private func reading(offset: Int, waiting: Bool) async throws -> PageScripts.Page {
         if let file {  // FR-452: nothing to read; the answer says what it is (`fileNote`)
             let name = URL(string: file.address)?.lastPathComponent ?? ""
             return PageScripts.Page(title: name, url: file.address, total: 0, text: "", elements: [])
@@ -1635,6 +1699,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         var target = try await frameSpot(ref, typing: typing, frameOf: frameOf)
         _ = try await inFrame(OtherFrames.forgetMove, target.frame)
         let p = RealInput.windowPoint(target.x, target.y, in: w)
+        try touch()
         await RealInput.move(to: p, in: w)
         let said = try await inFrame(OtherFrames.reached(ref, which: "move"), target.frame)
         let move = try? JSONDecoder().decode(OtherFrames.Reached.self, from: Data(said.utf8))
@@ -1669,6 +1734,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 "Nothing was clicked: \(ref) moved in \(at.host)'s frame as the pointer came. Read the page again with browser_look."
             )
         }
+        try touch()
         await RealInput.press(at: at.point, in: w)
         let said = try? await inFrame(OtherFrames.reached(ref, which: "down"), at.frame)
         let down = said.flatMap { try? JSONDecoder().decode(OtherFrames.Reached.self, from: Data($0.utf8)) }
@@ -1732,7 +1798,10 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
 
     // MARK: what Claude does
 
-    func open(_ url: String) async throws -> PageScripts.Page {
+    func open(_ url: String) async throws -> PageScripts.Page { try await opened(url, offset: 0).page }
+
+    /// Opens an address: the page from `offset` on, and the load it is of (FR-445b).
+    func opened(_ url: String, offset: Int) async throws -> (page: PageScripts.Page, load: Int) {
         let address = try SafariBrowser.normalize(url)
         guard let u = URL(string: address) else { throw SafariBrowser.Failure.failed("That address isn't valid.") }
         actedUntil = nil  // FR-476: a page opened isn't Claude's action on the last one
@@ -1740,15 +1809,16 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         await CallSteps.step("kept sign-ins") { await ready() }  // FR-1353: Latchkey's kept sign-ins first
         // FR-441: Safari's copy wins
         _ = await CallSteps.step("Safari's cookies") { await takeSafarisCookies(for: u.host()) }
-        try await navigate { $0.load(URLRequest(url: u)) }
-        var p = try await page(offset: 0)
+        let load = try await navigate { $0.load(URLRequest(url: u)) }
+        var p = try await page(offset: 0, load: load)
+        if offset > 0 { return (try await page(offset: offset, load: load), load) }
         // A slow site still loading after the limit answered with an empty page and no word of
         // why (bugzilla.samba.org, regression run 2026-11-16).
         if file == nil, p.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, web?.isLoading == true {
             p.text =
                 "(The page is still loading after \(Self.loadLimit.components.seconds) seconds: read it again in a moment with browser_look and this page's name.)"
         }
-        return p
+        return (p, load)
     }
 
     /// A page from text, at `base` (tests: the real WebKit view, no network).
@@ -1757,8 +1827,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         _ = await view()
         await ready()
         await takeSafarisCookies(for: base.host())
-        try await navigate { $0.loadHTMLString(html, baseURL: base) }
-        return try await page(offset: 0)
+        let load = try await navigate { $0.loadHTMLString(html, baseURL: base) }
+        return try await page(offset: 0, load: load)
     }
 
     func read(offset: Int) async throws -> PageScripts.Page {
@@ -1773,7 +1843,14 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         return try await page(offset: 0, waiting: false)
     }
 
-    func click(_ ref: String, answer: DialogAnswer = DialogAnswer()) async throws -> PageScripts.Page {
+    /// `load`: the load Claude's action is for, when the caller already looked at the page.
+    func click(_ ref: String, answer: DialogAnswer = DialogAnswer(), load: Int? = nil) async throws
+        -> PageScripts.Page
+    {
+        try await turn(load) { try await clicking(ref, answer: answer) }
+    }
+
+    private func clicking(_ ref: String, answer: DialogAnswer) async throws -> PageScripts.Page {
         begin(answer)
         defer { end() }
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
@@ -1790,6 +1867,12 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     }
 
     func type(_ ref: String, text: String, submit: Bool, answer: DialogAnswer = DialogAnswer()) async throws
+        -> PageScripts.Page
+    {
+        try await turn(nil) { try await typing(ref, text: text, submit: submit, answer: answer) }
+    }
+
+    private func typing(_ ref: String, text: String, submit: Bool, answer: DialogAnswer) async throws
         -> PageScripts.Page
     {
         begin(answer)
@@ -1814,6 +1897,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         if at.kind == "select" || at.refuse == "colour" || at.dateField == true {
             // FR-484: a list takes the option as its menu's choice gives it, a colour or date
             // field the value as its panel or calendar gives it (input, change).
+            try touch()
             try check(
                 (try await CallSteps.step("typing script", acts: true) {
                     try await script(PageScripts.type(ref, text: text, submit: false))
@@ -1825,6 +1909,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         try await active {
             try await self.focusField(ref, at, w)
             if at.filled == true {
+                try touch()
                 _ = NSApp.sendAction(#selector(NSText.selectAll(_:)), to: w, from: nil)
                 if text.isEmpty, let back = RealInput.stroke(for: try PageScripts.Key("Backspace")) {
                     await RealInput.press(back, in: w)
@@ -1840,13 +1925,16 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                     "Nothing was typed: the focus is in another site's frame (\(site)), not on \(ref). Read the page with browser_look; to type into the frame's field, name its reference (like f1e2)."
                 )
             }
-            let typed = await RealInput.type(text, in: w)
+            try touch()
+            let load = loads
+            let typed = await RealInput.type(text, in: w, while: { self.loads == load })
             // Never on out of order (a character after keys the page hadn't taken lands before
             // them: "Céaf", GitHub's runner 2026-11-25), and never Enter on a half-typed text.
             guard typed.taken else {
                 throw SafariBrowser.Failure.failed(Self.notTaken(typed.count, of: text.count, submit: submit))
             }
             if submit, let enter = RealInput.stroke(for: try PageScripts.Key("Enter")) {
+                try touch()
                 await RealInput.press(enter, in: w)
             }
         }
@@ -1870,6 +1958,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         try await active {
             let t = try await self.focusFrameElement(ref, w, nothing: "Nothing was typed")
             if t.at.filled == true {
+                try touch()
                 _ = NSApp.sendAction(#selector(NSText.selectAll(_:)), to: w, from: nil)
                 if text.isEmpty, let back = RealInput.stroke(for: try PageScripts.Key("Backspace")) {
                     await RealInput.press(back, in: w)
@@ -1889,6 +1978,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                             + ": the focus isn't on \(ref) in \(t.host)'s frame (\(lost)). Read the page with browser_look."
                     )
                 }
+                try touch()
                 let typed = await RealInput.type(String(ch), in: w)
                 guard typed.taken else {
                     throw SafariBrowser.Failure.failed(Self.notTaken(n, of: text.count, submit: submit))
@@ -1901,6 +1991,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                         "Typed into \(ref), but Enter wasn't pressed: the focus isn't on it in \(t.host)'s frame (\(lost)). Read the page with browser_look."
                     )
                 }
+                try touch()
                 await RealInput.press(enter, in: w)
             }
         }
@@ -1911,8 +2002,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     func back() async throws -> PageScripts.Page {
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
         let before = w.url
+        var load = loads
         if w.canGoBack {
-            try await navigate { $0.goBack() }
+            load = try await navigate { $0.goBack() }
         } else {
             // WebKit's own list may not have an entry the page made (history.pushState): the
             // page's history goes back then.
@@ -1922,10 +2014,11 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             await settle(from: before?.absoluteString)
             guard w.url != before else { throw SafariBrowser.Failure.failed("There's no page to go back to.") }
         }
-        return try await page(offset: 0)
+        return try await page(offset: 0, load: load, acted: true)
     }
 
     func run(_ code: String, answer: DialogAnswer = DialogAnswer()) async throws -> String {
+        let load = loads
         begin(answer)
         defer { end() }
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
@@ -1966,6 +2059,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         } catch {
             // A script that sends the page elsewhere ends with the page it ran in (seen live).
             await settle(from: before)
+            try check(load, acted: true)
             if let now = w.url?.absoluteString, now != before { return "The page went to \(now)." }
             if (error as? WKError)?.code == .javaScriptResultTypeIsUnsupported {
                 throw SafariBrowser.Failure.failed(
@@ -1984,10 +2078,19 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     ) async throws
         -> (detail: String, page: PageScripts.Page)
     {
+        try await turn(nil) {
+            try await acting(code, ref: ref, mayNavigate: mayNavigate, answer: answer, world: world)
+        }
+    }
+
+    private func acting(
+        _ code: String, ref: String, mayNavigate: Bool, answer: DialogAnswer, world: WKContentWorld
+    ) async throws -> (detail: String, page: PageScripts.Page) {
         begin(answer)
         defer { end() }
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
         let before = w.url?.absoluteString
+        try touch()
         let detail = try SafariBrowser.detail(
             try await CallSteps.step("action script", acts: true) { try await script(code, world: world) }, ref: ref)
         if mayNavigate { await settle(from: before) }
@@ -2008,6 +2111,12 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// focus moved there as Tab would), else where the focus is. Answers the keys pressed (JSON)
     /// and the page.
     func press(_ keys: [PageScripts.Key], ref: String?, answer: DialogAnswer = DialogAnswer()) async throws
+        -> (detail: String, page: PageScripts.Page)
+    {
+        try await turn(nil) { try await pressing(keys, ref: ref, answer: answer) }
+    }
+
+    private func pressing(_ keys: [PageScripts.Key], ref: String?, answer: DialogAnswer) async throws
         -> (detail: String, page: PageScripts.Page)
     {
         begin(answer)
@@ -2098,6 +2207,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                         "\(Self.keyName(k)) isn't pressed in a list or a colour or date field: it would open its menu or picker. Choose with select, or type the value with type."
                     )
                 }
+                try touch()
                 await RealInput.press(s, in: w)
                 // Cmd+A selects all, as the Edit menu does, unless the page took the key.
                 if k.meta, k.key.lowercased() == "a", !(await RealInput.lastKeyTaken(w)) {
@@ -2133,6 +2243,10 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
 
     /// FR-482: the view's own pointer moves onto the element; answers how many more things show.
     func hover(_ ref: String) async throws -> (detail: String, page: PageScripts.Page) {
+        try await turn(nil) { try await hovering(ref) }
+    }
+
+    private func hovering(_ ref: String) async throws -> (detail: String, page: PageScripts.Page) {
         begin(DialogAnswer())
         defer { end() }
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
@@ -2150,6 +2264,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             guard let x = at.x, let y = at.y else {
                 throw SafariBrowser.Failure.failed("The page didn't answer as expected.")
             }
+            try touch()
             await RealInput.move(to: RealInput.windowPoint(x, y, in: w), in: w)
             try? await Task.sleep(for: .milliseconds(100))
         }
@@ -2175,6 +2290,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         if OtherFrames.frameNumber(ref) != nil {
             return try await fillRealInFrame(ref: ref, kind: kind, value: value, framesHost: framesHost)
         }
+        let load = loads
         begin(DialogAnswer())
         defer { end() }
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
@@ -2251,6 +2367,10 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                         "\(safe(f.ref)) couldn't be clicked (\(at.refuse ?? (at.hidden == true ? "it doesn't show" : "no place")))"
                     return false
                 }
+                guard loads == load else {
+                    why = "another call loaded its own address in this page \(when(typedCount))"
+                    return false
+                }
                 await RealInput.click(at: RealInput.windowPoint(x, y, in: w), in: w)
                 var current = f.ref
                 let mark = try await self.bounded(RealInput.markField(current, token: token), world: RealInput.world)
@@ -2274,6 +2394,10 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                     await RealInput.press(back, in: w)
                 }
                 for ch in part {
+                    guard loads == load else {
+                        why = "another call loaded its own address in this page \(when(typedCount))"
+                        return false
+                    }
                     if Task.isCancelled || ContinuousClock.now > until {
                         why = "the typing's 20 s ran out \(when(typedCount))"
                         return false
@@ -2365,6 +2489,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         ref: String, kind: String, value: String,
         framesHost: ([(scheme: String, host: String)]) -> (scheme: String, host: String)?
     ) async throws -> String {
+        let load = loads
         begin(DialogAnswer())
         defer { end() }
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
@@ -2463,6 +2588,10 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                     covered = c
                     return false
                 }
+                guard loads == load else {
+                    why = "another call loaded its own address in this page \(when(typedCount))"
+                    return false
+                }
                 let t = try await self.clickFrameElement(f.ref, w, frameOf: ref)
                 var current = f.ref
                 let marked = try await mark(current)
@@ -2487,6 +2616,10 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                     await RealInput.press(back, in: w)
                 }
                 for ch in part {
+                    guard loads == load else {
+                        why = "another call loaded its own address in this page \(when(typedCount))"
+                        return false
+                    }
                     if Task.isCancelled || ContinuousClock.now > until {
                         why = "the typing's 20 s ran out \(when(typedCount))"
                         return false
@@ -2741,6 +2874,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             throw SafariBrowser.Failure.failed("The page didn't answer as expected.")
         }
         if let c = at.covered { inputNote("The click on \(ref) landed on what is drawn over it there: \(c).") }
+        try touch()
         await RealInput.click(at: RealInput.windowPoint(x, y, in: w), in: w)
         return at
     }
@@ -2751,6 +2885,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         if at.field == true, at.refuse == nil {
             try await mouseClick(ref, w, spot: at)
         } else {
+            try touch()
             try check(try await bounded(RealInput.focus(ref), world: RealInput.world), ref: ref)
         }
     }
@@ -2806,6 +2941,12 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     private func actInFrame(_ code: String, ref: String, mayNavigate: Bool, answer: DialogAnswer) async throws
         -> (detail: String, page: PageScripts.Page)
     {
+        try await turn(nil) { try await actingInFrame(code, ref: ref, mayNavigate: mayNavigate, answer: answer) }
+    }
+
+    private func actingInFrame(_ code: String, ref: String, mayNavigate: Bool, answer: DialogAnswer) async throws
+        -> (detail: String, page: PageScripts.Page)
+    {
         begin(answer)
         defer { end() }
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
@@ -2815,6 +2956,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         let before = w.url?.absoluteString
         let frame = try await otherFrame(ref)
         let out: String
+        try touch()
         do {
             out = try await CallSteps.step("action script", acts: true) { try await inFrame(code, frame) }
         } catch {
@@ -2854,6 +2996,12 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// A file fetched in the page, as in Safari (FR-438). A page that is itself a file (FR-452) has
     /// no page to fetch it: Latchkey fetches its address itself, with Safari's cookies.
     func fetchFile(ref: String?, url: String?, maxBytes: Int, wait: Duration = .seconds(20)) async throws
+        -> (address: String, suggested: String, fetched: PageScripts.Fetched)
+    {
+        try await turn(nil) { try await fetching(ref: ref, url: url, maxBytes: maxBytes, wait: wait) }
+    }
+
+    private func fetching(ref: String?, url: String?, maxBytes: Int, wait: Duration) async throws
         -> (address: String, suggested: String, fetched: PageScripts.Fetched)
     {
         try pointerOnly(ref)

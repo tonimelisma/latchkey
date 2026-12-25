@@ -33,9 +33,8 @@ import WebKit
                   Promise.reject(new Error('fulfilment call refused'));
                 </script>
                 """, base: base)
-        // A failed promise isn't seen from another world (WebKit tells only the page's own), so it
-        // isn't asked for (spec 014 FR-1446, research.md).
         let events = try await waitFor(["error", "load"], in: b)
+        // Its failed promise: `PageRequestTests.aFailedPromiseIsRecordedAndThePageCantTell`.
         #expect(
             events.contains { $0.kind == "error" && ($0.text ?? "").contains("checkout script broke") }, "\(events)")
         #expect(events.contains { $0.kind == "load" })

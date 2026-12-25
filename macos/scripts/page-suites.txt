@@ -19,6 +19,7 @@ OwnPagesToolTests
 OwnSessionsBrowserTests
 OwnSessionsTests
 PageActionScriptTests
+PageRequestTests
 PageScriptTests
 PlainHTTPTests
 PublicToolsTests
@@ -39,6 +40,7 @@ RegressionRealInputTests
 RegressionRichEditorCTests
 RegressionSafariScriptCTests
 RegressionStoredSignInTests
+ReplacedPageTests
 ReportPartTests
 SignInFillTests
 SignInRoutingTests

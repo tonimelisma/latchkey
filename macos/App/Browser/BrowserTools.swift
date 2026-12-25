@@ -154,7 +154,9 @@ extension BrowserCapability {
                 }
                 let shot = forShot
                 let picture = await asked(shot, ops, browser: browser, own: own) {
-                    await ops.call("browser_screenshot", shot)
+                    await BrowserCapability.Asked.$opened.withValue(named) {
+                        await ops.call("browser_screenshot", shot)
+                    }
                 }
                 return picture.isError ? opened : picture
             }

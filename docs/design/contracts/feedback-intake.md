@@ -124,7 +124,9 @@ The `result` has one text content whose text is the part's JSON, at most `max_by
                 "window": "1280x800", "screen": "1512x982", "mac_locked": true, "display_asleep": false},
     "record": [{"time": "…", "kind": "load|response|redirect|commit|finish|fail|request|error|blocked|visibility|ended", "address": "…",
                 "method": "GET", "status": 200, "type": "fetch", "ms": 120, "bytes": 5120, "text": "…"}],
-    // A Safari page's record is its requests from the page's own timing list, each with "time"
+    // A request's "text" is its answer's type, "failed: <error domain> <code>", or "no answer yet, or
+    // given up by the page"; its "type" ends in "in a frame" for a frame's. A failed promise is an
+    // "error" of type "promise". A Safari page's record is its requests from the page's own timing list, each with "time"
     // (when it started, or null when the page gave no usable time).
     "record_dropped": 0,
     "screenshot": {"mimeType": "image/jpeg", "data": "<base64>"}
