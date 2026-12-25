@@ -1,6 +1,6 @@
 # 0225. Production is investigated through the private pilvi repository
 
-- Status: accepted
+- Status: superseded by [ADR 0245](0245-production-is-investigated-through-the-private-sampo-repository.md)
 - Date: 2026-11-29
 
 ## Context and problem
