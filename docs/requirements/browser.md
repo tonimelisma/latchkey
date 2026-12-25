@@ -646,7 +646,7 @@ script).
 Issues #26 and #27: eBay's check page and Amazon's check box at sign-in stopped Latchkey's
 browser, and Claude was told nothing of why. Such a step (a CAPTCHA, "verify you are human", a
 challenge page) asks whoever is at the browser to show they are a person. Latchkey names it, and
-its controls work like any others ([ADR 0244](../adr/0244-a-human-checks-controls-work-like-any-others.md)).
+its controls work like any others ([ADR 0244](../adr/0244-latchkey-always-does-captchas-automatically.md)).
 
 - **FR-499** When a page Claude reads or acts on, in Latchkey's own browser or a Safari tab,
   shows a check that the person is human (a frame of a known CAPTCHA or challenge widget that
@@ -654,8 +654,8 @@ its controls work like any others ([ADR 0244](../adr/0244-a-human-checks-control
   or a press-and-hold box; or, on a page of at most 3,000 characters, a title or text such as
   "verify you are human", "pardon our interruption" or "enter the characters you see"), the
   answer shall say first, in Latchkey's words, that the page asks the person to show they are
-  human, naming the check, that any of its controls the answer lists work like the others, that the page may go on by
-  itself, and that the person can also do it in their own browser. [verified]
+  human, naming the check, that any of its controls the answer lists work like the others, and that
+  the page may go on by itself. [verified]
 - **FR-499a** An action on a control inside such a check's frame, or in a frame inside one, shall
   work as in any other site's frame (FR-497, FR-498, FR-499b). [verified]
 

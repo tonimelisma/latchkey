@@ -1,6 +1,6 @@
 # 0211. Other sites' frames in Latchkey's own browser
 
-- Status: accepted (in force for a check that the person is human too: [ADR 0244](0244-a-human-checks-controls-work-like-any-others.md))
+- Status: accepted
 - Date: 2026-11-29
 
 ## Context and problem

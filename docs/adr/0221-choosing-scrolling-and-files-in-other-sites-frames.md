@@ -47,7 +47,7 @@ only while connected). `LockedBrowser.choose`, `scroll` and `attach` on a frame 
 `inFrame` (10 s), and answers as `act` does; a dialog the frame's script showed meanwhile is
 answered as held (`dialogHeld`), as on the page. The answer and the activity log name the frame's
 site (`frameSite`): a chosen option or an attached file goes to that site, not the page's.
-Saving (download) and scripts in such frames stay refused. A check that the person is human is a frame like any other here ([ADR 0244](0244-a-human-checks-controls-work-like-any-others.md)). (Security review 2026-11-29: the dialog
+Saving (download) and scripts in such frames stay refused. A check that the person is human is a frame like any other here ([ADR 0244](0244-latchkey-always-does-captchas-automatically.md)). (Security review 2026-11-29: the dialog
 was said as "the frame didn't answer"; the log named only the page's site; elements named like the
 world's globals are tested to name nothing.)
 

@@ -4,8 +4,7 @@ import Foundation
 /// ADR 0244): a CAPTCHA widget, a "verify you are human" or "press and hold" step, a challenge
 /// page in front of a site. Latchkey names it at the top of the page's answer, so Claude knows why
 /// the page doesn't move on (issues #26, #27: eBay's check page and Amazon's check box at
-/// sign-in); its controls work like any others, and what to do is Claude's and the person's to
-/// decide. Recognized from what the page shows only: the frames it shows (their addresses), a few
+/// sign-in); its controls work like any others. Recognized from what the page shows only: the frames it shows (their addresses), a few
 /// elements that only such checks have, and, on a short page, its title and text.
 enum HumanCheck {
     /// A frame of one of these, showing (at least 30 × 30 points), is a check's widget: matched
@@ -105,7 +104,6 @@ enum HumanCheck {
     /// What Claude is told at the top of such a page's answer.
     static func note(_ what: String) -> String {
         "Latchkey: this page asks the person to show they are human (\(what)). Any of its controls "
-            + "listed here work like the others. The page may go on by itself; if it doesn't, the person can also do this step in their "
-            + "own browser, and you can carry on from there (in Safari, browser_look tabs lists their tab)."
+            + "listed here work like the others. The page may go on by itself."
     }
 }

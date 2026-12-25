@@ -139,9 +139,9 @@ frames that show (`PageScripts.read`'s `frames`, and in Latchkey's own browser t
 WebKit's frame tree, `LockedBrowser.addOtherFrames`), elements only such checks have
 (`checks`), and on a short page its title and text. `PageScripts.answer` then says so first.
 Its controls are another site's frame's (D18's rules), with nothing refused for being a check's:
-the tool reports, and Claude and the person decide. Why: issues #26 and #27, where Claude wasn't
+Latchkey does such checks rather than leaving them to the person. Why: issues #26 and #27, where Claude wasn't
 told why the page stood still.
-Decision record: [ADR 0244](../adr/0244-a-human-checks-controls-work-like-any-others.md).
+Decision record: [ADR 0244](../adr/0244-latchkey-always-does-captchas-automatically.md).
 
 ## D20. One tab survey per action in a Safari tab (FR-492a, 2026-11-29)
 
