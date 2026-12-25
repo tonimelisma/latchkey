@@ -251,3 +251,4 @@ saying so. New decisions get the next number.
 | [0242](0242-setup-goes-on-after-the-restart-macos-asks-for.md) | maintainer 2026-12-19 | Setup goes on after the restart macOS asks for, and a development build never starts at login |
 | [0243](0243-a-pages-requests-are-recorded-from-webkits-loader.md) | problem report 2026-12-21 | A page's requests are recorded from WebKit's loader |
 | [0244](0244-latchkey-always-does-captchas-automatically.md) | maintainer 2026-12-25 | Latchkey always does CAPTCHAs automatically |
+| [0245](0245-production-is-investigated-through-the-private-sampo-repository.md) | replaces 0225 | Production is investigated through the private sampo repository |

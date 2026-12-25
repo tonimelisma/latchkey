@@ -71,7 +71,7 @@ person running the session asks for); started with `claude --cloud` it has none.
 - The hosted relay's server (it also runs the feedback intake): CLAUDE.md, "Production". A
   session investigates it itself through the private repository that documents it, never
   through Latchkey's shell, and copies no fact about it into this repository
-  ([ADR 0225](adr/0225-production-is-investigated-through-the-private-pilvi-repository.md)).
+  ([ADR 0245](adr/0245-production-is-investigated-through-the-private-sampo-repository.md)).
 - Mac app without the Mac: `ci.yml`'s Mac jobs lint, build and test the app on GitHub's macOS
   runner for every change to `macos/`; they are part of `CI gate` (they pass at once when
   `macos/` didn't change). A run is four jobs side by side, about 4.5
