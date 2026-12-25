@@ -10,6 +10,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/domsnapshot"
 	cdppage "github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 )
@@ -83,7 +84,8 @@ func (p *webPage) read(ctx context.Context, offset int) (string, error) {
 	var top content
 	parts := []content{}
 	hosts := []string{}
-	for _, f := range p.allFrames(ctx) {
+	frames, _ := p.allFrames(ctx)
+	for _, f := range frames {
 		var c content
 		at := 0
 		if f.number == 0 {
@@ -159,9 +161,14 @@ func render(name string, top content, frameText string, elements []element, unli
 	if len(text) > room {
 		text = text[:room]
 	}
-	out := head + string(text)
+	out := head
+	if top.Offset > 0 {
+		out += cutMark
+	}
+	out += string(text)
 	// Positions are JavaScript's, which counts UTF-16 units.
 	if next := top.Offset + len(utf16.Encode(text)); next < top.Total {
+		out += cutMark
 		out += fmt.Sprintf("\n\n(Characters %d–%d of %d. Read on with browser_look, page %s and offset %d.)", top.Offset, next, top.Total, name, next)
 	}
 	return out + frameText + list
@@ -170,7 +177,7 @@ func render(name string, top content, frameText string, elements []element, unli
 // clip cuts text of a page's that is too long.
 func clip(s string, most int) string {
 	if r := []rune(s); len(r) > most {
-		return string(r[:most]) + "…"
+		return string(r[:most]) + cutMark
 	}
 	return s
 }
@@ -233,6 +240,65 @@ func (p *webPage) back(ctx context.Context) error {
 	}
 	_, err = chromedp.Call(c, cdppage.NavigateToHistoryEntry, cdppage.NavigateToHistoryEntryParams{EntryID: h.Entries[at].ID})
 	return err
+}
+
+// shows reports whether the page has written somewhere what was typed for Claude. It asks Chromium,
+// not a script in the page: a script can't look into a closed shadow root. What can't be looked into
+// counts as showing it.
+func (p *webPage) shows(ctx context.Context, h *hidden) (bool, error) {
+	if len(h.live()) == 0 {
+		return false, nil
+	}
+	frames, complete := p.allFrames(ctx)
+	asked := map[context.Context]bool{}
+	for _, f := range frames {
+		if asked[f.session] { // frames in one process come together
+			continue
+		}
+		asked[f.session] = true
+		all, err := f.written(ctx)
+		if err != nil {
+			return true, ctx.Err()
+		}
+		if h.in(all) {
+			return true, nil
+		}
+	}
+	return !complete, nil
+}
+
+// written is every text, attribute and field value in the documents of the frame's process, uncut.
+func (f *frame) written(ctx context.Context) (string, error) {
+	c, cancel := within(f.session, ctx)
+	defer cancel()
+	shot, err := chromedp.Call(c, domsnapshot.CaptureSnapshot, domsnapshot.CaptureSnapshotParams{ComputedStyles: []string{}})
+	if err != nil {
+		return "", err
+	}
+	out := &strings.Builder{}
+	for _, s := range shot.Strings { // each once, so a text in pieces isn't whole here
+		out.WriteString(s + "\n")
+	}
+	// Together, as the document has them, and as they are drawn: something hidden between two pieces
+	// keeps them apart in the first only.
+	join := func(texts []domsnapshot.StringIndex, wanted func(i int) bool) {
+		for i, at := range texts {
+			if at >= 0 && int(at) < len(shot.Strings) && wanted(i) {
+				out.WriteString(shot.Strings[at])
+			}
+		}
+		out.WriteString("\n")
+	}
+	const textNode = 3
+	for _, d := range shot.Documents {
+		if n := d.Nodes; n != nil {
+			join(n.NodeValue, func(i int) bool { return i < len(n.NodeType) && n.NodeType[i] == textNode })
+		}
+		if d.Layout != nil {
+			join(d.Layout.Text, func(int) bool { return true })
+		}
+	}
+	return out.String(), nil
 }
 
 func (p *webPage) screenshot(ctx context.Context) ([]byte, error) {

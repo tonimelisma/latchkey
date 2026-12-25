@@ -254,3 +254,4 @@ saying so. New decisions get the next number.
 | [0245](0245-production-is-investigated-through-the-private-sampo-repository.md) | replaces 0225 | Production is investigated through the private sampo repository |
 | [0246](0246-a-browser-container-beside-the-relay.md) | maintainer 2026-12-25 | A browser container that can run beside the relay |
 | [0247](0247-the-browser-container-is-driven-with-chromedp.md) | maintainer 2026-12-25 | The browser container is driven with chromedp |
+| [0248](0248-the-mac-sends-its-sign-ins-to-the-browser-container.md) | maintainer 2026-12-25 | The Mac sends its sign-ins to the browser container |

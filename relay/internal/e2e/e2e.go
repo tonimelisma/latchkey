@@ -301,7 +301,8 @@ func (b *Browser) LinkCode(base, code, machine string) error {
 		chromedp.WaitVisible(`//h1[contains(., "Connect “`+machine+`”?")]`),
 		chromedp.Click(chromedp.CSS(`form[action="/link"] button[type=submit]`)),
 		// FR-656: back on the account page, the machine named at the top and marked in the list.
-		chromedp.WaitVisible(`//p[@class="notice" and contains(., "“`+machine+`” is connected")]`),
+		// The relay adds a number to a name another machine has.
+		chromedp.WaitVisible(`//p[@class="notice" and contains(., "“`+machine+`") and contains(., "” is connected")]`),
 		chromedp.WaitVisible(chromedp.CSS(`li.machine.new`)),
 	); err != nil {
 		return fmt.Errorf("link page: %w", err)

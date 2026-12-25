@@ -125,7 +125,7 @@ func (c *conn) revokeClient(ctx context.Context, m *agentproto.RevokeClient) {
 }
 
 // suspendedReason is the close reason of a 4001 that means "suspended", not a bad signature.
-const suspendedReason = "account suspended"
+const suspendedReason = agentproto.ReasonSuspended
 
 // Suspend closes the device's connection because the relay's operator suspended its account
 // (FR-196). The code is 4001, never 4002: the app deletes its key on 4002, and a suspension must

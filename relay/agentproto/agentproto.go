@@ -55,7 +55,7 @@ const (
 const (
 	CloseNormal             = 1000
 	CloseMessageTooBig      = 1009
-	CloseAuthFailed         = 4001
+	CloseAuthFailed         = 4001 // the machine or its key isn't known, or ReasonSuspended
 	CloseRevoked            = 4002
 	CloseReplaced           = 4003
 	CloseUnsupportedVersion = 4004
@@ -92,6 +92,16 @@ const (
 	TypeRevokeClient Type = "revoke_client"
 )
 
+// Types of the Mac's sign-ins for a browser container (docs/design/contracts/agent-protocol.md),
+// sent and understood only when the agent's hello lists FeatureLogins.
+const (
+	TypeLoginsWanted Type = "logins_wanted" // relay → Mac: a browser container is online
+	TypeLogins       Type = "logins"        // Mac → relay → container: every sign-in the Mac holds
+)
+
+// FeatureLogins in Hello.Features: a Mac that gives its sign-ins, or a container that takes them.
+const FeatureLogins = "logins"
+
 // FeatureClients in Hello.Features says the agent understands clients and revoke_client.
 const FeatureClients = "clients"
 
@@ -106,7 +116,7 @@ var AllTypes = []Type{
 	TypeChallenge, TypeHello, TypeWelcome, TypeState, TypeTools, TypeProgress,
 	TypeResult, TypeGoodbye, TypeCall, TypeCancel, TypeNotice, TypeClients, TypeRevokeClient,
 	TypeAuditRequest, TypeAudit, TypeFeedback, TypeFeedbackSaved, TypeAuditCheckpoint, TypeAuditCheckpointSaved,
-	TypeReceived,
+	TypeReceived, TypeLoginsWanted, TypeLogins,
 }
 
 // Message is any protocol message.
@@ -374,6 +384,10 @@ func newMessage(t Type) Message {
 		return &AuditCheckpointSaved{}
 	case TypeReceived:
 		return &Received{}
+	case TypeLoginsWanted:
+		return &LoginsWanted{}
+	case TypeLogins:
+		return &Logins{}
 	case TypeFeedback:
 		return &Feedback{}
 	case TypeFeedbackSaved:
@@ -422,6 +436,9 @@ func Decode(data []byte) (Message, error) {
 		return nil, fmt.Errorf("%w: tool list larger than %d KiB", ErrProtocolViolation, MaxToolsBytes>>10)
 	}
 	if err := json.Unmarshal(data, msg); err != nil {
+		if env.Type == TypeLogins { // the JSON error can quote a value, and errors are logged
+			return nil, fmt.Errorf("%w: logins: malformed", ErrProtocolViolation)
+		}
 		return nil, fmt.Errorf("%w: %s: %w", ErrProtocolViolation, env.Type, err)
 	}
 	switch m := msg.(type) {
@@ -448,6 +465,8 @@ func Decode(data []byte) (Message, error) {
 		return msg, validateAuditCheckpointSaved(m)
 	case *Received:
 		return msg, validateReceived(m)
+	case *Logins:
+		return msg, validateLogins(m)
 	case *Feedback:
 		return msg, validateFeedback(m)
 	case *FeedbackSaved:

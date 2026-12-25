@@ -96,6 +96,7 @@ type devicePairRequest struct {
 	Name      string `json:"name"`
 	Kind      string `json:"kind"`
 	PublicKey string `json:"public_key"` // PKIX DER, base64url without padding
+	Logins    bool   `json:"logins"`     // a browser container, which gets the owner's sign-ins
 }
 
 // devicePair starts a headless pairing: POST /pair/device.
@@ -119,7 +120,7 @@ func (s *Service) devicePair(w http.ResponseWriter, r *http.Request) {
 	}
 	now := s.now()
 	p := store.DevicePairing{
-		Name: store.CleanDeviceName(req.Name, "Linux server"), Kind: req.Kind, PublicKey: der,
+		Name: store.CleanDeviceName(req.Name, "Linux server"), Kind: req.Kind, PublicKey: der, TakesLogins: req.Logins,
 		CreatedAt: now, ExpiresAt: now.Add(devicePairingLifetime),
 	}
 	deviceCode := randomToken()

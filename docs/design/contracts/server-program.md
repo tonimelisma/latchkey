@@ -34,8 +34,9 @@ Run as the Owner, not root. `install.sh` refuses unless: Linux, x86_64 or aarch6
 
 ## Headless pairing (relay endpoints)
 
-`POST /pair/device` (JSON) `{"name", "kind": "linux", "public_key": "<PKIX DER, base64url>"}` →
-`200 {"device_code", "user_code": "ABCD-EFGH", "verification_uri": "https://<relay>/link",
+`POST /pair/device` (JSON) `{"name", "kind": "linux", "public_key": "<PKIX DER, base64url>"}`
+(and `"logins": true` from a browser container: `/link` then says that it gets the owner's sign-ins, and only
+a machine approved so ever does; FR-1722) → `200 {"device_code", "user_code": "ABCD-EFGH", "verification_uri": "https://<relay>/link",
 "interval": 5, "expires_in": 600}`. `400 {"error"}` for another kind or a key that isn't P-256;
 `415` without JSON. There is no `verification_uri_complete`: the Owner types the code (RFC 8628
 §3.3.1; security review, 2026-10-31). `user_code` letters: `BCDFGHJKLMNPQRSTVWXZ`.

@@ -60,6 +60,28 @@ import Testing
         #expect(vault.items.isEmpty && store.load() == .none)
     }
 
+    /// A browser container that was offline learns of the removal from the empty list that stays.
+    // Validates: FR-1305, FR-1721
+    @Test func aRemovalKeepsOnlyItsTime() throws {
+        let vault = MemoryVault()
+        let store = SignInStore(vault: vault)
+        let when = Date(timeIntervalSince1970: 1_800_000_000)
+        store.clear(at: when)
+        #expect(vault.items.isEmpty && store.update == nil, "a Mac that never held any says nothing")
+        try store.replace(with: [Self.a], at: when)
+        store.clear(at: when + 60)
+        #expect(SignInStore(vault: vault).update == LoginsUpdate(at: when + 60, logins: []))
+        #expect(!String(decoding: vault.items[SignInStore.account] ?? Data(), as: UTF8.self).contains("pw-a"))
+        try store.replace(with: [Self.a], at: when + 600)
+        store.clear(at: when)
+        #expect(store.update?.at == when + 601, "later than what it removes, though the clock was set back")
+        try store.replace(with: [Self.a], at: when)
+        vault.failWrites = true
+        store.clear(at: when + 60)
+        #expect(vault.items.isEmpty, "removed whatever happens")
+        #expect(store.update == LoginsUpdate(at: when + 60, logins: []), "and a container online hears of it")
+    }
+
     @Test func findsTheSignInsOfAPage() throws {
         let store = SignInStore(vault: MemoryVault())
         try store.replace(with: [Self.a, Self.b, Self.b2], at: Date())

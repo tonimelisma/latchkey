@@ -182,5 +182,5 @@ func (s *Service) alertLinks() (account, recover string) {
 // machinePaired reports a new machine on the account (FR-696).
 func (s *Service) machinePaired(ctx context.Context, d store.Device) {
 	account, recover := s.alertLinks()
-	s.alert(ctx, d.UserID, emailMachinePaired(d.Kind, d.Name, s.now(), limit.Address(ctx), account, recover))
+	s.alert(ctx, d.UserID, emailMachinePaired(d, s.now(), limit.Address(ctx), account, recover))
 }

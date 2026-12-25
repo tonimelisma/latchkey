@@ -1,6 +1,6 @@
 // Package browser is the Browser capability on Linux (docs/requirements/linux-browser.md): Chromium
 // with no screen, driven through a pipe, with pages of Claude's own. It has no way to run Claude's
-// scripts, nor to open, save or send files: the logins file lives beside it.
+// scripts, nor to open, save or send files: the owner's sign-ins live beside it.
 package browser
 
 import (
@@ -20,6 +20,8 @@ import (
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
+
+	"github.com/tonimelisma/latchkey/linux/internal/logins"
 )
 
 const (
@@ -38,6 +40,7 @@ type Options struct {
 	Exec    string // Chromium's program; empty: found on the PATH
 	Profile string // the profile folder: cookies and signed-in sessions stay here
 	Logger  *slog.Logger
+	Logins  *logins.Store // the owner's sign-ins; nil: the browser types none
 	// Flags are more switches for Chromium (tests).
 	Flags []chromedp.ExecAllocatorOption
 }
@@ -55,6 +58,8 @@ type Browser struct {
 	first target.ID // the empty tab Chromium starts with
 	pages map[string]*webPage
 	saved []byte // the session cookies as last written
+
+	hidden hidden // what was typed for Claude and is blanked out of every answer
 }
 
 // New makes a browser; nothing runs until the first page.

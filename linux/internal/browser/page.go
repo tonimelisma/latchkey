@@ -45,6 +45,8 @@ type webPage struct {
 	until   time.Time // how long advance holds; zero: while the action runs
 	told    []string  // dialogs answered since the last answer to Claude
 
+	typedIn []*frame // frames that may still hold a password or code Latchkey typed
+
 	numbers map[cdp.FrameID]int // a frame's number in references like f1e3
 	frames  map[target.ID]context.Context
 }
@@ -207,6 +209,8 @@ type frame struct {
 	host    string // whose frame it is
 	// parent is the first frame of the target that shows this one; nil for the page itself.
 	parent *frame
+	// embeds is the frame that shows this one, for a frame that runs in a target of its own.
+	embeds cdp.FrameID
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -252,16 +256,16 @@ func (p *webPage) main() *frame {
 }
 
 // allFrames finds the page's document and every frame's that has to be read on its own.
-func (p *webPage) allFrames(ctx context.Context) []*frame {
+func (p *webPage) allFrames(ctx context.Context) (frames []*frame, complete bool) {
 	top := p.main()
 	out := []*frame{top}
 	sessions := map[cdp.FrameID]*frame{} // every frame of the page, by the target's first frame
-	p.walk(ctx, top, sessions, &out)
+	complete = p.walk(ctx, top, sessions, &out)
 	c, cancel := within(p.ctx, ctx)
 	defer cancel()
 	infos, err := chromedp.Targets(c)
 	if err != nil {
-		return out
+		return out, false
 	}
 	for added := true; added && len(out) <= maxFrames; {
 		added = false
@@ -274,15 +278,16 @@ func (p *webPage) allFrames(ctx context.Context) []*frame {
 			s, err := p.session(ctx, i.TargetID)
 			if err != nil {
 				sessions[id] = top // looked at; not to be tried again
+				complete = false
 				continue
 			}
-			f := &frame{session: s, id: id, host: hostOf(i.URL), number: p.number(id), parent: parent}
+			f := &frame{session: s, id: id, host: hostOf(i.URL), number: p.number(id), parent: parent, embeds: i.ParentFrameID}
 			out = append(out, f)
-			p.walk(ctx, f, sessions, &out)
+			complete = p.walk(ctx, f, sessions, &out) && complete
 			added = true
 		}
 	}
-	return out
+	return out, complete && len(out) <= maxFrames
 }
 
 // maxFrames is the most frames looked into: pages with ads can have hundreds.
@@ -297,25 +302,30 @@ func (p *webPage) number(id cdp.FrameID) int {
 	return p.numbers[id]
 }
 
-// walk notes every frame that runs in root's target, and adds those its parent can't read.
-func (p *webPage) walk(ctx context.Context, root *frame, sessions map[cdp.FrameID]*frame, out *[]*frame) {
+// walk notes every frame that runs in root's target, and adds those its parent can't read. It reports
+// whether it could look into all of them.
+func (p *webPage) walk(ctx context.Context, root *frame, sessions map[cdp.FrameID]*frame, out *[]*frame) bool {
 	sessions[root.id] = root
 	c, cancel := within(root.session, ctx)
 	defer cancel()
 	tree, err := chromedp.Call(c, cdppage.GetFrameTree, cdp.Empty{})
 	if err != nil || tree.FrameTree == nil {
-		return
+		return false
 	}
+	all := true
 	var visit func(t *cdppage.FrameTree)
 	visit = func(t *cdppage.FrameTree) {
 		for _, child := range t.ChildFrames {
 			if child.Frame == nil || len(*out) > maxFrames {
+				all = false
 				continue
 			}
 			sessions[child.Frame.ID] = root
 			f := &frame{session: root.session, id: child.Frame.ID, host: hostOf(child.Frame.URL), parent: root}
 			var joined bool
-			if err := f.call(ctx, &joined, "joined"); err == nil && !joined {
+			err := f.call(ctx, &joined, "joined")
+			all = all && err == nil
+			if err == nil && !joined {
 				f.number = p.number(f.id)
 				*out = append(*out, f)
 			}
@@ -323,6 +333,7 @@ func (p *webPage) walk(ctx context.Context, root *frame, sessions map[cdp.FrameI
 		}
 	}
 	visit(tree.FrameTree)
+	return all
 }
 
 // session is the connection to a frame that runs in a process of its own.
@@ -389,12 +400,13 @@ func (p *webPage) find(ctx context.Context, ref string) (*frame, string, error) 
 		return p.main(), m[2], nil
 	}
 	n, _ := strconv.Atoi(m[1])
-	for _, f := range p.allFrames(ctx) {
+	frames, _ := p.allFrames(ctx)
+	for _, f := range frames {
 		if f.number == n {
 			return f, m[2], nil
 		}
 	}
-	return nil, "", fmt.Errorf("the frame of %s is gone from the page. Read the page again for current references", ref)
+	return nil, "", fmt.Errorf("the frame of %s %w", ref, errGone)
 }
 
 func hostOf(address string) string {
@@ -408,7 +420,7 @@ func hostOf(address string) string {
 func oneLine(s string, most int) string {
 	r := []rune(strings.Join(strings.Fields(s), " "))
 	if len(r) > most {
-		return string(r[:most]) + "…"
+		return string(r[:most]) + cutMark
 	}
 	return string(r)
 }

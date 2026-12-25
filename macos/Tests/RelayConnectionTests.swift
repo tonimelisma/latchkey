@@ -18,6 +18,7 @@ final class LoopbackRelay: @unchecked Sendable {
     private var stateTimes: [(ContinuousClock.Instant, Int)] = []
     private var refuse = false
     private var answers: [String] = []
+    private var lists: [LoginsUpdate] = []
 
     init(heartbeat: Int) throws {
         self.heartbeat = heartbeat
@@ -64,6 +65,10 @@ final class LoopbackRelay: @unchecked Sendable {
         for c in lock.withLock({ open }) { send(.call(call), on: c) }
     }
 
+    /// Tells every open connection that a browser container is online.
+    func wantLogins() { for c in lock.withLock({ open }) { send(.loginsWanted, on: c) } }
+    var logins: [LoginsUpdate] { lock.withLock { lists } }
+
     /// What came back for calls, in order: "received <id>" and "result <id>".
     var answered: [String] { lock.withLock { answers } }
 
@@ -100,6 +105,7 @@ final class LoopbackRelay: @unchecked Sendable {
                     self.send(.welcome(Welcome(heartbeatIntervalS: self.heartbeat, serverTime: Date())), on: c)
                 case .state(let s): self.lock.withLock { self.stateTimes.append((now, s.state.batteryPercent)) }
                 case .received(let r): self.lock.withLock { self.answers.append("received \(r.id)") }
+                case .logins(let l): self.lock.withLock { self.lists.append(l) }
                 case .result(let r): self.lock.withLock { self.answers.append("result \(r.id)") }
                 default: break
                 }
@@ -124,7 +130,8 @@ final class LoopbackRelay: @unchecked Sendable {
     func connection(
         to url: URL, welcomed: @escaping @Sendable () -> Void = {},
         call: @escaping @Sendable (Call, @escaping @Sendable () -> Void) async -> ToolResult = { _, _ in .text("unused")
-        }
+        },
+        logins: @escaping @Sendable () async -> LoginsUpdate? = { nil }
     ) -> RelayConnection {
         let identity = DeviceIdentity(relayURL: url, deviceID: "dev_test", key: SoftwareSigningKey())
         let battery = self.battery
@@ -135,7 +142,8 @@ final class LoopbackRelay: @unchecked Sendable {
             call: call,
             status: { s in statuses.mutate { $0.append(s) } },
             notice: { _ in },
-            welcomed: { _ in welcomed() })
+            welcomed: { _ in welcomed() },
+            logins: logins)
         return RelayConnection(identity: identity, hooks: hooks)
     }
 
@@ -216,6 +224,36 @@ final class LoopbackRelay: @unchecked Sendable {
         #expect(try await waitFor(10) { relay.answered == ["received call_A"] }, "\(relay.answered)")
         finish.mutate { $0 = true }
         #expect(try await waitFor(10) { relay.answered == ["received call_A", "result call_A"] }, "\(relay.answered)")
+        await c.stop(goodbye: nil)
+    }
+
+    /// Passwords leave the Mac only once the relay has said, on this connection, that a browser
+    /// container is online; then at once, and again after each change.
+    // Validates: FR-1720, FR-1721
+    @Test func signInsGoOutOnlyWhenAContainerIsOnline() async throws {
+        let url = try await relay.start()
+        defer { relay.stop() }
+        let list = Locked<LoginsUpdate?>(nil)
+        let c = connection(to: url, logins: { list.value })
+        let first = LoginsUpdate(at: Date(timeIntervalSince1970: 1_800_000_000), logins: [SignInStoreTests.a])
+        await c.start()
+        #expect(try await waitFor(10) { isConnected })
+        list.mutate { $0 = first }
+        await c.sendLogins()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(relay.logins.isEmpty, "nobody asked")
+        relay.wantLogins()
+        #expect(try await waitFor(10) { relay.logins == [first] })
+        let removed = LoginsUpdate(at: first.at + 60, logins: [])
+        list.mutate { $0 = removed }
+        await c.sendLogins()
+        #expect(try await waitFor(10) { relay.logins == [first, removed] })
+        relay.dropAll()
+        #expect(try await waitFor(15) { relay.hellos.count == 2 })
+        try await Task.sleep(for: .milliseconds(500))
+        await c.sendLogins()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(relay.logins.count == 2, "a new connection asks anew")
         await c.stop(goodbye: nil)
     }
 

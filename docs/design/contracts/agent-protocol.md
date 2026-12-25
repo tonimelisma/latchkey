@@ -115,7 +115,8 @@ answers the relay's `call` of the tool `latchkey_report_part` with its part of a
 (arguments and answer: spec 014 contracts/feedback-intake.md). That tool is never in a machine's
 tool list: a `hello` or `tools` message offering it is a protocol violation (4005), like the
 relay's own tools. `"received"` (2026-12-10, FR-022d) says the agent confirms every call it gets
-with `received`. Unknown strings are ignored, and
+with `received`. `"logins"` (2026-12-25, FR-1720) says a Mac answers `logins_wanted`, or that a Linux
+machine is a browser container that takes `logins`. Unknown strings are ignored, and
 a missing `features` means none. The relay sends `clients` messages ONLY to an agent that listed
 `"clients"`: the app up to 0.8.9 treats an unknown message type as a protocol violation.
 
@@ -346,6 +347,23 @@ these fields, each written as an 8-byte big-endian length followed by its bytes:
 (fixture `valid/audit-chained.json`'s first row is its first row). Once chained, a row never
 changes.
 
+### Sign-ins for a browser container (`logins_wanted`, `logins`; added 2026-12-25, FR-1720 to FR-1724)
+
+Both only with the `logins` feature. The relay sends a Mac `{"type": "logins_wanted"}` when a browser
+container of the same account is online: at whichever of the two connects second. The Mac answers, and
+from then on also after each export or removal on that connection:
+
+```json
+{"type": "logins", "at": "2026-12-25T10:00:00Z",
+ "logins": [{"title": "Example", "site": "example.com", "user": "sam", "password": "…", "otp": "otpauth://…"}]}
+```
+
+`at` is when the owner handed them over or removed them; an empty list means removed; `otp` is left out when
+there is none. The relay sends the same message to every online browser container of the account and keeps
+nothing; it logs the count. A container keeps the list with the later `at`. `logins` from anything but a Mac
+with the feature, a list that is missing, no `at`, or a sign-in without a site closes the connection
+with 4005; the reason never quotes the message.
+
 ### Checkpoints (`audit_checkpoint`, `audit_checkpoint_saved`; added 2026-12-08, FR-634b, FR-634c)
 
 Only from an agent that listed both `"audit"` and `"audit_checkpoint"` in `features`; from any
@@ -485,7 +503,7 @@ A Linux server's state adds `uptime_s` (seconds, optional) and sends the Mac-onl
 fixed values the relay ignores for it: `battery_percent` 0, `power_source` "unknown", `charging`
 and `low_power_mode` false, `time_remaining_min` and `lid_closed` null, `thermal_state` "nominal",
 `keep_awake` "on" (fixtures `valid/hello-linux.json`, `valid/state-linux.json`,
-`valid/welcome-name.json`). A Linux server announces the `audit`, `audit_checkpoint`, `report_part` and `received` features (its
+`valid/welcome-name.json`). A Linux server announces the `audit`, `audit_checkpoint`, `report_part` and `received` features, and the browser container `logins` too (its
 log has no chain of its own, so its checkpoints carry `agent_seq` 0 and `agent_hash` `""`; it
 records each saved checkpoint as an audit event with a `checkpoint` field and sends one only after
 a check where every call matched); `clients` and
@@ -510,7 +528,7 @@ list changed.
 | Code | Meaning | Agent should |
 |---|---|---|
 | 1000 | Normal | Reconnect with backoff unless quitting |
-| 4001, any reason but "account suspended" | Authentication failed (reason "authentication failed") | Show "Sign in again"; keep the local key and pairing; try again every 5 minutes, and at once on wake or a network change (FR-206) |
+| 4001, any reason but "account suspended" | Authentication failed (reason "authentication failed") | Show "Sign in again"; keep the local key and pairing; try again every 5 minutes, and at once on wake or a network change (FR-206). A browser container deletes the sign-ins it holds (FR-1724) |
 | 4001, reason "account suspended" | The account is suspended by the relay's operator (FR-196) | Show "This account is suspended on the relay" and to contact the relay's operator, never "Sign in again"; keep the local key and pairing; try again every 5 minutes, and at once on wake or a network change (FR-204) |
 | 4002 | Device revoked | Delete the local key; show "Disconnected from account" |
 | 4003 | Replaced by a newer connection for this device | Show "Replaced"; try again after 30 s (FR-206; only one copy of the app runs, FR-207) |

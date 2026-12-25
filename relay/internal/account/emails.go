@@ -51,20 +51,25 @@ func alertFrom(ip string) string {
 const alertWhy = "Latchkey emails you whenever a machine is connected to your account, an app is allowed to use your machines, or your account is recovered.\n"
 
 // emailMachinePaired is FR-696.
-func emailMachinePaired(kind, name string, at time.Time, ip, account, recover string) alertEmail {
+func emailMachinePaired(d store.Device, at time.Time, ip, account, recover string) alertEmail {
 	what := "A Mac"
-	if kind == store.KindLinux {
+	if d.Kind == store.KindLinux {
 		what = "A Linux server"
+	}
+	gets := ""
+	if d.TakesLogins {
+		what = "A browser for Claude"
+		gets = " Every password and verification-code key that Latchkey on your Mac holds is sent to it."
 	}
 	return alertEmail{what: "machine connected", subject: what + " was connected to your Latchkey account", body: fmt.Sprintf(`%s named “%s” was connected to your Latchkey account on %s.%s
 
-Claude can now use the tools that are turned on in Latchkey on it.
+Claude can now use the tools that are turned on in Latchkey on it.%s
 
 If this was you, there's nothing to do.
 
 If it wasn't you, remove it on your account page right away (%s), then recover your account (%s): that replaces your passkeys and signs out every browser.
 
-%s`, what, name, alertTime(at), alertFrom(ip), account, recover, alertWhy)}
+%s`, what, d.Name, alertTime(at), alertFrom(ip), gets, account, recover, alertWhy)}
 }
 
 // emailAppAllowed is FR-697: the app and where the approval went, as the consent page showed them.

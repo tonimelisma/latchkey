@@ -14,6 +14,7 @@ type DevicePairing struct {
 	Name        string
 	Kind        string
 	PublicKey   []byte
+	TakesLogins bool // a browser container, which gets the owner's sign-ins
 	CreatedAt   time.Time
 	ExpiresAt   time.Time
 	PolledAt    time.Time // zero until the machine first asks
@@ -34,19 +35,19 @@ var (
 // ErrConflict; the caller makes a new one.
 func (s *Store) CreateDevicePairing(ctx context.Context, deviceCodeHash, userCodeHash []byte, p DevicePairing) error {
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO device_pairings (device_code_hash, user_code_hash, name, kind, public_key, created_at, expires_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		deviceCodeHash, userCodeHash, p.Name, p.Kind, p.PublicKey, toMS(p.CreatedAt), toMS(p.ExpiresAt))
+		`INSERT INTO device_pairings (device_code_hash, user_code_hash, name, kind, public_key, takes_logins, created_at, expires_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		deviceCodeHash, userCodeHash, p.Name, p.Kind, p.PublicKey, p.TakesLogins, toMS(p.CreatedAt), toMS(p.ExpiresAt))
 	return mapErr(err)
 }
 
-const pairingColumns = `name, kind, public_key, created_at, expires_at, polled_at, approved_by, device_id, collected_at`
+const pairingColumns = `name, kind, public_key, takes_logins, created_at, expires_at, polled_at, approved_by, device_id, collected_at`
 
 func scanPairing(row scanner) (DevicePairing, error) {
 	var p DevicePairing
 	var created, expires, polled, collected sql.NullInt64
 	var approved, device sql.NullString
-	if err := row.Scan(&p.Name, &p.Kind, &p.PublicKey, &created, &expires, &polled, &approved, &device, &collected); err != nil {
+	if err := row.Scan(&p.Name, &p.Kind, &p.PublicKey, &p.TakesLogins, &created, &expires, &polled, &approved, &device, &collected); err != nil {
 		return DevicePairing{}, mapErr(err)
 	}
 	p.CreatedAt, p.ExpiresAt, p.PolledAt, p.CollectedAt = fromMS(created), fromMS(expires), fromMS(polled), fromMS(collected)
@@ -70,7 +71,7 @@ func (s *Store) ApproveDevicePairing(ctx context.Context, userCodeHash []byte, u
 	if err != nil {
 		return Device{}, err
 	}
-	d, err := s.CreateDevice(ctx, NewDevice{UserID: userID, Name: p.Name, Kind: p.Kind, PublicKey: p.PublicKey}, now)
+	d, err := s.CreateDevice(ctx, NewDevice{UserID: userID, Name: p.Name, Kind: p.Kind, PublicKey: p.PublicKey, TakesLogins: p.TakesLogins}, now)
 	if err != nil {
 		return Device{}, err
 	}

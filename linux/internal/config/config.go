@@ -102,6 +102,7 @@ type Paths struct {
 	Running    string // Data/running: a file for each call running now (FR-1050a)
 	Update     string // Data/update.json
 	Browser    string // Data/browser: Chromium's profile, with its signed-in sessions
+	Logins     string // Data/logins.json: the owner's sign-ins, in the browser container only
 	Jobs       string // Cache/jobs: each command's scratch folder
 	Bin        string // Cache/bin: the sudo wrapper, first on every command's PATH
 	Command    string // ~/.local/bin/latchkey: a link to the program, for the Owner's shell
@@ -142,6 +143,7 @@ func PathsFor(home, xdgConfig, xdgData, xdgCache string) Paths {
 	p.Running = filepath.Join(p.Data, "running")
 	p.Update = filepath.Join(p.Data, "update.json")
 	p.Browser = filepath.Join(p.Data, "browser")
+	p.Logins = filepath.Join(p.Data, "logins.json")
 	p.Jobs = filepath.Join(p.Cache, "jobs")
 	p.Bin = filepath.Join(p.Cache, "bin")
 	p.Command = filepath.Join(home, ".local", "bin", "latchkey")

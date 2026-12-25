@@ -61,7 +61,8 @@ final class SignInWatcher {
         let now = Date()
         guard now.timeIntervalSince(lastReminderCheck) >= 3600 else { return }
         lastReminderCheck = now
-        let importedAt: Date? = if case .some(let c) = SignInStore.shared.load() { c.imported } else { nil }
+        let importedAt: Date? =
+            if case .some(let c) = SignInStore.shared.load(), !c.logins.isEmpty { c.imported } else { nil }
         guard
             SignInReminder.due(
                 now: now, imported: importedAt, since: defaults.object(forKey: Keys.firstSeen) as? Date ?? now,

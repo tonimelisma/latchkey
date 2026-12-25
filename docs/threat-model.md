@@ -102,6 +102,10 @@ Boundaries, each a place where input must be treated as hostile:
 - **Each handled pairing link sends one lookup** to the relay it names before the dialog.
 - **Processes a command deliberately detaches from its terminal** are not stopped with it.
 - **A page that shows a password as plain text** without marking the field is read as text.
+- **The browser container keeps the owner's passwords unencrypted** (decided 2026-12-25, ADR 0248), and
+  they pass through the relay on their way from the Mac: whoever controls the relay or that computer, or
+  breaks out of Chromium's sandbox, can read them. Only an account with such a container sends any.
+- **The browser container opens private addresses** that its computer's network reaches.
 - **Pairing links from outside the app's sign-in window** are accepted after a dialog that names
   the relay and the link's account email (decided 2026-10-24); not bound by a one-time secret.
 

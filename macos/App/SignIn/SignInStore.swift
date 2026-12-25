@@ -1,8 +1,8 @@
 import Foundation
 
 /// The Owner's sign-ins, as Latchkey holds them (spec 013 FR-1303, FR-1310): one Keychain item of
-/// this app's, readable after the Mac's first unlock (also while locked), never synced, never
-/// sent anywhere. Refusals and the codes sent are counted in memory only (FR-1324).
+/// this app's, readable after the Mac's first unlock (also while locked), never synced. They are sent
+/// only to the browser containers of the same account (FR-1720). Refusals and the codes sent are counted in memory only (FR-1324).
 final class SignInStore: @unchecked Sendable {
     static let account = "sign-ins"
     static let shared = SignInStore(vault: KeychainVault())
@@ -55,7 +55,34 @@ final class SignInStore: @unchecked Sendable {
         }
     }
 
-    /// Removes every copy (FR-1305).
+    /// The Owner removed the sign-ins (FR-1305): every copy goes, and an empty list with the time stays,
+    /// so a browser container that is offline now still learns of it later (FR-1721). A Mac that never
+    /// held any keeps nothing.
+    func clear(at date: Date) {
+        let held = load()
+        if case .none = held { return }
+        // Later than the list it removes, also when the clock was set back since.
+        let at = if case .some(let c) = held { max(date, c.imported + 1) } else { date }
+        do { try replace(with: [], at: at) } catch {
+            EventLog.shared.record(
+                .app,
+                "The sign-ins are removed, but not noted: a browser container that is offline now may keep its copy",
+                error: true)
+            lock.withLock {
+                vault.delete(Self.account)
+                cached = Contents(imported: at, logins: [])  // told to a container while Latchkey runs
+                codes = []
+            }
+        }
+    }
+
+    /// What a browser container is sent.
+    var update: LoginsUpdate? {
+        guard case .some(let c) = load() else { return nil }
+        return LoginsUpdate(at: c.imported, logins: c.logins)
+    }
+
+    /// Deletes the item: Latchkey is uninstalled.
     func removeAll() {
         lock.withLock {
             vault.delete(Self.account)

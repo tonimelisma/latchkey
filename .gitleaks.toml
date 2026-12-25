@@ -34,3 +34,7 @@ regexes = ['''wJalrXUtnFEMIK7MDENGbPxRfiCY''']
 [[allowlists]]
 description = "Cloud secrets test: a made-up key (base64 of \"secret-key\") in the history of that test (since deleted)"
 regexes = ['''c2VjcmV0LWtleQ==''']
+
+[[allowlists]]
+description = "Browser container tests: the first half of RFC 6238's published test secret, and a made-up password"
+regexes = ['''GEZDGNBVGY3TQOJQ''', '''pretend-Passw0rd-9481''']

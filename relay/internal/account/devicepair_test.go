@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -167,4 +168,35 @@ func TestAccountPageRemovesOneMachine(t *testing.T) {
 	assert.NotContains(t, e.macs.revoked, theirs.ID, "another account's machine is untouched")
 	r = b.form("/account/machines/remove", url.Values{"csrf": {"forged"}, "id": {mac.ID}})
 	assert.Equal(t, http.StatusForbidden, r.status)
+}
+
+// The owner is told on the approval page that a browser gets their passwords; only that approval makes
+// a machine one that does.
+//
+// Validates: FR-1722
+func TestPairingABrowserSaysWhatItGets(t *testing.T) {
+	e := setup(t)
+	b := e.browser()
+	b.signUp()
+	u, _ := e.store.UserByEmail(context.Background(), "owner@example.com")
+	const said = "Every password and verification-code key"
+	for name, logins := range map[string]bool{"homeserver": false, "Browser": true} {
+		status, start := e.browser().json("/pair/device", map[string]any{"name": name, "kind": "linux", "public_key": p256DER(t), "logins": logins})
+		require.Equal(t, http.StatusOK, status, start)
+		code, _ := start["user_code"].(string)
+		r := b.form("/link", url.Values{"csrf": {csrf(t, b.get("/link").body)}, "code": {code}})
+		require.Equal(t, http.StatusOK, r.status)
+		assert.Equal(t, logins, strings.Contains(r.body, said), name)
+		before := len(e.mail.Sent())
+		b.form("/link", url.Values{"csrf": {csrf(t, r.body)}, "code": {code}, "confirm": {"1"}})
+		sent := e.newMail(before)
+		require.Len(t, sent, 1)
+		assert.Equal(t, logins, strings.Contains(sent[0].Body, said), name)
+	}
+	devices, err := e.store.ActiveDevices(context.Background(), u.ID)
+	require.NoError(t, err)
+	require.Len(t, devices, 2)
+	for _, d := range devices {
+		assert.Equal(t, d.Name == "Browser", d.TakesLogins, d.Name)
+	}
 }

@@ -508,6 +508,9 @@ func (h *Hub) handshake(ctx context.Context, ws *websocket.Conn, st *steps) (sto
 	const failed = "authentication failed"
 	unknown := closeError{code: agentproto.CloseAuthFailed, reason: failed, event: failed + ": no such Mac paired"}
 	device, err := h.store.Device(ctx, deviceID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return store.Device{}, nil, err // a machine told it is unknown forgets the owner's sign-ins
+	}
 	if err != nil || device.PublicKey == nil {
 		return store.Device{}, nil, unknown
 	}
@@ -578,6 +581,7 @@ func (h *Hub) start(ctx context.Context, c *conn, hello *agentproto.Hello, st *s
 	c.checkpointFeature = c.auditFeature && hello.Has(agentproto.FeatureAuditCheckpoint)
 	c.reportPart = hello.Has(agentproto.FeatureReportPart)
 	c.receivedFeature = hello.Has(agentproto.FeatureReceived)
+	c.loginsFeature = hello.Has(agentproto.FeatureLogins)
 	c.keepAwake = hello.State.KeepAwake
 
 	st.mark("stored")
@@ -629,6 +633,7 @@ func (h *Hub) start(ctx context.Context, c *conn, hello *agentproto.Hello, st *s
 	c.connectedEvent(ctx, hello, previous.StateJSON)
 	h.cfg.OnToolsChanged(c.device.UserID)
 	c.sendClients(ctx, true) // right after welcome, to an agent that announced the feature
+	c.wantLogins(ctx)
 	if h.cfg.NoticesOnConnect != nil {
 		for _, n := range h.cfg.NoticesOnConnect(ctx, c.device, previous.ConnectedAt) {
 			if err := c.send(ctx, n); err != nil {
@@ -721,8 +726,10 @@ type conn struct {
 	auditFeature bool // the agent announced audit_request and audit (FR-634)
 	// the agent announced audit_checkpoint and reads the witness in audit pages (FR-634b)
 	checkpointFeature bool
-	reportPart        bool // the agent answers the report part tool (spec 014 FR-1443)
-	receivedFeature   bool // the agent confirms each call it gets (FR-022d)
+	reportPart        bool   // the agent answers the report part tool (spec 014 FR-1443)
+	logins            outbox // sign-ins on their way to this container
+	loginsFeature     bool   // a Mac that gives its sign-ins, or a container that takes them
+	receivedFeature   bool   // the agent confirms each call it gets (FR-022d)
 
 	frames *rate.Limiter // frames the Mac may send (FR-091)
 
@@ -1028,6 +1035,12 @@ func (c *conn) handle(ctx context.Context, msg agentproto.Message, d Delivery) b
 			return false
 		}
 		c.saveCheckpoint(ctx, m)
+	case *agentproto.Logins:
+		if !c.givesLogins() {
+			c.closeWith(ErrDisconnected, agentproto.CloseProtocolViolation, "logins from a machine that isn't a Mac with the logins feature")
+			return false
+		}
+		c.passLogins(ctx, m)
 	case *agentproto.FeedbackSaved:
 		// Reports no longer go to the Mac (spec 014, replacing spec 001 FR-692): an older app's
 		// note that it saved some changes nothing.

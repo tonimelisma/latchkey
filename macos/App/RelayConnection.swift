@@ -41,6 +41,9 @@ struct ConnectionHooks: Sendable {
     /// Whether the relay's operator blocks forwarding problem reports, from each welcome (spec 014
     /// FR-1415a).
     var reportsBlocked: @Sendable (Bool) async -> Void = { _ in }
+    /// The sign-ins this Mac holds, asked for only when a browser container is online (FR-1720); nil
+    /// when it never held any or can't read them now.
+    var logins: @Sendable () async -> LoginsUpdate? = { nil }
 }
 
 /// The one outbound WebSocket to the relay (plan D1, agent-protocol.md). Reconnects by itself
@@ -67,6 +70,9 @@ actor RelayConnection {
     /// Audit pages asked for and not yet answered, by request id (FR-634).
     private var auditWaiters: [String: CheckedContinuation<AuditPage?, Never>] = [:]
     private var auditRequests = 0
+    /// The relay said on this connection that a browser container is online. Without that word no
+    /// password leaves this Mac.
+    private var loginsWanted = false
     /// How long one page may take (Constitution II).
     static let auditPageDeadline: Duration = .seconds(15)
 
@@ -152,6 +158,26 @@ actor RelayConnection {
     func sendTools() async {
         guard let task else { return }
         try? await send(.tools(ToolsUpdate(tools: await hooks.tools())), on: task)
+    }
+
+    /// Sends the sign-ins to the account's browser containers (FR-1720, FR-1721): when one comes online
+    /// and after each export or removal. With no container online nothing is sent; the relay asks when
+    /// one is.
+    func sendLogins() async {
+        guard loginsWanted, let logins = await hooks.logins(), let task, loginsWanted else { return }
+        do {
+            let message = String(decoding: try AgentMessage.logins(logins).encode(), as: UTF8.self)
+            guard message.utf8.count <= LoginsUpdate.maxBytes else {
+                EventLog.shared.record(
+                    .app, "\(logins.logins.count) sign-ins are too many to send to the browser container", error: true)
+                return
+            }
+            try await task.send(.string(message))
+            EventLog.shared.record(.app, "Sent \(logins.logins.count) sign-ins to the browser container")
+        } catch {
+            EventLog.shared.record(
+                .app, "Couldn't send the sign-ins to the browser container: \(error.localizedDescription)", error: true)
+        }
     }
 
     /// Asks the relay to remove one approval (FR-191): one frame per call. False when there is no
@@ -270,6 +296,7 @@ actor RelayConnection {
             do {
                 let hello = try await handshake(t)
                 opening = nil
+                loginsWanted = false
                 task = t
                 stateFrames.connected(hello: hello)
                 attempt = 0
@@ -381,6 +408,9 @@ actor RelayConnection {
             case .clients(let c): await hooks.clients(c.clients)
             case .audit(let page): answerAudit(page.id, page)
             case .auditCheckpointSaved(let saved): answerCheckpoint(saved.id, saved)
+            case .loginsWanted:
+                loginsWanted = true
+                await sendLogins()
             case .feedback: break  // only to an app that announced the feature; this one doesn't
             default: throw ProtocolError.violation("unexpected message")
             }
