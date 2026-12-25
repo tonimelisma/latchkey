@@ -2,8 +2,13 @@ package keyvault
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -30,6 +35,7 @@ func TestAuthKind(t *testing.T) {
 		"cloud session":                  {map[string]string{"MELISMA_SECRETS_CLIENT_SECRET": "s"}, authCloudSession},
 		"client secret wins over gce":    {map[string]string{"MELISMA_SECRETS_CLIENT_SECRET": "s", "LATCHKEY_KEYVAULT_AUTH": "gce"}, authCloudSession},
 		"google vm":                      {map[string]string{"LATCHKEY_KEYVAULT_AUTH": "gce"}, authGCE},
+		"certificate":                    {map[string]string{"LATCHKEY_KEYVAULT_AUTH": "certificate"}, authCertificate},
 		"other auth value: the az login": {map[string]string{"LATCHKEY_KEYVAULT_AUTH": "x"}, authCLI},
 		"nothing: the az login":          {nil, authCLI},
 	} {
@@ -87,6 +93,8 @@ func TestCredentialNamesTheMissingVariable(t *testing.T) {
 		"google vm, no tenant":     {map[string]string{"AZURE_CLIENT_ID": testClient, "LATCHKEY_KEYVAULT_AUTH": "gce"}, "AZURE_TENANT_ID"},
 		"google vm, no app":        {map[string]string{"AZURE_TENANT_ID": testTenant, "LATCHKEY_KEYVAULT_AUTH": "gce"}, "AZURE_CLIENT_ID"},
 		"google vm, blank app":     {map[string]string{"AZURE_TENANT_ID": testTenant, "AZURE_CLIENT_ID": " ", "LATCHKEY_KEYVAULT_AUTH": "gce"}, "AZURE_CLIENT_ID"},
+		"certificate, no app":      {map[string]string{"AZURE_TENANT_ID": testTenant, "LATCHKEY_KEYVAULT_AUTH": "certificate"}, "AZURE_CLIENT_ID"},
+		"certificate, no file":     {map[string]string{"AZURE_TENANT_ID": testTenant, "AZURE_CLIENT_ID": testClient, "LATCHKEY_KEYVAULT_AUTH": "certificate"}, "AZURE_CLIENT_CERTIFICATE_PATH"},
 		"mac, no tenant":           {map[string]string{"AZURE_CLIENT_ID": testClient}, "AZURE_TENANT_ID"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -98,11 +106,57 @@ func TestCredentialNamesTheMissingVariable(t *testing.T) {
 				t.Fatalf("error %q doesn't name %s", err, tc.missing)
 			}
 			for _, v := range tc.env {
-				if strings.TrimSpace(v) != "" && strings.Contains(err.Error(), v) && v != "gce" {
+				if strings.TrimSpace(v) != "" && strings.Contains(err.Error(), v) && v != "gce" && v != "certificate" {
 					t.Fatalf("error %q shows the value %q", err, v)
 				}
 			}
 		})
+	}
+}
+
+// certificateFile writes a new key and its self-signed certificate as one PEM file.
+func certificateFile(t *testing.T) string {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour)}
+	cert, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := append(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert})...)
+	path := filepath.Join(t.TempDir(), "app.pem")
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestCertificateCredential(t *testing.T) {
+	vars := map[string]string{
+		"AZURE_TENANT_ID": testTenant, "AZURE_CLIENT_ID": testClient, "LATCHKEY_KEYVAULT_AUTH": "certificate",
+		"AZURE_CLIENT_CERTIFICATE_PATH": certificateFile(t),
+	}
+	c, err := credential(env(vars))
+	if _, ok := c.(*azidentity.ClientCertificateCredential); !ok || err != nil {
+		t.Fatalf("credential = %T, %v", c, err)
+	}
+	broken := filepath.Join(t.TempDir(), "broken.pem")
+	if err := os.WriteFile(broken, []byte("the-file's-text"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{broken, filepath.Join(t.TempDir(), "missing.pem")} {
+		vars["AZURE_CLIENT_CERTIFICATE_PATH"] = path
+		if c, err := credential(env(vars)); err == nil || !strings.Contains(err.Error(), "AZURE_CLIENT_CERTIFICATE_PATH") || strings.Contains(err.Error(), "the-file's-text") {
+			t.Fatalf("credential with %s = %T, %v; want an error naming the variable, without the file's text", filepath.Base(path), c, err)
+		}
 	}
 }
 
