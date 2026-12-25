@@ -1618,9 +1618,6 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             let i = frames.firstIndex(where: { $0.id == id }), i > 0
         else { throw SafariBrowser.Failure.elementMissing(ref) }
         let host = frames[i].info.securityOrigin.host.lowercased()
-        // FR-499a: nothing is clicked or hovered in a check that the person is human, nor in a
-        // frame inside one.
-        try refuseInHumanCheck(frames, i, ref)
         let json = try await inFrame(
             RealInput.spot(ref, lookup: OtherFrames.lookup(ref)), frames[i].info, within: try left())
         guard let at = try? JSONDecoder().decode(RealInput.Spot.self, from: Data(json.utf8)) else {
@@ -2517,8 +2514,6 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         }
         let pageAddress = w.url?.absoluteString
         let frameHost = frames[i].info.securityOrigin.host.lowercased()
-        // FR-499a: a check that the person is human gets nothing typed.
-        try refuseInHumanCheck(frames, i, ref)
         guard let (scheme, host) = framesHost(chain), Self.secureScheme(scheme) else {
             EventLog.shared.record(
                 .browser,
@@ -2983,23 +2978,6 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         return f.securityOrigin.host.lowercased()
     }
 
-    /// FR-499a: nothing is done in a check that the person is human, nor in a frame inside one:
-    /// frame `i` and every frame around it, by the frame's address and WebKit's own origin for it
-    /// (whatever the address says).
-    private func refuseInHumanCheck(_ frames: [OtherFrames.Frame], _ i: Int, _ ref: String) throws {
-        var up: Int? = i
-        while let k = up, k > 0 {
-            let origin = "https://" + frames[k].info.securityOrigin.host + "/"
-            if let w = HumanCheck.widget(of: frames[k].info.request.url?.absoluteString ?? "")
-                ?? HumanCheck.widget(of: origin).flatMap({ $0.path.isEmpty ? $0 : nil })
-            {
-                EventLog.shared.record(.browser, "Refused an action in \(w.name)'s frame (FR-499a)")
-                throw SafariBrowser.Failure.failed(HumanCheck.refusal(ref, w.name))
-            }
-            up = frames[k].parent
-        }
-    }
-
     /// The frame a reference of another site's frame is in, as WebKit has it now (by the lasting
     /// number this page gave it); `elementMissing` when that frame is gone.
     private func otherFrame(_ ref: String) async throws -> WKFrameInfo {
@@ -3012,8 +2990,6 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         guard let id = frameNumbers.first(where: { $0.value == number })?.key,
             let i = frames.firstIndex(where: { $0.id == id }), i > 0
         else { throw SafariBrowser.Failure.elementMissing(ref) }
-        // FR-499a: choosing, scrolling and files aren't done in a check either.
-        try refuseInHumanCheck(frames, i, ref)
         return frames[i].info
     }
 

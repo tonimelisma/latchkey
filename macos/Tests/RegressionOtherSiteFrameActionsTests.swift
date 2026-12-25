@@ -180,9 +180,9 @@ import Testing
     }
 
     /// FR-499a: in a check that the person is human (here a frame at Cloudflare's challenge
-    /// path), nothing is chosen, scrolled or attached either.
+    /// path), choosing and scrolling work as in any other site's frame.
     // Validates: FR-499a
-    @Test func nothingIsDoneInAHumanCheckFrame() async throws {
+    @Test func aHumanChecksFrameTakesActionsLikeAnyOther() async throws {
         let server = try await OneFileServer.start(type: "text/html", body: Data(Self.controls.utf8))
         defer { server.stop() }
         let b = LockedBrowser()
@@ -190,15 +190,10 @@ import Testing
         _ = try await b.open(
             html: Self.page(port: server.port, path: "/cdn-cgi/challenge-platform/h/b/turnstile"), base: served(server))
         let size = try #require(await control(b, "Size"))
-        await #expect {
-            _ = try await b.choose(size.ref, options: ["Medium"])
-        } throws: { error in
-            Self.said(error).contains("show they are human")
-        }
+        _ = try await b.choose(size.ref, options: ["Medium"])
+        #expect(try await title(b, startsWith: "size=") == "size=Medium")
         let inside = try #require(await control(b, "Inside"))
-        await #expect(throws: SafariBrowser.Failure.self) {
-            _ = try await b.scroll(inside.ref, direction: "down", amount: 100)
-        }
-        #expect(try await b.read(offset: 0).title == "Shop", "nothing reached the frame")
+        _ = try await b.scroll(inside.ref, direction: "down", amount: 100)
+        #expect(try await title(b, startsWith: "scrolled") == "scrolled true")
     }
 }

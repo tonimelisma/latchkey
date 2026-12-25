@@ -4,9 +4,8 @@ import Testing
 @testable import Latchkey
 
 /// Issues #26 and #27: eBay's check page and Amazon's check box at sign-in stopped Latchkey's
-/// browser, and Claude was told nothing about why. Such a step asks the person at the browser to
-/// show they are human; Latchkey never does it for anyone, and now says so plainly (spec 005
-/// FR-499, FR-499a; ADR 0217). Local fixture pages drawn like those checks, in real WebKit views;
+/// browser, and Claude was told nothing about why. The answer names such a check, and its controls
+/// work like any others (spec 005 FR-499, FR-499a; ADR 0244). Local fixture pages drawn like those checks, in real WebKit views;
 /// no site on the network is reached.
 @MainActor @Suite struct HumanCheckTests {
     func served(_ server: OneFileServer) -> URL { URL(string: "http://127.0.0.1:\(server.port)/")! }
@@ -59,7 +58,7 @@ import Testing
     }
 
     // Validates: FR-499, FR-499a
-    @Test func aCloudflareCheckInAClosedShadowRootIsNamedAndItsCheckboxIsNotClicked() async throws {
+    @Test func aCloudflareCheckInAClosedShadowRootIsNamedAndItsCheckboxIsClicked() async throws {
         let server = try await OneFileServer.start(type: "text/html", body: Data(Self.widget.utf8))
         defer { server.stop() }
         let b = LockedBrowser()
@@ -70,17 +69,20 @@ import Testing
             base: served(server))
         let said = try await answer(b) { $0.contains("(in a frame of localhost)") }
         #expect(said.contains("this page asks the person to show they are human (Cloudflare's check)"), "\(said)")
-        #expect(said.contains("in their own browser"), "\(said)")
+        #expect(said.contains("Any of its controls listed here work like the others"), "\(said)")
+        #expect(!said.contains("Latchkey doesn't do"), "\(said)")
         let page = try await b.read(offset: 0)
         let box = try #require(page.elements.first { $0.label.contains("not a robot") }, "\(page.elements)")
-        await #expect {
-            _ = try await b.click(box.ref)
-        } throws: { error in
-            guard case .failed(let m)? = error as? SafariBrowser.Failure else { return false }
-            return m.contains("part of Cloudflare's check") && m.contains("nothing was done")
+        _ = try await b.hover(box.ref)
+        _ = try await b.click(box.ref)
+        let deadline = ContinuousClock.now + .seconds(5)
+        var title = ""
+        while ContinuousClock.now < deadline {
+            title = try await b.read(offset: 0).title
+            if title == "Ticked" { break }
+            try await Task.sleep(for: .milliseconds(100))
         }
-        await #expect(throws: SafariBrowser.Failure.self) { _ = try await b.hover(box.ref) }
-        #expect(try await b.read(offset: 0).title == "Sign in")
+        #expect(title == "Ticked", "the click reached the check's box")
     }
 
     // Validates: FR-499

@@ -224,7 +224,6 @@ saying so. New decisions get the next number.
 | [0214](0214-a-cancelled-fill-still-empties-what-it-typed.md) | issue #13 | A cancelled fill still empties what it typed |
 | [0215](0215-the-60-s-cap-stays-below-claudes-documented-tool-call-limit.md) | #1, #5 | The 60 s cap stays below Claude's documented tool-call limit |
 | [0216](0216-make-e2e-runs-the-end-to-end-layer-everywhere.md) | issue #3 | `make e2e` runs the end-to-end layer everywhere |
-| [0217](0217-a-check-that-the-person-is-human-is-left-to-the-person.md) | issues #26, #27 | A check that the person is human is left to the person |
 | [0218](0218-one-tab-survey-per-action-and-no-wait-before-a-clicks-comparison.md) | issue #17 | One tab survey per action, and no wait before a click's comparison |
 | [0219](0219-ask-now-asks-again-about-apps-that-are-closed.md) | issue #28 | Ask Now asks again about apps that are closed |
 | [0220](0220-typing-and-keys-in-other-sites-frames.md) | issue #22 | Typing and keys in other sites' frames |
@@ -251,3 +250,4 @@ saying so. New decisions get the next number.
 | [0241](0241-a-window-a-page-opens-is-another-page-of-claudes.md) | problem report 2026-12-05 | A window a page opens is another page of Claude's |
 | [0242](0242-setup-goes-on-after-the-restart-macos-asks-for.md) | maintainer 2026-12-19 | Setup goes on after the restart macOS asks for, and a development build never starts at login |
 | [0243](0243-a-pages-requests-are-recorded-from-webkits-loader.md) | problem report 2026-12-21 | A page's requests are recorded from WebKit's loader |
+| [0244](0244-latchkey-always-does-captchas-automatically.md) | maintainer 2026-12-25 | Latchkey always does CAPTCHAs automatically |

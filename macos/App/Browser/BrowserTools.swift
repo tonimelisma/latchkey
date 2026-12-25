@@ -89,7 +89,7 @@ extension BrowserCapability {
                         browser_act. In Claude's own pages, controls in another site's frame (a site's "Verify \
                         you are human" check, an embedded button) end with "(in a frame of <site>)" and have \
                         references like f1e3 (only a reference beginning with f is in such a frame), which \
-                        browser_act click and hover take. Long pages come in parts; \
+                        browser_act takes like the others, except to download. Long pages come in parts; \
                         pass offset to read on. screenshot: shows the page as an image. sign_in_again: when a \
                         page of Claude's in Latchkey's own browser is signed out but needs the owner's sign-in: \
                         while the Mac is unlocked, moves it into a Safari tab of Claude's at the same address; \
