@@ -32,6 +32,7 @@ type Settings struct {
 	Name     string `json:"name,omitempty"`      // the name shown to Claude; empty: the hostname
 	Shell    string `json:"shell"`               // On or Off
 	Files    string `json:"files"`               // FilesOff, FilesRead, FilesWrite
+	Browser  string `json:"browser,omitempty"`   // On in the browser container, else Off
 	Paused   bool   `json:"paused,omitempty"`    // every call answered "paused" (FR-1025)
 	// UpdateRepo is the GitHub repository whose linux-* (formerly server-v*) releases the program updates from.
 	UpdateRepo string `json:"update_repo,omitempty"`
@@ -42,7 +43,7 @@ type Settings struct {
 // Defaults are a newly paired server's settings: Shell On, Files Read & write, as the Mac (decided
 // 2026-10-31, FR-1024).
 func Defaults() Settings {
-	return Settings{Shell: On, Files: FilesWrite}
+	return Settings{Shell: On, Files: FilesWrite, Browser: Off}
 }
 
 // Repo is the repository updates come from.
@@ -72,6 +73,9 @@ func (s Settings) Validate() error {
 	if s.Shell != On && s.Shell != Off {
 		return fmt.Errorf("shell must be %q or %q, not %q", On, Off, s.Shell)
 	}
+	if s.Browser != On && s.Browser != Off && s.Browser != "" {
+		return fmt.Errorf("browser must be %q or %q, not %q", On, Off, s.Browser)
+	}
 	switch s.Files {
 	case FilesOff, FilesRead, FilesWrite:
 	default:
@@ -97,6 +101,7 @@ type Paths struct {
 	ActivityV0 string
 	Running    string // Data/running: a file for each call running now (FR-1050a)
 	Update     string // Data/update.json
+	Browser    string // Data/browser: Chromium's profile, with its signed-in sessions
 	Jobs       string // Cache/jobs: each command's scratch folder
 	Bin        string // Cache/bin: the sudo wrapper, first on every command's PATH
 	Command    string // ~/.local/bin/latchkey: a link to the program, for the Owner's shell
@@ -136,6 +141,7 @@ func PathsFor(home, xdgConfig, xdgData, xdgCache string) Paths {
 	p.ActivityV0 = filepath.Join(p.Data, "activity.jsonl")
 	p.Running = filepath.Join(p.Data, "running")
 	p.Update = filepath.Join(p.Data, "update.json")
+	p.Browser = filepath.Join(p.Data, "browser")
 	p.Jobs = filepath.Join(p.Cache, "jobs")
 	p.Bin = filepath.Join(p.Cache, "bin")
 	p.Command = filepath.Join(home, ".local", "bin", "latchkey")

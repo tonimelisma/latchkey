@@ -1,0 +1,6 @@
+*
+!linux
+!relay
+linux/build
+relay/bin
+relay/.data

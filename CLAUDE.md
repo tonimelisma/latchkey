@@ -219,7 +219,8 @@ of merged PRs. That information belongs in the PR and its comments.
   update after 10 minutes without a tool call); `linux/` gets `linux-<x.y.z>`
   (`linux-release.yml`: both architectures, Ed25519-signed, with `SHA256SUMS` and a provenance
   attestation per binary, checked after publishing; servers update
-  within a day); `relay/` publishes `ghcr.io/tonimelisma/latchkey-relay` and the intake image,
+  within a day) and, checked end to end first and also every week, the signed browser container
+  `ghcr.io/tonimelisma/latchkey-browser` (`browser-image.yml`); `relay/` publishes `ghcr.io/tonimelisma/latchkey-relay` and the intake image,
   signed with cosign keyless by `relay-image.yml` on `refs/heads/main` (hosts verify that
   identity, so the file name and branch never change; images are built and signed whether or
   not CI skipped the tests of an already-tested tree). The version is the highest tag's patch + 1 (`scripts/release-tag.sh`);

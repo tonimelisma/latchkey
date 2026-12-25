@@ -13,6 +13,8 @@ var (
 	linuxChecks = map[string]func() error{
 		"relay": func() error { return relayCmd(nil) },
 		"linux": func() error { return linuxCmd(nil) },
+
+		"browser-container": func() error { return browserCmd(nil) },
 	}
 	macChecks = func(checks []string, derivedData string) error {
 		args := []string{"-checks", strings.Join(checks, ",")}

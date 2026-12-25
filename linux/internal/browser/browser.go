@@ -1,0 +1,334 @@
+// Package browser is the Browser capability on Linux (docs/requirements/linux-browser.md): Chromium
+// with no screen, driven through a pipe, with pages of Claude's own. It has no way to run Claude's
+// scripts, nor to open, save or send files: the logins file lives beside it.
+package browser
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	cdpbrowser "github.com/chromedp/cdproto/browser"
+	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/target"
+	"github.com/chromedp/chromedp"
+)
+
+const (
+	// maxPages is the most pages open at once, as on the Mac.
+	maxPages = 10
+	// idleBeforeReplaced is how long a page goes unused before a new one may take its place.
+	idleBeforeReplaced = 10 * time.Minute
+	// dialogWait is how long a page's question waits for Claude before it gets Cancel.
+	dialogWait = 5 * time.Minute
+
+	viewWidth, viewHeight = 1280, 900
+)
+
+// Options say which Chromium runs and where it keeps its profile.
+type Options struct {
+	Exec    string // Chromium's program; empty: found on the PATH
+	Profile string // the profile folder: cookies and signed-in sessions stay here
+	Logger  *slog.Logger
+	// Flags are more switches for Chromium (tests).
+	Flags []chromedp.ExecAllocatorOption
+}
+
+// Browser is one Chromium and Claude's pages in it. It starts with the first page and starts again
+// after a crash.
+type Browser struct {
+	opts  Options
+	limit time.Duration // the most a call takes
+
+	starting sync.Mutex // one start or stop at a time
+
+	mu    sync.Mutex
+	root  context.Context
+	first target.ID // the empty tab Chromium starts with
+	pages map[string]*webPage
+	saved []byte // the session cookies as last written
+}
+
+// New makes a browser; nothing runs until the first page.
+func New(o Options) *Browser {
+	if o.Logger == nil {
+		o.Logger = slog.New(slog.DiscardHandler)
+	}
+	return &Browser{opts: o, limit: answerWithin, pages: map[string]*webPage{}}
+}
+
+// flags are Chromium's switches. The sandbox stays on: chromedp turns it off for root unless told
+// otherwise, and Chromium then refuses to start, which is what should happen.
+func (b *Browser) flags() []chromedp.ExecAllocatorOption {
+	o := []chromedp.ExecAllocatorOption{
+		chromedp.NoFirstRun, chromedp.NoDefaultBrowserCheck,
+		chromedp.Flag("headless", "new"),
+		chromedp.Flag("no-sandbox", false),
+		chromedp.Flag("disable-dev-shm-usage", true), // a container's /dev/shm is 64 MB
+		chromedp.Flag("disable-sync", true),
+		chromedp.Flag("disable-breakpad", true),
+		chromedp.Flag("password-store", "basic"),
+		chromedp.UserDataDir(b.opts.Profile),
+		chromedp.WindowSize(viewWidth, viewHeight),
+		chromedp.StartTimeout(20 * time.Second),
+	}
+	if b.opts.Exec != "" {
+		o = append(o, chromedp.ExecPath(b.opts.Exec))
+	}
+	return append(o, b.opts.Flags...)
+}
+
+// running gives Chromium's context, starting it when it isn't running.
+func (b *Browser) running() (context.Context, error) {
+	b.starting.Lock()
+	defer b.starting.Unlock()
+	b.mu.Lock()
+	root := b.root
+	b.mu.Unlock()
+	if root != nil && root.Err() == nil {
+		return root, nil
+	}
+	if err := os.MkdirAll(b.opts.Profile, 0o700); err != nil {
+		return nil, err
+	}
+	// Only Latchkey uses this profile. Chromium's lock names the computer it ran on, and every new
+	// container is another one, so a lock left by a killed container would keep it from starting.
+	for _, f := range []string{"SingletonLock", "SingletonCookie", "SingletonSocket"} {
+		_ = os.Remove(filepath.Join(b.opts.Profile, f))
+	}
+	start := time.Now()
+	alloc, _ := chromedp.NewExecAllocator(context.Background(), b.flags()...) //nolint:govet // it ends with the browser's own context, in Close
+	root, cancel := chromedp.NewContext(alloc)
+	err := chromedp.Do(root)
+	if err == nil {
+		_, err = chromedp.CallBrowser(root, cdpbrowser.SetDownloadBehavior,
+			cdpbrowser.SetDownloadBehaviorParams{Behavior: cdpbrowser.SetDownloadBehaviorBehaviorDeny})
+	}
+	if err != nil {
+		cancel()
+		return nil, fmt.Errorf("Chromium didn't start: %w", err) //nolint:staticcheck // a name
+	}
+	b.mu.Lock()
+	b.root, b.first, b.pages = root, chromedp.FromContext(root).Target.TargetID, map[string]*webPage{}
+	b.mu.Unlock()
+	b.restoreSessions(root)
+	b.opts.Logger.Info("Chromium started", "ms", time.Since(start).Milliseconds())
+	go func() {
+		<-root.Done()
+		b.opts.Logger.Info("Chromium stopped", "ran", time.Since(start).Round(time.Second))
+	}()
+	return root, nil
+}
+
+// Close ends Chromium, letting it write its cookies.
+func (b *Browser) Close() {
+	b.starting.Lock()
+	defer b.starting.Unlock()
+	b.mu.Lock()
+	root := b.root
+	b.root = nil
+	b.mu.Unlock()
+	if root == nil || root.Err() != nil {
+		return
+	}
+	b.keepSessions(root)
+	ctx, cancel := context.WithTimeout(root, 8*time.Second)
+	defer cancel()
+	if err := chromedp.Cancel(ctx); err != nil {
+		b.opts.Logger.Warn("Chromium didn't close cleanly", "err", err)
+	}
+}
+
+// within is a page's context that also ends when ctx does.
+func within(page, ctx context.Context) (context.Context, context.CancelFunc) {
+	c, cancel := context.WithCancel(page)
+	stop := context.AfterFunc(ctx, cancel)
+	return c, func() { stop(); cancel() }
+}
+
+const nameLetters = "abcdefghjkmnpqrstuvwxyz23456789"
+
+// newName is a page's name, like p4k2. The caller holds mu.
+func (b *Browser) newName() string {
+	for {
+		raw := make([]byte, 3)
+		_, _ = rand.Read(raw)
+		n := "p"
+		for _, r := range raw {
+			n += string(nameLetters[int(r)%len(nameLetters)])
+		}
+		if b.pages[n] == nil {
+			return n
+		}
+	}
+}
+
+// open makes an empty page, closing the one unused longest when there are maxPages.
+func (b *Browser) open(ctx context.Context) (*webPage, error) {
+	root, err := b.running()
+	if err != nil {
+		return nil, err
+	}
+	b.mu.Lock()
+	var oldest *webPage
+	if len(b.pages) >= maxPages {
+		for _, p := range b.pages {
+			if oldest == nil || p.lastUsed().Before(oldest.lastUsed()) {
+				oldest = p
+			}
+		}
+		if time.Since(oldest.lastUsed()) < idleBeforeReplaced {
+			b.mu.Unlock()
+			return nil, fmt.Errorf("%d pages of Claude's are open, the most at once, and each was used in the last %d minutes, so no new one was opened. "+
+				"Close one of yours with browser_act (action close, page), or open the address in one of yours with browser_look (url and page); don't close another chat's.\n\n%s",
+				maxPages, int(idleBeforeReplaced.Minutes()), b.list())
+		}
+	}
+	b.mu.Unlock()
+	if oldest != nil {
+		b.drop(oldest)
+	}
+	return b.attach(ctx, root, "")
+}
+
+// attach makes a page of a tab: a new one, or one a page opened.
+func (b *Browser) attach(ctx, root context.Context, id target.ID) (*webPage, error) {
+	p := &webPage{turn: make(chan struct{}, 1), asks: make(chan struct{}, 1), used: time.Now(), numbers: map[cdp.FrameID]int{}, frames: map[target.ID]context.Context{}}
+	opts := []chromedp.ContextOption{chromedp.WithListener(p.event), chromedp.WithRuntimeDisabled()}
+	if id != "" {
+		opts = append(opts, chromedp.WithTargetID(id))
+	}
+	p.ctx, p.cancel = chromedp.NewContext(root, opts...)
+	// The tab lives as long as the context of its first run, so that is the page's own; ctx only
+	// ends the wait.
+	done := make(chan error, 1)
+	go func() { done <- chromedp.Do(p.ctx) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			p.cancel()
+			return nil, fmt.Errorf("no page could be opened: %w", err)
+		}
+	case <-ctx.Done():
+		p.cancel()
+		return nil, ctx.Err()
+	}
+	p.id = chromedp.FromContext(p.ctx).Target.TargetID
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	p.name = b.newName()
+	b.pages[p.name] = p
+	return p, nil
+}
+
+// drop closes a page and forgets it.
+func (b *Browser) drop(p *webPage) {
+	b.mu.Lock()
+	delete(b.pages, p.name)
+	b.mu.Unlock()
+	p.cancel()
+}
+
+// adopt makes pages of the tabs that p opened (a link to a new tab, a sign-in window), and
+// forgets pages that closed themselves. Beyond maxPages a new tab is closed.
+func (b *Browser) adopt(ctx context.Context, p *webPage) (opened []*webPage, refused int) {
+	b.mu.Lock()
+	root, first := b.root, b.first
+	b.mu.Unlock()
+	if root == nil {
+		return nil, 0
+	}
+	c, cancel := within(root, ctx)
+	defer cancel()
+	infos, err := chromedp.Targets(c)
+	if err != nil {
+		return nil, 0
+	}
+	open := map[target.ID]bool{}
+	for _, i := range infos {
+		open[i.TargetID] = true
+	}
+	b.mu.Lock()
+	known := map[target.ID]bool{first: true}
+	var gone []*webPage
+	for _, q := range b.pages {
+		known[q.id] = true
+		if !open[q.id] {
+			gone = append(gone, q)
+		}
+	}
+	count := len(b.pages) - len(gone)
+	b.mu.Unlock()
+	for _, q := range gone {
+		b.drop(q)
+	}
+	for _, i := range infos {
+		if i.Type != "page" || known[i.TargetID] || i.OpenerID != p.id {
+			continue
+		}
+		if count >= maxPages {
+			refused++
+			_, _ = chromedp.CallBrowser(c, target.CloseTarget, target.CloseTargetParams{TargetID: i.TargetID})
+			continue
+		}
+		if q, err := b.attach(ctx, root, i.TargetID); err == nil {
+			opened = append(opened, q)
+			count++
+		}
+	}
+	return opened, refused
+}
+
+var errNoPages = errors.New("no page of Claude's is open here. Open one with browser_look and url")
+
+// page finds the page a call names, or the only one.
+func (b *Browser) page(name string) (*webPage, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.root == nil || b.root.Err() != nil {
+		b.pages = map[string]*webPage{}
+	}
+	name = strings.ToLower(strings.TrimSpace(name))
+	if p := b.pages[name]; p != nil {
+		return p, nil
+	}
+	switch {
+	case len(b.pages) == 0:
+		return nil, errNoPages
+	case name != "":
+		return nil, fmt.Errorf("no page here is called %q.\n\n%s", name, b.list())
+	case len(b.pages) > 1:
+		return nil, fmt.Errorf("several pages are open: name yours with page.\n\n%s", b.list())
+	}
+	for _, p := range b.pages {
+		return p, nil
+	}
+	return nil, errNoPages
+}
+
+// list names Claude's pages, newest used first. The caller holds mu.
+func (b *Browser) list() string {
+	if len(b.pages) == 0 {
+		return "No page of Claude's is open here."
+	}
+	pages := make([]*webPage, 0, len(b.pages))
+	for _, p := range b.pages {
+		pages = append(pages, p)
+	}
+	slices.SortFunc(pages, func(x, y *webPage) int { return y.lastUsed().Compare(x.lastUsed()) })
+	out := "Claude's pages here:"
+	for _, p := range pages {
+		p.mu.Lock()
+		out += fmt.Sprintf("\n- %s: %s — %s (used %s ago)", p.name, oneLine(p.title, 80), oneLine(p.url, 200), time.Since(p.used).Round(time.Second))
+		p.mu.Unlock()
+	}
+	return out
+}

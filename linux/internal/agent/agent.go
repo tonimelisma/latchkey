@@ -21,6 +21,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/tonimelisma/latchkey/linux/internal/activity"
+	"github.com/tonimelisma/latchkey/linux/internal/browser"
 	"github.com/tonimelisma/latchkey/linux/internal/config"
 	"github.com/tonimelisma/latchkey/linux/internal/devicekey"
 	"github.com/tonimelisma/latchkey/linux/internal/files"
@@ -38,6 +39,7 @@ type Agent struct {
 	Log     *activity.Log
 	Shell   *shell.Shell
 	Files   *files.Files
+	Browser *browser.Browser // nil without Chromium: only the browser container has it
 	// OnWelcome is called after each welcome (the updater marks a new version good).
 	OnWelcome func()
 	// Stopping reports whether the whole system is shutting down, for goodbye's reason.
@@ -134,6 +136,9 @@ func (a *Agent) Run(ctx context.Context) error {
 		}
 	}
 	a.Shell.Close()
+	if a.Browser != nil {
+		a.Browser.Close()
+	}
 	return nil
 }
 
@@ -312,6 +317,9 @@ func (a *Agent) toolsFor(s config.Settings) map[string]tools.Tool {
 		list = append(list, a.Shell.Tools()...)
 	}
 	list = append(list, a.Files.Tools(s.Files)...)
+	if s.Browser == config.On && a.Browser != nil {
+		list = append(list, a.Browser.Tools()...)
+	}
 	list = append(list, latchkeylog.Tool(a.Log, a.Log.Files(), a.Version)) // always (FR-1052)
 	for _, t := range list {
 		out[t.Def.Name] = t

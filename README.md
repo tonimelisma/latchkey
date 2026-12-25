@@ -215,6 +215,8 @@ apps. It works in the background instead.
 
 - **[Linux servers](docs/how-it-works.md#add-a-linux-server):** add a home server, a Raspberry
   Pi, or a rented server with one command.
+- **[A browser for when your Mac is off](docs/how-it-works.md#add-a-browser-that-works-while-your-mac-is-off):**
+  a container, beside your relay or anywhere, where Claude opens and uses websites.
 - **[Run your own relay](docs/self-hosting.md):** on Google Cloud with Claude Code's help, or
   anywhere that runs a container.
 - **[How it works](docs/how-it-works.md):** what runs where, every tool, privacy in detail.

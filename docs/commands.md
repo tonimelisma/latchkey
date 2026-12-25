@@ -25,6 +25,9 @@ End to end and evals (spec 015; `relay/cmd/e2e`, run in `relay/`):
   without running them
 - `go run ./cmd/e2e relay`: the relay's own tools through a private relay and a pretend Mac
   (headless Chrome)
+- `go run ./cmd/e2e browser`: the real browser container through a private relay (Docker must run;
+  `-image <name>` checks an image already built; `-open <a,b>` also opens those addresses and prints
+  what Claude would see)
 - `go run ./cmd/e2e linux`: the real Linux program installed in a Debian container with systemd
   through a private relay (Docker must run; `-claude` adds Claude Code, `-keep` leaves the
   container running)

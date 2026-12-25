@@ -16,6 +16,7 @@ How the product works: [how-it-works.md](how-it-works.md).
 | Linux server program (Go) | `linux/` | `make test`, `make lint`, `make test-linux` (every test on Debian with systemd in Docker), `make check` (end to end: relay, pretend Mac, the program installed in a container, a real MCP client); releases by `.github/workflows/linux-release.yml` |
 | Mac app and helper (Swift) | `macos/` | `make test`, `make lint`, `make run`, `make dmg`, `make install` (CI's newest release tag: build, install into Applications, start, and fail if the update lost the pairing; the Mac's updater runs it for each new tag), `macos/scripts/readme-shots.sh` (redraws the app's pictures in docs/images) |
 | End-to-end tests and evals (spec 015) | `relay/cmd/e2e`, `relay/e2e/`, `.github/workflows/e2e.yml` | every pull request: the changed capabilities checked with a real MCP client through a private relay on GitHub's Linux and Mac runners,; in a local session on an Apple silicon Mac with Tart (spec 016): `macos/scripts/eval-image.sh` once, then `make -C macos sandbox` after every Mac build (the local build in a Tart virtual Mac, every capability with test data) and `make -C macos evals` when tools change (real Claude Code, about 20 tasks 3 times each); results in `e2e-results/` |
+| Browser container | `linux/browser/`, `.github/workflows/browser-image.yml` | `go run ./cmd/e2e browser` in `relay/` (needs Docker); published and signed as `ghcr.io/tonimelisma/latchkey-browser` on every change of `linux/` on main, and weekly |
 | Relay image | `.github/workflows/relay-image.yml` | publishes and signs `ghcr.io/tonimelisma/latchkey-relay` on every relay change on main; hosts that verify the signature pull it (the hosted relay's server is documented in the private repository `tonimelisma/pilvi`: CLAUDE.md, "Production") |
 
 ## How this repo is organized
@@ -85,7 +86,7 @@ private repositories that manage them, not here.
   `SMTP_USER` set and no `SMTP_PASSWORD`, reads its email key at startup, signing in as
   `LATCHKEY_KEYVAULT_AUTH` says; its `relay.env` (that, `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`,
   `LATCHKEY_KEYVAULT_HOSTS`) lives in the repository that runs that server.
-- ghcr.io packages `latchkey-relay` and `latchkey-intake`: Package settings → Manage Actions
+- ghcr.io packages `latchkey-relay`, `latchkey-intake` and `latchkey-browser`: Package settings → Manage Actions
   access → this repository with Write (so the image workflow can publish them).
 - Optional: required reviewers on the environments `release` and `production`; a tag ruleset so
   only GitHub Actions creates `mac-*` and `linux-*` tags.

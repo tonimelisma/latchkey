@@ -4,6 +4,7 @@
 //	latchkey status | shell on|off | files off|read|write | pause | resume | rename NAME
 //	latchkey activity [--check] | activity export [--from DAY] [--to DAY] | update | uninstall | version
 //	latchkey run        (what the systemd service runs)
+//	latchkey browser    (what the browser container runs)
 package main
 
 import (
@@ -22,6 +23,7 @@ import (
 
 	"github.com/tonimelisma/latchkey/linux/internal/activity"
 	"github.com/tonimelisma/latchkey/linux/internal/agent"
+	"github.com/tonimelisma/latchkey/linux/internal/browser"
 	"github.com/tonimelisma/latchkey/linux/internal/config"
 	"github.com/tonimelisma/latchkey/linux/internal/devicekey"
 	"github.com/tonimelisma/latchkey/linux/internal/files"
@@ -64,7 +66,9 @@ func main() {
 	case "install":
 		err = install(paths, args)
 	case "run":
-		err = run(paths)
+		err = run(paths, nil)
+	case "browser":
+		err = runBrowser(paths, args)
 	case "status":
 		err = status(paths)
 	case "shell":
@@ -171,17 +175,8 @@ func install(p config.Paths, args []string) error {
 	case err != nil:
 		return err
 	}
-	if *relay != "" {
-		r := strings.TrimRight(strings.TrimSpace(*relay), "/")
-		// Plain http only for a relay on this machine, or a test relay when asked for explicitly.
-		if !strings.HasPrefix(r, "https://") && !strings.HasPrefix(r, "http://localhost") &&
-			(!strings.HasPrefix(r, "http://") || os.Getenv("LATCHKEY_TEST_INSECURE_RELAY") != "1") {
-			return errors.New("the relay's address starts with https://")
-		}
-		if r != s.Relay {
-			s.DeviceID = "" // another relay: pair again
-		}
-		s.Relay = r
+	if err := useRelay(&s, *relay); err != nil {
+		return err
 	}
 	if s.Relay == "" {
 		return errors.New("give your relay's address: latchkey install --relay https://your-relay")
@@ -193,32 +188,9 @@ func install(p config.Paths, args []string) error {
 	if err != nil {
 		return fmt.Errorf("couldn't put the program in %s: %w", p.Program, err)
 	}
-	if _, keyErr := devicekey.Load(p.Key); s.DeviceID == "" || keyErr != nil {
-		key, err := devicekey.New()
-		if err != nil {
-			return err
-		}
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		defer stop()
-		pairing, err := setup.Start(ctx, s.Relay, s.MachineName(), key.PublicKey())
-		if err != nil {
-			return err
-		}
-		fmt.Printf("\nTo connect this server to your Latchkey account, open\n\n    %s\n\non any device where you're signed in to the relay, and enter the code\n\n    %s\n\n(The code works for %d minutes. Waiting…)\n",
-			pairing.VerificationURI, pairing.UserCode, pairing.ExpiresIn/60)
-		paired, err := setup.Wait(ctx, s.Relay, pairing)
-		if err != nil {
-			return err
-		}
-		if err := key.Save(p.Key); err != nil {
-			return err
-		}
-		s.DeviceID = paired.DeviceID
-		if err := config.Save(p, s); err != nil {
-			return err
-		}
-		fmt.Printf("Paired as %q.\n", paired.Name)
-	} else if err := config.Save(p, s); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := pair(ctx, p, &s); err != nil {
 		return err
 	}
 	if *noService {
@@ -232,6 +204,55 @@ func install(p config.Paths, args []string) error {
 	fmt.Printf("\nDone. Claude can reach this server through your Latchkey connector.\nShell is %s and Files is %s; change them with latchkey shell and latchkey files.\n"+
 		"Program: %s (the latchkey command is in %s; log in again if your shell doesn't find it yet)\n",
 		s.Shell, filesWord(s.Files), program, p.Command)
+	return nil
+}
+
+// useRelay takes the relay's address given on the command line; empty keeps the saved one.
+func useRelay(s *config.Settings, relay string) error {
+	if relay == "" {
+		return nil
+	}
+	r := strings.TrimRight(strings.TrimSpace(relay), "/")
+	// Plain http only for a relay on this machine, or a test relay when asked for explicitly.
+	if !strings.HasPrefix(r, "https://") && !strings.HasPrefix(r, "http://localhost") &&
+		(!strings.HasPrefix(r, "http://") || os.Getenv("LATCHKEY_TEST_INSECURE_RELAY") != "1") {
+		return errors.New("the relay's address starts with https://")
+	}
+	if r != s.Relay {
+		s.DeviceID = "" // another relay: pair again
+	}
+	s.Relay = r
+	return nil
+}
+
+// pair saves the settings, first connecting this machine to the Owner's account with a code unless
+// it already is.
+func pair(ctx context.Context, p config.Paths, s *config.Settings) error {
+	if _, keyErr := devicekey.Load(p.Key); s.DeviceID != "" && keyErr == nil {
+		return config.Save(p, *s)
+	}
+	key, err := devicekey.New()
+	if err != nil {
+		return err
+	}
+	pairing, err := setup.Start(ctx, s.Relay, s.MachineName(), key.PublicKey())
+	if err != nil {
+		return err
+	}
+	fmt.Printf("\nTo connect this server to your Latchkey account, open\n\n    %s\n\non any device where you're signed in to the relay, and enter the code\n\n    %s\n\n(The code works for %d minutes. Waiting…)\n",
+		pairing.VerificationURI, pairing.UserCode, pairing.ExpiresIn/60)
+	paired, err := setup.Wait(ctx, s.Relay, pairing)
+	if err != nil {
+		return err
+	}
+	if err := key.Save(p.Key); err != nil {
+		return err
+	}
+	s.DeviceID = paired.DeviceID
+	if err := config.Save(p, *s); err != nil {
+		return err
+	}
+	fmt.Printf("Paired as %q.\n", paired.Name)
 	return nil
 }
 
@@ -403,9 +424,14 @@ func uninstall(p config.Paths) error {
 	return nil
 }
 
+func newLogger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+}
+
 // run is the service: connected until systemd stops it, updating itself daily.
-func run(p config.Paths) error {
-	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+// chromium is the browser container's, else nil.
+func run(p config.Paths, chromium *browser.Browser) error {
+	logger := newLogger()
 	log, err := activity.Open(logFiles(p))
 	if err != nil {
 		return err
@@ -430,7 +456,7 @@ func run(p config.Paths) error {
 	defer stop()
 	a := &agent.Agent{
 		Paths: p, Version: version, Logger: logger, Log: log,
-		Shell: shell.New(p), Files: files.New(p),
+		Shell: shell.New(p), Files: files.New(p), Browser: chromium,
 		OnWelcome: up.Confirm,
 		Stopping: func() bool {
 			out, _ := exec.CommandContext(context.Background(), "systemctl", "is-system-running").Output()

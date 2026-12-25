@@ -60,6 +60,7 @@ gate() { # <workflow> <job> <environment>
   fi
 }
 gate relay-image.yml image production
+gate browser-image.yml image production
 gate linux-release.yml release release
 gate mac-tag.yml tag release
 gate mac-tag.yml release release
@@ -167,10 +168,23 @@ case $relay in
 *) bad "relay-image.yml's relay build must tag ghcr.io/tonimelisma/latchkey-relay:latest" ;;
 esac
 
+# Validates: FR-1712
+# The browser container's image is checked end to end before it is published, built for Intel and
+# Arm, and built again every week for Chromium's security fixes.
+bi=$root/.github/workflows/browser-image.yml
+if awk '/run: go run .\/cmd\/e2e browser$/ { checked = 1 } /push: true/ && !checked { exit 1 } END { exit !checked }' "$bi"; then
+  ok "the browser image is checked before it is published"
+else
+  bad "browser-image.yml must run e2e browser before it pushes the image"
+fi
+for want in 'platforms: linux/amd64,linux/arm64' '    - cron: ' 'no-cache: true' 'ghcr.io/tonimelisma/latchkey-browser:latest' 'cosign sign --yes'; do
+  if grep -qF -- "$want" "$bi"; then ok "browser-image.yml has $want"; else bad "browser-image.yml lacks $want"; fi
+done
+
 # A release workflow's concurrency group holds only runs that may release: GitHub cancels a pending
 # run when another joins its group, and no-op runs (CI finishing on a pull request) replaced
 # pending releases on 2026-11-28 (run 46214562390), so a merge went unreleased until the next one.
-for wf in mac-tag.yml linux-release.yml relay-image.yml; do
+for wf in mac-tag.yml linux-release.yml relay-image.yml browser-image.yml; do
   group=$(awk '/^concurrency:/ { on = 1; next } on && /^[^ #]/ { exit } on' "$root/.github/workflows/$wf")
   case "$group" in
   *"github.event.workflow_run.event == 'push'"*"github.run_id"*) ok "$wf: only a run that may release joins the release group" ;;
