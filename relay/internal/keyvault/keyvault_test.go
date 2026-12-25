@@ -33,10 +33,9 @@ func TestAuthKind(t *testing.T) {
 		want string
 	}{
 		"cloud session":                  {map[string]string{"MELISMA_SECRETS_CLIENT_SECRET": "s"}, authCloudSession},
-		"client secret wins over gce":    {map[string]string{"MELISMA_SECRETS_CLIENT_SECRET": "s", "LATCHKEY_KEYVAULT_AUTH": "gce"}, authCloudSession},
-		"google vm":                      {map[string]string{"LATCHKEY_KEYVAULT_AUTH": "gce"}, authGCE},
+		"client secret wins":             {map[string]string{"MELISMA_SECRETS_CLIENT_SECRET": "s", "LATCHKEY_KEYVAULT_AUTH": "certificate"}, authCloudSession},
 		"certificate":                    {map[string]string{"LATCHKEY_KEYVAULT_AUTH": "certificate"}, authCertificate},
-		"other auth value: the az login": {map[string]string{"LATCHKEY_KEYVAULT_AUTH": "x"}, authCLI},
+		"other auth value: the az login": {map[string]string{"LATCHKEY_KEYVAULT_AUTH": "gce"}, authCLI},
 		"nothing: the az login":          {nil, authCLI},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -63,10 +62,6 @@ func TestCredentialTypes(t *testing.T) {
 			map[string]string{"AZURE_TENANT_ID": testTenant, "AZURE_CLIENT_ID": testClient, "MELISMA_SECRETS_CLIENT_SECRET": "s"},
 			func(c any) bool { _, ok := c.(*azidentity.ClientSecretCredential); return ok },
 		},
-		"google vm": {
-			map[string]string{"AZURE_TENANT_ID": testTenant, "AZURE_CLIENT_ID": testClient, "LATCHKEY_KEYVAULT_AUTH": "gce"},
-			func(c any) bool { _, ok := c.(*azidentity.ClientAssertionCredential); return ok },
-		},
 		"mac": {
 			map[string]string{"AZURE_TENANT_ID": testTenant},
 			func(c any) bool { _, ok := c.(*azidentity.AzureCLICredential); return ok },
@@ -90,9 +85,8 @@ func TestCredentialNamesTheMissingVariable(t *testing.T) {
 	}{
 		"cloud session, no tenant": {map[string]string{"AZURE_CLIENT_ID": testClient, "MELISMA_SECRETS_CLIENT_SECRET": "the-secret"}, "AZURE_TENANT_ID"},
 		"cloud session, no app":    {map[string]string{"AZURE_TENANT_ID": testTenant, "MELISMA_SECRETS_CLIENT_SECRET": "the-secret"}, "AZURE_CLIENT_ID"},
-		"google vm, no tenant":     {map[string]string{"AZURE_CLIENT_ID": testClient, "LATCHKEY_KEYVAULT_AUTH": "gce"}, "AZURE_TENANT_ID"},
-		"google vm, no app":        {map[string]string{"AZURE_TENANT_ID": testTenant, "LATCHKEY_KEYVAULT_AUTH": "gce"}, "AZURE_CLIENT_ID"},
-		"google vm, blank app":     {map[string]string{"AZURE_TENANT_ID": testTenant, "AZURE_CLIENT_ID": " ", "LATCHKEY_KEYVAULT_AUTH": "gce"}, "AZURE_CLIENT_ID"},
+		"certificate, no tenant":   {map[string]string{"AZURE_CLIENT_ID": testClient, "LATCHKEY_KEYVAULT_AUTH": "certificate"}, "AZURE_TENANT_ID"},
+		"certificate, blank app":   {map[string]string{"AZURE_TENANT_ID": testTenant, "AZURE_CLIENT_ID": " ", "LATCHKEY_KEYVAULT_AUTH": "certificate"}, "AZURE_CLIENT_ID"},
 		"certificate, no app":      {map[string]string{"AZURE_TENANT_ID": testTenant, "LATCHKEY_KEYVAULT_AUTH": "certificate"}, "AZURE_CLIENT_ID"},
 		"certificate, no file":     {map[string]string{"AZURE_TENANT_ID": testTenant, "AZURE_CLIENT_ID": testClient, "LATCHKEY_KEYVAULT_AUTH": "certificate"}, "AZURE_CLIENT_CERTIFICATE_PATH"},
 		"mac, no tenant":           {map[string]string{"AZURE_CLIENT_ID": testClient}, "AZURE_TENANT_ID"},
@@ -106,7 +100,7 @@ func TestCredentialNamesTheMissingVariable(t *testing.T) {
 				t.Fatalf("error %q doesn't name %s", err, tc.missing)
 			}
 			for _, v := range tc.env {
-				if strings.TrimSpace(v) != "" && strings.Contains(err.Error(), v) && v != "gce" && v != "certificate" {
+				if strings.TrimSpace(v) != "" && strings.Contains(err.Error(), v) && v != "certificate" {
 					t.Fatalf("error %q shows the value %q", err, v)
 				}
 			}
@@ -160,60 +154,9 @@ func TestCertificateCredential(t *testing.T) {
 	}
 }
 
-// metadata stands in for a Google VM's metadata server.
-func metadata(t *testing.T, status int, body string) {
-	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Metadata-Flavor") != "Google" || r.URL.Query().Get("audience") != "api://AzureADTokenExchange" {
-			http.Error(w, "bad request", http.StatusBadRequest)
-			return
-		}
-		w.WriteHeader(status)
-		_, _ = w.Write([]byte(body))
-	}))
-	t.Cleanup(srv.Close)
-	old := metadataIdentityURL
-	metadataIdentityURL = srv.URL + "/computeMetadata/v1/instance/service-accounts/default/identity?audience=api://AzureADTokenExchange&format=full"
-	t.Cleanup(func() { metadataIdentityURL = old })
-}
-
-func TestGoogleIDToken(t *testing.T) {
-	metadata(t, http.StatusOK, "header.payload.signature\n")
-	got, err := googleIDToken(context.Background())
-	if err != nil || got != "header.payload.signature" {
-		t.Fatalf("googleIDToken = %q, %v", got, err)
-	}
-}
-
-func TestGoogleIDTokenRefused(t *testing.T) {
-	metadata(t, http.StatusForbidden, "no")
-	if _, err := googleIDToken(context.Background()); err == nil || !strings.Contains(err.Error(), "403") {
-		t.Fatalf("err = %v, want the metadata server's 403", err)
-	}
-	metadata(t, http.StatusOK, " ")
-	if _, err := googleIDToken(context.Background()); err == nil {
-		t.Fatal("an empty token was accepted")
-	}
-}
-
-// The VM's credential asks the metadata server for the assertion, and its error is the answer.
-func TestGCECredentialUsesTheMetadataServer(t *testing.T) {
-	metadata(t, http.StatusServiceUnavailable, "down")
-	newAzure(t, testTenant, "unused", "unused") // never the real Entra
-	c, err := credential(env(map[string]string{"AZURE_TENANT_ID": testTenant, "AZURE_CLIENT_ID": testClient, "LATCHKEY_KEYVAULT_AUTH": "gce"}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = c.GetToken(context.Background(), policy.TokenRequestOptions{Scopes: []string{"https://vault.azure.net/.default"}})
-	if err == nil || !strings.Contains(err.Error(), "metadata server answered 503") {
-		t.Fatalf("err = %v, want the metadata server's 503", err)
-	}
-}
-
 func TestGetPrefersTheEnvironment(t *testing.T) {
 	t.Setenv("LATCHKEY_TEST_SECRET", "from-env")
-	t.Setenv("LATCHKEY_KEYVAULT_AUTH", "gce")
-	metadata(t, http.StatusInternalServerError, "must not be asked")
+	t.Setenv("LATCHKEY_KEYVAULT_AUTH", "certificate")                                                  // and no certificate: a sign-in would fail
 	got, err := Get(context.Background(), "LATCHKEY_TEST_SECRET", "LATCHKEY_TEST_VAULT", "never-read") // and no vault named
 	if err != nil || got != "from-env" {
 		t.Fatalf("Get = %q, %v", got, err)
@@ -222,9 +165,9 @@ func TestGetPrefersTheEnvironment(t *testing.T) {
 
 func TestGetErrorNamesWhatAndHow(t *testing.T) {
 	onlyEnv(t, map[string]string{
-		"AZURE_TENANT_ID": testTenant, "AZURE_CLIENT_ID": testClient, "LATCHKEY_KEYVAULT_AUTH": "gce", "LATCHKEY_TEST_VAULT": testVault,
+		"AZURE_TENANT_ID": testTenant, "AZURE_CLIENT_ID": testClient, "LATCHKEY_TEST_VAULT": testVault,
+		"LATCHKEY_KEYVAULT_AUTH": "certificate", "AZURE_CLIENT_CERTIFICATE_PATH": certificateFile(t),
 	})
-	metadata(t, http.StatusForbidden, "no")
 	resetCredential(t)
 	// No Azure: the vault is a closed local port.
 	old := vaultURL
@@ -236,7 +179,7 @@ func TestGetErrorNamesWhatAndHow(t *testing.T) {
 	if err == nil {
 		t.Fatal("Get succeeded with no vault")
 	}
-	for _, want := range []string{"LATCHKEY_TEST_SECRET isn't set", "secret the-secret in the Key Vault LATCHKEY_TEST_VAULT names", authGCE} {
+	for _, want := range []string{"LATCHKEY_TEST_SECRET isn't set", "secret the-secret in the Key Vault LATCHKEY_TEST_VAULT names", authCertificate} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q doesn't say %q", err, want)
 		}
@@ -251,8 +194,7 @@ func TestGetErrorNamesWhatAndHow(t *testing.T) {
 // There is no built-in vault: with neither the secret nor the vault's variable set, Get says so
 // before it signs in anywhere.
 func TestGetNamesTheMissingVault(t *testing.T) {
-	onlyEnv(t, map[string]string{"AZURE_TENANT_ID": testTenant, "AZURE_CLIENT_ID": testClient, "LATCHKEY_KEYVAULT_AUTH": "gce"})
-	metadata(t, http.StatusInternalServerError, "must not be asked")
+	onlyEnv(t, map[string]string{"AZURE_TENANT_ID": testTenant, "AZURE_CLIENT_ID": testClient, "LATCHKEY_KEYVAULT_AUTH": "certificate"})
 	resetCredential(t)
 	_, err := Get(context.Background(), "LATCHKEY_TEST_SECRET", "LATCHKEY_TEST_VAULT", "the-secret")
 	if err == nil || err.Error() != "LATCHKEY_TEST_SECRET isn't set, and neither is LATCHKEY_TEST_VAULT, the Key Vault to read secret the-secret from" {
@@ -313,7 +255,7 @@ func TestReportsKey(t *testing.T) {
 
 // signInVariables are every variable the package reads to sign in and find a vault.
 var signInVariables = []string{
-	"AZURE_TENANT_ID", "AZURE_CLIENT_ID", "MELISMA_SECRETS_CLIENT_SECRET", "LATCHKEY_KEYVAULT_AUTH",
+	"AZURE_TENANT_ID", "AZURE_CLIENT_ID", "MELISMA_SECRETS_CLIENT_SECRET", "LATCHKEY_KEYVAULT_AUTH", "AZURE_CLIENT_CERTIFICATE_PATH",
 	"LATCHKEY_KEYVAULT_HOSTS", "LATCHKEY_KEYVAULT_DEV", "LATCHKEY_KEYVAULT_RELEASE",
 	"LATCHKEY_TEST_SECRET", "LATCHKEY_TEST_VAULT",
 }
@@ -426,11 +368,12 @@ func TestGetSignsInWithTheEnvironment(t *testing.T) {
 		vaultEnv string
 		check    func(t *testing.T, a *azure, azArgs string)
 	}{
-		// The hosted relay: exactly the names its relay.env sets.
-		"google vm (relay.env)": {
+		// The hosted relay: exactly the names its environment sets.
+		"certificate (the hosted relay)": {
 			env: map[string]string{
 				"AZURE_TENANT_ID": testTenant, "AZURE_CLIENT_ID": testClient,
-				"LATCHKEY_KEYVAULT_HOSTS": testVault, "LATCHKEY_KEYVAULT_AUTH": "gce",
+				"LATCHKEY_KEYVAULT_HOSTS": testVault, "LATCHKEY_KEYVAULT_AUTH": "certificate",
+				"AZURE_CLIENT_CERTIFICATE_PATH": certificateFile(t),
 			},
 			vaultEnv: HostsVault,
 			check: func(t *testing.T, a *azure, _ string) {
@@ -439,7 +382,7 @@ func TestGetSignsInWithTheEnvironment(t *testing.T) {
 					t.Fatalf("token requests %d", len(a.tokenForms))
 				}
 				f := a.tokenForms[0]
-				if f.Get("client_id") != testClient || f.Get("client_assertion") != "the-vm-identity-token" ||
+				if f.Get("client_id") != testClient || f.Get("client_assertion") == "" ||
 					f.Get("client_assertion_type") != "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" || f.Get("client_secret") != "" {
 					t.Fatalf("token request %v", f)
 				}
@@ -485,7 +428,6 @@ func TestGetSignsInWithTheEnvironment(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			onlyEnv(t, tc.env)
 			resetCredential(t)
-			metadata(t, http.StatusOK, "the-vm-identity-token")
 			azArgs := fakeAz(t)
 			a := newAzure(t, testTenant, "the-secret", "the-value")
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
