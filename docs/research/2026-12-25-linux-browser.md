@@ -15,3 +15,6 @@ Findings as of 2026-12-25, for [the browser container](../requirements/linux-bro
 - **Real sites, headless Chrome 158 on a home connection.** Wikipedia, GitHub's and Google's sign-in
   pages, iCloud and Target open and read well. Reddit and Etsy refused the browser, and Amazon's
   front page came back empty.
+- **Real sites from the container, on a GitHub runner.** The same, and Amazon opens. Reddit ("blocked by
+  network security") and Etsy (a check that says automated activity on the network) refuse it. Google
+  answers with its simpler sign-in page. Nobody has signed in to a real account from it yet.
