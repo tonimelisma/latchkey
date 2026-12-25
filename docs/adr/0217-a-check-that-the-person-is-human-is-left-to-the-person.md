@@ -1,6 +1,7 @@
 # 0217. A check that the person is human is left to the person
 
-- Status: accepted
+- Status: superseded by [ADR 0244](0244-a-human-checks-controls-work-like-any-others.md). The
+  maintainer never made this decision: the coding agent that wrote it did
 - Date: 2026-11-29
 - Supersedes in part: [ADR 0211](0211-other-sites-frames-in-latchkeys-own-browser.md) (a check's
   widget in another site's frame is listed, but no longer clicked)
@@ -16,7 +17,7 @@ without a word of why.
 
 Such a step exists to tell a person from a program. Latchkey drives a browser for Claude; doing
 the step for Claude, or getting around it, would be defeating the site's own control, which
-Latchkey doesn't build (decided 2026-11-29 for issues #26 and #27: recognize the step and say so,
+Latchkey doesn't build (decided 2026-11-29 for issues #26 and #27 by the coding agent, not the maintainer: recognize the step and say so,
 build nothing that solves or evades it). What the person needs is to be told plainly, so they can do it themselves.
 
 Requirements: FR-499, FR-499a ([requirements/browser.md](../requirements/browser.md)); Constitution

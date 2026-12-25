@@ -132,15 +132,17 @@ such a reference are refused. Why: Cloudflare's "Verify you are human" is in suc
 ([research](../research/2026-11-29-cloudflare-challenge.md)). Decision record:
 [ADR 0211](../adr/0211-other-sites-frames-in-latchkeys-own-browser.md).
 
-## D19. A check that the person is human is left to the person (FR-499, FR-499a, 2026-11-29)
+## D19. A check that the person is human is named (FR-499, FR-499a)
 
 `HumanCheck` (`Browser/HumanCheck.swift`) names the check a page shows, from the addresses of the
 frames that show (`PageScripts.read`'s `frames`, and in Latchkey's own browser the frames of
 WebKit's frame tree, `LockedBrowser.addOtherFrames`), elements only such checks have
-(`checks`), and on a short page its title and text. `PageScripts.answer` then says first that
-the person has to do this step in their own browser; `LockedBrowser.frameSpot` refuses a click or
-hover inside a check's widget frame. Nothing is solved or skipped. Why: issues #26 and #27.
-Decision record: [ADR 0217](../adr/0217-a-check-that-the-person-is-human-is-left-to-the-person.md).
+(`checks`), and on a short page its title and text. `PageScripts.answer` then says so first.
+Its controls are another site's frame's (D18's rules), with nothing refused for being a check's:
+the tool reports, and Claude and the person decide. Why: issues #26 and #27, where Claude wasn't
+told why the page stood still.
+Decision record: [ADR 0244](../adr/0244-a-human-checks-controls-work-like-any-others.md).
+
 ## D20. One tab survey per action in a Safari tab (FR-492a, 2026-11-29)
 
 `SafariBrowser.javaScriptInTab` reuses the action's last survey of Safari's tabs (`surveyed`)
