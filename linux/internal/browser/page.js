@@ -435,6 +435,27 @@
     return true;
   }
 
+  // All a person could see written in this document, uncut: the texts and what every field holds, also
+  // the values read() keeps to itself. Only Latchkey reads it, to know whether a picture shows a password.
+  function everything() {
+    var t = [];
+    (function walk(root) {
+      var top = root.documentElement;
+      if (top) t.push(root.title, root.body ? root.body.innerText : '');
+      t.push((top || root).textContent);
+      root.querySelectorAll('*').forEach(function (x) {
+        if (typeof x.value === 'string') t.push(x.value, x.placeholder);
+        if (x.shadowRoot) walk(x.shadowRoot);
+        if (x.tagName === 'IFRAME' || x.tagName === 'FRAME') {
+          var d = null;
+          try { d = x.contentDocument; } catch (err) { d = null; }
+          if (d && d.documentElement) walk(d);
+        }
+      });
+    })(document);
+    return t.filter(Boolean).join('\n');
+  }
+
   // Where a press sends its form: a password goes nowhere over plain http.
   function sends(ref) {
     var e = byRef(ref);
@@ -451,5 +472,5 @@
     try { return parent !== window && !!parent.document; } catch (err) { return false; }
   }
 
-  return JSON.stringify({ joined: joined, read: read, changes: changes, locate: locate, focus: focus, focusAll: focusAll, holds: holds, setValue: setValue, choose: choose, scroll: scroll, fillSaved: fillSaved, emptySaved: emptySaved, sends: sends }[op].apply(null, args));
+  return JSON.stringify({ joined: joined, read: read, changes: changes, locate: locate, focus: focus, focusAll: focusAll, holds: holds, setValue: setValue, choose: choose, scroll: scroll, fillSaved: fillSaved, emptySaved: emptySaved, everything: everything, sends: sends }[op].apply(null, args));
 })

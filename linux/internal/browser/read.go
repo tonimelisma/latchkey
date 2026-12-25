@@ -83,7 +83,8 @@ func (p *webPage) read(ctx context.Context, offset int) (string, error) {
 	var top content
 	parts := []content{}
 	hosts := []string{}
-	for _, f := range p.allFrames(ctx) {
+	frames, _ := p.allFrames(ctx)
+	for _, f := range frames {
 		var c content
 		at := 0
 		if f.number == 0 {
@@ -240,29 +241,23 @@ func (p *webPage) back(ctx context.Context) error {
 	return err
 }
 
-// shows reports whether the page's text, the parts an answer leaves out too, has what was typed for
-// Claude in it.
+// shows reports whether the page has written somewhere what was typed for Claude. What it can't look
+// into counts as showing it.
 func (p *webPage) shows(ctx context.Context, h *hidden) (bool, error) {
 	if len(h.live()) == 0 {
 		return false, nil
 	}
-	for _, f := range p.allFrames(ctx) {
-		var c content
-		if err := f.call(ctx, &c, "read", 0, 1<<30); err != nil {
-			if f.number == 0 {
-				return false, err
-			}
-			continue // a frame that went away meanwhile
-		}
-		all := c.Title + "\n" + c.Text
-		for _, e := range c.Elements {
-			all += "\n" + e.Label + "\n" + e.Value
+	frames, complete := p.allFrames(ctx)
+	for _, f := range frames {
+		var all string
+		if err := f.call(ctx, &all, "everything"); err != nil {
+			return true, ctx.Err()
 		}
 		if h.in(all) {
 			return true, nil
 		}
 	}
-	return false, nil
+	return !complete, nil
 }
 
 func (p *webPage) screenshot(ctx context.Context) ([]byte, error) {

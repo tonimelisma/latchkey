@@ -14,10 +14,9 @@ import (
 )
 
 const (
-	// How long what was typed is blanked out: long enough for the page it was typed into. Past that a
-	// short code is ordinary digits again on other pages (as on the Mac, HiddenSecrets.swift).
-	passwordHidden = time.Hour
-	codeHidden     = 10 * time.Minute
+	// How long a code is blanked out: past that its few digits are ordinary ones again on other pages.
+	// A password is blanked as long as the program, and so any page it was typed into, runs.
+	codeHidden = 10 * time.Minute
 
 	// leastHidden is the shortest value, and piece of one, that is blanked: a shorter one would blank
 	// ordinary words.
@@ -35,10 +34,11 @@ type hidden struct {
 }
 
 type secret struct {
-	until             time.Time
+	until             time.Time // zero: never over
 	whole, head, tail *regexp.Regexp
 }
 
+// add hides a value for life, or as long as the program runs when that is 0.
 func (h *hidden) add(value string, life time.Duration) {
 	chars := []rune(value)
 	if len(chars) < leastHidden {
@@ -53,7 +53,11 @@ func (h *hidden) add(value string, life time.Duration) {
 	if !known {
 		s = newSecret(chars)
 	}
-	s.until = time.Now().Add(life)
+	if life > 0 {
+		s.until = time.Now().Add(life)
+	} else {
+		s.until = time.Time{}
+	}
 	h.values[value] = s
 }
 
@@ -128,7 +132,7 @@ func (h *hidden) live() []secret {
 	defer h.mu.Unlock()
 	values := make([]string, 0, len(h.values))
 	for v, s := range h.values {
-		if time.Now().After(s.until) {
+		if !s.until.IsZero() && time.Now().After(s.until) {
 			delete(h.values, v)
 			continue
 		}

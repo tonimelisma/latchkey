@@ -337,7 +337,7 @@ func (b *Browser) show(ctx context.Context, p *webPage, said string, offset int,
 		r := b.problem(p, err)
 		return tools.Failf("%s", strings.TrimSpace(strings.Join(lines, "\n")+"\n"+r.Content[0]["text"].(string)))
 	case v.secret:
-		lines = append(lines, "The page shows a password or code that Latchkey typed, so there is no picture of it. Read it as text (browser_look without screenshot).")
+		lines = append(lines, "There is no picture: the page shows a password or code that Latchkey typed, or has parts Latchkey couldn't check for one. Read it as text (browser_look without screenshot).")
 	case v.unemptied:
 		lines = append(lines, "Latchkey couldn't empty the field it typed into; the next call to this page tries again.")
 	case v.still:

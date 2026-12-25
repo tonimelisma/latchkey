@@ -257,7 +257,7 @@ func (b *Browser) typeSaved(ctx context.Context, p *webPage, all []agentproto.Lo
 		}
 	}
 	if ask.kind != "user" {
-		life := passwordHidden
+		var life time.Duration
 		if ask.kind == "code" {
 			life = codeHidden
 		}

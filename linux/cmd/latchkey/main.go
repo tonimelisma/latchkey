@@ -232,6 +232,10 @@ func pair(ctx context.Context, p config.Paths, s *config.Settings) error {
 	if _, keyErr := devicekey.Load(p.Key); s.DeviceID != "" && keyErr == nil {
 		return config.Save(p, *s)
 	}
+	// Sign-ins held from an earlier pairing may be another account's.
+	if err := logins.New(p.Logins).Remove(); err != nil {
+		return err
+	}
 	key, err := devicekey.New()
 	if err != nil {
 		return err

@@ -371,6 +371,40 @@ func TestHiddenValues(t *testing.T) {
 	assert.Equal(t, "a b and 9 b&c", h.text("a b and 9 b&c"))
 	h.add(strings.Repeat("long value ", 200), time.Hour)
 	assert.Equal(t, "•••", h.text(strings.Repeat("long value ", 200)))
+	h.values = map[string]secret{}
+	h.add(password, 0)
+	assert.Equal(t, "•••", h.text(password), "a password is hidden as long as the program runs")
 	h.values = map[string]secret{password: {until: time.Now().Add(-time.Second)}}
 	assert.Equal(t, password, h.text(password), "over")
+}
+
+// A picture would show what the text leaves out: a field whose value is never read out, a text past
+// where an answer is cut, an element past the last one listed, a page inside a page.
+// Validates: FR-1725
+func TestNoPictureHoweverHiddenThePasswordIs(t *testing.T) {
+	t.Parallel()
+	const head = `<input id=p type=password aria-label="Password"><button onclick="show(p.value)">Go on</button>`
+	pages := map[string]string{
+		"field":  `<input id=o autocomplete=current-password><script>show = v => { o.value = v }</script>`,
+		"label":  `<button id=o>x</button><script>show = v => { o.textContent = 'a'.repeat(120) + v }</script>`,
+		"many":   `<div id=o></div><script>show = v => { for (let i = 0; i < 450; i++) o.append(document.createElement('input')); o.lastChild.value = v }</script>`,
+		"shadow": `<div id=o></div><script>show = v => { o.attachShadow({ mode: 'open' }).innerHTML = '<b></b>'; o.shadowRoot.firstChild.textContent = v }</script>`,
+		"frame":  `<iframe id=o src="https://other.net:{port}/frame"></iframe><script>show = v => o.contentWindow.postMessage(v, '*')</script>`,
+	}
+	site := map[string]string{"other.net/frame": `<textarea id=t></textarea><script>onmessage = e => { t.value = e.data }</script>`}
+	for name, body := range pages {
+		site["example.com/"+name] = head + body
+	}
+	s := newSecure(t, site)
+	b := signedIn(t, sam)
+	for name := range pages {
+		page := ok(t, run(t, b, "browser_look", tools.Args{"url": s.at("example.com") + name}))
+		at := pageName(t, page)
+		assert.Len(t, run(t, b, "browser_look", tools.Args{"page": at, "screenshot": true}).Content, 2, "%s: a picture before", name)
+		ok(t, run(t, b, "logins_fill", tools.Args{"page": at, "field": ref(t, page, "Password"), "fill": "password", "press": ref(t, page, "Go on")}))
+		r := run(t, b, "browser_look", tools.Args{"page": at, "screenshot": true})
+		assert.Len(t, r.Content, 1, "%s: no picture", name)
+		assert.Contains(t, text(r), "shows a password or code", name)
+		run(t, b, "browser_act", tools.Args{"page": at, "action": "close"})
+	}
 }

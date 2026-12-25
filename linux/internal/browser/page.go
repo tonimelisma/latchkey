@@ -256,16 +256,16 @@ func (p *webPage) main() *frame {
 }
 
 // allFrames finds the page's document and every frame's that has to be read on its own.
-func (p *webPage) allFrames(ctx context.Context) []*frame {
+func (p *webPage) allFrames(ctx context.Context) (frames []*frame, complete bool) {
 	top := p.main()
 	out := []*frame{top}
 	sessions := map[cdp.FrameID]*frame{} // every frame of the page, by the target's first frame
-	p.walk(ctx, top, sessions, &out)
+	complete = p.walk(ctx, top, sessions, &out)
 	c, cancel := within(p.ctx, ctx)
 	defer cancel()
 	infos, err := chromedp.Targets(c)
 	if err != nil {
-		return out
+		return out, false
 	}
 	for added := true; added && len(out) <= maxFrames; {
 		added = false
@@ -278,15 +278,16 @@ func (p *webPage) allFrames(ctx context.Context) []*frame {
 			s, err := p.session(ctx, i.TargetID)
 			if err != nil {
 				sessions[id] = top // looked at; not to be tried again
+				complete = false
 				continue
 			}
 			f := &frame{session: s, id: id, host: hostOf(i.URL), number: p.number(id), parent: parent, embeds: i.ParentFrameID}
 			out = append(out, f)
-			p.walk(ctx, f, sessions, &out)
+			complete = p.walk(ctx, f, sessions, &out) && complete
 			added = true
 		}
 	}
-	return out
+	return out, complete && len(out) <= maxFrames
 }
 
 // maxFrames is the most frames looked into: pages with ads can have hundreds.
@@ -301,25 +302,30 @@ func (p *webPage) number(id cdp.FrameID) int {
 	return p.numbers[id]
 }
 
-// walk notes every frame that runs in root's target, and adds those its parent can't read.
-func (p *webPage) walk(ctx context.Context, root *frame, sessions map[cdp.FrameID]*frame, out *[]*frame) {
+// walk notes every frame that runs in root's target, and adds those its parent can't read. It reports
+// whether it could look into all of them.
+func (p *webPage) walk(ctx context.Context, root *frame, sessions map[cdp.FrameID]*frame, out *[]*frame) bool {
 	sessions[root.id] = root
 	c, cancel := within(root.session, ctx)
 	defer cancel()
 	tree, err := chromedp.Call(c, cdppage.GetFrameTree, cdp.Empty{})
 	if err != nil || tree.FrameTree == nil {
-		return
+		return false
 	}
+	all := true
 	var visit func(t *cdppage.FrameTree)
 	visit = func(t *cdppage.FrameTree) {
 		for _, child := range t.ChildFrames {
 			if child.Frame == nil || len(*out) > maxFrames {
+				all = false
 				continue
 			}
 			sessions[child.Frame.ID] = root
 			f := &frame{session: root.session, id: child.Frame.ID, host: hostOf(child.Frame.URL), parent: root}
 			var joined bool
-			if err := f.call(ctx, &joined, "joined"); err == nil && !joined {
+			err := f.call(ctx, &joined, "joined")
+			all = all && err == nil
+			if err == nil && !joined {
 				f.number = p.number(f.id)
 				*out = append(*out, f)
 			}
@@ -327,6 +333,7 @@ func (p *webPage) walk(ctx context.Context, root *frame, sessions map[cdp.FrameI
 		}
 	}
 	visit(tree.FrameTree)
+	return all
 }
 
 // session is the connection to a frame that runs in a process of its own.
@@ -393,7 +400,8 @@ func (p *webPage) find(ctx context.Context, ref string) (*frame, string, error) 
 		return p.main(), m[2], nil
 	}
 	n, _ := strconv.Atoi(m[1])
-	for _, f := range p.allFrames(ctx) {
+	frames, _ := p.allFrames(ctx)
+	for _, f := range frames {
 		if f.number == n {
 			return f, m[2], nil
 		}

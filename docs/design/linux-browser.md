@@ -74,7 +74,7 @@ The Mac app holds them already (one export, one Touch ID). They travel in two me
 Removing the sign-ins on the Mac leaves an empty list with its time, so a container that was offline
 still learns of it. A Mac that never held any sends nothing, so it can't empty a container filled by
 another Mac. Turning Sign-in off on the Mac, pausing it or uninstalling the app changes nothing in the
-container; removing the container from the account deletes its file, also when it was offline then: the
+container; pairing the container again deletes its file, and so does removing it from the account, also when it was offline then: the
 relay then no longer knows it (4001), and it takes that as removed. A wrong guess costs nothing, since
 the Mac sends the list again. A held list dated in the future (a Mac's clock was wrong) stops no newer
 one. A list over the protocol's 4 MiB is not sent, and the Mac's activity log says so.
@@ -90,10 +90,11 @@ one. A list over the protocol's 4 MiB is not sent, and the Mac's activity log sa
 - **Emptying** happens before the page is read for the answer. When a dialog or the time limit comes
   first, the next call empties it before it reads. A page that is left is emptied as it goes, since
   Chromium may keep it for Back.
-- **Hiding**: what was typed is blanked out of every answer (a password for an hour, a code for 10
+- **Hiding**: what was typed is blanked out of every answer (a password as long as the program runs, a code for 10
   minutes), so a page that shows it back shows Claude dots: however an address, HTML or a script writes
   its characters, and also a piece of it (4 characters or more) beside a cut, which every answer marks
-  with "…". A page whose text shows it gives no screenshot. A page can still tell Claude a password in a
+  with "…". A page that has it in
+  any text or field, or that Latchkey can't look into whole, gives no screenshot. A page can still tell Claude a password in a
   way no pattern finds (reversed, or drawn as a picture); only the site it belongs to has it to tell.
 
 ## The sandbox
