@@ -61,7 +61,9 @@ Claude app (phone, web, desktop), can work with what's on your Mac:
   and empties what it typed. In its hidden browser it types key by key as a keyboard does, and
   stops if the page moves the cursor out of that field. Claude never sees a password or a code from Passwords, only the
   list of sites and user names, and Latchkey never decides whether a sign-in worked: Claude reads the page.
-  The passwords and codes come from Apple's Passwords. Latchkey keeps its copy only on your Mac;
+  The passwords and codes come from Apple's Passwords. Latchkey keeps its copy on your Mac, and
+  sends it nowhere unless you add [a browser that works while your Mac is
+  off](docs/how-it-works.md#add-a-browser-that-works-while-your-mac-is-off), which gets the same copy;
   you hand it over with one Touch ID (Latchkey's menu → Export Passwords to Latchkey…), and a
   weekly notification reminds you to do it again. The exported file is deleted as soon as
   Latchkey has read it, and an export that stops leaves no file behind. It types only on the

@@ -4,6 +4,10 @@ Spec 013 (migrated from `specs/013-sign-in/contracts/login-tools.md`).
 
 Both exist only while the Owner's Sign-in setting is On (FR-1340). Answers are text only.
 
+The browser container offers both too ([design](../linux-browser.md)), as below except: no `code_from` or
+`check_code`; a sign-in also fills on another host of its registered domain, and in a frame only when
+every frame around it is on the site too; with none held it says they come from the Mac by themselves.
+
 ## logins_find (read-only)
 
 - Title: "Find Saved Sign-ins". Annotations: readOnly true, openWorld false.

@@ -2,7 +2,8 @@
 {{with .Data.Pairing}}
 <h1>Connect “{{.Name}}”?</h1>
 <p class="lead decision">Claude will be able to reach this {{if eq .Kind "linux"}}Linux server{{else}}machine{{end}} through <strong>{{$.Email}}</strong>, using only the tools turned on with Latchkey on that machine.</p>
-<p class="small">Requested {{$.Data.Requested}}.</p>
+{{if .TakesLogins}}<p class="warning">This is a browser for Claude. <strong>Every password and verification-code key that Latchkey on your Mac holds will be sent to it</strong> and kept there, so that it can sign in while your Mac is off.</p>
+{{end}}<p class="small">Requested {{$.Data.Requested}}.</p>
 <p class="warning">The name “{{.Name}}” was chosen by that machine. Only connect it if you just set it up yourself. If someone sent you this code, don't connect it: they would see what Claude asks that machine to do.</p>
 <form method="post" action="/link">
   <input type="hidden" name="csrf" value="{{$.CSRF}}">

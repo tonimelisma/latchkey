@@ -23,6 +23,17 @@ var directions = []string{"down", "up", "left", "right", "top", "bottom"}
 
 // Tools are browser_look and browser_act, named and used like the Mac's.
 func (b *Browser) Tools() []tools.Tool {
+	list := b.pageTools()
+	if b.opts.Logins != nil {
+		list = append(list, b.loginTools()...)
+	}
+	for i, t := range list { // as each answer leaves, so it doesn't matter how a page's words got into it
+		list[i].Run = func(ctx context.Context, args tools.Args) tools.Result { return b.hidden.blank(t.Run(ctx, args)) }
+	}
+	return list
+}
+
+func (b *Browser) pageTools() []tools.Tool {
 	return []tools.Tool{
 		{
 			Def: tools.Make(tools.Spec{
@@ -255,20 +266,36 @@ func (b *Browser) show(ctx context.Context, p *webPage, said string, offset int,
 		body    string
 		picture []byte
 		still   bool
+
+		unemptied bool
+		secret    bool // the page shows what was typed for Claude, so there is no picture
 	}
 	seen := make(chan view, 1) // a step ended by a dialog may still be finishing
 	err := p.do(ctx, func(ctx context.Context) error {
 		var v view
 		var err error
+		defer func() { seen <- v }()
 		if v.still, err = p.settle(ctx); err != nil {
 			return err
 		}
+		// Whatever stopped an earlier call, a password it typed is gone before the page is read.
+		v.unemptied = p.emptyTyped(ctx) != nil
 		if shot {
-			v.picture, err = p.screenshot(ctx)
+			// A picture can't be blanked. Asked before and after: the page can change meanwhile.
+			for i := range 2 {
+				if v.secret, err = p.shows(ctx, &b.hidden); err != nil || v.secret {
+					v.picture = nil
+					return err
+				}
+				if i == 0 {
+					if v.picture, err = p.screenshot(ctx); err != nil {
+						return err
+					}
+				}
+			}
 		} else {
 			v.body, err = p.read(ctx, offset)
 		}
-		seen <- v
 		return err
 	})
 	var v view
@@ -309,6 +336,10 @@ func (b *Browser) show(ctx context.Context, p *webPage, said string, offset int,
 	case err != nil:
 		r := b.problem(p, err)
 		return tools.Failf("%s", strings.TrimSpace(strings.Join(lines, "\n")+"\n"+r.Content[0]["text"].(string)))
+	case v.secret:
+		lines = append(lines, "The page shows a password or code that Latchkey typed, so there is no picture of it. Read it as text (browser_look without screenshot).")
+	case v.unemptied:
+		lines = append(lines, "Latchkey couldn't empty the field it typed into; the next call to this page tries again.")
 	case v.still:
 		lines = append(lines, "The page was still loading or changing when this was read.")
 	}

@@ -137,8 +137,10 @@ struct Hello: Codable, Sendable {
     /// `report_part`: answer the relay's `latchkey_report_part` call with this Mac's part of a
     /// problem report (spec 014 FR-1443).
     /// `received`: confirm each call this Mac gets (FR-022d).
+    /// `logins`: send this Mac's sign-ins when the relay says a browser container is online (FR-1720).
     static let supportedFeatures = [
         "clients", "audit", AuditCheckpointCheck.feature, ReportPart.feature, CallReceived.feature,
+        LoginsUpdate.feature,
     ]
 
     /// The hello this app sends: always with the features it supports, its kind, and its name.
@@ -388,6 +390,19 @@ struct CallReceived: Codable, Equatable, Sendable {
     var id: String
 }
 
+/// App → relay: every sign-in this Mac holds, for the account's browser containers, in place of the
+/// list they have. Sent only after the relay's `logins_wanted` (docs/design/linux-browser.md).
+struct LoginsUpdate: Codable, Equatable, Sendable {
+    /// In `hello`'s features: this app answers `logins_wanted`.
+    static let feature = "logins"
+    /// The largest message the relay takes.
+    static let maxBytes = 4 << 20
+
+    /// When the Owner handed them over or removed them: a container keeps the newer of two lists.
+    var at: Date
+    var logins: [SavedSignIn]
+}
+
 /// App → relay: the reports it saved.
 struct FeedbackSaved: Codable, Equatable, Sendable {
     var ids: [String]
@@ -401,6 +416,7 @@ enum AgentMessage: Sendable {
     case auditCheckpoint(AuditCheckpoint), auditCheckpointSaved(AuditCheckpointSaved)
     case feedback(FeedbackMessage), feedbackSaved(FeedbackSaved)
     case received(CallReceived)
+    case loginsWanted, logins(LoginsUpdate)
 
     var type: String {
         switch self {
@@ -424,6 +440,8 @@ enum AgentMessage: Sendable {
         case .feedback: "feedback"
         case .feedbackSaved: "feedback_saved"
         case .received: "received"
+        case .loginsWanted: "logins_wanted"
+        case .logins: "logins"
         }
     }
 
@@ -488,6 +506,13 @@ enum AgentMessage: Sendable {
                 let r = try dec.decode(CallReceived.self, from: data)
                 guard !r.id.isEmpty else { throw ProtocolError.violation("received needs an id") }
                 return .received(r)
+            case "logins_wanted": return .loginsWanted
+            case "logins":
+                let l = try dec.decode(LoginsUpdate.self, from: data)
+                guard l.logins.allSatisfy({ !$0.site.isEmpty }) else {
+                    throw ProtocolError.violation("a sign-in without a site")
+                }
+                return .logins(l)
             default: throw ProtocolError.violation("unknown message type \(type)")
             }
         } catch let e as ProtocolError {
@@ -521,6 +546,8 @@ enum AgentMessage: Sendable {
         case .feedback(let m): body = try enc.encode(m)
         case .feedbackSaved(let m): body = try enc.encode(m)
         case .received(let m): body = try enc.encode(m)
+        case .loginsWanted: body = Data("{}".utf8)
+        case .logins(let m): body = try enc.encode(m)
         }
         guard var object = try JSONSerialization.jsonObject(with: body) as? [String: Any] else {
             throw ProtocolError.violation("message did not encode as an object")

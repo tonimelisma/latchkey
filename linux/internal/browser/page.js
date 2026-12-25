@@ -5,6 +5,9 @@
 // read and the __lk functions are the Mac app's (macos/App/Browser/PageScripts.swift), so both
 // machines list a page the same way: a fix to one goes into the other.
 (function (op, args) {
+  // A cut is marked, so that Latchkey finds a piece of a hidden password beside it (hidden.go).
+  function cut(t, most) { return t.length > most ? t.slice(0, most) + '\u2026' : t; }
+
   function __lkAll(sel) {
     var out = [], roots = 0;
     (function walk(root) {
@@ -59,7 +62,7 @@
     function inOpened(x) { for (var k = 0; k < opened.length; k++) if (opened[k].contains(x)) return true; return false; }
     if (opened.length) nodes = nodes.filter(inOpened).concat(nodes.filter(function (x) { return !inOpened(x); }));
     var unlisted = 0;
-    function shortText(x) { return (x.innerText || x.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40); }
+    function shortText(x) { return cut((x.innerText || x.textContent || '').replace(/\s+/g, ' ').trim(), 40); }
     // What a collapsed button opens (aria-expanded false, aria-controls): GitHub's two-factor
     // "More options" list, hidden by its CSS, not a <details> (2026-11-22, 0.8.223).
     var collapsed = [];
@@ -97,25 +100,25 @@
       var tag = e.tagName.toLowerCase(), type = (e.getAttribute('type') || 'text').toLowerCase();
       // A list's own text is its options' (WebKit on macOS 27), which would hide its label:
       // a list is named by its label, else by its options, below (FR-486a).
-      var label = (e.getAttribute('aria-label') || (e.tagName === 'SELECT' ? '' : e.innerText) || e.getAttribute('placeholder') || e.getAttribute('title') || e.getAttribute('name') || e.getAttribute('alt') || (e.labels && e.labels.length ? e.labels[0].innerText : '') || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+      var label = cut((e.getAttribute('aria-label') || (e.tagName === 'SELECT' ? '' : e.innerText) || e.getAttribute('placeholder') || e.getAttribute('title') || e.getAttribute('name') || e.getAttribute('alt') || (e.labels && e.labels.length ? e.labels[0].innerText : '') || '').replace(/\s+/g, ' ').trim(), 100);
       // A web component's button shows the text the page puts in the component (its slot),
       // not inside its shadow root (Etsy's Submit, 2026-11-22: listed with no name).
       if (!label && e.getRootNode && e.getRootNode().host) {
         var slot = e.querySelector('slot'), host = e.getRootNode().host;
         var slotted = slot && slot.assignedNodes ? slot.assignedNodes({ flatten: true }).map(function (n) { return n.textContent || ''; }).join(' ') : '';
-        label = (slotted || host.getAttribute('aria-label') || host.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+        label = cut((slotted || host.getAttribute('aria-label') || host.innerText || '').replace(/\s+/g, ' ').trim(), 100);
       }
       var kind = tag === 'a' ? 'link' : tag === 'input' ? ((type === 'submit' || type === 'button') ? 'button' : 'field:' + type) : tag === 'textarea' ? 'field:text' : tag === 'select' ? 'choice' : (e.getAttribute('role') || tag);
       if (!label && tag === 'input' && (type === 'submit' || type === 'button')) label = e.value || '';
       // A list's options, as its menu shows them: WebKit on macOS 26 gives a list no text
       // of its own (GitHub's runner 2026-11-25: every list listed without a name).
-      if (!label && tag === 'select') label = Array.prototype.map.call(e.options, function (o) { return (o.text || '').trim(); }).join(' ').replace(/\s+/g, ' ').slice(0, 100);
+      if (!label && tag === 'select') label = cut(Array.prototype.map.call(e.options, function (o) { return (o.text || '').trim(); }).join(' ').replace(/\s+/g, ' '), 100);
       var item = { ref: ref, kind: kind, label: label };
       if (tag === 'a' && e.hasAttribute('href')) item.href = e.href;
       if (type === 'checkbox' || type === 'radio') item.checked = e.checked;
       else if (tag === 'input' || tag === 'textarea') {
         var secret = type === 'password' || e.type === 'password' || /(^|\s)(current-password|new-password|one-time-code|cc-number|cc-csc)(\s|$)/i.test(e.getAttribute('autocomplete') || '');
-        item.value = secret ? (e.value ? '(hidden)' : '') : String(e.value || '').slice(0, 100);
+        item.value = secret ? (e.value ? '(hidden)' : '') : cut(String(e.value || ''), 100);
       }
       else if (tag === 'select' && e.selectedIndex >= 0) item.value = e.options[e.selectedIndex].text;
       // A toggle's state as the page tells it (Amazon's "Yes" button, 2026-11-22: only
@@ -129,7 +132,7 @@
       if (states.length) item.state = states.join(', ');
       if (fileField && (st.display === 'none' || st.visibility === 'hidden' || r.width < 2 || r.height < 2)) item.label = (item.label ? item.label + ' ' : '') + '(hidden file field)';
       if (closedMenu) {
-        if (!item.label) item.label = (e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+        if (!item.label) item.label = cut((e.textContent || '').replace(/\s+/g, ' ').trim(), 100);
         item.label += ' (in a closed menu' + (summaryText ? ' «' + summaryText + '»' : '') + ')';
       }
       // Under another element at its centre, as the page shows it: a mouse can't reach it
@@ -170,8 +173,8 @@
         if (skip) continue;
         var cref = c.getAttribute('data-latchkey');
         if (!cref) { cref = 'e' + (next++); c.setAttribute('data-latchkey', cref); }
-        var words = (c.innerText || c.getAttribute('aria-label') || c.getAttribute('title') || '').replace(/\s+/g, ' ').trim().slice(0, 100);
-        if (!words) { var img = c.querySelector('img[alt]'); if (img) words = img.getAttribute('alt').trim().slice(0, 100); }
+        var words = cut((c.innerText || c.getAttribute('aria-label') || c.getAttribute('title') || '').replace(/\s+/g, ' ').trim(), 100);
+        if (!words) { var img = c.querySelector('img[alt]'); if (img) words = cut(img.getAttribute('alt').trim(), 100); }
         var citem = { ref: cref, kind: 'clickable', label: words };
         var cst = [];
         [['pressed', 'pressed', 'not pressed'], ['checked', 'checked', 'not checked'], ['selected', 'selected', 'not selected'], ['expanded', 'expanded', 'collapsed']].forEach(function (a) {
@@ -197,7 +200,7 @@
       if (!/(auto|scroll)/.test(bs.overflowY + ' ' + bs.overflowX) || bs.display === 'none' || bs.visibility === 'hidden' || b.clientHeight === 0) continue;
       var bref = b.getAttribute('data-latchkey');
       if (!bref) { bref = 'e' + (next++); b.setAttribute('data-latchkey', bref); }
-      out.push({ ref: bref, kind: 'scrollable', label: (b.getAttribute('aria-label') || b.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60) });
+      out.push({ ref: bref, kind: 'scrollable', label: cut((b.getAttribute('aria-label') || b.innerText || '').replace(/\s+/g, ' ').trim(), 60) });
       found++;
     }
     root.setAttribute('data-latchkey-next', String(next));
@@ -244,7 +247,7 @@
     var over = root.elementFromPoint(x, y);
     var label = e.labels && Array.prototype.some.call(e.labels, function (l) { return l.contains(over); });
     if (over && over !== e && !e.contains(over) && !over.contains(e) && !label) {
-      out.over = (over.tagName.toLowerCase() + ' ' + (over.innerText || over.getAttribute('aria-label') || '')).replace(/\s+/g, ' ').trim().slice(0, 80);
+      out.over = cut((over.tagName.toLowerCase() + ' ' + (over.innerText || over.getAttribute('aria-label') || '')).replace(/\s+/g, ' ').trim(), 80);
     }
     for (var w = e.ownerDocument.defaultView; w && w !== window; w = w.parent) {
       var f = w.frameElement;
@@ -339,10 +342,114 @@
     return true;
   }
 
+  // The rest types and empties the owner's saved sign-ins.
+
+
+  function typed() { return window.__lkTyped || (window.__lkTyped = []); }
+
+  function seen(x) {
+    var st = getComputedStyle(x);
+    return !x.disabled && !x.readOnly && st.visibility !== 'hidden' && st.display !== 'none' && x.getClientRects().length > 0;
+  }
+
+  // The field is in a document of exactly this host over https: the page's, or a frame's in it.
+  function onSite(x, host) {
+    var l = x.ownerDocument.location;
+    return location.protocol === 'https:' && location.hostname === host && !!l && l.protocol === 'https:' && l.hostname === host;
+  }
+
+  function kindOf(x) { return x.tagName === 'INPUT' ? (x.type || 'text').toLowerCase() : x.tagName.toLowerCase(); }
+
+  // As the Mac's (SignInScripts.swift): a field marked or named for a code.
+  function codeField(x) {
+    var t = kindOf(x);
+    if (['text', 'number', 'tel', 'password'].indexOf(t) < 0) return false;
+    if (t === 'password' || x.maxLength === 1) return true;
+    var words = [x.name, x.id, x.className, x.placeholder, x.getAttribute('aria-label'), x.getAttribute('autocomplete'), x.getAttribute('inputmode'), x.labels && x.labels.length ? x.labels[0].innerText : ''].join(' ');
+    return /(one-time-code|numeric|\bcode|otp|one.?time|verif|passcode|\bpin\b|digit|2fa|mfa|two.?factor|token|security)/i.test(words);
+  }
+
+  function takes(x, kind) {
+    var t = kindOf(x);
+    if (x.tagName !== 'INPUT' || !seen(x)) return false;
+    if (kind === 'password') return t === 'password' && x.maxLength !== 1;
+    if (kind === 'user') return ['text', 'email', 'tel'].indexOf(t) >= 0;
+    return codeField(x);
+  }
+
+  function same(a, b) {
+    var squash = function (t) { return String(t).replace(/[\s.\-()]/g, '').toLowerCase(); };
+    return squash(a) === squash(b);
+  }
+
+  // Types a saved user name, password or code into the field, or a code across its one-character
+  // boxes. All in one run, so nothing of the page's can come between a check and the character it is
+  // for: each goes only into a checked field, on the checked site, that has the focus at that moment.
+  function fillSaved(ref, kind, value, host) {
+    var e = byRef(ref);
+    if (!e) return { step: 'missing' };
+    if (!onSite(e, host)) return { step: 'wrongsite' };
+    var is = kindOf(e) + (e.maxLength === 1 ? ' box' : '');
+    if (!takes(e, kind)) return { step: 'notfield', is: is + (kind === 'code' && takes(e, 'user') ? ' (not a code)' : '') };
+    var parts = [[e, value]];
+    if (kind === 'code' && e.maxLength === 1) {
+      var inputs = __lkAll('input').filter(seen), boxes = inputs.slice(inputs.indexOf(e)).filter(function (x) { return x.maxLength === 1 && codeField(x); }).slice(0, value.length);
+      if (boxes.length < value.length) return { step: 'notfield', is: boxes.length + ' boxes for a ' + value.length + '-character code' };
+      parts = boxes.map(function (b, i) { return [b, value[i]]; });
+    }
+    if (kind !== 'user') parts.forEach(function (p) { if (typed().indexOf(p[0]) < 0) typed().push(p[0]); });
+    // Chromium may keep a page that is left, as it was, for Back. Its form is sent by then.
+    e.ownerDocument.defaultView.addEventListener('pagehide', emptySaved, { once: true });
+    for (var i = 0; i < parts.length; i++) {
+      var x = parts[i][0], chars = Array.from(parts[i][1]);
+      x.focus();
+      x.select();
+      for (var j = 0; j < chars.length; j++) {
+        if (!x.isConnected || !onSite(x, host) || !takes(x, kind) || x.getRootNode().activeElement !== x) return { step: 'unheld' };
+        var W = x.ownerDocument.defaultView, k = { key: chars[j], bubbles: true, composed: true, cancelable: true };
+        var go = x.dispatchEvent(new W.KeyboardEvent('keydown', k));
+        go = x.dispatchEvent(new W.KeyboardEvent('keypress', k)) && go;
+        // A page that writes the character itself (an input mask) stops the key.
+        if (go && x.isConnected && onSite(x, host) && takes(x, kind) && x.getRootNode().activeElement === x) x.ownerDocument.execCommand('insertText', false, chars[j]);
+        x.dispatchEvent(new W.KeyboardEvent('keyup', k));
+      }
+    }
+    var gone = parts.every(function (p) { return !p[0].isConnected; }); // the page went on by itself
+    var held = parts.map(function (p) { return p[0].value; }).join('');
+    // A page can spread a code typed into its first box over the boxes after it.
+    if (!gone && !same(held, value) && kind === 'code' && parts.length === 1) {
+      var all = __lkAll('input').filter(seen), row = all.slice(all.indexOf(e), all.indexOf(e) + value.length);
+      if (row.length > 1 && row.every(codeField)) {
+        row.forEach(function (b) { if (typed().indexOf(b) < 0) typed().push(b); });
+        held = row.map(function (b) { return b.value; }).join('');
+      }
+    }
+    return gone || same(held, value) ? { step: 'filled', boxes: parts.length } : { step: 'unheld' };
+  }
+
+  // Empties what fillSaved typed and every password field, so no script reads them afterwards.
+  function emptySaved() {
+    var set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    __lkAll('input[type=password]').concat(typed()).forEach(function (e) { if (e.value) set.call(e, ''); });
+    typed().length = 0;
+    return true;
+  }
+
+  // Where a press sends its form: a password goes nowhere over plain http.
+  function sends(ref) {
+    var e = byRef(ref);
+    if (!e) return { found: false };
+    var form = e.form || (e.closest && e.closest('form'));
+    if (!form) return { found: true, safe: true };
+    var own = e.getAttribute('formaction');
+    var to = new URL(own || form.getAttribute('action') || '', e.ownerDocument.baseURI);
+    return { found: true, safe: to.protocol !== 'http:' };
+  }
+
   // Whether the document around this frame can read it, and so already lists what is in it.
   function joined() {
     try { return parent !== window && !!parent.document; } catch (err) { return false; }
   }
 
-  return JSON.stringify({ joined: joined, read: read, changes: changes, locate: locate, focus: focus, focusAll: focusAll, holds: holds, setValue: setValue, choose: choose, scroll: scroll }[op].apply(null, args));
+  return JSON.stringify({ joined: joined, read: read, changes: changes, locate: locate, focus: focus, focusAll: focusAll, holds: holds, setValue: setValue, choose: choose, scroll: scroll, fillSaved: fillSaved, emptySaved: emptySaved, sends: sends }[op].apply(null, args));
 })

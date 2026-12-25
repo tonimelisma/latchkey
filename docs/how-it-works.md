@@ -173,16 +173,29 @@ docker run -d --name latchkey-browser --restart unless-stopped \
   ghcr.io/tonimelisma/latchkey-browser:latest
 ```
 
-`docker logs latchkey-browser` shows a code; type it on your relay's `/link` page as for a server.
+`docker logs latchkey-browser` shows a code; type it on your relay's `/link` page as for a server;
+the page says that this machine gets your passwords (below).
 The container appears as a machine called Browser (`-e LATCHKEY_NAME=…` for another name).
 
 Claude can open and read pages there, click, type, choose from lists, answer a page's questions
 and look at a picture of the page. It has no Shell and no Files, saves and sends no files, and runs no
-scripts in pages. Its sign-ins are its own, not your Mac's or Safari's, and stay on the volume when you
-replace the container. Some sites (Reddit and Etsy on
-2026-12-25) refuse a browser like this one. It can open whatever that
-computer's network reaches, a router's page too. To update, pull the image and make the container again: a new one comes out at
-least every week. Anyone who can read the volume can use the browser's sign-ins.
+scripts in pages. Some sites (Reddit and Etsy on 2026-12-25) refuse a browser like this one. It can
+open whatever that computer's network reaches, a router's page too.
+
+It can sign in with your passwords while your Mac is off. If Latchkey on your Mac holds your sign-ins
+(its menu: Export Passwords to Latchkey…), it sends all of them to this browser as soon as both are
+online, and again after each export; you do nothing for a new container. Removing them on the Mac
+removes them here; turning Sign-in off there, or uninstalling the app, does not. Claude sees sites and
+user names, never a password. The sessions it opens are its own, not your Mac's or Safari's.
+
+The passwords pass through your relay, which keeps none of them, and are stored unencrypted on the
+container's volume, with the browser's open sessions. **Whoever can read that volume, or runs the relay,
+can get them**, so add this browser only on a computer and a relay you trust as much as your Mac.
+Removing the machine on your relay's page deletes the passwords from the container when it is next
+online.
+
+To update, pull the image and make the container again: a new one comes out at least every week. It
+stays connected and signed in.
 
 If you removed the machine on your relay's page, restart the container to get a new code.
 

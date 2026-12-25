@@ -1,7 +1,8 @@
 // e2e browser is the browser container's end-to-end check (docs/requirements/linux-browser.md): a
 // private relay on this computer and the real image, started the way an owner starts it and paired
 // with the code it prints. A real MCP client then opens and uses pages through the relay, the
-// container is replaced by a new one on the same volume, and its Chromium's sandbox is checked.
+// container is replaced by a new one on the same volume, and its Chromium's sandbox is checked. A
+// pretend Mac hands over sign-ins (logins.go).
 // Docker must be running.
 package main
 
@@ -17,15 +18,19 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/tonimelisma/latchkey/relay/internal/e2erelay"
+	"github.com/tonimelisma/latchkey/relay/internal/store"
 )
 
 type browserCheck struct {
 	linuxCheck
 	image, volume, relay string
+	machine              string // the container to use, once the account has two
+	seccomp, policies    string // Docker's profile for the container; its Chromium's extra certificate
 }
 
 func browserCmd(args []string) error {
@@ -41,7 +46,7 @@ func browserCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println("PASS: the browser container paired, opened and used pages, and kept its sign-in in a new container.")
+	fmt.Println("PASS: the browser container paired, opened and used pages, kept its sign-in in a new container, and signed in with the Mac's passwords while the Mac was off.")
 	return nil
 }
 
@@ -77,8 +82,18 @@ func (c *browserCheck) run(open string) error {
 	c.volume = fmt.Sprintf("latchkey-e2e-browser-%d", os.Getpid())
 	c.defer_(func() { _, _ = docker(context.Background(), "volume", "rm", "-f", c.volume) })
 
+	c.seccomp = filepath.Join(repo, "linux", "browser", "seccomp.json")
+	shop, err := newShop(ctx)
+	if err != nil {
+		return err
+	}
+	c.defer_(shop.close)
+	if c.policies, err = shop.policies(o.dir); err != nil {
+		return err
+	}
+
 	step("starting the container; typing the code it prints on the relay's page")
-	if err := c.start("first", filepath.Join(repo, "linux", "browser", "seccomp.json")); err != nil {
+	if err := c.start("first"); err != nil {
 		return err
 	}
 	code, err := c.code()
@@ -105,7 +120,7 @@ func (c *browserCheck) run(open string) error {
 	if err != nil {
 		return err
 	}
-	for _, name := range []string{"browser_look", "browser_act"} {
+	for _, name := range []string{"browser_look", "browser_act", "logins_find", "logins_fill"} {
 		if tools[name] == nil {
 			return fmt.Errorf("no %s in the tool list", name)
 		}
@@ -145,10 +160,10 @@ func (c *browserCheck) run(open string) error {
 	if _, err := docker(ctx, "stop", "-t", "20", c.container); err != nil {
 		return err
 	}
-	if _, err := c.waitOffline(o, user.ID); err != nil {
+	if err := c.waitOffline(o, user.ID); err != nil {
 		return err
 	}
-	if err := c.start("second", filepath.Join(repo, "linux", "browser", "seccomp.json")); err != nil {
+	if err := c.start("second"); err != nil {
 		return err
 	}
 	if _, err := c.waitLinuxOnline(o.relay.DB, o.relay.Server, user.ID, true); err != nil {
@@ -160,8 +175,11 @@ func (c *browserCheck) run(open string) error {
 	if !strings.Contains(text, "Signed in as sam") {
 		return fmt.Errorf("the sign-in was lost:\n%s", text)
 	}
+	if err := c.logins(o, user.ID, shop); err != nil {
+		return err
+	}
 	for _, address := range strings.FieldsFunc(open, func(r rune) bool { return r == ',' }) {
-		text, _, err := c.call("browser_look", map[string]any{"url": address})
+		text, _, err := c.call("browser_look", map[string]any{"url": address, "machine": c.machine})
 		if err != nil {
 			return err
 		}
@@ -171,13 +189,20 @@ func (c *browserCheck) run(open string) error {
 }
 
 // start runs a container as docs/linux-browser.md says, with what reaches the check's own relay.
-func (c *browserCheck) start(which, seccomp string) error {
+func (c *browserCheck) start(which string) error {
 	c.container = fmt.Sprintf("latchkey-e2e-browser-%s-%d", which, os.Getpid())
 	name := c.container
 	c.defer_(func() { _, _ = docker(context.Background(), "rm", "-f", name) })
-	_, err := docker(c.ctx, "run", "-d", "--name", name, "--security-opt", "seccomp="+seccomp, "--cap-drop", "ALL",
+	if _, err := docker(c.ctx, "create", "--name", name, "--security-opt", "seccomp="+c.seccomp, "--cap-drop", "ALL",
 		"--security-opt", "no-new-privileges", "-v", c.volume+":/home/latchkey", "-e", "LATCHKEY_RELAY="+c.relay,
-		"-e", "LATCHKEY_TEST_INSECURE_RELAY=1", "--add-host", "host.docker.internal:host-gateway", c.image)
+		"-e", "LATCHKEY_TEST_INSECURE_RELAY=1", "--add-host", "host.docker.internal:host-gateway",
+		"--add-host", "www."+shopSite+":host-gateway", "--add-host", "login."+shopSite+":host-gateway", c.image); err != nil {
+		return err
+	}
+	if _, err := docker(c.ctx, "cp", c.policies, name+":/etc/chromium/policies"); err != nil {
+		return err
+	}
+	_, err := docker(c.ctx, "start", name)
 	return err
 }
 
@@ -196,6 +221,9 @@ func (c *browserCheck) code() (string, error) {
 
 // use calls a tool that must succeed.
 func (c *browserCheck) use(tool string, args map[string]any) (string, error) {
+	if c.machine != "" {
+		args["machine"] = c.machine
+	}
 	text, isErr, err := c.call(tool, args)
 	if err == nil && isErr {
 		logs, _ := docker(c.ctx, "logs", c.container)
@@ -262,16 +290,16 @@ func (c *browserCheck) sandboxed() error {
 	return nil
 }
 
-func (c *browserCheck) waitOffline(o *owner, userID string) (bool, error) {
+func (c *browserCheck) waitOffline(o *owner, userID string) error {
 	for range 100 {
 		devices, err := o.relay.DB.ActiveDevices(c.ctx, userID)
 		if err != nil {
-			return false, err
+			return err
 		}
-		if len(devices) == 1 && !o.relay.Server.Hub.Online(devices[0].ID) {
-			return true, nil
+		if !slices.ContainsFunc(devices, func(d store.Device) bool { return d.Kind == store.KindLinux && o.relay.Server.Hub.Online(d.ID) }) {
+			return nil
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	return false, errors.New("the stopped container is still online")
+	return errors.New("the stopped container is still online")
 }

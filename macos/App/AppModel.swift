@@ -240,6 +240,7 @@ final class AppModel {
             watcher.imported = { [weak self] outcome in
                 self?.refreshSignIns()
                 self?.signInStatus = outcome.told
+                if case .imported = outcome { self?.sendSignIns() }
             }
             watcher.start()
             refreshSignIns()
@@ -623,7 +624,7 @@ final class AppModel {
 
     func refreshSignIns() {
         switch SignInStore.shared.load() {
-        case .some(let c):
+        case .some(let c) where !c.logins.isEmpty:
             signInCount = c.logins.count
             signInImported = c.imported
         default:
@@ -659,9 +660,15 @@ final class AppModel {
         }
     }
 
+    /// FR-1721: after an export or a removal the account's browser containers get the list.
+    private func sendSignIns() {
+        Task { [connection] in await connection?.sendLogins() }
+    }
+
     /// FR-1305.
     func removeSignIns() {
-        SignInStore.shared.removeAll()
+        SignInStore.shared.clear(at: Date())
+        sendSignIns()
         OwnSessions.shared.removeAll()  // FR-1354: Latchkey's own sign-ins go too
         BrowserCapability.ownPages.closeAll()
         refreshSignIns()
@@ -1295,7 +1302,8 @@ final class AppModel {
             connected: { [weak self] in await self?.checkAudit() },
             name: { [weak self] in await MainActor.run { self?.nameForClaude } },
             welcomed: { [weak self] name in await MainActor.run { self?.shownName = name } },
-            reportsBlocked: { [weak self] blocked in await MainActor.run { self?.reportsBlocked = blocked } })
+            reportsBlocked: { [weak self] blocked in await MainActor.run { self?.reportsBlocked = blocked } },
+            logins: { SignInStore.shared.update })
         device = identity.deviceID
         let c = RelayConnection(identity: identity, hooks: hooks)
         connection = c

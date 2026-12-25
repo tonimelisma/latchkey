@@ -45,6 +45,8 @@ type webPage struct {
 	until   time.Time // how long advance holds; zero: while the action runs
 	told    []string  // dialogs answered since the last answer to Claude
 
+	typedIn []*frame // frames that may still hold a password or code Latchkey typed
+
 	numbers map[cdp.FrameID]int // a frame's number in references like f1e3
 	frames  map[target.ID]context.Context
 }
@@ -207,6 +209,8 @@ type frame struct {
 	host    string // whose frame it is
 	// parent is the first frame of the target that shows this one; nil for the page itself.
 	parent *frame
+	// embeds is the frame that shows this one, for a frame that runs in a target of its own.
+	embeds cdp.FrameID
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -276,7 +280,7 @@ func (p *webPage) allFrames(ctx context.Context) []*frame {
 				sessions[id] = top // looked at; not to be tried again
 				continue
 			}
-			f := &frame{session: s, id: id, host: hostOf(i.URL), number: p.number(id), parent: parent}
+			f := &frame{session: s, id: id, host: hostOf(i.URL), number: p.number(id), parent: parent, embeds: i.ParentFrameID}
 			out = append(out, f)
 			p.walk(ctx, f, sessions, &out)
 			added = true
@@ -394,7 +398,7 @@ func (p *webPage) find(ctx context.Context, ref string) (*frame, string, error) 
 			return f, m[2], nil
 		}
 	}
-	return nil, "", fmt.Errorf("the frame of %s is gone from the page. Read the page again for current references", ref)
+	return nil, "", fmt.Errorf("the frame of %s %w", ref, errGone)
 }
 
 func hostOf(address string) string {
@@ -408,7 +412,7 @@ func hostOf(address string) string {
 func oneLine(s string, most int) string {
 	r := []rune(strings.Join(strings.Fields(s), " "))
 	if len(r) > most {
-		return string(r[:most]) + "…"
+		return string(r[:most]) + cutMark
 	}
 	return string(r)
 }

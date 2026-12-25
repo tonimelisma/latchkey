@@ -110,14 +110,16 @@ interface another app can read (`docs/research/2026-11-20-sign-in.md`), so the o
   front (Constitution IV); clicking it starts the export of FR-1301 (decided 2026-11-20: "can't that
   be automated without front window": it can't, Passwords needs the Owner's Touch ID for every
   export and can't be scripted, so a notification is the least intrusive reminder). [verified]
-- **FR-1305** The Owner shall be able to remove every copy from Latchkey's menu, at once; when the
-  Owner uninstalls Latchkey, the copies shall be removed with it. [verified]
+- **FR-1305** The Owner shall be able to remove every copy from Latchkey's menu, at once, which also
+  removes them from the account's browser containers (FR-1721); when the Owner uninstalls Latchkey,
+  the Mac's copies shall be removed with it. [verified]
 
 ### Keeping them
 
-- **FR-1310** Latchkey shall keep its copies only on this Mac, in its Keychain, readable while the
-  Mac is locked, never synced to iCloud, never sent to the relay, and never written to a log,
-  trace, or answer. [verified]
+- **FR-1310** Latchkey shall keep its copies in this Mac's Keychain, readable while the Mac is locked,
+  never synced to iCloud, and never written to a log, trace, or answer. It shall send them only to
+  the account's browser containers, through the relay, which keeps none
+  ([FR-1720 to FR-1723](linux-browser.md)). [verified]
 - **FR-1311** A password or code Latchkey filled in shall be hidden from Claude when it reads the
   page, as every password and code field is (spec 005 FR-410). [verified]
 

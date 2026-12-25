@@ -57,15 +57,17 @@ func (s *Store) User(ctx context.Context, id string) (User, error) {
 // Device is a paired machine: a Mac or a Linux server (spec 010). PublicKey is a PKIX DER P-256
 // key, nil once revoked.
 type Device struct {
-	ID         string
-	UserID     string
-	Name       string
-	Kind       string // "mac" or "linux"
-	PublicKey  []byte
-	AppVersion string
-	OSVersion  string
-	CreatedAt  time.Time
-	RevokedAt  time.Time
+	ID        string
+	UserID    string
+	Name      string
+	Kind      string // "mac" or "linux"
+	PublicKey []byte
+	// TakesLogins: a browser container the owner approved as one, which gets their sign-ins.
+	TakesLogins bool
+	AppVersion  string
+	OSVersion   string
+	CreatedAt   time.Time
+	RevokedAt   time.Time
 }
 
 // Device kinds.
@@ -80,6 +82,8 @@ type NewDevice struct {
 	Name      string
 	Kind      string // KindMac when empty
 	PublicKey []byte
+
+	TakesLogins bool
 }
 
 // MaxDeviceName is the longest machine name kept, in characters.
@@ -128,12 +132,12 @@ func (s *Store) CreateDevice(ctx context.Context, nd NewDevice, now time.Time) (
 		return Device{}, err
 	}
 	d := Device{
-		ID: newID("dev_"), UserID: nd.UserID, Name: name, Kind: kind, PublicKey: nd.PublicKey,
+		ID: newID("dev_"), UserID: nd.UserID, Name: name, Kind: kind, PublicKey: nd.PublicKey, TakesLogins: nd.TakesLogins,
 		CreatedAt: now.UTC().Truncate(time.Millisecond),
 	}
 	_, err = s.db.ExecContext(ctx,
-		`INSERT INTO devices (id, user_id, name, kind, public_key, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		d.ID, d.UserID, d.Name, d.Kind, d.PublicKey, toMS(d.CreatedAt))
+		`INSERT INTO devices (id, user_id, name, kind, public_key, takes_logins, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		d.ID, d.UserID, d.Name, d.Kind, d.PublicKey, d.TakesLogins, toMS(d.CreatedAt))
 	if err != nil {
 		return Device{}, mapErr(err)
 	}
@@ -205,14 +209,14 @@ func (s *Store) freeName(ctx context.Context, userID, except, wanted string) (st
 	return name, nil
 }
 
-const deviceColumns = `id, user_id, name, kind, public_key, app_version, os_version, created_at, revoked_at`
+const deviceColumns = `id, user_id, name, kind, public_key, takes_logins, app_version, os_version, created_at, revoked_at`
 
 type scanner interface{ Scan(dest ...any) error }
 
 func scanDevice(row scanner) (Device, error) {
 	var d Device
 	var created, revoked sql.NullInt64
-	err := row.Scan(&d.ID, &d.UserID, &d.Name, &d.Kind, &d.PublicKey, &d.AppVersion, &d.OSVersion, &created, &revoked)
+	err := row.Scan(&d.ID, &d.UserID, &d.Name, &d.Kind, &d.PublicKey, &d.TakesLogins, &d.AppVersion, &d.OSVersion, &created, &revoked)
 	if err != nil {
 		return Device{}, mapErr(err)
 	}

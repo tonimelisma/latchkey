@@ -165,7 +165,7 @@ struct SignInSection: View {
     var body: some View {
         Section("Sign-in") {
             Text(
-                "Claude can ask Latchkey to sign in to a site on its own pages. Latchkey fills in your password and verification code itself; Claude never sees them. Latchkey keeps a copy of your passwords from Passwords, only on this Mac."
+                "Claude can ask Latchkey to sign in to a site on its own pages. Latchkey fills in your password and verification code itself; Claude never sees them. Latchkey keeps a copy of your passwords from Passwords on this Mac. If you added a browser that works while your Mac is off, Latchkey sends that browser the same copy, and removing them here removes them there."
             )
             .font(.callout)
             .foregroundStyle(.secondary)

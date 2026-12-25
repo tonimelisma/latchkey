@@ -12,6 +12,7 @@ import (
 
 	"github.com/tonimelisma/latchkey/linux/internal/browser"
 	"github.com/tonimelisma/latchkey/linux/internal/config"
+	"github.com/tonimelisma/latchkey/linux/internal/logins"
 )
 
 // runBrowser is what the browser container runs (linux/browser/Dockerfile): it pairs at its first
@@ -45,7 +46,8 @@ func runBrowser(p config.Paths, args []string) error {
 	if err != nil {
 		return fmt.Errorf("not paired: %w", err)
 	}
-	return run(p, browser.New(browser.Options{Exec: chromium, Profile: p.Browser, Logger: newLogger()}))
+	saved := logins.New(p.Logins)
+	return run(p, browser.New(browser.Options{Exec: chromium, Profile: p.Browser, Logger: newLogger(), Logins: saved}), saved)
 }
 
 // browserOnly turns on the browser and turns off everything else.

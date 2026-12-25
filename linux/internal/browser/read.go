@@ -159,9 +159,14 @@ func render(name string, top content, frameText string, elements []element, unli
 	if len(text) > room {
 		text = text[:room]
 	}
-	out := head + string(text)
+	out := head
+	if top.Offset > 0 {
+		out += cutMark
+	}
+	out += string(text)
 	// Positions are JavaScript's, which counts UTF-16 units.
 	if next := top.Offset + len(utf16.Encode(text)); next < top.Total {
+		out += cutMark
 		out += fmt.Sprintf("\n\n(Characters %d–%d of %d. Read on with browser_look, page %s and offset %d.)", top.Offset, next, top.Total, name, next)
 	}
 	return out + frameText + list
@@ -170,7 +175,7 @@ func render(name string, top content, frameText string, elements []element, unli
 // clip cuts text of a page's that is too long.
 func clip(s string, most int) string {
 	if r := []rune(s); len(r) > most {
-		return string(r[:most]) + "…"
+		return string(r[:most]) + cutMark
 	}
 	return s
 }
@@ -233,6 +238,31 @@ func (p *webPage) back(ctx context.Context) error {
 	}
 	_, err = chromedp.Call(c, cdppage.NavigateToHistoryEntry, cdppage.NavigateToHistoryEntryParams{EntryID: h.Entries[at].ID})
 	return err
+}
+
+// shows reports whether the page's text, the parts an answer leaves out too, has what was typed for
+// Claude in it.
+func (p *webPage) shows(ctx context.Context, h *hidden) (bool, error) {
+	if len(h.live()) == 0 {
+		return false, nil
+	}
+	for _, f := range p.allFrames(ctx) {
+		var c content
+		if err := f.call(ctx, &c, "read", 0, 1<<30); err != nil {
+			if f.number == 0 {
+				return false, err
+			}
+			continue // a frame that went away meanwhile
+		}
+		all := c.Title + "\n" + c.Text
+		for _, e := range c.Elements {
+			all += "\n" + e.Label + "\n" + e.Value
+		}
+		if h.in(all) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (p *webPage) screenshot(ctx context.Context) ([]byte, error) {

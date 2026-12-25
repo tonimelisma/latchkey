@@ -41,6 +41,8 @@ var plainFields = map[string]bool{"text": true, "search": true, "email": true, "
 
 var pressed = map[string]bool{"button": true, "submit": true, "reset": true, "image": true, "checkbox": true, "radio": true, "file": true, "hidden": true}
 
+var errGone = errors.New("is gone from the page. Read the page again for current references")
+
 // at finds the element, scrolls it into view and gives its middle in the page's view.
 func (p *webPage) at(ctx context.Context, ref string) (*frame, string, spot, error) {
 	var s spot
@@ -56,7 +58,7 @@ func (p *webPage) at(ctx context.Context, ref string) (*frame, string, spot, err
 		return nil, "", s, err
 	}
 	if !s.Found {
-		return nil, "", s, fmt.Errorf("%s is gone from the page. Read the page again for current references", ref)
+		return nil, "", s, fmt.Errorf("%s %w", ref, errGone)
 	}
 	x, y, err := f.offset(ctx) // again: showing the element may have scrolled the page around the frame
 	s.X, s.Y = s.X+x, s.Y+y

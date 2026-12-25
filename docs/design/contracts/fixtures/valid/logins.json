@@ -1,0 +1,19 @@
+{
+  "type": "logins",
+  "at": "2026-12-25T10:00:00Z",
+  "logins": [
+    {
+      "title": "Example",
+      "site": "example.com",
+      "user": "sam",
+      "password": "not-a-real-password",
+      "otp": "otpauth://totp/Example?secret=GEZDGNBVGY3TQOJQ"
+    },
+    {
+      "title": "Example",
+      "site": "mail.example.org",
+      "user": "",
+      "password": "not-a-real-password"
+    }
+  ]
+}

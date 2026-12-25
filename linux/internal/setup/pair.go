@@ -50,10 +50,11 @@ func post(ctx context.Context, url string, body any) (int, []byte, error) {
 	return resp.StatusCode, out, err
 }
 
-// Start asks the relay for a pairing code.
-func Start(ctx context.Context, relay, name, publicKey string) (Pairing, error) {
+// Start asks the relay for a pairing code. logins: this is a browser container, and the page where the
+// owner approves it says that it gets their sign-ins.
+func Start(ctx context.Context, relay, name, publicKey string, logins bool) (Pairing, error) {
 	status, body, err := post(ctx, strings.TrimRight(relay, "/")+"/pair/device",
-		map[string]string{"name": name, "kind": "linux", "public_key": publicKey})
+		map[string]any{"name": name, "kind": "linux", "public_key": publicKey, "logins": logins})
 	if err != nil {
 		return Pairing{}, fmt.Errorf("couldn't reach the relay at %s: %w", relay, err)
 	}

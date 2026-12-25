@@ -26,6 +26,7 @@ import (
 	"github.com/tonimelisma/latchkey/linux/internal/devicekey"
 	"github.com/tonimelisma/latchkey/linux/internal/files"
 	"github.com/tonimelisma/latchkey/linux/internal/latchkeylog"
+	"github.com/tonimelisma/latchkey/linux/internal/logins"
 	"github.com/tonimelisma/latchkey/linux/internal/shell"
 	"github.com/tonimelisma/latchkey/linux/internal/tools"
 	"github.com/tonimelisma/latchkey/relay/agentproto"
@@ -40,6 +41,7 @@ type Agent struct {
 	Shell   *shell.Shell
 	Files   *files.Files
 	Browser *browser.Browser // nil without Chromium: only the browser container has it
+	Logins  *logins.Store    // the owner's sign-ins, sent by their Mac; nil without Browser
 	// OnWelcome is called after each welcome (the updater marks a new version good).
 	OnWelcome func()
 	// Stopping reports whether the whole system is shutting down, for goodbye's reason.
@@ -115,9 +117,15 @@ func (a *Agent) Run(ctx context.Context) error {
 				_ = config.Save(a.Paths, s2)
 			}
 			a.Shell.StopAll("the server was removed from the account")
+			a.forgetLogins()
 			continue
 		case errors.As(err, &ce) && (ce.code == agentproto.CloseAuthFailed || ce.code == agentproto.CloseUnsupportedVersion):
 			wait = 5 * time.Minute
+			// Removed from the account while it was away, a machine is one the relay doesn't know. If it
+			// was something else, the Mac sends the sign-ins again at the next connection.
+			if ce.code == agentproto.CloseAuthFailed && ce.reason != agentproto.ReasonSuspended {
+				a.forgetLogins()
+			}
 		case errors.As(err, &ce) && ce.code == agentproto.CloseReplaced:
 			wait = 30 * time.Second
 		}
@@ -254,9 +262,7 @@ func (a *Agent) session(ctx context.Context, s config.Settings, key *devicekey.K
 	if err := c.send(hsCtx, &agentproto.Hello{
 		DeviceID: s.DeviceID, Signature: sig, AppVersion: a.Version, OSVersion: osVersion(),
 		Kind: agentproto.KindLinux, Name: s.MachineName(), Tools: defs(toolset), State: state(),
-		Features: []string{
-			agentproto.FeatureAudit, agentproto.FeatureAuditCheckpoint, agentproto.FeatureReportPart, agentproto.FeatureReceived,
-		},
+		Features: a.features(s),
 	}); err != nil {
 		return err
 	}
@@ -306,6 +312,43 @@ func (a *Agent) session(ctx context.Context, s config.Settings, key *devicekey.K
 	}
 	a.cancelAll()
 	return err
+}
+
+// features names the parts of the protocol this machine takes part in. Only one that offers the
+// browser is sent the owner's sign-ins.
+func (a *Agent) features(s config.Settings) []string {
+	out := []string{
+		agentproto.FeatureAudit, agentproto.FeatureAuditCheckpoint, agentproto.FeatureReportPart, agentproto.FeatureReceived,
+	}
+	if s.Browser == config.On && a.Browser != nil && a.Logins != nil {
+		out = append(out, agentproto.FeatureLogins)
+	}
+	return out
+}
+
+// forgetLogins deletes the owner's sign-ins: this machine is no longer on their account.
+func (a *Agent) forgetLogins() {
+	if a.Logins == nil {
+		return
+	}
+	if err := a.Logins.Remove(); err != nil {
+		a.Logger.Error("sign-ins not removed", "err", err)
+	}
+}
+
+// takeLogins keeps the sign-ins the owner's Mac sent. The log says how many, never which.
+func (a *Agent) takeLogins(m *agentproto.Logins) {
+	kept, err := a.Logins.Replace(m)
+	switch {
+	case err != nil:
+		a.Logger.Error("sign-ins not saved", "err", err)
+		a.Log.Private("logins", true, "The sign-ins from the Mac couldn't be saved: "+err.Error(), "The sign-ins from the Mac couldn't be saved")
+	case !kept:
+		a.Logger.Info("sign-ins from the Mac are the ones held, or older", "count", len(m.Logins))
+	default:
+		a.Logger.Info("sign-ins saved", "count", len(m.Logins))
+		a.Log.Event("logins", "Took %d sign-ins from the Mac, in place of those held", len(m.Logins))
+	}
 }
 
 // toolsFor is the toolset the settings turn on; paused changes nothing here (calls are answered
@@ -376,6 +419,11 @@ func (a *Agent) readLoop(ctx context.Context, c *conn, audits chan<- *agentproto
 			case saved <- m:
 			default:
 			}
+		case *agentproto.Logins:
+			if a.Logins == nil {
+				return errors.New("sign-ins sent to a machine without the browser")
+			}
+			a.takeLogins(m)
 		case *agentproto.Notice, *agentproto.Clients:
 			// A server shows no notices and lists no apps; the relay doesn't send them to it.
 		default:

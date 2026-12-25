@@ -27,6 +27,7 @@ import (
 	"github.com/tonimelisma/latchkey/linux/internal/config"
 	"github.com/tonimelisma/latchkey/linux/internal/devicekey"
 	"github.com/tonimelisma/latchkey/linux/internal/files"
+	"github.com/tonimelisma/latchkey/linux/internal/logins"
 	"github.com/tonimelisma/latchkey/linux/internal/setup"
 	"github.com/tonimelisma/latchkey/linux/internal/shell"
 	"github.com/tonimelisma/latchkey/linux/internal/update"
@@ -66,7 +67,7 @@ func main() {
 	case "install":
 		err = install(paths, args)
 	case "run":
-		err = run(paths, nil)
+		err = run(paths, nil, nil)
 	case "browser":
 		err = runBrowser(paths, args)
 	case "status":
@@ -235,7 +236,7 @@ func pair(ctx context.Context, p config.Paths, s *config.Settings) error {
 	if err != nil {
 		return err
 	}
-	pairing, err := setup.Start(ctx, s.Relay, s.MachineName(), key.PublicKey())
+	pairing, err := setup.Start(ctx, s.Relay, s.MachineName(), key.PublicKey(), s.Browser == config.On)
 	if err != nil {
 		return err
 	}
@@ -430,7 +431,7 @@ func newLogger() *slog.Logger {
 
 // run is the service: connected until systemd stops it, updating itself daily.
 // chromium is the browser container's, else nil.
-func run(p config.Paths, chromium *browser.Browser) error {
+func run(p config.Paths, chromium *browser.Browser, saved *logins.Store) error {
 	logger := newLogger()
 	log, err := activity.Open(logFiles(p))
 	if err != nil {
@@ -456,7 +457,7 @@ func run(p config.Paths, chromium *browser.Browser) error {
 	defer stop()
 	a := &agent.Agent{
 		Paths: p, Version: version, Logger: logger, Log: log,
-		Shell: shell.New(p), Files: files.New(p), Browser: chromium,
+		Shell: shell.New(p), Files: files.New(p), Browser: chromium, Logins: saved,
 		OnWelcome: up.Confirm,
 		Stopping: func() bool {
 			out, _ := exec.CommandContext(context.Background(), "systemctl", "is-system-running").Output()
