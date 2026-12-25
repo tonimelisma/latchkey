@@ -66,7 +66,7 @@ that runs the relay is always on.
   how many came. [verified]
 - **FR-1724** A list shall replace the one the container holds, whole, unless that one is newer. A
   container removed from the account shall delete its list, one that was offline then at its next
-  connection. [verified]
+  connection. One that is paired again shall start without the list and without signed-in sites. [verified]
 - **FR-1725** `logins_find` shall list sites and user names, never a password or code. What
   `logins_fill` types shall be emptied after the press, and hidden from Claude wherever a page shows
   it, however the page writes it; a page that shows it shall give no screenshot. [verified]

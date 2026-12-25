@@ -194,6 +194,8 @@ can get them**, so add this browser only on a computer and a relay you trust as 
 Removing the machine on your relay's page deletes the passwords from the container when it is next
 online.
 
+Pairing the container again, with another account or relay, deletes its passwords and signs it out everywhere.
+
 To update, pull the image and make the container again: a new one comes out at least every week. It
 stays connected and signed in.
 

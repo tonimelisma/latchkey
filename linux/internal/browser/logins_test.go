@@ -385,20 +385,25 @@ func TestNoPictureHoweverHiddenThePasswordIs(t *testing.T) {
 	t.Parallel()
 	const head = `<input id=p type=password aria-label="Password"><button onclick="show(p.value)">Go on</button>`
 	pages := map[string]string{
-		"field":  `<input id=o autocomplete=current-password><script>show = v => { o.value = v }</script>`,
-		"label":  `<button id=o>x</button><script>show = v => { o.textContent = 'a'.repeat(120) + v }</script>`,
-		"many":   `<div id=o></div><script>show = v => { for (let i = 0; i < 450; i++) o.append(document.createElement('input')); o.lastChild.value = v }</script>`,
-		"shadow": `<div id=o></div><script>show = v => { o.attachShadow({ mode: 'open' }).innerHTML = '<b></b>'; o.shadowRoot.firstChild.textContent = v }</script>`,
-		"frame":  `<iframe id=o src="https://other.net:{port}/frame"></iframe><script>show = v => o.contentWindow.postMessage(v, '*')</script>`,
+		"field":           `<input id=o autocomplete=current-password><script>show = v => { o.value = v }</script>`,
+		"label":           `<button id=o>x</button><script>show = v => { o.textContent = 'a'.repeat(120) + v }</script>`,
+		"many":            `<div id=o></div><script>show = v => { for (let i = 0; i < 450; i++) o.append(document.createElement('input')); o.lastChild.value = v }</script>`,
+		"shadow":          `<div id=o></div><script>show = v => { o.attachShadow({ mode: 'open' }).innerHTML = '<b></b>'; o.shadowRoot.firstChild.textContent = v }</script>`,
+		"closed":          `<div id=o></div><script>const c = o.attachShadow({ mode: 'closed' }); show = v => { for (const x of v) { const s = document.createElement('span'); s.textContent = x; c.append(s) } }</script>`,
+		"field in closed": `<div id=o></div><script>const c = o.attachShadow({ mode: 'closed' }); c.innerHTML = '<input>'; show = v => { c.firstChild.value = v }</script>`,
+		"frame in closed": `<div id=o></div><script>const c = o.attachShadow({ mode: 'closed' }); c.innerHTML = '<iframe></iframe>'; show = v => { c.firstChild.contentDocument.body.textContent = v }</script>`,
+		"object":          `<object id=o type="text/html" data="/inner"></object><script>show = v => { o.contentDocument.body.textContent = v }</script>`,
+		"embed":           `<embed id=o type="text/html" src="/inner"><script>show = v => { window[0].document.body.textContent = v }</script>`,
+		"frame":           `<iframe id=o src="https://other.net:{port}/frame"></iframe><script>show = v => o.contentWindow.postMessage(v, '*')</script>`,
 	}
-	site := map[string]string{"other.net/frame": `<textarea id=t></textarea><script>onmessage = e => { t.value = e.data }</script>`}
+	site := map[string]string{"example.com/inner": `<p>inner</p>`, "other.net/frame": `<textarea id=t></textarea><script>onmessage = e => { t.value = e.data }</script>`}
 	for name, body := range pages {
-		site["example.com/"+name] = head + body
+		site["example.com/"+strings.ReplaceAll(name, " ", "")] = head + body
 	}
 	s := newSecure(t, site)
 	b := signedIn(t, sam)
 	for name := range pages {
-		page := ok(t, run(t, b, "browser_look", tools.Args{"url": s.at("example.com") + name}))
+		page := ok(t, run(t, b, "browser_look", tools.Args{"url": s.at("example.com") + strings.ReplaceAll(name, " ", "")}))
 		at := pageName(t, page)
 		assert.Len(t, run(t, b, "browser_look", tools.Args{"page": at, "screenshot": true}).Content, 2, "%s: a picture before", name)
 		ok(t, run(t, b, "logins_fill", tools.Args{"page": at, "field": ref(t, page, "Password"), "fill": "password", "press": ref(t, page, "Go on")}))

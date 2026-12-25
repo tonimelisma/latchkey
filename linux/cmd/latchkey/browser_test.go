@@ -50,10 +50,11 @@ func TestPairingAgainForgetsTheSignIns(t *testing.T) {
 	relay := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(relay.Close)
 	p := config.PathsFor(t.TempDir(), "", "", "")
-	require.NoError(t, os.MkdirAll(p.Data, 0o700))
+	require.NoError(t, os.MkdirAll(p.Browser, 0o700))
 	held := logins.New(p.Logins)
 	_, err := held.Replace(&agentproto.Logins{At: time.Now(), Logins: []agentproto.Login{{Site: "example.com", Password: "pretend-1234"}}})
 	require.NoError(t, err)
 	require.Error(t, pair(context.Background(), p, &config.Settings{Relay: relay.URL, Browser: config.On}))
 	assert.NoFileExists(t, p.Logins)
+	assert.NoDirExists(t, p.Browser, "nor the sites it was signed in to")
 }

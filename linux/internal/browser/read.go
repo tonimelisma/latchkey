@@ -10,6 +10,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/domsnapshot"
 	cdppage "github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 )
@@ -241,16 +242,22 @@ func (p *webPage) back(ctx context.Context) error {
 	return err
 }
 
-// shows reports whether the page has written somewhere what was typed for Claude. What it can't look
-// into counts as showing it.
+// shows reports whether the page has written somewhere what was typed for Claude. It asks Chromium,
+// not a script in the page: a script can't look into a closed shadow root. What can't be looked into
+// counts as showing it.
 func (p *webPage) shows(ctx context.Context, h *hidden) (bool, error) {
 	if len(h.live()) == 0 {
 		return false, nil
 	}
 	frames, complete := p.allFrames(ctx)
+	asked := map[context.Context]bool{}
 	for _, f := range frames {
-		var all string
-		if err := f.call(ctx, &all, "everything"); err != nil {
+		if asked[f.session] { // frames in one process come together
+			continue
+		}
+		asked[f.session] = true
+		all, err := f.written(ctx)
+		if err != nil {
 			return true, ctx.Err()
 		}
 		if h.in(all) {
@@ -258,6 +265,33 @@ func (p *webPage) shows(ctx context.Context, h *hidden) (bool, error) {
 		}
 	}
 	return !complete, nil
+}
+
+// written is every text, attribute and field value in the documents of the frame's process, uncut.
+func (f *frame) written(ctx context.Context) (string, error) {
+	c, cancel := within(f.session, ctx)
+	defer cancel()
+	shot, err := chromedp.Call(c, domsnapshot.CaptureSnapshot, domsnapshot.CaptureSnapshotParams{ComputedStyles: []string{}})
+	if err != nil {
+		return "", err
+	}
+	out := &strings.Builder{}
+	for _, s := range shot.Strings { // each once, so a text in pieces isn't whole here
+		out.WriteString(s + "\n")
+	}
+	const textNode = 3
+	for _, d := range shot.Documents {
+		if d.Nodes == nil {
+			continue
+		}
+		for i, at := range d.Nodes.NodeValue {
+			if i < len(d.Nodes.NodeType) && d.Nodes.NodeType[i] == textNode && at >= 0 && int(at) < len(shot.Strings) {
+				out.WriteString(shot.Strings[at])
+			}
+		}
+		out.WriteString("\n")
+	}
+	return out.String(), nil
 }
 
 func (p *webPage) screenshot(ctx context.Context) ([]byte, error) {
