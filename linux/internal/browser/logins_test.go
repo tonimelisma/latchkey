@@ -396,6 +396,10 @@ func TestNoPictureHoweverHiddenThePasswordIs(t *testing.T) {
 		"embed":           `<embed id=o type="text/html" src="/inner"><script>show = v => { window[0].document.body.textContent = v }</script>`,
 		"frame":           `<iframe id=o src="https://other.net:{port}/frame"></iframe><script>show = v => o.contentWindow.postMessage(v, '*')</script>`,
 	}
+	// Something not drawn between the characters: the page's text as written has it, the picture doesn't.
+	const split = `for (const x of v) { const s = document.createElement('span'); s.innerHTML = '<i style="display:none">-</i>'; s.prepend(x); c.append(s) }`
+	pages["split"] = `<div id=o></div><script>const c = o; show = v => { ` + split + ` }</script>`
+	pages["split in closed"] = `<div id=o></div><script>const c = o.attachShadow({ mode: 'closed' }); show = v => { ` + split + ` }</script>`
 	site := map[string]string{"example.com/inner": `<p>inner</p>`, "other.net/frame": `<textarea id=t></textarea><script>onmessage = e => { t.value = e.data }</script>`}
 	for name, body := range pages {
 		site["example.com/"+strings.ReplaceAll(name, " ", "")] = head + body

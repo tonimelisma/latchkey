@@ -279,17 +279,24 @@ func (f *frame) written(ctx context.Context) (string, error) {
 	for _, s := range shot.Strings { // each once, so a text in pieces isn't whole here
 		out.WriteString(s + "\n")
 	}
-	const textNode = 3
-	for _, d := range shot.Documents {
-		if d.Nodes == nil {
-			continue
-		}
-		for i, at := range d.Nodes.NodeValue {
-			if i < len(d.Nodes.NodeType) && d.Nodes.NodeType[i] == textNode && at >= 0 && int(at) < len(shot.Strings) {
+	// Together, as the document has them, and as they are drawn: something hidden between two pieces
+	// keeps them apart in the first only.
+	join := func(texts []domsnapshot.StringIndex, wanted func(i int) bool) {
+		for i, at := range texts {
+			if at >= 0 && int(at) < len(shot.Strings) && wanted(i) {
 				out.WriteString(shot.Strings[at])
 			}
 		}
 		out.WriteString("\n")
+	}
+	const textNode = 3
+	for _, d := range shot.Documents {
+		if n := d.Nodes; n != nil {
+			join(n.NodeValue, func(i int) bool { return i < len(n.NodeType) && n.NodeType[i] == textNode })
+		}
+		if d.Layout != nil {
+			join(d.Layout.Text, func(int) bool { return true })
+		}
 	}
 	return out.String(), nil
 }
