@@ -250,3 +250,4 @@ saying so. New decisions get the next number.
 | [0240](0240-a-call-right-after-the-relay-starts-waits-for-its-machine.md) | problem report 2026-12-10 | A call right after the relay starts waits for its machine |
 | [0241](0241-a-window-a-page-opens-is-another-page-of-claudes.md) | problem report 2026-12-05 | A window a page opens is another page of Claude's |
 | [0242](0242-setup-goes-on-after-the-restart-macos-asks-for.md) | maintainer 2026-12-19 | Setup goes on after the restart macOS asks for, and a development build never starts at login |
+| [0243](0243-a-pages-requests-are-recorded-from-webkits-loader.md) | problem report 2026-12-21 | A page's requests are recorded from WebKit's loader |

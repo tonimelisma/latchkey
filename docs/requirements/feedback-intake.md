@@ -204,14 +204,24 @@ plainly"; "Always record, memory only"; "5 MB, screenshots included"; "Hidden wo
   (FR-1447) for 30 minutes after Claude closes the page or leaves it unused, then dropped (at
   once when every page closes together: a pause, a level change, the browser turned off; at most
   10 closed pages, the oldest closed going first; [ADR 0204](../adr/0204-a-closed-page-stays-in-reports-for-30-minutes-and-a-sites-cookie-changes-in-a-row-are-one-line.md)): the last
-  300 events of page loads (address, method where known, status, and how each ended: shown, finished, redirected, or failed with its error), requests (address, kind,
-  status where WebKit gives it, timing, size), uncaught errors, blocked content (security
+  300 events (and besides them what went wrong, FR-1446b) of page loads (address, method where known, status, and how each ended: shown, finished, redirected, or failed with its error), requests (FR-1446a), uncaught errors,
+  failed promises (the reason's text; for an error, its message), blocked content (security
   policy), changes of the page's visibility, and WebKit ending the page's web process (also
   logged; the page then loads again, as WebKit does by itself, and a dialog it held is
-  cancelled). (Failed promises are not told to a world other
-  than the page's own, so the record can't hold them; seen on GitHub's macOS runner, 2026-11-25.) It shall record from a script
+  cancelled). It shall record from a script
   world the page can't see or notice, never by changing the page's own functions (the maintainer:
   "Hidden world"), so recording never changes how a site behaves. [verified]
+- **FR-1446a** The record shall hold each request a page of Latchkey's own browser makes as WebKit's
+  loader tells it: address (query values left out), method, kind, HTTP status, type, size, time
+  taken, and, for one that failed, WebKit's error code; at the report, also the requests that have
+  had no answer. It shall never hold a request's or an answer's body, or its headers. A picture or
+  font that came fine, and what another site's frame asked for that came fine, is left out. (Problem
+  report, 2026-12-21: a shop's checkout stopped working, and none of its recorded requests had a
+  status, so a refused request looked like any other.) [verified]
+- **FR-1446b** Events of what went wrong (a load or request refused or failed, an error, a failed
+  promise, blocked content, the page's web process ending) shall be kept apart from the rest, the last
+  200 of them, so a busy page's ordinary requests don't push them out. (The same report: a busy page's older events had made room
+  for newer ones.) [verified]
 - **FR-1447** At the report, each page of the chat's shall be described as it is, and a page
   of Latchkey's own browser closed in the last 30 minutes (FR-1446) as it was when it closed,
   saying when it closed: its address

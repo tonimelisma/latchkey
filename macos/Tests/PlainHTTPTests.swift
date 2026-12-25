@@ -70,7 +70,12 @@ import WebKit
             _ = try await PlainHTTPFetch.fetch(
                 URL(string: "http://files.localhost:\(server.port)/report")!, limit: 1_000_000, within: .seconds(1))
         }
-        #expect(Self.staged() == before, "no partial file is left")
+        // Another suite's download may have its own file there for a moment; one left behind stays.
+        let deadline = ContinuousClock.now + .seconds(10)
+        while !Self.staged().isSubset(of: before), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(Self.staged().isSubset(of: before), "no partial file is left")
     }
 
     nonisolated static func staged() -> Set<String> {

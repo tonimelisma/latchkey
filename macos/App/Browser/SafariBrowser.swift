@@ -149,6 +149,9 @@ actor SafariBrowser {
         /// A page of Claude's in Latchkey's own browser holds a confirm or prompt for Claude to
         /// answer (FR-448): the page's name, the dialog's kind, and its text (the website's).
         case dialogHeld(page: String, kind: String, message: String)
+        /// Another call loaded its own address in the page before this one had read it (FR-445b);
+        /// `acted`: this call's action had run by then.
+        case replaced(acted: Bool)
         case failed(String)
     }
 
@@ -348,16 +351,39 @@ actor SafariBrowser {
     }
 
     func read(offset: Int) async throws -> PageScripts.Page {
-        beginAction()
-        return try await readPage(offset: offset)
+        try await turn(nil) {
+            beginAction()
+            return try await readPage(offset: offset)
+        }
+    }
+
+    /// A call on the page of `load` (now's when nil) in this tab: it goes no further once another
+    /// call loaded its own address in the tab, and answers that instead (FR-445b).
+    private func turn<T>(_ load: Int?, _ work: () async throws -> T) async throws -> T {
+        let turn = PageTurn(load: load ?? loads)
+        do {
+            let r = try await PageTurn.$current.withValue(turn) { try await work() }
+            try check(turn.load, acted: turn.acted)
+            return r
+        } catch {
+            try check(turn.load, acted: turn.acted)
+            throw error
+        }
+    }
+
+    /// Stops a call whose page another call has loaded over since `load`.
+    func check(_ load: Int, acted: Bool = false) throws {
+        guard load == loads else { throw Failure.replaced(acted: acted) }
     }
 
     /// The page as it is now, without waiting for its own work: what an action's answer is
     /// compared with (FR-492a; issue #17: the wait took about 2.3 s before every click). A page
     /// still changing then reads as changed, never as "nothing changed".
     func current() async throws -> PageScripts.Page {
-        beginAction()
-        return try await readPage(offset: 0, waiting: false)
+        try await turn(nil) {
+            beginAction()
+            return try await readPage(offset: 0, waiting: false)
+        }
     }
 
     private func readPage(offset: Int, waiting: Bool = true) async throws -> PageScripts.Page {
@@ -375,7 +401,14 @@ actor SafariBrowser {
     /// The tab Claude works in is one Latchkey opened for Claude (FR-455), not the owner's.
     private var claudesTab = false
 
-    func click(_ ref: String, answer: DialogAnswer = DialogAnswer()) async throws -> PageScripts.Page {
+    /// `load`: the load Claude's action is for, when the caller already looked at the page.
+    func click(_ ref: String, answer: DialogAnswer = DialogAnswer(), load: Int? = nil) async throws
+        -> PageScripts.Page
+    {
+        try await turn(load) { try await clicking(ref, answer: answer) }
+    }
+
+    private func clicking(_ ref: String, answer: DialogAnswer) async throws -> PageScripts.Page {
         beginAction(mayNavigate: true)
         let before = try? await stamp()
         try check(
@@ -394,6 +427,12 @@ actor SafariBrowser {
     }
 
     func type(_ ref: String, text: String, submit: Bool, answer: DialogAnswer = DialogAnswer()) async throws
+        -> PageScripts.Page
+    {
+        try await turn(nil) { try await typing(ref, text: text, submit: submit, answer: answer) }
+    }
+
+    private func typing(_ ref: String, text: String, submit: Bool, answer: DialogAnswer) async throws
         -> PageScripts.Page
     {
         beginAction(mayNavigate: true)
@@ -416,7 +455,9 @@ actor SafariBrowser {
         }
     }
 
-    func back() async throws -> PageScripts.Page {
+    func back() async throws -> PageScripts.Page { try await turn(nil) { try await goingBack() } }
+
+    private func goingBack() async throws -> PageScripts.Page {
         beginAction(mayNavigate: true)
         let before = try? await stamp()
         _ = try await javaScript(PageScripts.back, acting: true, step: "back script", acts: true)
@@ -458,6 +499,10 @@ actor SafariBrowser {
     }
 
     func run(_ code: String, answer: DialogAnswer = DialogAnswer()) async throws -> String {
+        try await turn(nil) { try await running(code, answer: answer) }
+    }
+
+    private func running(_ code: String, answer: DialogAnswer) async throws -> String {
         beginAction()
         // Always as spliced code in an async function, never through the page's eval: a page's
         // policy may forbid eval, or the page may replace it (a card issuer: "eval is disabled",
@@ -526,6 +571,15 @@ actor SafariBrowser {
     )
         async throws -> (detail: String, page: PageScripts.Page)
     {
+        try await turn(nil) {
+            try await performing(
+                script, ref: ref, mayNavigate: mayNavigate, answer: answer, privately: privately, step: step)
+        }
+    }
+
+    private func performing(
+        _ script: String, ref: String, mayNavigate: Bool, answer: DialogAnswer, privately: Bool, step: String
+    ) async throws -> (detail: String, page: PageScripts.Page) {
         beginAction(mayNavigate: mayNavigate)
         let before = mayNavigate ? try? await stamp() : nil
         let out = try await javaScript(
@@ -614,6 +668,12 @@ actor SafariBrowser {
     /// Fetches a file in the page, with the page's cookies and session (FR-438): the link `ref`
     /// names, `url`, or the page's own address; waits for it up to `wait`.
     func fetchFile(ref: String?, url: String?, maxBytes: Int, wait: Duration = .seconds(20)) async throws
+        -> (address: String, suggested: String, fetched: PageScripts.Fetched)
+    {
+        try await turn(nil) { try await fetching(ref: ref, url: url, maxBytes: maxBytes, wait: wait) }
+    }
+
+    private func fetching(ref: String?, url: String?, maxBytes: Int, wait: Duration) async throws
         -> (address: String, suggested: String, fetched: PageScripts.Fetched)
     {
         beginAction()
@@ -801,11 +861,29 @@ actor SafariBrowser {
     }
 
     /// Loads `url` in the tab Claude works in (a tab of Claude's own, FR-455).
-    func load(_ url: String) async throws -> PageScripts.Page {
+    func load(_ url: String) async throws -> PageScripts.Page { try await opened(url, offset: 0).page }
+
+    /// Loads `url`: the page from `offset` on, and the load it is of (FR-445b).
+    func opened(_ url: String, offset: Int) async throws -> (page: PageScripts.Page, load: Int) {
+        let address = try Self.normalize(url)  // one that is refused replaces nothing
+        loads += 1
+        let mine = loads
+        let page = try await turn(mine) {
+            let p = try await loading(address)
+            return offset > 0 ? try await readPage(offset: offset) : p
+        }
+        return (page, mine)
+    }
+
+    /// How many addresses calls have asked this driver's tab to load: a later one means the tab
+    /// shows another call's page (FR-445b).
+    private(set) var loads = 0
+
+    private func loading(_ address: String) async throws -> PageScripts.Page {
         beginAction()
-        let address = try Self.normalize(url)
         let before = try? await stamp()
         let found = try await locate()
+        if let t = PageTurn.current { try check(t.load) }  // never loads over the newer
         _ = try await call(Script.tabLoad, replacingArguments(found) + [address], acts: true)
         picked?.tab.address = address
         navigated(to: address)
@@ -943,6 +1021,11 @@ actor SafariBrowser {
                 let file = try ScriptFile(
                     answering + PageScripts.tabMark(found.tab.token) + PageScripts.inTab(code), alwaysFile: privately)
                 defer { file.remove() }
+                // Right before the script goes: the tab still shows the page this call is for.
+                if let t = PageTurn.current {
+                    try check(t.load, acted: t.acted)
+                    if acts { t.begins() }
+                }
                 let out: String
                 do {
                     out = try await call(

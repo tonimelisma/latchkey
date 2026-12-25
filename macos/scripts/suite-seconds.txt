@@ -27,6 +27,7 @@
 17 OwnSessionsBrowserTests
 1 OwnSessionsTests
 6 PageActionScriptTests
+4 PageRequestTests
 1 PageScriptTests
 1 PasswordsExportCleanupTests
 5 PlainHTTPTests
@@ -48,6 +49,7 @@
 8 RegressionRichEditorCTests
 2 RegressionSafariScriptCTests
 20 RegressionStoredSignInTests
+7 ReplacedPageTests
 10 ReportPartTests
 10 ShellJobTests
 171 SignInFillTests
