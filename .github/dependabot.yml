@@ -1,21 +1,16 @@
-# Weekly update proposals, one grouped pull request per ecosystem: the relay's and the Linux
-# program's Go modules, the relay's base images (pinned by digest), and the workflows' actions
-# (pinned by commit SHA with a `# vX.Y.Z` comment, which Dependabot keeps up to date). Security
-# updates open right away regardless.
+# Weekly update proposals, one grouped pull request per ecosystem: the Go modules of the relay and
+# the Linux program together, the relay's base images (pinned by digest), and the workflows'
+# actions (pinned by commit SHA with a `# vX.Y.Z` comment, which Dependabot keeps up to date).
+# Security updates open right away regardless.
+#
+# The two Go modules share one entry because linux/go.mod builds against ../relay (`replace`): an
+# update of the relay's modules alone leaves linux/go.mod out of date, and its build refuses it.
 version: 2
 updates:
   - package-ecosystem: gomod
-    directory: /relay
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-    commit-message:
-      prefix: chore
-    groups:
-      go-modules:
-        patterns: ["*"]
-  - package-ecosystem: gomod
-    directory: /linux
+    directories:
+      - /relay
+      - /linux
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
