@@ -1,7 +1,7 @@
 # The Latchkey relay: one static binary on a distroless base, data in /data (plan D10, FR-080).
 # The build stage runs natively and cross-compiles for the target (no emulation).
 # Base images are pinned by digest so a build is repeatable; Dependabot proposes updates.
-FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:136941523eae697a27517a6ecc060bdb3638096779dc6159a0760eb4f784a0cd AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a AS build
 ARG TARGETOS TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
