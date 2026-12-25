@@ -11,6 +11,9 @@
 //     with that client secret.
 //   - LATCHKEY_KEYVAULT_AUTH=gce (a relay on a Google VM): the Entra app AZURE_CLIENT_ID, with
 //     the VM's Google identity token as the assertion (no stored credential).
+//   - LATCHKEY_KEYVAULT_AUTH=certificate (a relay on any other server): the Entra app
+//     AZURE_CLIENT_ID, with the private key and certificate in the PEM file
+//     AZURE_CLIENT_CERTIFICATE_PATH names.
 //   - Otherwise the Azure CLI's sign-in (`az login` on a developer's Mac) in AZURE_TENANT_ID.
 //
 // A variable that is needed and missing is an error that names it, never a value.
@@ -45,6 +48,7 @@ const (
 	clientEnv       = "AZURE_CLIENT_ID"
 	clientSecretEnv = "MELISMA_SECRETS_CLIENT_SECRET"
 	authEnv         = "LATCHKEY_KEYVAULT_AUTH"
+	certificateEnv  = "AZURE_CLIENT_CERTIFICATE_PATH"
 )
 
 // metadataIdentityURL is where a Google VM's metadata server hands out the VM account's ID token
@@ -55,6 +59,7 @@ var metadataIdentityURL = "http://metadata.google.internal/computeMetadata/v1/in
 const (
 	authCloudSession = "the cloud session's client secret (MELISMA_SECRETS_CLIENT_SECRET)"
 	authGCE          = "the Google VM's identity (LATCHKEY_KEYVAULT_AUTH=gce)"
+	authCertificate  = "the app's certificate (LATCHKEY_KEYVAULT_AUTH=certificate)"
 	authCLI          = "the Azure CLI's sign-in (az login)"
 )
 
@@ -64,6 +69,8 @@ func authKind(getenv func(string) string) string {
 		return authCloudSession
 	case getenv(authEnv) == "gce":
 		return authGCE
+	case getenv(authEnv) == "certificate":
+		return authCertificate
 	}
 	return authCLI
 }
@@ -98,6 +105,22 @@ func credential(getenv func(string) string) (azcore.TokenCredential, error) {
 	if kind == authCloudSession {
 		return azidentity.NewClientSecretCredential(tenant, client, getenv(clientSecretEnv),
 			&azidentity.ClientSecretCredentialOptions{ClientOptions: opts, DisableInstanceDiscovery: standIn})
+	}
+	if kind == authCertificate {
+		path, err := required(getenv, certificateEnv, kind)
+		if err != nil {
+			return nil, err
+		}
+		pem, err := os.ReadFile(path) //nolint:gosec // the operator names the file
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", certificateEnv, err)
+		}
+		certs, key, err := azidentity.ParseCertificates(pem, nil)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", certificateEnv, err)
+		}
+		return azidentity.NewClientCertificateCredential(tenant, client, certs, key,
+			&azidentity.ClientCertificateCredentialOptions{ClientOptions: opts, DisableInstanceDiscovery: standIn})
 	}
 	return azidentity.NewClientAssertionCredential(tenant, client, googleIDToken,
 		&azidentity.ClientAssertionCredentialOptions{ClientOptions: opts, DisableInstanceDiscovery: standIn})
