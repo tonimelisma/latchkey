@@ -295,5 +295,7 @@ One PR comment after the merge, with these parts:
 - The Mac runner is slower than a Mac: about 30 tests miss their timing limits there on main
   too, so compare a branch's failed tests with main's before calling one new.
 - Pushing again cancels a PR's CI run in progress: push a batch, then wait.
+- API keys and other secrets come from the Key Vaults the environment names, read when a tool
+  runs; the browser task evals' keys, each by name: `docs/development.md`, "Maintainer setup".
 - One-time maintainer setup (release secrets, package access): `docs/development.md`,
   "Maintainer setup".
