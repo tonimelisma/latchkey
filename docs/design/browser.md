@@ -145,8 +145,8 @@ such a reference are refused. Why: Cloudflare's "Verify you are human" is in suc
 
 A click's `hold` (FR-478a) is the same press, let go later (`RealInput.press`), so it keeps every
 check a click has. Claude names the seconds: Latchkey doesn't watch the page for when it is enough.
-Twice a second `LockedBrowser.holding` pauses the page's sound and checks that the page is still the
-action's; a hold cut short lets go outside the page, so it is no click on what is there by then.
+Twice a second `LockedBrowser.holding` pauses the page's sound and checks that the document that took
+the press is still there; a hold cut short lets go outside the page, so it is no click on what is there by then.
 At most 15, so the call still ends within its limit.
 
 ## D19. A check that the person is human is named (FR-499, FR-499a)

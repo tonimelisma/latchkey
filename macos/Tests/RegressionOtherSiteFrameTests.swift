@@ -167,6 +167,37 @@ import Testing
         #expect(try await b.click(button.ref, hold: .seconds(2)).title == "Passed")
     }
 
+    /// A page, or a frame, that goes elsewhere by itself during a hold ends it: the document it
+    /// went to gets no release at that place (commit review 2026-12-25).
+    // Validates: FR-478a
+    @Test(arguments: [false, true])
+    func aHoldEndsWithTheDocumentThatTookIt(inFrame: Bool) async throws {
+        let page = """
+            <body style="margin:0"><button id="h" style="width:280px;height:50px">Verify you are human</button>
+            <script>
+            if (location.search) {
+              document.body.textContent = 'Next';
+              addEventListener('mouseup', function (e) { if (e.clientX >= 0) top.postMessage('human', '*'); }, true);
+              addEventListener('message', function (e) { document.title = 'Passed'; });
+            } else {
+              document.getElementById('h').addEventListener('mousedown', function () {
+                setTimeout(function () { location.href = '?next'; }, 800);
+              });
+            }
+            </script></body>
+            """
+        let server = try await OneFileServer.start(type: "text/html", body: Data(page.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        _ = try await b.open(html: inFrame ? Self.challenge(port: server.port) : page, base: served(server))
+        let button = try #require(await readUntilCheck(b))
+        let start = ContinuousClock.now
+        let after = try await b.click(button.ref, hold: .seconds(8))
+        #expect(after.title != "Passed", "the next document got the release")
+        #expect(ContinuousClock.now - start < .seconds(8), "let go as it left")
+    }
+
     /// FR-497: something of the page drawn over the frame at the check takes no click meant for
     /// the check: nothing is clicked, and the answer says what is there.
     // Validates: FR-497

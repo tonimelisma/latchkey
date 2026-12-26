@@ -1151,6 +1151,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
 
     nonisolated func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         MainActor.assumeIsolated {
+            commits += 1
             record.requests.pageShown()
             record.add(PageRecord.Event(time: record.time(), kind: "commit", address: webView.url?.absoluteString))
             if pending?.navigation === navigation { pending = nil }
@@ -1311,6 +1312,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// FR-478a: one of Claude's calls keeps the mouse button pressed in this page. Another action
     /// would let go of it, or take the focus from the page.
     private var buttonHeld = false
+    /// How many documents this page has shown, also those it went to by itself.
+    private var commits = 0
 
     private func notHeld() throws {
         guard buttonHeld else { return }
@@ -1319,16 +1322,19 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         )
     }
 
-    /// `press` with the button held for `time`, for as long as the page is still the action's: no
-    /// other action comes in between, and the page's sound is paused all along (FR-489).
-    /// `landed`: asked once, soon after the press; on false the button is let go at once.
+    /// `press` with the button held for `time`, for as long as the document that took the press is
+    /// there (the page's, and `frame`'s when the element is in one), so that no other gets the
+    /// release: no other action comes in between, and the page's sound is paused all along
+    /// (FR-489). `landed`: asked once, soon after the press; on false the button is let go at once.
     private func holding(
-        _ time: Duration, in w: WKWebView, landed: @escaping @MainActor () async -> Bool = { true },
+        _ time: Duration, in w: WKWebView, frame: FrameTarget? = nil,
+        landed: @escaping @MainActor () async -> Bool = { true },
         _ press: (RealInput.Hold) async -> Void
     ) async {
         buttonHeld = true
         defer { buttonHeld = false }
         let load = PageTurn.current?.load ?? loads
+        let shown = commits
         var asked = false
         await press(
             RealInput.Hold(time: time) {
@@ -1337,8 +1343,17 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                     guard await landed() else { return false }
                 }
                 await self.pauseMedia()
-                return self.web === w && self.loads == load
+                if let frame, !(await Self.isThere(frame, in: w)) { return false }
+                return self.web === w && self.loads == load && self.commits == shown
             })
+    }
+
+    /// Whether the frame still shows the site and address it did, as WebKit has it (the frame
+    /// itself isn't asked: a busy one wouldn't answer).
+    private static func isThere(_ t: FrameTarget, in w: WKWebView) async -> Bool {
+        guard let now = await OtherFrames.tree(of: w)?.first(where: { $0.id == t.id })?.info else { return false }
+        return OtherFrames.origin(now.securityOrigin) == OtherFrames.origin(t.frame.securityOrigin)
+            && now.request.url == t.frame.request.url
     }
 
     /// Right before each click, key or script of an action: the page is still the one it is for.
@@ -1774,7 +1789,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         if let hold {
             // Asked while the button is down: a button held long enough is often gone after it.
             await holding(
-                hold, in: w,
+                hold, in: w, frame: at,
                 landed: {
                     landed = await self.pressReached(ref, at)
                     return landed

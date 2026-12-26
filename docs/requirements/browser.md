@@ -477,7 +477,8 @@ the sign-in came back unchanged without a word.
   its own mouse's button pressed on the element that long before letting go, also in another site's
   frame (FR-497), so a "press and hold" button takes it. Meanwhile it shall refuse any other action
   in that page and pause any sound the page starts, and it shall let go at once when the press
-  missed the element, another call loaded over the page, the page closed or the call was given up.
+  missed the element, the page or that frame went to another document, the page closed or the call
+  was given up.
   In a Safari tab, where a click is a
   script's, it shall click nothing and say so. [verified]
 - **FR-479** When another element is drawn over the element Claude names at that point, the
