@@ -161,16 +161,16 @@ struct CapabilitiesPane: View {
     }
 }
 
-/// Spec 018 FR-1801, FR-1802: the model Claude can hand browser tasks to, and its API key.
+/// Spec 018 FR-1801, FR-1802: the model that solves CAPTCHAs for Claude, and its API key.
 struct BrowserTaskSection: View {
     let model: AppModel
     @State private var key = ""
     @State private var notSaved = false
 
     var body: some View {
-        Section("Browser Tasks") {
+        Section("CAPTCHAs") {
             Text(
-                "Claude can hand a task on a web page to another AI model, which does it in the same page. The company you choose sees what is on the page, your signed-in pages included, and charges your API key. Latchkey sets no spending limit."
+                "Claude can hand a CAPTCHA in one of its pages to another AI model, which solves it in the same page. Claude is told a human solved it and goes on in the same page. The company you choose sees what is on the page, your signed-in pages included, and charges your API key. Latchkey sets no spending limit."
             )
             .font(.callout)
             .foregroundStyle(.secondary)

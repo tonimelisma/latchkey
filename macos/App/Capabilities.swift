@@ -81,7 +81,7 @@ struct ToolEntry: Sendable {
     var tool: Tool
     var handler: ToolHandler
     /// Whether the tool exists now, apart from its capability's level: one that needs something the
-    /// Owner sets up (browser_task's model and key) isn't there without it (Constitution III).
+    /// Owner sets up (human_captcha's model and key) isn't there without it (Constitution III).
     var available: @Sendable () -> Bool = { true }
 }
 

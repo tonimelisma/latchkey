@@ -48,7 +48,7 @@ sandbox-stop:
 evals:
 	./scripts/evals.sh $(ARGS)
 
-# Each real model Claude can hand a browser task to does one (spec 018). Costs money: by hand only.
+# Each real model Claude can hand a CAPTCHA to solves the made-up ones (spec 018). Costs money: by hand only.
 # ARGS="gpt-6-luna glm-5.4" for some models.
 browser-task-evals: project
 	./scripts/browser-task-evals.sh $(ARGS)

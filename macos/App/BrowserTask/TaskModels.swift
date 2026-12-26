@@ -1,6 +1,6 @@
 import Foundation
 
-/// The companies whose models can do a browser task (spec 018 FR-1800), and how each is called.
+/// The companies whose models can solve a CAPTCHA (spec 018 FR-1800), and how each is called.
 enum ModelProvider: String, CaseIterable, Sendable {
     case openai, anthropic, gemini, deepseek, minimax, kimi, qwen, glm
 

@@ -102,7 +102,7 @@ Boundaries, each a place where input must be treated as hostile:
 - **Each handled pairing link sends one lookup** to the relay it names before the dialog.
 - **Processes a command deliberately detaches from its terminal** are not stopped with it.
 - **A page that shows a password as plain text** without marking the field is read as text.
-- **Another company's model acts in Claude's pages** (decided 2026-12-25, ADR 0250), when the owner chose one and
+- **Another company's model solves a CAPTCHA in Claude's pages** (decided 2026-12-25, ADR 0250), when the owner chose one and
   saved its API key: the company sees those pages, and a page can try to steer the model, which has
   `browser_look` and `browser_act` as Claude has them. A steered
   model can upload a file of the Mac's or work in another of Claude's pages or the owner's tabs, as a steered Claude can;

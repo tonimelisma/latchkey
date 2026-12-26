@@ -682,7 +682,7 @@ final class AppModel {
         event(.app, "The Owner removed every sign-in")
     }
 
-    // MARK: browser tasks with another model (spec 018)
+    // MARK: CAPTCHAs with another model (spec 018)
 
     /// Read through `taskChanges`, so a change shows in Settings at once.
     private var taskChanges = 0
@@ -698,7 +698,7 @@ final class AppModel {
 
     func setTaskModel(_ m: TaskModel?) {
         TaskModelSettings.shared.model = m
-        event(.app, "The model for browser tasks is now \(m?.id ?? "none")")
+        event(.app, "The model for CAPTCHAs is now \(m?.id ?? "none")")
         taskSettingsChanged()
     }
 
@@ -725,7 +725,7 @@ final class AppModel {
     private func taskSettingsChanged() {
         taskChanges += 1
         if TaskModelSettings.shared.ready == nil {
-            stopBrowserTasks("the Mac's owner took away the model or its key")
+            stopBrowserTasks("the Mac's owner changed the CAPTCHA settings")
         }
         Task { [connection] in await connection?.sendTools() }
     }

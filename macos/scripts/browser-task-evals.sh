@@ -1,7 +1,8 @@
 #!/bin/bash
-# The browser task evals (spec 018 FR-1820): each real model Claude can hand a browser task to
-# clicks Yes on a page made for it, in Claude's page, and Claude goes on there. Started by hand
-# only: every run costs money on the API keys it uses.
+# The CAPTCHA evals (spec 018 FR-1820, FR-1822): each real model Claude can hand a CAPTCHA
+# to clicks Yes on an "Are you a human?" page and solves both made-up CAPTCHA pages, in Claude's
+# page, and Claude goes on there. Started by hand only: every run costs money on the API keys it
+# uses.
 #
 #   make -C macos browser-task-evals                            every model
 #   make -C macos browser-task-evals ARGS="gpt-6-luna glm-5.4"  some models
