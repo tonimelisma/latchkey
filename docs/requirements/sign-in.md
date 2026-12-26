@@ -236,12 +236,12 @@ interface another app can read (`docs/research/2026-11-20-sign-in.md`), so the o
   unverified: shipped without a test at the maintainer's request (2026-12-25)
 - **FR-1382** The Mac app's descriptions of the tools shall say when to use them, and that the Owner exported the
   sign-ins so that Claude can sign in for them, approved that export, and isn't asked for each
-  sign-in; never that the Owner approved a particular sign-in. unverified: descriptions aren't
-  pinned by any test
+  sign-in; never that the Owner approved a particular sign-in. unverified: shipped without a
+  test at the maintainer's request (2026-12-25)
 - **FR-1383** The Mac app's description of logins_fill shall tell Claude to choose a text or an email
   over WhatsApp for a verification code, because WhatsApp usually shows such codes only on the Owner's
-  phone, and to ask the Owner for the code when WhatsApp is the only way. unverified: descriptions
-  aren't pinned by any test
+  phone, and to ask the Owner for the code when WhatsApp is the only way. unverified: shipped
+  without a test at the maintainer's request (2026-12-25)
 - **FR-1374** browser_look sign_in_again on a page of a site Latchkey signs in to itself (FR-1350)
   shall, while the Mac is unlocked, move the page into a Safari tab of Claude's at the same
   address under the same name (amends FR-1351 for that page only; the next page of the site

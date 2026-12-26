@@ -154,8 +154,8 @@ enum LoginsCapability {
 
                     Each call fills one field (fill: user, password, or code) of a page Claude opened with \
                     browser_look, then presses the button named in press, empties a password or code it filled in, \
-                    and answers with the page as it is. It doesn't judge the page: read it after each fill to see whether \
-                    the site is signed in, asks for a code, or shows a check. It presses nothing else: a button like \
+                    and answers with the page as it is. It doesn't judge the page: read the page after each fill and \
+                    judge for yourself whether the site is signed in, asks for a code, or shows a check. It presses nothing else: a button like \
                     "Text me" is for browser_act. It works in Latchkey's own browser and in Claude's Safari tabs, \
                     never in the owner's own tabs.
 
@@ -168,12 +168,12 @@ enum LoginsCapability {
                     not WhatsApp: WhatsApp usually shows sign-in codes only on the owner's phone, not on the \
                     Mac. If WhatsApp is the only way, ask the owner for the code and pass it as code.
 
-                    A sign-in that fails in Latchkey's own browser but would work in Safari (the site ends it, the \
-                    same sign-in page comes back with no error, or a button does nothing; Latchkey can't tell \
-                    why) is a bug in Latchkey. While the Mac is unlocked, browser_look sign_in_again moves the \
-                    page into a background Safari tab, to sign in there; while it is locked, tell the owner the \
-                    site needs the Mac unlocked. Either way, report it with the feedback tool, never with a \
-                    password or code in it.
+                    A sign-in that fails in Latchkey's own browser but would work in Safari may end with no word: \
+                    the site ends it, the same sign-in page comes back with no error, or a button does nothing. \
+                    Latchkey can't tell why, so judge from the page; that is a bug in Latchkey. While the Mac is \
+                    unlocked, browser_look sign_in_again moves the page into a background Safari tab, to sign in \
+                    there; while it is locked, tell the owner the site needs the Mac unlocked. Either way, \
+                    send a problem report with the feedback tool, never with a password or code in it.
                     """,
                 input: [
                     "page": .stringParam("Claude's page, by the name browser_look gave, like p4k2"),
