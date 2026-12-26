@@ -230,6 +230,14 @@ interface another app can read (`docs/research/2026-11-20-sign-in.md`), so the o
   the same sign-in page comes back with no error, and
   that Latchkey can't tell why, so Claude judges from the page (problem report 2026-11-24,
   a parent portal; decided: "keep the rule, provide hints to claude"). [verified]
+- **FR-1381** While a machine of the Owner's offers logins_fill, what the relay tells Claude's app
+  when it connects shall say that Latchkey can sign in to websites with any passwords the Owner saved
+  for Claude to use, and name the two tools; otherwise it shall not mention signing in.
+  unverified: shipped without a test at the maintainer's request (2026-12-25)
+- **FR-1382** The Mac app's descriptions of the tools shall say when to use them, and that the Owner exported the
+  sign-ins so that Claude can sign in for them, approved that export, and isn't asked for each
+  sign-in; never that the Owner approved a particular sign-in. unverified: descriptions aren't
+  pinned by any test
 - **FR-1374** browser_look sign_in_again on a page of a site Latchkey signs in to itself (FR-1350)
   shall, while the Mac is unlocked, move the page into a Safari tab of Claude's at the same
   address under the same name (amends FR-1351 for that page only; the next page of the site

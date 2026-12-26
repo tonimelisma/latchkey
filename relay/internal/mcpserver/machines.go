@@ -459,3 +459,41 @@ const instructions = "Latchkey reaches the owner's own machines: Macs and Linux 
 	"The machines tool lists them, whether each is online, and what each offers. " +
 	"When more than one machine offers a tool, pass the machine's name as machine; when only one does, leave it out. " +
 	"Every answer ends with the answering machine's state and the other machines."
+
+// signInTool is the tool that makes signInInstructions true.
+const signInTool = "logins_fill"
+
+// signInInstructions follows instructions only while a machine of the Owner's offers signInTool
+// (Constitution III). Claude Code shows Claude only tool names and the instructions until it looks
+// a tool up, so without this Claude can meet a sign-in page not knowing Latchkey can help (FR-1381).
+const signInInstructions = " Latchkey can also sign in to websites, with any passwords the owner saved in it for Claude to use: " +
+	"when a page asks for a sign-in, logins_find lists the saved ones and logins_fill fills one in, without showing Claude the password."
+
+// tellSignIn adds signInInstructions to what a new connection is told, by the tools offered then.
+func (u *userServer) tellSignIn(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		res, err := next(ctx, method, req)
+		if err != nil {
+			return res, err
+		}
+		switch r := res.(type) {
+		case *mcp.InitializeResult:
+			if u.offers(signInTool) {
+				r.Instructions += signInInstructions
+			}
+		case *mcp.DiscoverResult: // clients of 2026-07-28 and later, which never initialize
+			if u.offers(signInTool) {
+				r.Instructions += signInInstructions
+			}
+			r.CacheScope = "private" // it differs by user now; the SDK says "public"
+		}
+		return res, nil
+	}
+}
+
+func (u *userServer) offers(tool string) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	_, ok := u.tools[tool]
+	return ok
+}

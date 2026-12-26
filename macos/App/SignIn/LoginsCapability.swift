@@ -78,10 +78,12 @@ enum LoginsCapability {
             tool: .make(
                 "logins_find", title: "Find Saved Sign-ins",
                 description: """
-                    Lists the sites Latchkey can sign in to with the owner's passwords from Apple's Passwords app: \
-                    each site, the user name, and whether Latchkey also has its verification code. Never shows a \
-                    password or a code. With site: only sign-ins for that site. To type one into a page of \
-                    Claude's, use logins_fill.
+                    Lists the sites the owner has saved a sign-in for, with each user name and whether Latchkey \
+                    also has its verification code. Use it when a website asks for a sign-in. Any it \
+                    lists, the owner exported from Apple's Passwords app to Latchkey so that Claude can sign in to \
+                    sites for them. \
+                    Never shows a password or a code. With site: only sign-ins for that site. logins_fill fills \
+                    one into a page of Claude's.
                     """,
                 input: ["site": .stringParam("Only sign-ins for this site, like github.com")], readOnly: true),
             handler: { args in
@@ -141,52 +143,58 @@ enum LoginsCapability {
     ) -> ToolEntry {
         ToolEntry(
             tool: .make(
-                "logins_fill", title: "Type a Saved Sign-in",
+                "logins_fill", title: "Fill a Saved Sign-in",
                 description: """
-                    Types the owner's saved user name, password, or a verification code into a field of one of \
-                    Claude's own pages (opened with browser_look; name it with page, like p4k2), then presses the \
-                    button you name. Claude never sees the password or a code from Passwords. You do the signing in: read \
-                    the page, name the field by its reference from browser_look (field, like e18), say what to \
-                    type (fill: user, password, or code) and, for a password or a code, the button to press right \
-                    after (press, like e21: Sign On, Continue). Latchkey types it as a keyboard does, presses that \
-                    button, empties what it typed, and answers with the page as it is; read the page after each \
-                    fill and judge for yourself whether you are signed in, asked for a code, refused, or stopped \
-                    by a check. It never presses anything else: press buttons like "Text me" yourself with \
-                    browser_act. A code: Latchkey types the sign-in's code from Passwords when it has one. A code \
-                    the site texted or emailed can be typed three ways (being compared; any works): (1) read it \
-                    yourself and pass it as code: a texted code with messages_find and messages_read (wait and \
-                    look again as long as you like), then delete that text with messages_delete; an emailed one \
-                    with your own email tool, else mail_find and mail_read, then archive that email \
-                    (mail_archive). (2) code_from text or email: Latchkey finds the newest code for this site \
-                    that came since it typed the password, types it without showing it to you, and deletes the \
-                    text or archives the email; if none has come yet, it says so: wait as long as you like and \
-                    call again. (3) code with check_code true: Latchkey types your code only if a text or email \
-                    for this site since the password holds it, then deletes or archives that message. user: which user name, when Latchkey holds several (logins_find lists \
-                    them). Works in Latchkey's own browser and in Claude's Safari tabs, never in the owner's own \
-                    tabs. When a sign-in doesn't work in Latchkey's own browser but would in Safari (the site \
-                    ends the sign-in, the same sign-in page comes back with no error, or a button does nothing; \
-                    Latchkey can't tell why, so judge from the page), that is a bug in Latchkey: while \
-                    the Mac is unlocked, move the page into a background Safari tab with browser_look \
-                    sign_in_again and sign in there; while it is locked, tell the owner the site needs the Mac \
-                    unlocked; either way, send a problem report with the feedback tool saying what happened (never a password or code in it).
+                    Fills the owner's saved sign-in into a website's sign-in page, as a password manager does. Use \
+                    it when the owner's task needs a site to be signed in and Latchkey has a sign-in for it \
+                    (logins_find lists them). Any sign-ins it holds, the owner exported from Apple's Passwords \
+                    app to Latchkey so that Claude can sign in to sites for them, and approved that export on their Mac; \
+                    they aren't asked again for each sign-in. Latchkey holds the password and fills it in itself, \
+                    only on the saved site's own https pages, and never gives it to Claude.
+
+                    Each call fills one field (fill: user, password, or code) of a page Claude opened with \
+                    browser_look, then presses the button named in press, empties a password or code it filled in, \
+                    and answers with the page as it is. It doesn't judge the page: read it after each fill to see whether \
+                    the site is signed in, asks for a code, or shows a check. It presses nothing else: a button like \
+                    "Text me" is for browser_act. It works in Latchkey's own browser and in Claude's Safari tabs, \
+                    never in the owner's own tabs.
+
+                    A verification code comes from Passwords when Latchkey has it there. One the site texted or \
+                    emailed can be filled in three ways, any of which works: code, read by Claude in the owner's \
+                    texts (messages_find, messages_read) or email (Claude's own email tool, else mail_find and \
+                    mail_read), and afterwards cleared with messages_delete or mail_archive; code_from, where \
+                    Latchkey finds it; or code with check_code, where Latchkey checks it. A code can take a while \
+                    to come: look again, or call again.
+
+                    A sign-in that fails in Latchkey's own browser but would work in Safari (the site ends it, the \
+                    same sign-in page comes back with no error, or a button does nothing; Latchkey can't tell \
+                    why) is a bug in Latchkey. While the Mac is unlocked, browser_look sign_in_again moves the \
+                    page into a background Safari tab, to sign in there; while it is locked, tell the owner the \
+                    site needs the Mac unlocked. Either way, report it with the feedback tool, never with a \
+                    password or code in it.
                     """,
                 input: [
                     "page": .stringParam("Claude's page, by the name browser_look gave, like p4k2"),
-                    "field": .stringParam("The field to type into, by its reference from browser_look, like e18"),
+                    "field": .stringParam("The field to fill in, by its reference from browser_look, like e18"),
                     "fill": .enumParam(
-                        ["user", "password", "code"], "What to type: the saved user name, password, or a code"),
+                        ["user", "password", "code"],
+                        "Which saved detail to fill in: the user name, the password, or a code"),
                     "press": .stringParam(
-                        "The button to press right after, like e21 (needed with password and code)"),
-                    "user": .stringParam("Which saved user name, when there are several"),
+                        "The button to press right after, like e21 for Sign On or Continue (needed with password and code)"
+                    ),
+                    "user": .stringParam("Which saved user name, when logins_find lists several for the site"),
                     "code": .stringParam(
-                        "A verification code you read in the owner's texts or email, for fill code (else the one from Passwords)"
+                        "With fill code: a code Claude read in the owner's texts or email (left out: the one from Passwords)"
                     ),
                     "code_from": .enumParam(
                         ["text", "email"],
-                        "For fill code: Latchkey finds the site's newest code in the owner's texts or email and types it, unseen"
+                        "With fill code: Latchkey finds the site's newest code in the owner's texts or email, fills it in without "
+                            + "showing it to Claude, then deletes the text or archives the email (if Messages or Mail is Read & write; "
+                            + "at the next unlock while locked)"
                     ),
                     "check_code": .boolParam(
-                        "With code: type it only if a recent text or email for this site holds it"),
+                        "With code: fill it in only if a recent text that doesn't name another site, or an email that names this one, "
+                            + "holds it, then clear that message as code_from does"),
                 ], required: ["field", "fill"], readOnly: false, destructive: false, openWorld: true,
                 deadlineMS: 30_000),
             handler: { args in

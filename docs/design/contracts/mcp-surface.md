@@ -245,6 +245,9 @@ one does, leave it out. Every answer ends with the answering machine's state and
 machines. Whenever anything done with Latchkey didn't fully work (an error, no response, a wrong
 answer, a workaround, or giving up), file a report with the feedback tool before answering the
 user." (the last sentence added 2026-11-16, FR-695)
+While a machine offers `logins_fill`, they end with (FR-1381): "Latchkey can also sign in to
+websites, with any passwords the owner saved in it for Claude to use: when a page asks for a sign-in,
+logins_find lists the saved ones and logins_fill fills one in, without showing Claude the password."
 
 ### Choosing the machine (spec 010 FR-1005, FR-1007)
 

@@ -23,7 +23,7 @@ every frame around it is on the site too; with none held it says they come from 
 
 decided 2026-11-22: "Fill-only tool". Latchkey types; Claude reads the page and decides (FR-1371).
 
-- Title: "Type a Saved Sign-in". Annotations: readOnly false, destructive false, openWorld true.
+- Title: "Fill a Saved Sign-in". Annotations: readOnly false, destructive false, openWorld true.
   Limit 30 s (one fill and one press; nothing waits for a code).
 - Input: `page` (Claude's page, like "p4k2"), `field` (required: the field's reference from
   browser_look, like "e18"), `fill` (required: `user`, `password`, or `code`), `press` (the
