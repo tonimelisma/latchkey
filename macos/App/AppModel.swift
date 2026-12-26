@@ -416,9 +416,9 @@ final class AppModel {
     func uninstall() async {
         guard !uninstalling else { return }
         uninstalling = true
-        await BrowserTasks.shared.stopAll("Latchkey is being uninstalled")
         await connection?.stop(goodbye: .userDisconnected, state: agentState)
         connection = nil
+        await BrowserTasks.shared.stopAll("Latchkey is being uninstalled")
         await keepAwakeController.restore()
         await BackgroundItems.unregisterAll()
         SignInStore.shared.removeAll()  // spec 013 FR-1305
@@ -1336,9 +1336,10 @@ final class AppModel {
 
     /// Disconnect This Mac: the relay revokes it (goodbye user_disconnected) and the key is deleted.
     func disconnect() async {
-        await BrowserTasks.shared.stopAll("this Mac was disconnected from Claude")
         await connection?.stop(goodbye: .userDisconnected, state: agentState)
         connection = nil
+        // After the connection, so that no call can start another.
+        await BrowserTasks.shared.stopAll("this Mac was disconnected from Claude")
         finishRemovals(access.disconnected())
         event(.pairing, "Disconnect This Mac: forgetting the pairing")
         DeviceIdentity.delete()
