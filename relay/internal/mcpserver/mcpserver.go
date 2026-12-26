@@ -376,6 +376,7 @@ func (s *Server) user(ctx context.Context, id string) *userServer {
 				&mcp.ServerOptions{Logger: s.sdkLog, Instructions: instructions}),
 			tools: map[string]*mcp.Tool{}, grants: map[string]string{},
 		}
+		u.server.AddReceivingMiddleware(u.tellSignIn)
 		s.users[id] = u
 	}
 	s.mu.Unlock()
