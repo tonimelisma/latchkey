@@ -62,6 +62,39 @@ enum OtherFrames {
         WKUserScript(source: moveRecorder, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: world)
     }
 
+    /// For a hold on an element of the page itself or of a frame of its site (FR-478a), run in the
+    /// page: which of those documents took the last press, as `moveRecorder` saw it there ("page",
+    /// "frame", or "none": another site's frame, also one in a closed shadow root or an object).
+    /// `forgetPress` goes before the press.
+    static let forgetPress = pressed("ws.forEach(function (w) { w.__lkLastDown = null; }); return 'ok';")
+    static let tookPress = pressed(
+        """
+        for (var i = 0; i < ws.length; i++) {
+          if (!Object.prototype.hasOwnProperty.call(ws[i], '__lkLastDown') || !ws[i].__lkLastDown) continue;
+          window.__lkTook = { document: ws[i].document };
+          return i ? 'frame' : 'page';
+        }
+        return 'none';
+        """)
+    /// Whether the document that took it still shows ("there"): a frame that went elsewhere has
+    /// another.
+    static let tookIsThere =
+        "(function () { var t = window.__lkTook; return t && t.document && t.document.defaultView ? 'there' : 'gone'; })()"
+
+    private static func pressed(_ body: String) -> String {
+        // nosemgrep: latchkey-page-script-literal -- the fixed `deep` and Latchkey's own fixed text only.
+        """
+        (function () {
+          \(PageScripts.deep)
+          var ws = [window];
+          __lkAll('iframe, frame').forEach(function (f) {
+            try { if (f.contentDocument && f.contentWindow) ws.push(f.contentWindow); } catch (x) {}
+          });
+          \(body)
+        })()
+        """
+    }
+
     static let forgetMove = "window.__lkLastMove = null; window.__lkLastDown = null; 'ok'"
 
     /// Where the last trusted move (`which` "move") or press ("down") reached this frame, and

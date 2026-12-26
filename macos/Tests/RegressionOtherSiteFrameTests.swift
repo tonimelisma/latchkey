@@ -203,21 +203,34 @@ import Testing
         #expect(ContinuousClock.now - start < .seconds(8), "let go as it left")
     }
 
-    /// Another site's frame drawn over the page's own button would take the hold: refused.
+    /// Another site's frame drawn over the page's own button takes no hold, also where the page's
+    /// scripts can't see it: in a closed shadow root, or an object (commit review 2026-12-25).
     // Validates: FR-478a
-    @Test func aHoldOnAButtonUnderAnotherSitesFrameIsRefused() async throws {
+    @Test(arguments: ["iframe", "closed", "object"])
+    func aHoldOnAButtonUnderAnotherSitesFrameIsLetGo(cover: String) async throws {
         let server = try await OneFileServer.start(type: "text/html", body: Data("<p>Over</p>".utf8))
         defer { server.stop() }
         let b = LockedBrowser()
         defer { b.discard() }
         let html = """
             <body style="margin:0"><button data-latchkey="e1" style="width:280px;height:50px">Hold</button>
-            <iframe src="http://localhost:\(server.port)/over" style="position:absolute;left:0;top:0;width:300px;height:80px;border:0"></iframe>
+            <div id="host"></div>
+            <script>
+            var cover = '\(cover)', f = document.createElement(cover === 'object' ? 'object' : 'iframe');
+            f[cover === 'object' ? 'data' : 'src'] = 'http://localhost:\(server.port)/over';
+            if (cover === 'object') f.type = 'text/html';
+            f.style.cssText = 'position:absolute;left:0;top:0;width:300px;height:80px;border:0';
+            var host = document.getElementById('host');
+            (cover === 'closed' ? host.attachShadow({ mode: 'closed' }) : host).appendChild(f);
+            </script>
             """
         _ = try await b.open(html: html, base: served(server))
+        try await Task.sleep(for: .seconds(1))
+        let start = ContinuousClock.now
         await #expect {
-            _ = try await b.click("e1", hold: .seconds(2))
-        } throws: { Self.said($0).contains("another site's frame is drawn over") }
+            _ = try await b.click("e1", hold: .seconds(10))
+        } throws: { Self.said($0).contains("something else took the press") }
+        #expect(ContinuousClock.now - start < .seconds(9), "let go at once")
     }
 
     /// FR-497: something of the page drawn over the frame at the check takes no click meant for
