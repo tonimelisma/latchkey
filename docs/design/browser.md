@@ -157,9 +157,13 @@ At most 15, so the call still ends within its limit.
 frames that show (`PageScripts.read`'s `frames`, and in Latchkey's own browser the frames of
 WebKit's frame tree, `LockedBrowser.addOtherFrames`), elements only such checks have
 (`checks`), and on a short page its title and text. `PageScripts.answer` then says so first.
-Its controls are another site's frame's (D18's rules), with nothing refused for being a check's:
-Latchkey does such checks rather than leaving them to the person. Why: issues #26 and #27, where Claude wasn't
-told why the page stood still.
+When `human_captcha` is available for Claude's page, the note tells Claude to call it with the
+page's name and not work the check itself; `CapabilityRegistry.call` passes that as
+`CallTools.humanCaptcha`, false inside the helper model and whenever Browser is Read Only, no model
+and key are chosen, or the tab is the owner's, where the note keeps saying its controls work like
+any others. Its controls are another site's frame's (D18's rules), with nothing refused for being a
+check's: Latchkey does such checks rather than leaving them to the person. Why: issues #26 and #27,
+where Claude wasn't told why the page stood still.
 Decision record: [ADR 0244](../adr/0244-latchkey-always-does-captchas-automatically.md).
 
 ## D20. One tab survey per action in a Safari tab (FR-492a, 2026-11-29)

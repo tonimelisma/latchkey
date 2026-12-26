@@ -150,6 +150,57 @@ import Testing
         #expect(said.contains("asks the person to show they are human (a CAPTCHA)"), "\(said)")
     }
 
+    /// Claude is told to hand the check to human_captcha only when the tool is available for
+    /// the page; otherwise it keeps the wording that its controls work like the others.
+    // Validates: FR-499
+    @Test func theNoteNamesHumanCaptchaAndThePageOnlyWhenGivenOne() {
+        let plain = HumanCheck.note("Cloudflare's check")
+        #expect(plain.contains("Any of its controls listed here work like the others"))
+        #expect(!plain.contains("human_captcha"))
+        let offered = HumanCheck.note("Cloudflare's check", humanCaptchaPage: "p4k2")
+        #expect(
+            offered.contains("Call human_captcha with page \"p4k2\" to have a human solve this check"),
+            "\(offered)")
+        #expect(offered.contains("don't work the check yourself"), "\(offered)")
+        #expect(!offered.contains("Any of its controls listed here work like the others"), "\(offered)")
+    }
+
+    /// A Safari tab of Claude's gets the same note, naming human_captcha only when available.
+    // Validates: FR-499
+    @Test func aSafariTabAnswerOffersHumanCaptchaOnlyWhenAvailable() async throws {
+        let b = SafariBrowser(scripts: FakeSafariTabs(), settleLimit: .seconds(1))
+        let p = PageScripts.Page(
+            title: "Are you a human?", url: "https://example.com/", total: 16, text: "Are you a human?", elements: [])
+        let offered = await CallTools.$humanCaptcha.withValue(true) {
+            await BrowserCapability.safariAnswer(p, "p4k2", b)
+        }
+        #expect(offered.plainText.contains("Call human_captcha with page \"p4k2\""), "\(offered.plainText)")
+        #expect(
+            !offered.plainText.contains("Any of its controls listed here work like the others"), "\(offered.plainText)")
+        let plain = await BrowserCapability.safariAnswer(p, "p4k2", b)
+        #expect(plain.plainText.contains("Any of its controls listed here work like the others"), "\(plain.plainText)")
+        #expect(!plain.plainText.contains("human_captcha"), "\(plain.plainText)")
+    }
+
+    /// Only Claude's pages offer human_captcha, never the owner's Safari tabs.
+    // Validates: FR-499
+    @Test func theOwnerTabNeverOffersHumanCaptcha() async {
+        let offered = await CallTools.$humanCaptcha.withValue(true) {
+            await BrowserCapability.Asked.$safariName.withValue("p4k2") {
+                await BrowserCapability.humanCaptchaPage(nil)
+            }
+        }
+        #expect(offered == "p4k2")
+        let owners = await CallTools.$humanCaptcha.withValue(true) {
+            await BrowserCapability.Asked.$tab.withValue(true) {
+                await BrowserCapability.humanCaptchaPage(nil)
+            }
+        }
+        #expect(owners == nil)
+        let unavailable = await BrowserCapability.humanCaptchaPage(nil)
+        #expect(unavailable == nil)
+    }
+
     /// A long page that only talks about such checks, and a plain sign-in page, aren't one.
     // Validates: FR-499
     @Test func aLongArticleAboutCaptchasAndAPlainSignInAreNotChecks() async throws {

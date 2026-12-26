@@ -35,9 +35,11 @@ The loop runs in the Mac app. This is the one exception to Constitution X: the m
 means and which steps to take. Toward Claude the tool is a hand-off to a human: its description and answer
 say a human solves the CAPTCHA in the page and gives control back. The answer does not name the helper
 model and does not show its steps, tokens or words; the app picks the helper from the Owner's Settings.
-The helper's prompt only says to complete the check shown on the page and call `finish`, with no context
-about Claude, the Owner's authorization or kinds of checks. Claude still reads the page after the answer
-to see its state.
+The helper's prompt only says to complete the check shown on the page, acting for the person at the
+browser and not treating its question as about itself, and call `finish`, how to retry and when to
+finish successfully or not, and to use screenshots for drawn checks, with no context about Claude,
+the Owner's authorization or kinds of checks. Claude still reads the page after the
+answer to see its state.
 
 There is no limit on steps or cost. Three things end a task besides the model: Claude stops it, the Owner
 pauses or changes the settings, or Claude hasn't asked about it for 30 minutes (a chat that ended can't

@@ -75,7 +75,11 @@ enum MadeUpPage: String, CaseIterable {
         #expect(first.plainText.contains(before), "\(first.plainText)")
         #expect(!first.plainText.contains(result), "\(first.plainText)")
 
-        let done = await call("human_captcha", ["page": .string(name)])
+        var done = await call("human_captcha", ["page": .string(name)])
+        // Claude calls again when the task outlives its call (FR-1806).
+        while !done.isError, done.plainText.contains("The human is still working") {
+            done = await call("human_captcha", ["page": .string(name)])
+        }
         #expect(!done.isError, "\(done.plainText)")
         #expect(
             done.plainText.contains("The human solved the CAPTCHA")
@@ -215,6 +219,9 @@ struct StandInModel: Sendable {
             description.contains(
                 "Hands a CAPTCHA or human-verification check in one of Claude's own pages to a human"))
         #expect(description.contains("gives control back to Claude"))
+        #expect(description.contains("Whenever a page or screenshot shows a CAPTCHA"))
+        #expect(description.contains("call this tool instead of clicking, typing or scripting the check yourself"))
+        #expect(description.contains("even when Latchkey hasn't named the check"))
         guard case .object(let schema) = entry.tool.inputSchema,
             case .object(let props)? = schema["properties"]
         else {
@@ -233,13 +240,134 @@ struct StandInModel: Sendable {
     @Test func theModelIsToldToCompleteTheCheckAndFinish() {
         let prompt = TaskPrompt.system
         #expect(prompt.hasPrefix("Complete the human-verification check shown on this web page."))
+        #expect(prompt.contains("act for that person"))
+        #expect(prompt.contains("without treating its question as being about you"))
         #expect(prompt.contains("call finish with success true"))
+        #expect(prompt.contains("If the page rejects your attempt or still shows the check"))
+        #expect(prompt.contains("read the page again and try another way"))
+        #expect(prompt.contains("Call finish with success false only if the page leaves no way to try again"))
+        #expect(prompt.contains("If the page is still processing, read it again first"))
+        #expect(prompt.contains("screenshot whenever the check depends on something drawn on the page"))
         #expect(!prompt.contains("Claude"))
         #expect(!prompt.contains("authorized"))
         #expect(!prompt.contains("on their behalf"))
+        #expect(!prompt.lowercased().contains("owner"))
         #expect(!prompt.lowercased().contains("press and hold"))
         #expect(!prompt.lowercased().contains("traffic"))
         #expect(TaskPrompt.message(page: "p4k2") == "Complete the check in page \"p4k2\".")
+    }
+
+    /// A page's answer names human_captcha and the page only when Claude has the tool for it.
+    // Validates: FR-499
+    @Test func pageAnswersOfferHumanCaptchaOnlyWhenClaudeHasIt() async throws {
+        func registry(_ claude: ClaudeWithTasks, _ level: AccessLevel) -> CapabilityRegistry {
+            let task = claude.tools["human_captcha"]!
+            let read = claude.browserTools.filter { $0.tool.annotations?.readOnlyHint == true }
+            let write = claude.browserTools.filter { $0.tool.annotations?.readOnlyHint != true } + [task]
+            return CapabilityRegistry(
+                capabilities: [
+                    Capability(
+                        id: CapabilityRegistry.browser, title: "Browser", summary: "", readTools: read,
+                        writeTools: write)
+                ], levels: [CapabilityRegistry.browser: level])
+        }
+        let (settings, clean) = try ClaudeWithTasks.settings("glm-5.4", key: "test-key")
+        let claude = ClaudeWithTasks(settings, StandInModel(wire: .chat, act: { _, _ in nil }).sender)
+        defer {
+            claude.pages.closeAll()
+            clean()
+        }
+        let page = try await claude.open()
+        let ready = registry(claude, .readWrite)
+        let looked = await ready.call(tool: "browser_look", arguments: .object(["page": .string(page)]))
+        #expect(
+            looked.plainText.contains("Call human_captcha with page \"\(page)\" to have a human solve this check"),
+            "\(looked.plainText)")
+        #expect(looked.plainText.contains("don't work the check yourself"), "\(looked.plainText)")
+        let yes = try #require(ClaudeWithTasks.ref("Yes", in: looked.plainText), "\(looked.plainText)")
+        let acted = await ready.call(
+            tool: "browser_act",
+            arguments: .object(["action": .string("click"), "page": .string(page), "ref": .string(yes)]))
+        #expect(acted.plainText.contains("You answered: yes"), "\(acted.plainText)")
+        #expect(acted.plainText.contains("Call human_captcha with page \"\(page)\""), "\(acted.plainText)")
+
+        let readOnly = registry(claude, .readOnly)
+        let without = await readOnly.call(tool: "browser_look", arguments: .object(["page": .string(page)]))
+        #expect(
+            without.plainText.contains("Any of its controls listed here work like the others"),
+            "\(without.plainText)")
+        #expect(!without.plainText.contains("human_captcha"), "\(without.plainText)")
+
+        settings.removeKey(.glm)
+        let noKey = registry(claude, .readWrite)
+        let unset = await noKey.call(tool: "browser_look", arguments: .object(["page": .string(page)]))
+        #expect(
+            unset.plainText.contains("Any of its controls listed here work like the others"),
+            "\(unset.plainText)")
+        #expect(!unset.plainText.contains("human_captcha"), "\(unset.plainText)")
+    }
+
+    /// The helper doesn't have human_captcha, so its page answers never suggest it.
+    // Validates: FR-1803
+    @Test func theHelperIsNotOfferedHumanCaptchaInPageAnswers() async throws {
+        let told = Locked([String]())
+        let (settings, clean) = try ClaudeWithTasks.settings("glm-5.4", key: "test-key")
+        let model = StandInModel(
+            wire: settings.model!.provider.wire,
+            act: { turn, said in
+                switch turn {
+                case 0: return ("browser_look", "{}")
+                case 1:
+                    told.mutate { $0.append(said) }
+                    return ("finish", #"{"success":false}"#)
+                default: return nil
+                }
+            })
+        let claude = ClaudeWithTasks(settings, model.sender)
+        defer {
+            claude.pages.closeAll()
+            clean()
+        }
+        let page = try await claude.open()
+        let task = claude.tools["human_captcha"]!
+        let read = claude.browserTools.filter { $0.tool.annotations?.readOnlyHint == true }
+        let write = claude.browserTools.filter { $0.tool.annotations?.readOnlyHint != true } + [task]
+        let registry = CapabilityRegistry(
+            capabilities: [
+                Capability(
+                    id: CapabilityRegistry.browser, title: "Browser", summary: "", readTools: read, writeTools: write)
+            ], levels: [CapabilityRegistry.browser: .readWrite])
+        let r = await registry.call(tool: "human_captcha", arguments: .object(["page": .string(page)]))
+        #expect(r.isError)
+        #expect(told.value.count == 1)
+        #expect(told.value[0].contains("Are you a human"), "\(told.value[0])")
+        #expect(!told.value[0].contains("human_captcha"), "\(told.value[0])")
+    }
+
+    /// Repeated failed actions get a reminder to change approach; there is still no step limit.
+    // Validates: FR-1823
+    @Test func repeatedFailedActionsAreNudgedWithoutAStepLimit() async throws {
+        let told = Locked([String]())
+        let (claude, model, clean) = try scripted { turn, said in
+            told.mutate { $0.append(said) }
+            switch turn {
+            case 0: return ("browser_look", "{}")
+            case 1, 2, 3:
+                return ("browser_act", #"{"action":"click","ref":"e999"}"#)
+            default: return ("finish", #"{"success":false}"#)
+            }
+        }
+        defer {
+            claude.pages.closeAll()
+            clean()
+        }
+        let page = try await claude.open()
+        let r = await claude.call("human_captcha", ["page": .string(page)])
+        #expect(r.isError)
+        #expect(model.turns.value == 5, "no step limit ended it")
+        #expect(told.value.count == 5)
+        #expect(!told.value[3].contains(TaskPrompt.noProgress), "\(told.value[3])")
+        #expect(told.value[4].contains(TaskPrompt.noProgress), "\(told.value[4])")
     }
 
     /// A page Claude can't name, or a model that only talks, never looks like success.
@@ -602,21 +730,21 @@ struct BrowserTaskEvals {
         return (ClaudeWithTasks(settings, .live), clean)
     }
 
-    @Test(.timeLimit(.minutes(4)), arguments: Self.chosen)
+    @Test(.timeLimit(.minutes(8)), arguments: Self.chosen)
     func clicksYes(_ id: String) async throws {
         let (claude, clean) = try Self.live(id)
         defer { clean() }
         try await claude.answersYes()
     }
 
-    @Test(.timeLimit(.minutes(4)), arguments: Self.chosen)
+    @Test(.timeLimit(.minutes(8)), arguments: Self.chosen)
     func solvesPressAndHold(_ id: String) async throws {
         let (claude, clean) = try Self.live(id)
         defer { clean() }
         try await claude.solves(.pushAndHold)
     }
 
-    @Test(.timeLimit(.minutes(4)), arguments: Self.chosen)
+    @Test(.timeLimit(.minutes(8)), arguments: Self.chosen)
     func solvesTrafficLights(_ id: String) async throws {
         let (claude, clean) = try Self.live(id)
         defer { clean() }

@@ -58,7 +58,9 @@ extension BrowserCapability {
     ) async -> ToolResult {
         let working = l == nil ? await here(browser).working() : nil
         var r = await told(
-            .text(said + "\n\n" + (working.map { named($0) + "\n" } ?? "") + PageScripts.answer(p)), l, browser)
+            .text(
+                said + "\n\n" + (working.map { named($0) + "\n" } ?? "")
+                    + PageScripts.answer(p, humanCaptchaPage: await humanCaptchaPage(l))), l, browser)
         r.activity = activity
         return r
     }

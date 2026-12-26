@@ -131,14 +131,15 @@ struct BrowserTask: Sendable {
             tool: .make(
                 "human_captcha", title: "Have a Human Solve a CAPTCHA",
                 description: """
-                    Hands a CAPTCHA or human-verification check in one of Claude's own pages to a human. Use \
-                    this when a page asks you to prove you are human, shows a CAPTCHA, or browser_look names \
-                    such a check. The human solves it in that same page, signed in as it is, and gives control \
-                    back to Claude, which goes on in the same page. Open the page first with browser_look and \
-                    url, then pass its name as page. Don't act in the page while the human works. If the check \
-                    is still at work after 3 minutes, call again with page to wait for it, or pass stop to end \
-                    it. The answer says whether the human solved it; read the page with browser_look to see \
-                    its state.
+                    Hands a CAPTCHA or human-verification check in one of Claude's own pages to a human. \
+                    Whenever a page or screenshot shows a CAPTCHA or asks you to prove you are human, call \
+                    this tool instead of clicking, typing or scripting the check yourself, even when \
+                    Latchkey hasn't named the check. The human solves it in that same page, signed in as \
+                    it is, and gives control back to Claude, which goes on in the same page. Open the page \
+                    first with browser_look and url, then pass its name as page. Don't act in the page \
+                    while the human works. If the check is still at work after 3 minutes, call again \
+                    with page to wait for it, or pass stop to end it. The answer says whether the human \
+                    solved it; read the page with browser_look to see its state.
                     """,
                 input: [
                     "page": .stringParam("Claude's page to work in, by the name browser_look gave, like p4k2"),
@@ -228,6 +229,7 @@ struct BrowserTask: Sendable {
             if let why = progress.stopped { return why }
             return Task.isCancelled ? "the task was stopped" : nil
         }
+        var stuck = 0
         while true {
             if let why = stopped() { return await ended(false, why: why) }
             let reply: ModelChat.Reply
@@ -272,7 +274,17 @@ struct BrowserTask: Sendable {
                 // The Owner hears of what the model did as of what Claude does (FR-130).
                 Notifier.bodies(for: r).forEach(notify)
                 progress.add()
-                results.append((call.id, r))
+                var forModel = r
+                if call.name == "browser_act" {
+                    let blocked = r.isError || r.plainText.contains("Nothing on the page changed")
+                    stuck = blocked ? stuck + 1 : 0
+                    if blocked, stuck % 3 == 0 {
+                        forModel.appendText(TaskPrompt.noProgress)
+                        EventLog.shared.record(
+                            .browser, "CAPTCHA task: nudged the model after \(stuck) actions failed or changed nothing")
+                    }
+                }
+                results.append((call.id, forModel))
             }
             chat.answer(results)
         }
@@ -289,9 +301,12 @@ struct BrowserTask: Sendable {
             return Self.badArguments
         }
         // A clock of its own: a browser call's 27 s count from its steps' start (FR-491), which
-        // for the task's own call is long past.
+        // for the task's own call is long past. The helper doesn't have human_captcha, so page
+        // answers never offer it to the helper.
         return await CallSteps.$current.withValue(CallSteps()) {
-            await entry.handler(Self.inPage(arguments, page))
+            await CallTools.$humanCaptcha.withValue(false) {
+                await entry.handler(Self.inPage(arguments, page))
+            }
         }
     }
 

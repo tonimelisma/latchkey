@@ -76,6 +76,13 @@ enum AccessLevel: String, CaseIterable, Codable, Sendable {
 
 typealias ToolHandler = @Sendable (JSONValue) async -> ToolResult
 
+/// Tools the call being answered has, where an answer may name another tool: a tool the Owner
+/// turned off or didn't set up is never mentioned (Constitution III).
+enum CallTools {
+    /// Whether `human_captcha` is among the tools of the call being answered.
+    @TaskLocal static var humanCaptcha = false
+}
+
 /// A tool and the code that answers it.
 struct ToolEntry: Sendable {
     var tool: Tool
@@ -180,10 +187,14 @@ struct CapabilityRegistry: Sendable {
     }
 
     func call(tool: String, arguments: JSONValue) async -> ToolResult {
-        guard let entry = entries.first(where: { $0.tool.name == tool }) else {
+        let offered = entries
+        guard let entry = offered.first(where: { $0.tool.name == tool }) else {
             return .text("The tool \(tool) is turned off in the Latchkey app on this Mac.", isError: true)
         }
-        return await entry.handler(arguments)
+        let hasHumanCaptcha = offered.contains { $0.tool.name == "human_captcha" }
+        return await CallTools.$humanCaptcha.withValue(hasHumanCaptcha) {
+            await entry.handler(arguments)
+        }
     }
 }
 
