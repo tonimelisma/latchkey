@@ -33,7 +33,7 @@ container and Linux servers, and a spending limit.
 - **FR-1807** One task at a time shall be at work in a page. Claude shall be able to stop it, and a call Claude
   gives up on shall stop it; a dropped connection to the relay shall not. [verified]
 - **FR-1808** When the Owner pauses Claude's access, changes Browser's level, or removes the model or its
-  key, every task shall stop. [verified]
+  key, or this Mac is disconnected from Claude, every task shall stop. [verified]
 - **FR-1809** When Claude hasn't asked about a task for 30 minutes, it shall stop. unverified: no test
   moves the task's clock; the rule is one comparison before each of the model's turns
 

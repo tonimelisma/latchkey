@@ -1336,6 +1336,7 @@ final class AppModel {
 
     /// Disconnect This Mac: the relay revokes it (goodbye user_disconnected) and the key is deleted.
     func disconnect() async {
+        await BrowserTasks.shared.stopAll("this Mac was disconnected from Claude")
         await connection?.stop(goodbye: .userDisconnected, state: agentState)
         connection = nil
         finishRemovals(access.disconnected())
@@ -1375,6 +1376,7 @@ final class AppModel {
         if s != .connected { finishRemovals(access.disconnected()) }
         if s == .revoked {  // 4002: delete the local key (agent-protocol.md)
             event(.pairing, "The relay revoked this Mac: forgetting the pairing", error: true)
+            stopBrowserTasks("this Mac was disconnected from Claude")
             DeviceIdentity.delete()
             connection = nil
         }
