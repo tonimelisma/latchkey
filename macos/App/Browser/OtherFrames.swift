@@ -78,10 +78,17 @@ enum OtherFrames {
         return 'none';
         """)
     /// Whether the document that took it still shows ("there"): a frame that went elsewhere has
-    /// another, or one this can't read. Asked of the window: a document's own properties can be
-    /// hidden by the page's elements of that name.
+    /// another, or one this can't read, and one taken off the page shows none. Asked of the window
+    /// and through the property's own getter: the page's elements can hide a document's properties.
     static let tookIsThere =
-        "(function () { try { var t = window.__lkTook; return t && t.window.document === t.document ? 'there' : 'gone'; } catch (x) { return 'gone'; } })()"
+        """
+        (function () {
+          try {
+            var t = window.__lkTook, view = Object.getOwnPropertyDescriptor(Document.prototype, 'defaultView').get;
+            return t && t.window.document === t.document && view.call(t.document) ? 'there' : 'gone';
+          } catch (x) { return 'gone'; }
+        })()
+        """
 
     private static func pressed(_ body: String) -> String {
         // nosemgrep: latchkey-page-script-literal -- the fixed `deep` and Latchkey's own fixed text only.

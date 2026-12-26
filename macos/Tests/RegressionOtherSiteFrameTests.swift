@@ -170,7 +170,7 @@ import Testing
     /// A page, or a frame, that goes elsewhere by itself during a hold ends it: the document it
     /// went to gets no release at that place (commit review 2026-12-25).
     // Validates: FR-478a
-    @Test(arguments: ["page", "same site's frame", "other site's frame"])
+    @Test(arguments: ["page", "same site's frame", "same site's frame, swapped", "other site's frame"])
     func aHoldEndsWithTheDocumentThatTookIt(place: String) async throws {
         let page = """
             <body style="margin:0"><button id="h" style="width:280px;height:50px">Verify you are human</button>
@@ -198,7 +198,21 @@ import Testing
             <body style="margin:0"><iframe src="/frame" style="border:0;width:300px;height:65px"></iframe>
             <script>addEventListener('message', function (e) { document.title = 'Passed'; });</script></body>
             """
-        let html = ["page": page, "same site's frame": sameSite][place] ?? Self.challenge(port: server.port)
+        // The page takes the frame away and puts the next document's in its place.
+        let swapped =
+            sameSite + """
+                <script>
+                var f = document.querySelector('iframe');
+                f.addEventListener('load', function () {
+                  f.contentDocument.addEventListener('mousedown', function () {
+                    setTimeout(function () { var n = f.cloneNode(); n.src = '/frame?next'; f.replaceWith(n); }, 500);
+                  });
+                });
+                </script>
+                """
+        let html =
+            ["page": page, "same site's frame": sameSite, "same site's frame, swapped": swapped][place]
+            ?? Self.challenge(port: server.port)
         _ = try await b.open(html: html, base: served(server))
         let button = try #require(await readUntilCheck(b))
         let start = ContinuousClock.now
