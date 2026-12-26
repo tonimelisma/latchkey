@@ -256,4 +256,4 @@ saying so. New decisions get the next number.
 | [0247](0247-the-browser-container-is-driven-with-chromedp.md) | maintainer 2026-12-25 | The browser container is driven with chromedp |
 | [0248](0248-the-mac-sends-its-sign-ins-to-the-browser-container.md) | maintainer 2026-12-25 | The Mac sends its sign-ins to the browser container |
 | [0249](0249-the-sign-in-tools-say-the-owner-handed-the-passwords-over.md) | maintainer 2026-12-25 | The sign-in tools say the owner handed the passwords over |
-| [0250](0250-another-model-does-a-browser-task.md) | maintainer 2026-12-25 | Another model does a browser task, on the Mac |
+| [0250](0250-another-model-does-a-browser-task.md) | maintainer 2026-12-25 | A helper model solves a CAPTCHA, on the Mac |

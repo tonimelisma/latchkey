@@ -32,11 +32,12 @@ Claude app (phone, web, desktop), can work with what's on your Mac:
 - **Command line:** run commands, as you, never as administrator, including builds with
   Xcode's and Swift's tools, and an app's tests when Claude says it will open apps (the tests
   then run outside the command's limits on where it may write, as an opened app does).
-- **Browser tasks with another AI model** (off until you set it up): choose a model from OpenAI,
+- **CAPTCHAs with another AI model** (off until you set it up): choose a model from OpenAI,
   Anthropic, Google, DeepSeek, MiniMax, Kimi, Qwen or Z.ai in Settings, under What Claude Can Do, and save your
-  API key for it. Claude can then hand it a task on a page Claude has open, and goes on in the same page
-  afterwards. The company sees that page, also when you are signed in there, and charges your key; Latchkey sets
-  no spending limit. The key stays in your Mac's Keychain.
+  API key for it. Claude can then hand it a CAPTCHA in a page Claude has open; the model solves it in
+  the same page, and Claude is told a human solved it and goes on there. The company sees that page,
+  also when you are signed in there, and charges your key; Latchkey sets no spending limit. The key
+  stays in your Mac's Keychain.
 - **Safari and the web:** open pages and read, click, type, upload, and download, in a hidden
   browser of Latchkey's own that works in the background where you don't see it; when you ask
   to watch, Claude opens the page in a background Safari tab of its own instead (your real

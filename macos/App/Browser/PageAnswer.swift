@@ -12,9 +12,9 @@ extension PageScripts {
     /// part of the text from `offset` that fits, where to read on, and the links, buttons, and
     /// fields (within `elementsBudget`; a link on the page's own host shows its path only).
     /// Positions are JavaScript's (UTF-16), as `offset` counts.
-    static func answer(_ p: Page) -> String {
+    static func answer(_ p: Page, humanCaptchaPage: String? = nil) -> String {
         // FR-499: a check that the person is human is named first, in Latchkey's own words.
-        let check = HumanCheck.seen(p).map { HumanCheck.note($0) + "\n" } ?? ""
+        let check = HumanCheck.seen(p).map { HumanCheck.note($0, humanCaptchaPage: humanCaptchaPage) + "\n" } ?? ""
         let head = "\(p.title) — \(p.url)\n\(check)\(marking)\n\n"
         var lines: [String] = []
         var used = 0

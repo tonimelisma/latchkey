@@ -26,12 +26,12 @@ struct ModelChat: Sendable {
     let tools: [Tool]
     private(set) var messages: [JSONValue]
 
-    init(model: TaskModel, key: String, system: String, tools: [Tool], task: String) {
+    init(model: TaskModel, key: String, system: String, tools: [Tool], message: String) {
         self.model = model
         self.key = key
         self.system = system
         self.tools = tools
-        messages = [Self.user(task)]
+        messages = [Self.user(message)]
     }
 
     private static func user(_ content: JSONValue) -> JSONValue {

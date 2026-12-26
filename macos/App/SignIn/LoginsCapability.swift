@@ -278,7 +278,12 @@ enum LoginsCapability {
         func answer(_ said: String, _ page: PageScripts.Page, isError: Bool = false) async -> ToolResult {
             var r: ToolResult
             switch target {
-            case .own(let l): r = await BrowserCapability.told(.text(said + "\n\n" + PageScripts.answer(page)), l)
+            case .own(let l):
+                r = await BrowserCapability.told(
+                    .text(
+                        said + "\n\n"
+                            + PageScripts.answer(
+                                page, humanCaptchaPage: await BrowserCapability.humanCaptchaPage(l))), l)
             case .safari(let n, let s): r = await BrowserCapability.safariAnswer(page, n, s, note: said + "\n\n")
             }
             r.isError = isError

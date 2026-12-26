@@ -4,7 +4,9 @@ import Foundation
 /// ADR 0244): a CAPTCHA widget, a "verify you are human" or "press and hold" step, a challenge
 /// page in front of a site. Latchkey names it at the top of the page's answer, so Claude knows why
 /// the page doesn't move on (issues #26, #27: eBay's check page and Amazon's check box at
-/// sign-in); its controls work like any others. Recognized from what the page shows only: the frames it shows (their addresses), a few
+/// sign-in). When `human_captcha` is available for Claude's page, the note tells Claude to call it
+/// with the page's name and not work the check itself; otherwise its controls work like any
+/// others. Recognized from what the page shows only: the frames it shows (their addresses), a few
 /// elements that only such checks have, and, on a short page, its title and text.
 enum HumanCheck {
     /// A frame of one of these, showing (at least 30 × 30 points), is a check's widget: matched
@@ -101,9 +103,15 @@ enum HumanCheck {
         }
     }
 
-    /// What Claude is told at the top of such a page's answer.
-    static func note(_ what: String) -> String {
-        "Latchkey: this page asks the person to show they are human (\(what)). Any of its controls "
-            + "listed here work like the others. The page may go on by itself."
+    /// What Claude is told at the top of such a page's answer. `humanCaptchaPage` is the page's
+    /// name to hand the check off with, when `human_captcha` is available for it.
+    static func note(_ what: String, humanCaptchaPage: String? = nil) -> String {
+        let head = "Latchkey: this page asks the person to show they are human (\(what))."
+        guard let humanCaptchaPage else {
+            return head + " Any of its controls listed here work like the others. The page may go on by itself."
+        }
+        return
+            head
+            + " Call human_captcha with page \"\(humanCaptchaPage)\" to have a human solve this check; don't work the check yourself."
     }
 }

@@ -8,7 +8,8 @@ import Testing
     static func model(_ id: String) -> TaskModel { TaskModel.all.first { $0.id == id }! }
     static func chat(_ id: String) -> ModelChat {
         ModelChat(
-            model: model(id), key: "test-key", system: "Be good.", tools: [BrowserTask.finish], task: "Click Yes")
+            model: model(id), key: "test-key", system: "Be good.", tools: [BrowserTask.finish],
+            message: "Complete the check in page \"p4k2\".")
     }
     static func json(_ s: String) -> Data { Data(s.utf8) }
     static let picture = ToolResult.image(Data([1, 2, 3]), mimeType: "image/png")

@@ -66,7 +66,18 @@ enum BrowserCapability {
         -> ToolResult
     {
         await told(
-            .text(safariLine(name) + "\n" + PageScripts.undrawnNote(p) + note + PageScripts.answer(p)), nil, s)
+            .text(
+                safariLine(name) + "\n" + PageScripts.undrawnNote(p) + note
+                    + PageScripts.answer(p, humanCaptchaPage: CallTools.humanCaptcha ? name : nil)), nil, s)
+    }
+
+    /// The page's name to offer for `human_captcha` in its answer, when the tool is available
+    /// for this call and the page is one of Claude's (Latchkey's own or a Safari tab of Claude's).
+    static func humanCaptchaPage(_ l: LockedBrowser?) async -> String? {
+        guard CallTools.humanCaptcha else { return nil }
+        if let l { return await l.name }
+        guard !Asked.tab else { return nil }
+        return Asked.safariName
     }
 
     static let marking = PageScripts.marking
@@ -150,7 +161,8 @@ enum BrowserCapability {
                         }
                         // With an offset too, the page Claude opened is read on from there.
                         if let named = Asked.opened { named.load = opened.load }
-                        var r = await told(page(opened.page), l)
+                        var r = await told(
+                            page(opened.page, humanCaptchaPage: await humanCaptchaPage(l)), l)
                         if !note.isEmpty { r.prependText(note) }
                         return r
                     }
@@ -166,12 +178,14 @@ enum BrowserCapability {
                     await run {
                         let offset = try args.integer("offset", in: 0...Int.max) ?? 0
                         if let l = try await route(browser, own) {
-                            return await told(page(try await l.read(offset: offset)), l)
+                            return await told(
+                                page(try await l.read(offset: offset), humanCaptchaPage: await humanCaptchaPage(l)), l)
                         }
                         let p = try await here(browser).read(offset: offset)
                         return await told(
-                            page(p, await here(browser).working(), note: PageScripts.undrawnNote(p)), nil,
-                            browser)
+                            page(
+                                p, await here(browser).working(), note: PageScripts.undrawnNote(p),
+                                humanCaptchaPage: await humanCaptchaPage(nil)), nil, browser)
                     }
                 }),
             ToolEntry(
@@ -213,10 +227,13 @@ enum BrowserCapability {
                 handler: { _ in
                     await run {
                         if let l = try await route(browser, own) {
-                            return await told(page(try await l.back()), l)
+                            return await told(
+                                page(try await l.back(), humanCaptchaPage: await humanCaptchaPage(l)), l)
                         }
                         return await told(
-                            page(try await here(browser).back(), await here(browser).working()), nil, browser)
+                            page(
+                                try await here(browser).back(), await here(browser).working(),
+                                humanCaptchaPage: await humanCaptchaPage(nil)), nil, browser)
                     }
                 }),
             ToolEntry(
@@ -253,7 +270,8 @@ enum BrowserCapability {
                             r.activity = "Moved Claude's page into a Safari tab of Claude's, signed in as the owner"
                             return r
                         }
-                        var r = await told(page(try await l.signInAgain()), l)
+                        var r = await told(
+                            page(try await l.signInAgain(), humanCaptchaPage: await humanCaptchaPage(l)), l)
                         r.activity = "Took Safari's sign-ins again in Latchkey's own browser"
                         return r
                     }
@@ -436,7 +454,9 @@ enum BrowserCapability {
                             before.map { PageScripts.unchanged($0, p) } == true
                             ? PageScripts.unchangedNote(after: p, inSafari: l == nil) : ""
                         var r = await told(
-                            page(p, l == nil ? await here(browser).working() : nil, note: note), l, browser)
+                            page(
+                                p, l == nil ? await here(browser).working() : nil, note: note,
+                                humanCaptchaPage: await humanCaptchaPage(l)), l, browser)
                         r.activity =
                             (hold.map { "Held \(ref) for \($0) s" } ?? "Clicked \(ref)") + " on \(host(p.url))"
                         return r
@@ -469,7 +489,10 @@ enum BrowserCapability {
                         } else {
                             p = try await here(browser).type(ref, text: text, submit: submit, answer: a)
                         }
-                        var r = await told(page(p, l == nil ? await here(browser).working() : nil), l, browser)
+                        var r = await told(
+                            page(
+                                p, l == nil ? await here(browser).working() : nil,
+                                humanCaptchaPage: await humanCaptchaPage(l)), l, browser)
                         r.activity = "Typed into \(ref) on \(host(p.url))"
                         return r
                     }
@@ -528,7 +551,7 @@ enum BrowserCapability {
                         }
                         let ok = a.confirm ?? true
                         let p = try await l.answerDialog(ok: ok, text: ok ? a.text : nil)
-                        var r = await told(page(p), l)
+                        var r = await told(page(p, humanCaptchaPage: await humanCaptchaPage(l)), l)
                         r.activity = "Answered a dialog on \(host(p.url)) with \(ok ? "OK" : "Cancel")"
                         return r
                     }
@@ -710,8 +733,11 @@ enum BrowserCapability {
 
     /// The page as Claude's answer, within Claude's result size (FR-405).
     /// `working`: the owner's tab the page came from (FR-431), named first.
-    static func page(_ p: PageScripts.Page, _ working: String? = nil, note: String = "") -> ToolResult {
-        .text((working.map { named($0) + "\n" } ?? "") + note + PageScripts.answer(p))
+    static func page(
+        _ p: PageScripts.Page, _ working: String? = nil, note: String = "", humanCaptchaPage: String? = nil
+    ) -> ToolResult {
+        .text(
+            (working.map { named($0) + "\n" } ?? "") + note + PageScripts.answer(p, humanCaptchaPage: humanCaptchaPage))
     }
 
     /// Which tab an answer came from, when it is one of the owner's (FR-431).

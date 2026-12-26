@@ -670,8 +670,11 @@ its controls work like any others ([ADR 0244](../adr/0244-latchkey-always-does-c
   or a press-and-hold box; or, on a page of at most 3,000 characters, a title or text such as
   "verify you are human", "pardon our interruption" or "enter the characters you see"), the
   answer shall say first, in Latchkey's words, that the page asks the person to show they are
-  human, naming the check, that any of its controls the answer lists work like the others, and that
-  the page may go on by itself. [verified]
+  human, naming the check. When `human_captcha` is available for that page of Claude's, the answer
+  shall tell Claude to call `human_captcha` with the page's name and not work the check itself;
+  otherwise (in read-only Browser, without a chosen model and key, or in the owner's Safari tab) it
+  shall say that any of its controls the answer lists work like the others and that the page may go
+  on by itself. [verified]
 - **FR-499a** An action on a control inside such a check's frame, or in a frame inside one, shall
   work as in any other site's frame (FR-497, FR-498, FR-499b). [verified]
 
