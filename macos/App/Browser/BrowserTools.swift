@@ -190,7 +190,9 @@ extension BrowserCapability {
                     description: """
                         Acts on a page, in the background, then answers with the page: Claude's own page (name \
                         it with page, like p4k2, as browser_look gave it), or a tab of the owner's Safari (name \
-                        it with tab on each call, like 4213.2). action: click (ref: a link or button), type \
+                        it with tab on each call, like 4213.2). action: click (ref: a link or button; \
+                        hold: seconds to keep the mouse button pressed, for a "press and hold" button, in \
+                        Claude's own pages only), type \
                         (ref: a field, text; or a list and the option's text; submit sends the form), select \
                         (ref: a list, options: the texts to choose, several in a list that takes several), key \
                         (keys: like "Enter", "Tab Tab", "Escape", "ArrowDown", "cmd+a", pressed in ref or the \
@@ -222,6 +224,8 @@ extension BrowserCapability {
                             "A tab of the owner's instead: its reference from the tab list, like 4213.2"),
                         "ref": .stringParam(
                             "The element's reference from browser_look, like e12 (or f1e3 in another site's frame)"),
+                        "hold": .integerParam(
+                            "For click: seconds to keep the button pressed, 1 to 15 (default: a plain click)"),
                         "text": .stringParam("For type: the text, or the option to choose"),
                         "submit": .boolParam("For type: send the form afterwards"),
                         "code": .stringParam("For script: the JavaScript"),

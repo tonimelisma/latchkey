@@ -392,6 +392,117 @@ struct StandInModel: Sendable {
         #expect(held.contains("Verified. You can go on"), "\(held)")
     }
 
+    /// Latchkey's own mouse passes the page when it holds long enough, and not with a click or a
+    /// short hold (2026-12-25: there was no way to keep the button pressed).
+    // Validates: FR-478a
+    @Test func latchkeysMouseHoldsTheButton() async throws {
+        let own = OwnPages(cookies: { [] }, isLocked: { false })
+        defer { own.closeAll() }
+        let act = BrowserCapability.writeTools(
+            browser: SafariBrowser(scripts: FakeSafariTabs(), settleLimit: .seconds(3)), own: own)[0]
+        let html = try MadeUpPage.pushAndHold.html(fixed: "2500")
+        let page = try await own.open(html: html, base: URL(string: "https://check.example.com/")!)
+        let seen = try await own.page(page).read(offset: 0)
+        let ref = try #require(seen.elements.first { $0.label.contains("Press & Hold") }?.ref)
+        func click(_ hold: JSONValue?) async -> ToolResult {
+            var args: [String: JSONValue] = [
+                "action": .string("click"), "page": .string(page), "ref": .string(ref),
+            ]
+            args["hold"] = hold
+            return await act.handler(.object(args))
+        }
+        for short in [nil, JSONValue.number(1)] {
+            let r = await click(short)
+            #expect(r.plainText.contains("You let go too early"), "\(r.plainText)")
+        }
+        for wrong in [0, 16] {
+            let r = await click(.number(Double(wrong)))
+            #expect(r.isError, "\(r.plainText)")
+        }
+        let start = ContinuousClock.now
+        let held = await click(.number(4))
+        let took = ContinuousClock.now - start
+        #expect(held.plainText.contains("Verified. You can go on"), "\(held.plainText)")
+        #expect(!held.isError)
+        #expect(took >= .seconds(4) && took < .seconds(15), "\(took)")
+    }
+
+    /// While the button is held no other action comes between (it would let go of it), and a page
+    /// closed meanwhile answers so (security review 2026-12-25).
+    // Validates: FR-478a
+    @Test func nothingComesBetweenAHold() async throws {
+        let b = LockedBrowser(cookies: { [] })
+        defer { b.discard() }
+        let html = """
+            <button data-latchkey="e1" id="h" style="width:200px;height:60px">Hold</button>
+            <button data-latchkey="e2" style="width:200px;height:60px">Other</button>
+            <script>
+            var log = [];
+            document.getElementById('h').addEventListener('mouseup', function () { log.push('up'); });
+            addEventListener('blur', function () { log.push('blur'); });
+            </script>
+            """
+        _ = try await b.open(html: html, base: URL(string: "https://check.example.com/")!)
+        let hold = Task { try await b.click("e1", hold: .seconds(4)) }
+        try await Task.sleep(for: .seconds(2.5))
+        await #expect {
+            _ = try await b.click("e2")
+        } throws: { "\($0)".contains("another call is holding") }
+        _ = try await hold.value
+        let log = try await b.run("log.join(' ')")
+        #expect(log.hasPrefix("up"), "\(log)")
+
+        let closed = Task { try await b.click("e1", hold: .seconds(10)) }
+        try await Task.sleep(for: .seconds(2.5))
+        let start = ContinuousClock.now
+        b.discard()
+        await #expect(throws: SafariBrowser.Failure.self) { _ = try await closed.value }
+        #expect(ContinuousClock.now - start < .seconds(5))
+    }
+
+    /// Sound a page starts when the button goes down is paused at once, not when it is let go
+    /// (security review 2026-12-25). The sound is ten seconds of silence.
+    // Validates: FR-478a
+    @Test func aHoldLetsNoSoundPlay() async throws {
+        let b = LockedBrowser(cookies: { [] })
+        defer { b.discard() }
+        let html = """
+            <button data-latchkey="e1" id="h" style="width:200px;height:60px">Hold</button>
+            <script>
+            var d = new Uint8Array(44 + 80000), v = new DataView(d.buffer);
+            [['RIFF', 0], ['WAVEfmt ', 8], ['data', 36]].forEach(function (p) {
+              for (var i = 0; i < p[0].length; i++) d[p[1] + i] = p[0].charCodeAt(i);
+            });
+            v.setUint32(4, 80036, true); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+            v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+            v.setUint32(40, 80000, true); d.fill(128, 44);
+            var a = new Audio(URL.createObjectURL(new Blob([d], { type: 'audio/wav' })));
+            var log = [], h = document.getElementById('h');
+            a.onplay = function () { log.push('play'); };
+            a.onpause = function () { log.push('paused'); };
+            h.addEventListener('mousedown', function () { a.play().catch(function (e) { log.push(e.name); }); });
+            h.addEventListener('mouseup', function () { log.push('up'); });
+            </script>
+            """
+        _ = try await b.open(html: html, base: URL(string: "https://check.example.com/")!)
+        _ = try await b.click("e1", hold: .seconds(2))
+        let log = try await b.run("log.join(' ')")
+        #expect(log.hasPrefix("play paused") && log.contains("up"), "\(log)")
+    }
+
+    /// The owner's Safari tabs take a script's click, which can't hold: said, and nothing done.
+    // Validates: FR-478a
+    @Test func aHoldInAnOwnersTabIsRefused() async throws {
+        let own = OwnPages(cookies: { [] }, isLocked: { false })
+        let act = BrowserCapability.writeTools(browser: SafariBrowser(scripts: FakeSafariTabs()), own: own)[0]
+        var args: [String: JSONValue] = ["action": .string("click"), "ref": .string("e1"), "tab": .string("10.2")]
+        #expect(await !act.handler(.object(args)).isError, "a plain click there works")
+        args["hold"] = .number(3)
+        let r = await act.handler(.object(args))
+        #expect(r.isError)
+        #expect(r.plainText.contains("Nothing was clicked"), "\(r.plainText)")
+    }
+
     // Validates: FR-1821
     @Test(arguments: [
         // The light covers column 2 of rows 1 and 2; its pole goes on to row 3.

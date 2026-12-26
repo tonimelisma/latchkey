@@ -1293,6 +1293,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// call loaded over that page, and what it fails with then is that, not what the other page made
     /// of it.
     private func turn<T>(_ load: Int?, _ work: () async throws -> T) async throws -> T {
+        try notHeld()
         let turn = PageTurn(load: load ?? loads)
         do {
             let r = try await PageTurn.$current.withValue(turn) {
@@ -1307,8 +1308,42 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         }
     }
 
+    /// FR-478a: one of Claude's calls keeps the mouse button pressed in this page. Another action
+    /// would let go of it, or take the focus from the page.
+    private var buttonHeld = false
+
+    private func notHeld() throws {
+        guard buttonHeld else { return }
+        throw SafariBrowser.Failure.failed(
+            "Nothing was done: another call is holding the mouse button pressed in this page. Wait for its answer first."
+        )
+    }
+
+    /// `press` with the button held for `time`, for as long as the page is still the action's: no
+    /// other action comes in between, and the page's sound is paused all along (FR-489).
+    /// `landed`: asked once, soon after the press; on false the button is let go at once.
+    private func holding(
+        _ time: Duration, in w: WKWebView, landed: @escaping @MainActor () async -> Bool = { true },
+        _ press: (RealInput.Hold) async -> Void
+    ) async {
+        buttonHeld = true
+        defer { buttonHeld = false }
+        let load = PageTurn.current?.load ?? loads
+        var asked = false
+        await press(
+            RealInput.Hold(time: time) {
+                if !asked {
+                    asked = true
+                    guard await landed() else { return false }
+                }
+                await self.pauseMedia()
+                return self.web === w && self.loads == load
+            })
+    }
+
     /// Right before each click, key or script of an action: the page is still the one it is for.
     private func touch() throws {
+        try notHeld()
         guard let t = PageTurn.current else { return }
         try check(t.load, acted: t.acted)
         t.begins()
@@ -1723,7 +1758,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// press reached something else of the page, and the answer says so.
     @discardableResult
     private func clickFrameElement(
-        _ ref: String, _ w: WKWebView, typing: Bool = false, frameOf: String? = nil
+        _ ref: String, _ w: WKWebView, typing: Bool = false, frameOf: String? = nil, hold: Duration? = nil
     ) async throws -> FrameTarget {
         let at = try await pointAtFrameElement(ref, w, typing: typing, frameOf: frameOf)
         let again = try await frameSpot(ref, typing: typing, frameOf: frameOf)
@@ -1735,10 +1770,21 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             )
         }
         try touch()
-        await RealInput.press(at: at.point, in: w)
-        let said = try? await inFrame(OtherFrames.reached(ref, which: "down"), at.frame)
-        let down = said.flatMap { try? JSONDecoder().decode(OtherFrames.Reached.self, from: Data($0.utf8)) }
-        guard OtherFrames.at(down, at.local.x, at.local.y) else {
+        var landed = false
+        if let hold {
+            // Asked while the button is down: a button held long enough is often gone after it.
+            await holding(
+                hold, in: w,
+                landed: {
+                    landed = await self.pressReached(ref, at)
+                    return landed
+                }
+            ) { await RealInput.press(at: at.point, in: w, hold: $0) }
+        } else {
+            await RealInput.press(at: at.point, in: w)
+            landed = await pressReached(ref, at)
+        }
+        guard landed else {
             EventLog.shared.record(
                 .browser, "A click meant for another site's frame (\(at.host)) reached something else of the page")
             throw SafariBrowser.Failure.failed(
@@ -1746,6 +1792,13 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             )
         }
         return at
+    }
+
+    /// Whether the frame took the press at the element.
+    private func pressReached(_ ref: String, _ at: FrameTarget) async -> Bool {
+        let said = try? await inFrame(OtherFrames.reached(ref, which: "down"), at.frame)
+        let down = said.flatMap { try? JSONDecoder().decode(OtherFrames.Reached.self, from: Data($0.utf8)) }
+        return OtherFrames.at(down, at.local.x, at.local.y)
     }
 
     /// Issue #22: the focus into a control of another site's frame as a person puts it there (a
@@ -1844,13 +1897,14 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     }
 
     /// `load`: the load Claude's action is for, when the caller already looked at the page.
-    func click(_ ref: String, answer: DialogAnswer = DialogAnswer(), load: Int? = nil) async throws
-        -> PageScripts.Page
+    /// `hold`: how long the button stays pressed (FR-478a).
+    func click(_ ref: String, answer: DialogAnswer = DialogAnswer(), load: Int? = nil, hold: Duration? = nil)
+        async throws -> PageScripts.Page
     {
-        try await turn(load) { try await clicking(ref, answer: answer) }
+        try await turn(load) { try await clicking(ref, answer: answer, hold: hold) }
     }
 
-    private func clicking(_ ref: String, answer: DialogAnswer) async throws -> PageScripts.Page {
+    private func clicking(_ ref: String, answer: DialogAnswer, hold: Duration?) async throws -> PageScripts.Page {
         begin(answer)
         defer { end() }
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
@@ -1858,10 +1912,13 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         // FR-478: a real mouse's click; the browser itself follows a link or sends a form.
         // FR-497: in another site's frame, pressed only where WebKit's pointer reached it.
         if OtherFrames.frameNumber(ref) != nil {
-            try await active { try await self.clickFrameElement(ref, w) }
+            try await active { try await self.clickFrameElement(ref, w, hold: hold) }
         } else {
-            try await active { _ = try await self.mouseClick(ref, w) }
+            try await active { _ = try await self.mouseClick(ref, w, hold: hold) }
         }
+        // Closed meanwhile, or the call given up: no page to answer with (none is made for it).
+        guard web === w else { throw closedItself ? goneFailure : SafariBrowser.Failure.noWindow }
+        try Task.checkCancellation()
         await settle(from: before)
         return try await page(offset: 0)
     }
@@ -2754,6 +2811,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// FR-492: the focus lead and the real input are steps of the call; the input may carry out
     /// Claude's action (a click, keys, typing, a pointer move).
     private func active<T>(_ work: () async throws -> T) async throws -> T {
+        try notHeld()
         let window = holderWindow as? HolderWindow
         let clipboard = NSPasteboard.general.changeCount
         // Focused first, and for at least focusLead before Claude's first event (FR-483a): a
@@ -2776,7 +2834,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         await pauseMedia()
         if let w = web { RealInput.begin(w) }
         defer {
-            window?.active = false
+            // An action that began before another call's hold leaves the page its focus.
+            if !buttonHeld { window?.active = false }
             if NSPasteboard.general.changeCount != clipboard {
                 inputNote(
                     "The owner's clipboard changed while Latchkey acted in the page (the page may have copied something)."
@@ -2863,9 +2922,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// FR-478, FR-479, FR-484: a real click on the element, after the checks; what was drawn over
     /// it, if anything, goes into the answer.
     @discardableResult
-    private func mouseClick(_ ref: String, _ w: WKWebView, spot given: RealInput.Spot? = nil) async throws
-        -> RealInput.Spot
-    {
+    private func mouseClick(
+        _ ref: String, _ w: WKWebView, spot given: RealInput.Spot? = nil, hold: Duration? = nil
+    ) async throws -> RealInput.Spot {
         let at: RealInput.Spot
         if let given { at = given } else { at = try await spot(ref) }
         if let why = Self.refused(ref, at) { throw SafariBrowser.Failure.failed(why) }
@@ -2875,7 +2934,12 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         }
         if let c = at.covered { inputNote("The click on \(ref) landed on what is drawn over it there: \(c).") }
         try touch()
-        await RealInput.click(at: RealInput.windowPoint(x, y, in: w), in: w)
+        let p = RealInput.windowPoint(x, y, in: w)
+        if let hold {
+            await holding(hold, in: w) { await RealInput.click(at: p, in: w, hold: $0) }
+        } else {
+            await RealInput.click(at: p, in: w)
+        }
         return at
     }
 

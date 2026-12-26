@@ -473,6 +473,13 @@ the sign-in came back unchanged without a word.
   box, focuses a field). The events go only to that page's view, inside Latchkey's own window
   that is never shown; never to the screen, the Owner's pointer, or another app (Constitution
   IV). Replaces the page script's click there. [verified]
+- **FR-478a** Where Claude's click names a time to hold (1 to 15 whole seconds), Latchkey shall keep
+  its own mouse's button pressed on the element that long before letting go, also in another site's
+  frame (FR-497), so a "press and hold" button takes it. Meanwhile it shall refuse any other action
+  in that page and pause any sound the page starts, and it shall let go at once when the press
+  missed the element, another call loaded over the page, the page closed or the call was given up.
+  In a Safari tab, where a click is a
+  script's, it shall click nothing and say so. [verified]
 - **FR-479** When another element is drawn over the element Claude names at that point, the
   click shall land on what is on top, as a mouse's would, and the answer shall say what it hit
   (its reference, kind and text). [verified]

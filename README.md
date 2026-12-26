@@ -43,7 +43,8 @@ Claude app (phone, web, desktop), can work with what's on your Mac:
   sign-in; you click the tab to watch). A file a page offers to save while Claude works in it
   (a "Download" button) goes to your Downloads folder, as in Safari; a page can't save one on
   its own. And Claude reads and acts in your own Safari tabs when you ask.
-  In its hidden browser, Claude's clicks, typing, keys and hover are a real mouse's and
+  In its hidden browser, Claude's clicks (also long ones, for a "press and hold" button), typing,
+  keys and hover are a real mouse's and
   keyboard's, the way a person uses a page, but only inside that hidden window: never your
   screen, your pointer, or your other apps. Claude sees what a person would click, also boxes a
   page doesn't mark as buttons (like a "Staff / Parent" choice), and which one is selected, and

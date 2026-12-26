@@ -143,6 +143,30 @@ import Testing
         #expect(hovered.page.title == "Just a moment...")
     }
 
+    /// The button of another site's frame is held as one of the page's own is.
+    // Validates: FR-478a
+    @Test func aButtonInAnotherSitesFrameIsHeld() async throws {
+        let check = """
+            <body style="margin:0"><button id="h" style="width:280px;height:50px">Verify you are human</button>
+            <script>
+            var h = document.getElementById('h'), t;
+            h.addEventListener('mousedown', function (e) { if (!e.isTrusted) return;
+              // Held long enough, the button goes, as such a check's does.
+              t = setTimeout(function () { h.remove(); top.postMessage('human', '*'); }, 1500);
+            });
+            h.addEventListener('mouseup', function () { clearTimeout(t); });
+            </script></body>
+            """
+        let server = try await OneFileServer.start(type: "text/html", body: Data(check.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        _ = try await b.open(html: Self.challenge(port: server.port), base: served(server))
+        let button = try #require(await readUntilCheck(b))
+        #expect(try await b.click(button.ref).title != "Passed")
+        #expect(try await b.click(button.ref, hold: .seconds(2)).title == "Passed")
+    }
+
     /// FR-497: something of the page drawn over the frame at the check takes no click meant for
     /// the check: nothing is clicked, and the answer says what is there.
     // Validates: FR-497

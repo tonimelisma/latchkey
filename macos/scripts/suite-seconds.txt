@@ -21,7 +21,7 @@
 29 LockedBrowserActionTests
 36 LockedBrowserTests
 1 LockedSafariTests
-4 MadeUpPageTests
+35 MadeUpPageTests
 2 MenuTests
 6 MessagesStoreTests
 1 MissingPermissionAnswerTests
