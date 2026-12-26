@@ -72,7 +72,7 @@ private repositories that manage them, not here.
   | `LATCHKEY_KEYVAULT_AUTH=certificate` | a relay on a server | sign in as `AZURE_CLIENT_ID` with a certificate |
   | `AZURE_CLIENT_CERTIFICATE_PATH` | the certificate | the PEM file with the app's private key and certificate |
   | `LATCHKEY_KEYVAULT_HOSTS` | the relay | the vault with `resend-api-key` (its `SMTP_PASSWORD`) |
-  | `LATCHKEY_KEYVAULT_DEV` | `latchkey-reports` | the vault with `latchkey-intake-developer-token` |
+  | `LATCHKEY_KEYVAULT_DEV` | `latchkey-reports`, `make -C macos browser-task-evals` | the vault with `latchkey-intake-developer-token` and the AI companies' API keys (below) |
   | `LATCHKEY_KEYVAULT_RELEASE` | `latchkey-reports`, `evals --send`, a local `make release` in `linux/` | the vault with `latchkey-reports-private-key` and `latchkey-server-signing-key` |
 
   With neither the client secret nor `LATCHKEY_KEYVAULT_AUTH`, the sign-in is the Azure CLI's (`az login`). On a
@@ -86,6 +86,23 @@ private repositories that manage them, not here.
   `LATCHKEY_KEYVAULT_AUTH` says; its settings (that, `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`,
   `AZURE_CLIENT_CERTIFICATE_PATH`, `LATCHKEY_KEYVAULT_HOSTS`)
   live in the repository that runs that server.
+- The browser task evals' API keys (`macos/scripts/browser-task-evals.sh`) are in the vault
+  `LATCHKEY_KEYVAULT_DEV` names, read with `az login` when the evals run, only for the chosen
+  models' companies, and never printed or written down. An environment variable wins when set:
+
+  | Company | Secret | Variable |
+  |---|---|---|
+  | OpenAI (GPT) | `openai-api-key` | `LATCHKEY_EVAL_OPENAI_KEY` |
+  | Anthropic (Claude) | `anthropic-api-key` | `LATCHKEY_EVAL_ANTHROPIC_KEY` |
+  | Google (Gemini) | `gemini-api-key` | `LATCHKEY_EVAL_GEMINI_KEY` |
+  | DeepSeek | `deepseek-api-key` | `LATCHKEY_EVAL_DEEPSEEK_KEY` |
+  | MiniMax | `minimax-api-key` | `LATCHKEY_EVAL_MINIMAX_KEY` |
+  | Moonshot (Kimi) | `moonshot-api-key` | `LATCHKEY_EVAL_KIMI_KEY` |
+  | Alibaba (Qwen) | `alibaba-api-key` | `LATCHKEY_EVAL_QWEN_KEY` |
+  | Z.ai (GLM) | `zai-api-key` | `LATCHKEY_EVAL_GLM_KEY` |
+
+  The app never uses these: an owner's own keys are entered in its settings and stay in that
+  Mac's Keychain (`docs/design/browser-task.md`).
 - ghcr.io packages `latchkey-relay`, `latchkey-intake` and `latchkey-browser`: Package settings → Manage Actions
   access → this repository with Write (so the image workflow can publish them).
 - Optional: required reviewers on the environments `release` and `production`; a tag ruleset so
