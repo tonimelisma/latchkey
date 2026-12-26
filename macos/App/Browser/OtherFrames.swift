@@ -53,7 +53,7 @@ enum OtherFrames {
             if (ev.isTrusted) window.__lkLastMove = { x: ev.clientX, y: ev.clientY };
           }, true);
           window.addEventListener('mousedown', function (ev) {
-            if (ev.isTrusted) window.__lkLastDown = { x: ev.clientX, y: ev.clientY };
+            if (ev.isTrusted) window.__lkLastDown = { x: ev.clientX, y: ev.clientY, at: Date.now() };
           }, true);
         })();
         """
@@ -65,21 +65,23 @@ enum OtherFrames {
     /// For a hold on an element of the page itself or of a frame of its site (FR-478a), run in the
     /// page: which of those documents took the last press, as `moveRecorder` saw it there ("page",
     /// "frame", or "none": another site's frame, also one in a closed shadow root or an object).
-    /// `forgetPress` goes before the press.
-    static let forgetPress = pressed("ws.forEach(function (w) { w.__lkLastDown = null; }); return 'ok';")
+    /// `forgetPress` goes before the press: only a later one counts.
+    static let forgetPress = "window.__lkPressAfter = Date.now(); window.__lkTook = null; 'ok'"
     static let tookPress = pressed(
         """
         for (var i = 0; i < ws.length; i++) {
-          if (!Object.prototype.hasOwnProperty.call(ws[i], '__lkLastDown') || !ws[i].__lkLastDown) continue;
-          window.__lkTook = { document: ws[i].document };
+          var down = Object.prototype.hasOwnProperty.call(ws[i], '__lkLastDown') ? ws[i].__lkLastDown : null;
+          if (!down || !(down.at >= window.__lkPressAfter)) continue;
+          window.__lkTook = { window: ws[i], document: ws[i].document };
           return i ? 'frame' : 'page';
         }
         return 'none';
         """)
     /// Whether the document that took it still shows ("there"): a frame that went elsewhere has
-    /// another.
+    /// another, or one this can't read. Asked of the window: a document's own properties can be
+    /// hidden by the page's elements of that name.
     static let tookIsThere =
-        "(function () { var t = window.__lkTook; return t && t.document && t.document.defaultView ? 'there' : 'gone'; })()"
+        "(function () { try { var t = window.__lkTook; return t && t.window.document === t.document ? 'there' : 'gone'; } catch (x) { return 'gone'; } })()"
 
     private static func pressed(_ body: String) -> String {
         // nosemgrep: latchkey-page-script-literal -- the fixed `deep` and Latchkey's own fixed text only.

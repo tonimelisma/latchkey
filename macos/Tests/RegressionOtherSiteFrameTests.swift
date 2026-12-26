@@ -181,6 +181,10 @@ import Testing
               addEventListener('message', function (e) { document.title = 'Passed'; });
             } else {
               document.getElementById('h').addEventListener('mousedown', function () {
+                // An element of this name hides the document's own property from every world.
+                setTimeout(function () {
+                  document.body.insertAdjacentHTML('beforeend', '<form name="defaultView"></form>');
+                }, 400);
                 setTimeout(function () { location.href = '?next'; }, 800);
               });
             }

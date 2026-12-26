@@ -2961,6 +2961,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// press, Latchkey's own listeners say which document took it. Another site's frame drawn
     /// there gets no more than that press.
     private func holdClick(_ ref: String, at p: NSPoint, _ w: WKWebView, _ hold: Duration) async throws {
+        let shown = commits
         func ask(_ code: String) async -> String? {
             try? await bounded(code, world: OtherFrames.world, within: .seconds(2))
         }
@@ -2968,7 +2969,12 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             throw SafariBrowser.Failure.failed(
                 "Nothing was clicked: the page didn't answer in time (it may be busy). Try again.")
         }
-        let shown = commits
+        // The page could have gone elsewhere during the question.
+        try touch()
+        guard web === w, commits == shown else {
+            throw SafariBrowser.Failure.failed(
+                "Nothing was clicked: the page went elsewhere just before. Read it again with browser_look.")
+        }
         var took: String?
         await holding(
             hold, in: w,
