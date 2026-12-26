@@ -8,6 +8,8 @@
 5 BrowserOwnerTabToolTests
 1 BrowserPagingTests
 54 BrowserSavedFilesTests
+1 BrowserTaskEvals
+14 BrowserTaskTests
 1 BrowserToolTests
 1 CloudFileTests
 2 CookieWatchTests
@@ -19,6 +21,7 @@
 29 LockedBrowserActionTests
 36 LockedBrowserTests
 1 LockedSafariTests
+35 MadeUpPageTests
 2 MenuTests
 6 MessagesStoreTests
 1 MissingPermissionAnswerTests

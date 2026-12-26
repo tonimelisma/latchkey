@@ -183,6 +183,7 @@ actor RunningCalls {
         var tool: String
         var token: UUID
         var task: Task<Void, Never>
+        var steps: CallSteps
     }
 
     private var running: [String: Entry] = [:]
@@ -202,7 +203,7 @@ actor RunningCalls {
             guard self.finish(call.id, token) else { return }
             await answer(call.id, result)
         }
-        running[call.id] = Entry(tool: call.tool, token: token, task: task)
+        running[call.id] = Entry(tool: call.tool, token: token, task: task, steps: steps)
     }
 
     private func finish(_ id: String, _ token: UUID) -> Bool {
@@ -211,8 +212,12 @@ actor RunningCalls {
         return true
     }
 
-    /// The relay gave up on a call (its deadline passed): stop it, no answer.
-    func cancel(_ id: String) { running.removeValue(forKey: id)?.task.cancel() }
+    /// The relay gave up on a call (its deadline passed, or Claude ended it): stop it, no answer.
+    func cancel(_ id: String) {
+        guard let entry = running.removeValue(forKey: id) else { return }
+        entry.steps.giveUp()
+        entry.task.cancel()
+    }
 
     /// The connection ended: nothing can be answered.
     func cancelAll() {

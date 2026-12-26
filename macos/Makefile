@@ -1,4 +1,4 @@
-.PHONY: project build test lint fmt run dmg install clean sandbox sandbox-stop evals
+.PHONY: project build test lint fmt run dmg install clean sandbox sandbox-stop evals browser-task-evals
 
 XCODEBUILD = xcodebuild -project Latchkey.xcodeproj -scheme Latchkey -destination 'platform=macOS' -derivedDataPath build/DerivedData
 
@@ -47,6 +47,11 @@ sandbox-stop:
 # or ARGS=--release for the newest release; ARGS=--send also sends the result.
 evals:
 	./scripts/evals.sh $(ARGS)
+
+# Each real model Claude can hand a browser task to does one (spec 018). Costs money: by hand only.
+# ARGS="gpt-6-luna glm-5.4" for some models.
+browser-task-evals: project
+	./scripts/browser-task-evals.sh $(ARGS)
 
 clean:
 	rm -rf build Latchkey.xcodeproj

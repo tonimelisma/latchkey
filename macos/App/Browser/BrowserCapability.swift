@@ -9,10 +9,11 @@ enum BrowserCapability {
         lockedScripts: OSAScriptRunner(app: Permissions.safariApp, timeout: .seconds(12)))
 
     @MainActor static func make() -> Capability {
-        Capability(
+        let read = readTools(browser: browser, own: ownPages)
+        let write = writeTools(browser: browser, own: ownPages)
+        return Capability(
             id: CapabilityRegistry.browser, title: "Browser", summary: "Use Safari with your logins",
-            readTools: readTools(browser: browser, own: ownPages),
-            writeTools: writeTools(browser: browser, own: ownPages))
+            readTools: read, writeTools: write + [BrowserTask(tools: read + write, own: ownPages).entry])
     }
 
     /// Claude's pages, in Latchkey's own browser, locked or not (spec 005 FR-444, FR-445). Tests
@@ -400,13 +401,23 @@ enum BrowserCapability {
                 tool: .make(
                     "browser_click", title: "Click",
                     description: "Clicks a link or button by its reference from the page, then returns the page.",
-                    input: ["ref": .stringParam("The reference, like e12")], required: ["ref"], readOnly: false,
+                    input: [
+                        "ref": .stringParam("The reference, like e12"),
+                        "hold": .integerParam("Seconds to keep the button pressed"),
+                    ], required: ["ref"], readOnly: false,
                     destructive: true, openWorld: true, deadlineMS: 30_000),
                 handler: { args in
                     await run {
                         guard let ref = args["ref"]?.stringValue else { throw Failure.failed("Give the reference.") }
                         let p: PageScripts.Page
+                        // FR-478a: at most this, so the call still ends within its limit.
+                        let hold = try args.integer("hold", in: 1...15)
                         let l = try await route(browser, own)
+                        if hold != nil, l == nil {
+                            throw Failure.failed(
+                                "Nothing was clicked: only in Claude's own page can the button be held (a Safari tab gets a script's click). Open the address as Claude's own page with browser_look."
+                            )
+                        }
                         let a = try answer(args)
                         // The page as it is, to say when the click changed nothing (FR-492a: no
                         // wait for the page's own work first).
@@ -415,7 +426,7 @@ enum BrowserCapability {
                         if let l {
                             let load = await l.loads
                             before = try? await l.current()
-                            p = try await l.click(ref, answer: a, load: load)
+                            p = try await l.click(ref, answer: a, load: load, hold: hold.map { .seconds($0) })
                         } else {
                             let load = await here(browser).loads
                             before = try? await here(browser).current()
@@ -426,7 +437,8 @@ enum BrowserCapability {
                             ? PageScripts.unchangedNote(after: p, inSafari: l == nil) : ""
                         var r = await told(
                             page(p, l == nil ? await here(browser).working() : nil, note: note), l, browser)
-                        r.activity = "Clicked \(ref) on \(host(p.url))"
+                        r.activity =
+                            (hold.map { "Held \(ref) for \($0) s" } ?? "Clicked \(ref)") + " on \(host(p.url))"
                         return r
                     }
                 }),

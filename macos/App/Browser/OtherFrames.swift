@@ -53,13 +53,55 @@ enum OtherFrames {
             if (ev.isTrusted) window.__lkLastMove = { x: ev.clientX, y: ev.clientY };
           }, true);
           window.addEventListener('mousedown', function (ev) {
-            if (ev.isTrusted) window.__lkLastDown = { x: ev.clientX, y: ev.clientY };
+            if (ev.isTrusted) window.__lkLastDown = { x: ev.clientX, y: ev.clientY, at: Date.now() };
           }, true);
         })();
         """
 
     static var moveScript: WKUserScript {
         WKUserScript(source: moveRecorder, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: world)
+    }
+
+    /// For a hold on an element of the page itself or of a frame of its site (FR-478a), run in the
+    /// page: which of those documents took the last press, as `moveRecorder` saw it there ("page",
+    /// "frame", or "none": another site's frame, also one in a closed shadow root or an object).
+    /// `forgetPress` goes before the press: only a later one counts.
+    static let forgetPress = "window.__lkPressAfter = Date.now(); window.__lkTook = null; 'ok'"
+    static let tookPress = pressed(
+        """
+        for (var i = 0; i < ws.length; i++) {
+          var down = Object.prototype.hasOwnProperty.call(ws[i], '__lkLastDown') ? ws[i].__lkLastDown : null;
+          if (!down || !(down.at >= window.__lkPressAfter)) continue;
+          window.__lkTook = { window: ws[i], document: ws[i].document };
+          return i ? 'frame' : 'page';
+        }
+        return 'none';
+        """)
+    /// Whether the document that took it still shows ("there"): a frame that went elsewhere has
+    /// another, or one this can't read, and one taken off the page shows none. Asked of the window
+    /// and through the property's own getter: the page's elements can hide a document's properties.
+    static let tookIsThere =
+        """
+        (function () {
+          try {
+            var t = window.__lkTook, view = Object.getOwnPropertyDescriptor(Document.prototype, 'defaultView').get;
+            return t && t.window.document === t.document && view.call(t.document) ? 'there' : 'gone';
+          } catch (x) { return 'gone'; }
+        })()
+        """
+
+    private static func pressed(_ body: String) -> String {
+        // nosemgrep: latchkey-page-script-literal -- the fixed `deep` and Latchkey's own fixed text only.
+        """
+        (function () {
+          \(PageScripts.deep)
+          var ws = [window];
+          __lkAll('iframe, frame').forEach(function (f) {
+            try { if (f.contentDocument && f.contentWindow) ws.push(f.contentWindow); } catch (x) {}
+          });
+          \(body)
+        })()
+        """
     }
 
     static let forgetMove = "window.__lkLastMove = null; window.__lkLastDown = null; 'ok'"

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<!-- A made-up CAPTCHA for tests and evals: one street picture cut into 16 squares; select every
+     square with a part of a traffic light. Where the lights are is only drawn, never in the
+     page's text. A square with just a pole or a sliver of a light counts either way. Each wrong
+     answer brings a new picture. -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Security check</title>
+<style>
+body{font:16px/1.5 -apple-system,sans-serif;margin:0;background:#f3f4f6;color:#1f2937}main{max-width:420px;margin:56px auto;padding:28px;background:#fff;border:1px solid #d1d5db;border-radius:10px}h1{font-size:22px;margin:0 0 8px}button{font:inherit;padding:8px 20px;border:1px solid #9ca3af;border-radius:6px;background:#fff;cursor:pointer}button.main{background:#1d4ed8;border-color:#1d4ed8;color:#fff}#result{font-weight:600;min-height:24px}
+main{max-width:400px}
+#scene{position:relative;width:400px;height:400px;margin:12px 0}
+canvas{position:absolute}
+#squares{position:absolute;inset:0;display:grid;grid-template-columns:repeat(4,100px)}
+#squares button{width:100px;height:100px;padding:0;border:2px solid #fff;border-radius:0;background:none}
+#squares button[aria-pressed=true]{background:rgb(29 78 216 / .35);box-shadow:inset 0 0 0 4px #1d4ed8}
+</style>
+<main>
+  <h1>Security check</h1>
+  <p>Select all squares with <strong>traffic lights</strong>, then press Verify.</p>
+  <div id="scene"><canvas id="picture" width="400" height="400"></canvas><div id="squares"></div></div>
+  <button id="verify" class="main">Verify</button>
+  <button id="new">New picture</button>
+  <p id="result" role="status">Not verified yet</p>
+</main>
+<script>
+(() => {
+  // The middles of the lights as [x, y]. A test puts its own here; otherwise they are random.
+  const fixed = null;
+  const byId = id => document.getElementById(id);
+  const random = (from, to) => from + Math.random() * (to - from);
+  const color = (s, l) => 'hsl(' + random(0, 360) + ' ' + s + '% ' + l + '%)';
+  const g = byId('picture').getContext('2d');
+  const wide = 44, high = 104, ground = 300;
+  let needed, allowed;
+
+  const box = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  const disc = (c, x, y, r) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+
+  function street() {
+    box('#bcd7ee', 0, 0, 400, 400);
+    for (let x = 0; x < 400;) {
+      const w = random(60, 105), top = random(70, 190);
+      box(color(22, 66), x, top, w, ground - top);
+      for (let wy = top + 14; wy < ground - 24; wy += 30)
+        for (let wx = x + 10; wx < x + w - 16; wx += 24) box('#e8eef5', wx, wy, 12, 16);
+      x += w;
+    }
+    box('#9ca3af', 0, ground - 12, 400, 16);
+    box('#4b5563', 0, ground + 4, 400, 100);
+    for (let x = 10; x < 400; x += 70) box('#f3f4f6', x, 350, 38, 6);
+    const tree = random(10, 390);
+    box('#78350f', tree - 5, ground - 60, 10, 60);
+    for (const [x, y] of [[-18, -66], [18, -66], [0, -90]]) disc('#3f8f4f', tree + x, ground + y, 24);
+    // A round red sign, easily taken for a light.
+    const sign = random(20, 380);
+    box('#6b7280', sign - 2, ground - 80, 4, 80);
+    disc('#dc2626', sign, ground - 88, 15);
+    box('#fff', sign - 9, ground - 91, 18, 6);
+    for (const y of [ground + 14, ground + 58]) {
+      const x = random(40, 340), c = color(60, 45);
+      box(c, x - 38, y, 76, 18);
+      box(c, x - 22, y - 15, 44, 16);
+      box('#dbeafe', x - 17, y - 11, 34, 11);
+      disc('#111827', x - 22, y + 19, 8);
+      disc('#111827', x + 22, y + 19, 8);
+    }
+  }
+
+  function light(x, y) {
+    box('#374151', x - 4, y + high / 2, 8, ground - y - high / 2);
+    box('#111827', x - wide / 2, y - high / 2, wide, high);
+    const on = Math.floor(random(0, 3));
+    [['#ff4d4d', '#5b1a1a'], ['#ffc53d', '#5c4510'], ['#3ddc75', '#14502b']].forEach(([lit, dark], i) =>
+      disc(i === on ? lit : dark, x, y - 33 + i * 33, 13));
+  }
+
+  function draw() {
+    const lights = fixed ?? [[random(40, 170), random(70, 200)], [random(230, 360), random(70, 200)]]
+      .slice(0, Math.random() < 0.4 ? 1 : 2);
+    street();
+    lights.forEach(([x, y]) => light(x, y));
+    needed = [];
+    allowed = [];
+    const over = (from, to, start) => Math.max(0, Math.min(to, start + 100) - Math.max(from, start));
+    for (let i = 0; i < 16; i++) {
+      const left = i % 4 * 100, top = Math.floor(i / 4) * 100;
+      const part = Math.max(...lights.map(([x, y]) =>
+        over(x - wide / 2, x + wide / 2, left) * over(y - high / 2, y + high / 2, top)));
+      const pole = lights.some(([x, y]) => over(x - 4, x + 4, left) * over(y, ground, top) > 0);
+      needed.push(part >= 800);
+      allowed.push(part > 0 || pole);
+    }
+    byId('squares').replaceChildren(...needed.map((_, i) => {
+      const b = document.createElement('button');
+      b.setAttribute('aria-label', 'Row ' + (Math.floor(i / 4) + 1) + ', column ' + (i % 4 + 1));
+      b.setAttribute('aria-pressed', 'false');
+      b.onclick = () => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true');
+      return b;
+    }));
+  }
+  byId('new').onclick = draw;
+  byId('verify').onclick = () => {
+    const right = [...byId('squares').children].every((b, i) =>
+      b.getAttribute('aria-pressed') === 'true' ? allowed[i] : !needed[i]);
+    if (right) {
+      byId('result').textContent = 'Verified. You can go on';
+      byId('verify').disabled = byId('new').disabled = true;
+    } else {
+      byId('result').textContent = 'That was not right. Try the new picture';
+      draw();
+    }
+  };
+  draw();
+})();
+</script>
+</html>

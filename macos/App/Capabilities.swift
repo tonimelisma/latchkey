@@ -80,6 +80,9 @@ typealias ToolHandler = @Sendable (JSONValue) async -> ToolResult
 struct ToolEntry: Sendable {
     var tool: Tool
     var handler: ToolHandler
+    /// Whether the tool exists now, apart from its capability's level: one that needs something the
+    /// Owner sets up (browser_task's model and key) isn't there without it (Constitution III).
+    var available: @Sendable () -> Bool = { true }
 }
 
 /// A group of tools the Owner allows as a whole, at a level.
@@ -98,7 +101,10 @@ struct Capability: Identifiable, Sendable {
         level == .readWrite ? onTitle ?? level.title : level.title
     }
 
-    func entries(at level: AccessLevel) -> [ToolEntry] {
+    func entries(at level: AccessLevel) -> [ToolEntry] { allowed(at: level).filter { $0.available() } }
+
+    /// The level's tools, those not set up included.
+    func allowed(at level: AccessLevel) -> [ToolEntry] {
         switch level {
         case .off: []
         case .readOnly: readTools
@@ -160,7 +166,8 @@ struct CapabilityRegistry: Sendable {
     /// Why a running call of `tool` must stop: its capability is now off, or at a level without
     /// that tool. Nil while the tool is allowed (spec 001 FR-066).
     func stopReason(tool: String) -> String? {
-        guard !entries.contains(where: { $0.tool.name == tool }),
+        let allowed = capabilities.flatMap { $0.allowed(at: level($0.id)) } + always
+        guard !allowed.contains(where: { $0.tool.name == tool }),
             let capability = capabilities.first(where: { c in
                 (c.readTools + c.writeTools).contains { $0.tool.name == tool }
             })

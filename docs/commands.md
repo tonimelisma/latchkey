@@ -57,6 +57,9 @@ End to end and evals (spec 015; `relay/cmd/e2e`, run in `relay/`):
 - Once per Mac: `macos/scripts/eval-image.sh` (the test Mac image, about 1 hour the first time:
   a 27 GB download). It runs to the end by itself with no window: it writes Latchkey's
   permissions into the test Mac's privacy databases and answers Connect inside it.
+- Browser task evals (spec 018): `make -C macos browser-task-evals` (`ARGS="gpt-6-luna glm-5.4"` for some
+  models) has each real model click Yes in Claude's page. By hand only: it costs money. The API
+  keys come from the vault `LATCHKEY_KEYVAULT_DEV` names, or from `LATCHKEY_EVAL_OPENAI_KEY` and so on.
 - `go run ./cmd/latchkey-reports evals [-this-week [-quiet]]`: the sent eval results, joined by
   run and compared with the one before (new failures, fixed, flaky)
 

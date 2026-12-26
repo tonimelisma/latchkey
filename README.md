@@ -32,13 +32,19 @@ Claude app (phone, web, desktop), can work with what's on your Mac:
 - **Command line:** run commands, as you, never as administrator, including builds with
   Xcode's and Swift's tools, and an app's tests when Claude says it will open apps (the tests
   then run outside the command's limits on where it may write, as an opened app does).
+- **Browser tasks with another AI model** (off until you set it up): choose a model from OpenAI,
+  Anthropic, Google, DeepSeek, MiniMax, Kimi, Qwen or Z.ai in Settings, under What Claude Can Do, and save your
+  API key for it. Claude can then hand it a task on a page Claude has open, and goes on in the same page
+  afterwards. The company sees that page, also when you are signed in there, and charges your key; Latchkey sets
+  no spending limit. The key stays in your Mac's Keychain.
 - **Safari and the web:** open pages and read, click, type, upload, and download, in a hidden
   browser of Latchkey's own that works in the background where you don't see it; when you ask
   to watch, Claude opens the page in a background Safari tab of its own instead (your real
   sign-in; you click the tab to watch). A file a page offers to save while Claude works in it
   (a "Download" button) goes to your Downloads folder, as in Safari; a page can't save one on
   its own. And Claude reads and acts in your own Safari tabs when you ask.
-  In its hidden browser, Claude's clicks, typing, keys and hover are a real mouse's and
+  In its hidden browser, Claude's clicks (also long ones, for a "press and hold" button), typing,
+  keys and hover are a real mouse's and
   keyboard's, the way a person uses a page, but only inside that hidden window: never your
   screen, your pointer, or your other apps. Claude sees what a person would click, also boxes a
   page doesn't mark as buttons (like a "Staff / Parent" choice), and which one is selected, and

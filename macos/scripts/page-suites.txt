@@ -7,6 +7,8 @@ BrowserOwnerTabTests
 BrowserOwnerTabToolTests
 BrowserPagingTests
 BrowserSavedFilesTests
+BrowserTaskEvals
+BrowserTaskTests
 BrowserToolTests
 CookieWatchTests
 HeldDialogTests
@@ -14,6 +16,7 @@ HumanCheckTests
 LockedBrowserActionTests
 LockedBrowserTests
 LockedSafariTests
+MadeUpPageTests
 OwnPagesTests
 OwnPagesToolTests
 OwnSessionsBrowserTests

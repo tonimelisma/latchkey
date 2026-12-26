@@ -335,22 +335,49 @@ enum RealInput {
         _ = owner.perform(selector, with: e)
     }
 
+    /// A press that lasts (FR-478a): how long, and `goesOn`, asked soon after the press and then
+    /// twice a second; on false the button is let go at once.
+    struct Hold {
+        var time: Duration
+        var goesOn: @MainActor () async -> Bool
+    }
+
     /// A click as a mouse makes it: the pointer moves there, presses, and lets go; then waits for
     /// the page to take the release (FR-485).
-    static func click(at p: NSPoint, in view: WKWebView) async {
+    static func click(at p: NSPoint, in view: WKWebView, hold: Hold? = nil) async {
         await move(to: p, in: view)
-        await press(at: p, in: view)
+        await press(at: p, in: view, hold: hold)
     }
 
     /// The button pressed and let go where the pointer is (`move` brought it there); then waits
-    /// for the page to take the release (FR-485).
-    static func press(at p: NSPoint, in view: WKWebView) async {
+    /// for the page to take the release (FR-485). A hold cut short (its `goesOn`, or the call was
+    /// given up) lets go outside the page, so that it is no click on what is there by then. The
+    /// wait after a hold is short: a button that is done when held long enough is often switched
+    /// off by then, and takes no release.
+    static func press(at p: NSPoint, in view: WKWebView, hold: Hold? = nil) async {
         guard let window = view.window else { return }
         let before = await count(view, "up")
         if let e = mouse(.leftMouseDown, p, window, clicks: 1) { view.mouseDown(with: e) }
-        try? await Task.sleep(for: .milliseconds(60))
-        if let e = mouse(.leftMouseUp, p, window, clicks: 1) { view.mouseUp(with: e) }
-        await wait(view, "up", after: before)
+        var up = p
+        if let hold {
+            if !(await held(hold)) { up = NSPoint(x: -10, y: -10) }
+        } else {
+            try? await Task.sleep(for: .milliseconds(60))
+        }
+        if let e = mouse(.leftMouseUp, up, window, clicks: 1) { view.mouseUp(with: e) }
+        await wait(view, "up", after: before, within: hold == nil ? stepLimit : .seconds(2))
+    }
+
+    /// Waits out the hold; false when it was cut short.
+    private static func held(_ hold: Hold) async -> Bool {
+        let end = ContinuousClock.now + hold.time
+        var pause: Duration = .milliseconds(100)
+        while ContinuousClock.now < end {
+            try? await Task.sleep(for: min(pause, end - ContinuousClock.now))
+            guard !Task.isCancelled, await hold.goesOn() else { return false }
+            pause = .milliseconds(500)
+        }
+        return true
     }
 
     // MARK: the keyboard
@@ -536,14 +563,16 @@ enum RealInput {
         }
     }
 
-    /// Waits until the page has taken more of `name` than `before`, at most `stepLimit` (FR-485),
+    /// Waits until the page has taken more of `name` than `before`, at most `within` (FR-485),
     /// woken by what it told Latchkey (no script runs in the page, nothing looks again and
     /// again). A page that never gets the event (a disabled button takes none) costs that wait
     /// once. Answers whether it came.
     @discardableResult
-    static func wait(_ view: WKWebView, _ name: String, after before: Int) async -> Bool {
+    static func wait(
+        _ view: WKWebView, _ name: String, after before: Int, within: Duration = stepLimit
+    ) async -> Bool {
         guard let signal = signals[ObjectIdentifier(view)] else { return false }
-        return await signal.until(within: stepLimit) { signal.count(name) > before }
+        return await signal.until(within: within) { signal.count(name) > before }
     }
 
     /// Where the last character went: the element's reference ("-" for one without) and the

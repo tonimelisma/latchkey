@@ -45,6 +45,11 @@ final class CallSteps: @unchecked Sendable {
     /// "nothing was done").
     private var closed = false
 
+    /// Claude's side gave the call up (as opposed to a connection that dropped under it).
+    private var givenUp = false
+    var isGivenUp: Bool { lock.withLock { givenUp } }
+    func giveUp() { lock.withLock { givenUp = true } }
+
     var list: [Step] { lock.withLock { steps } }
     /// Steps not kept because the list was full.
     var leftOut: Int { lock.withLock { left } }

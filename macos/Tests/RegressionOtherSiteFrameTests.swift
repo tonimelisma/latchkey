@@ -143,6 +143,114 @@ import Testing
         #expect(hovered.page.title == "Just a moment...")
     }
 
+    /// The button of another site's frame is held as one of the page's own is.
+    // Validates: FR-478a
+    @Test func aButtonInAnotherSitesFrameIsHeld() async throws {
+        let check = """
+            <body style="margin:0"><button id="h" style="width:280px;height:50px">Verify you are human</button>
+            <script>
+            var h = document.getElementById('h'), t;
+            h.addEventListener('mousedown', function (e) { if (!e.isTrusted) return;
+              // Held long enough, the button goes, as such a check's does.
+              t = setTimeout(function () { h.remove(); top.postMessage('human', '*'); }, 1500);
+            });
+            h.addEventListener('mouseup', function () { clearTimeout(t); });
+            </script></body>
+            """
+        let server = try await OneFileServer.start(type: "text/html", body: Data(check.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        _ = try await b.open(html: Self.challenge(port: server.port), base: served(server))
+        let button = try #require(await readUntilCheck(b))
+        #expect(try await b.click(button.ref).title != "Passed")
+        #expect(try await b.click(button.ref, hold: .seconds(2)).title == "Passed")
+    }
+
+    /// A page, or a frame, that goes elsewhere by itself during a hold ends it: the document it
+    /// went to gets no release at that place (commit review 2026-12-25).
+    // Validates: FR-478a
+    @Test(arguments: ["page", "same site's frame", "same site's frame, swapped", "other site's frame"])
+    func aHoldEndsWithTheDocumentThatTookIt(place: String) async throws {
+        let page = """
+            <body style="margin:0"><button id="h" style="width:280px;height:50px">Verify you are human</button>
+            <script>
+            if (location.search) {
+              document.body.textContent = 'Next';
+              addEventListener('mouseup', function (e) { if (e.clientX >= 0) top.postMessage('human', '*'); }, true);
+              addEventListener('message', function (e) { document.title = 'Passed'; });
+            } else {
+              document.getElementById('h').addEventListener('mousedown', function () {
+                // An element of this name hides the document's own property from every world.
+                setTimeout(function () {
+                  document.body.insertAdjacentHTML('beforeend', '<form name="defaultView"></form>');
+                }, 400);
+                setTimeout(function () { location.href = '?next'; }, 800);
+              });
+            }
+            </script></body>
+            """
+        let server = try await OneFileServer.start(type: "text/html", body: Data(page.utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        let sameSite = """
+            <body style="margin:0"><iframe src="/frame" style="border:0;width:300px;height:65px"></iframe>
+            <script>addEventListener('message', function (e) { document.title = 'Passed'; });</script></body>
+            """
+        // The page takes the frame away and puts the next document's in its place.
+        let swapped =
+            sameSite + """
+                <script>
+                var f = document.querySelector('iframe');
+                f.addEventListener('load', function () {
+                  f.contentDocument.addEventListener('mousedown', function () {
+                    setTimeout(function () { var n = f.cloneNode(); n.src = '/frame?next'; f.replaceWith(n); }, 500);
+                  });
+                });
+                </script>
+                """
+        let html =
+            ["page": page, "same site's frame": sameSite, "same site's frame, swapped": swapped][place]
+            ?? Self.challenge(port: server.port)
+        _ = try await b.open(html: html, base: served(server))
+        let button = try #require(await readUntilCheck(b))
+        let start = ContinuousClock.now
+        let after = try await b.click(button.ref, hold: .seconds(8))
+        #expect(after.title != "Passed", "the next document got the release")
+        #expect(ContinuousClock.now - start < .seconds(8), "let go as it left")
+    }
+
+    /// Another site's frame drawn over the page's own button takes no hold, also where the page's
+    /// scripts can't see it: in a closed shadow root, or an object (commit review 2026-12-25).
+    // Validates: FR-478a
+    @Test(arguments: ["iframe", "closed", "object"])
+    func aHoldOnAButtonUnderAnotherSitesFrameIsLetGo(cover: String) async throws {
+        let server = try await OneFileServer.start(type: "text/html", body: Data("<p>Over</p>".utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        let html = """
+            <body style="margin:0"><button data-latchkey="e1" style="width:280px;height:50px">Hold</button>
+            <div id="host"></div>
+            <script>
+            var cover = '\(cover)', f = document.createElement(cover === 'object' ? 'object' : 'iframe');
+            f[cover === 'object' ? 'data' : 'src'] = 'http://localhost:\(server.port)/over';
+            if (cover === 'object') f.type = 'text/html';
+            f.style.cssText = 'position:absolute;left:0;top:0;width:300px;height:80px;border:0';
+            var host = document.getElementById('host');
+            (cover === 'closed' ? host.attachShadow({ mode: 'closed' }) : host).appendChild(f);
+            </script>
+            """
+        _ = try await b.open(html: html, base: served(server))
+        try await Task.sleep(for: .seconds(1))
+        let start = ContinuousClock.now
+        await #expect {
+            _ = try await b.click("e1", hold: .seconds(10))
+        } throws: { Self.said($0).contains("something else took the press") }
+        #expect(ContinuousClock.now - start < .seconds(9), "let go at once")
+    }
+
     /// FR-497: something of the page drawn over the frame at the check takes no click meant for
     /// the check: nothing is clicked, and the answer says what is there.
     // Validates: FR-497
