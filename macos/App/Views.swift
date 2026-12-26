@@ -153,8 +153,73 @@ struct CapabilitiesPane: View {
                     .foregroundStyle(.secondary)
                 }
             }
+            if model.capabilities.level(CapabilityRegistry.browser) == .readWrite {
+                BrowserTaskSection(model: model)
+            }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// Spec 018 FR-1801, FR-1802: the model Claude can hand browser tasks to, and its API key.
+struct BrowserTaskSection: View {
+    let model: AppModel
+    @State private var key = ""
+    @State private var notSaved = false
+
+    var body: some View {
+        Section("Browser Tasks") {
+            Text(
+                "Claude can hand a task on a web page to another AI model, which does it in the same page. The company you choose sees what is on the page, your signed-in pages included, and charges your API key. Latchkey sets no spending limit."
+            )
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            Picker(
+                "Model",
+                selection: Binding(
+                    get: { model.taskModel?.id },
+                    set: { id in
+                        key = ""
+                        notSaved = false
+                        model.setTaskModel(TaskModel.all.first { $0.id == id })
+                    })
+            ) {
+                Text("None").tag(String?.none)
+                ForEach(ModelProvider.allCases, id: \.self) { p in
+                    Section(p.title) {
+                        ForEach(p.models) { Text(verbatim: $0.title).tag(String?.some($0.id)) }
+                    }
+                }
+            }
+            if let p = model.taskModel?.provider {
+                if model.hasTaskKey(p) {
+                    LabeledContent("\(p.title) API Key") {
+                        HStack {
+                            Text("Saved in your Keychain").foregroundStyle(.secondary)
+                            Button("Remove", role: .destructive) { model.removeTaskKey(p) }
+                        }
+                    }
+                } else {
+                    HStack {
+                        SecureField("\(p.title) API Key", text: $key).onSubmit { save(p) }
+                        Button("Save") { save(p) }
+                            .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    Text(
+                        notSaved
+                            ? "The key couldn’t be saved in your Keychain."
+                            : "Claude gets the tool once a key is saved."
+                    )
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func save(_ p: ModelProvider) {
+        notSaved = !model.saveTaskKey(key, p)
+        if !notSaved { key = "" }
     }
 }
 

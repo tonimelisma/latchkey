@@ -8,6 +8,8 @@
 5 BrowserOwnerTabToolTests
 1 BrowserPagingTests
 54 BrowserSavedFilesTests
+1 BrowserTaskEvals
+14 BrowserTaskTests
 1 BrowserToolTests
 1 CloudFileTests
 2 CookieWatchTests

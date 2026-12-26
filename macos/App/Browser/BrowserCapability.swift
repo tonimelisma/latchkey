@@ -9,10 +9,11 @@ enum BrowserCapability {
         lockedScripts: OSAScriptRunner(app: Permissions.safariApp, timeout: .seconds(12)))
 
     @MainActor static func make() -> Capability {
-        Capability(
+        let read = readTools(browser: browser, own: ownPages)
+        let write = writeTools(browser: browser, own: ownPages)
+        return Capability(
             id: CapabilityRegistry.browser, title: "Browser", summary: "Use Safari with your logins",
-            readTools: readTools(browser: browser, own: ownPages),
-            writeTools: writeTools(browser: browser, own: ownPages))
+            readTools: read, writeTools: write + [BrowserTask(tools: read + write, own: ownPages).entry])
     }
 
     /// Claude's pages, in Latchkey's own browser, locked or not (spec 005 FR-444, FR-445). Tests

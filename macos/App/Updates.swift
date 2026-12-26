@@ -34,7 +34,7 @@ final class Updates {
 
     /// The calls running now (FR-072b): the gate waits for them as well as for the marks on disk.
     func watchCalls(_ calls: CallsInFlight) {
-        gate.calls = { [weak calls] in calls.map { ($0.runningCount, $0.lastChange) } }
+        gate.calls = { [weak calls] in calls.map { ($0.runningCount + BrowserTasks.shared.atWork, $0.lastChange) } }
     }
 
     /// Sparkle's own check is available (a build with an update key).

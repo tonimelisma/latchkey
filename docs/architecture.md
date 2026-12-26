@@ -49,6 +49,7 @@ Claude (web, Desktop, phone)  ──HTTPS, MCP, OAuth 2.1──▶  relay  ◀�
 | Files | `macos/App/Files/`, `linux/internal/files/` | [files](design/files.md) | [files](requirements/files.md) |
 | Shell | `macos/App/Shell/`, `linux/internal/shell/` | [shell](design/shell.md) | [shell](requirements/shell.md) |
 | Browser | `macos/App/Browser/` | [browser](design/browser.md) | [browser](requirements/browser.md) |
+| Browser tasks with another model | `macos/App/BrowserTask/` | [browser-task](design/browser-task.md) | [browser-task](requirements/browser-task.md) |
 | Signing in | `macos/App/SignIn/` | [sign-in](design/sign-in.md), [login-tools](design/contracts/login-tools.md) | [sign-in](requirements/sign-in.md) |
 | Computer control | `macos/App/Computer/` | [computer-control](design/computer-control.md) | [computer-control](requirements/computer-control.md) |
 | Calendar, Reminders, Contacts, Location and Maps | `macos/App/Calendar/` and the others | [calendar-reminders-contacts-location](design/calendar-reminders-contacts-location.md) | [calendar-reminders-contacts-location](requirements/calendar-reminders-contacts-location.md) |

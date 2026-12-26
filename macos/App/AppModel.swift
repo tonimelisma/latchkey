@@ -416,12 +416,14 @@ final class AppModel {
     func uninstall() async {
         guard !uninstalling else { return }
         uninstalling = true
+        await BrowserTasks.shared.stopAll("Latchkey is being uninstalled")
         await connection?.stop(goodbye: .userDisconnected, state: agentState)
         connection = nil
         await keepAwakeController.restore()
         await BackgroundItems.unregisterAll()
         SignInStore.shared.removeAll()  // spec 013 FR-1305
         OwnSessions.shared.removeAll()  // FR-1354
+        TaskModelSettings.shared.removeAll()  // spec 018 FR-1802
         event(.app, "Uninstalling: removing the local files, the activity log included")
         EventLog.shared.discard()  // nothing more can be kept once the log is gone
         LocalData().remove()
@@ -431,6 +433,7 @@ final class AppModel {
     /// Quit: tell the relay, restore sleep (FR-035).
     func shutdown() async {
         if uninstalling { return }
+        await BrowserTasks.shared.stopAll("Latchkey quit")
         // Spec 005 FR-460: Claude's Safari tabs don't outlive Latchkey (2.5 s of the 6 s to quit).
         _ = await Deadline.first(within: .milliseconds(2500)) {
             await BrowserCapability.ownPages.closeSafariTabs()
@@ -588,7 +591,10 @@ final class AppModel {
 
     func setLevel(_ id: String, _ level: AccessLevel) {
         capabilities.setLevel(id, level)
-        if id == CapabilityRegistry.browser { BrowserCapability.ownPages.closeAll() }
+        if id == CapabilityRegistry.browser {
+            stopBrowserTasks("the Mac's owner changed what Claude may do in the browser")
+            BrowserCapability.ownPages.closeAll()
+        }
         defaults.set(capabilities.levels.mapValues(\.rawValue), forKey: Keys.levels)
         let registry = capabilities
         Task { [connection] in
@@ -676,11 +682,64 @@ final class AppModel {
         event(.app, "The Owner removed every sign-in")
     }
 
+    // MARK: browser tasks with another model (spec 018)
+
+    /// Read through `taskChanges`, so a change shows in Settings at once.
+    private var taskChanges = 0
+    var taskModel: TaskModel? {
+        _ = taskChanges
+        return TaskModelSettings.shared.model
+    }
+
+    func hasTaskKey(_ p: ModelProvider) -> Bool {
+        _ = taskChanges
+        return TaskModelSettings.shared.key(p) != nil
+    }
+
+    func setTaskModel(_ m: TaskModel?) {
+        TaskModelSettings.shared.model = m
+        event(.app, "The model for browser tasks is now \(m?.id ?? "none")")
+        taskSettingsChanged()
+    }
+
+    /// The key's text never reaches a log; false when the Keychain didn't take it.
+    func saveTaskKey(_ key: String, _ p: ModelProvider) -> Bool {
+        let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return false }
+        do { try TaskModelSettings.shared.setKey(key, p) } catch {
+            event(.app, "The \(p.title) API key couldn't be saved: \(error.localizedDescription)", error: true)
+            return false
+        }
+        event(.app, "The Owner saved a \(p.title) API key")
+        taskSettingsChanged()
+        return true
+    }
+
+    func removeTaskKey(_ p: ModelProvider) {
+        TaskModelSettings.shared.removeKey(p)
+        event(.app, "The Owner removed the \(p.title) API key")
+        taskSettingsChanged()
+    }
+
+    /// FR-1803: the tool comes and goes with the model and its key.
+    private func taskSettingsChanged() {
+        taskChanges += 1
+        if TaskModelSettings.shared.ready == nil {
+            stopBrowserTasks("the Mac's owner took away the model or its key")
+        }
+        Task { [connection] in await connection?.sendTools() }
+    }
+
+    private func stopBrowserTasks(_ why: String) { Task { await BrowserTasks.shared.stopAll(why) } }
+
     // MARK: pause (FR-602 to FR-604)
 
     func setPaused(_ on: Bool) {
         paused = on
-        if on { BrowserCapability.ownPages.closeAll() }
+        if on {
+            stopBrowserTasks("the Mac's owner paused Latchkey")
+            BrowserCapability.ownPages.closeAll()
+        }
         Pause.set(on, defaults)
         event(.pause, "\(on ? "Paused" : "Resumed") Claude's access")
         guard on else { return }
