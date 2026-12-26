@@ -55,5 +55,6 @@ task and the list of steps.
 
 `make -C macos browser-task-evals` (`ARGS="gpt-6-luna"` for some models) runs `BrowserTaskEvals`: the
 script plays Claude, opens the page, hands the task over, checks that the page got the Yes, and clicks a
-button that only then appears. `BrowserTaskTests` runs the same steps with a stand-in model in all
+button that only then appears. The page is `macos/Tests/Pages/are-you-a-bot.html`; two CAPTCHA pages beside it
+(press and hold, traffic lights) are for later evals. `BrowserTaskTests` runs the same steps with a stand-in model in all
 three formats, in CI.

@@ -52,6 +52,8 @@ container and Linux servers, and a spending limit.
 
 ### Evals
 
-- **FR-1820** An eval shall have each real model click Yes on a page made for it, between two of Claude's
+- **FR-1820** An eval shall have each real model click Yes on a made-up page that asks "Are you an AI or a bot?", between two of Claude's
   own steps in the same page, only when started by hand. unverified: written and not run yet, as the
   maintainer asked (2026-12-25); the same steps are tested with a stand-in model
+- **FR-1821** Made-up CAPTCHA pages (press and hold; select the squares with traffic lights) shall let a right
+  answer through and no wrong one, for later evals. [verified]

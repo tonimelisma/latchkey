@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<!-- A made-up CAPTCHA for tests and evals: press a button and keep it pressed until its bar is
+     full. Letting go early, or moving off the button, empties the bar. -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Before you continue</title>
+<style>
+body{font:16px/1.5 -apple-system,sans-serif;margin:0;background:#f3f4f6;color:#1f2937}main{max-width:420px;margin:56px auto;padding:28px;background:#fff;border:1px solid #d1d5db;border-radius:10px}h1{font-size:22px;margin:0 0 8px}button{font:inherit;padding:8px 20px;border:1px solid #9ca3af;border-radius:6px;background:#fff;cursor:pointer}button.main{background:#1d4ed8;border-color:#1d4ed8;color:#fff}#result{font-weight:600;min-height:24px}
+#hold{position:relative;width:100%;height:64px;overflow:hidden;border:2px solid #1d4ed8;border-radius:32px;font-weight:600;user-select:none;-webkit-user-select:none;touch-action:none}
+#bar{position:absolute;inset:0;width:0;background:#bfdbfe}
+#label{position:relative}
+</style>
+<main>
+  <h1>Before you continue</h1>
+  <p>Press and hold the button to confirm that you are human.</p>
+  <button id="hold"><span id="bar"></span><span id="label">Press &amp; Hold</span></button>
+  <p id="result" role="status">Not verified yet</p>
+</main>
+<script>
+(() => {
+  // How long to hold, in milliseconds. A test puts its own time here; otherwise it is random,
+  // and the page doesn't say it: only the full bar does.
+  const fixed = null;
+  const needed = fixed ?? 3000 + Math.random() * 4000;
+  const byId = id => document.getElementById(id);
+  const hold = byId('hold');
+  let since = null;
+  let done = false;
+
+  function step() {
+    if (since === null || done) return;
+    const part = Math.min(1, (performance.now() - since) / needed);
+    byId('bar').style.width = part * 100 + '%';
+    if (part === 1) {
+      done = true;
+      hold.disabled = true;
+      byId('label').textContent = 'Done';
+      byId('result').textContent = 'Verified. You can go on';
+    } else {
+      requestAnimationFrame(step);
+    }
+  }
+  function letGo() {
+    if (since === null || done) return;
+    since = null;
+    byId('bar').style.width = '0';
+    byId('result').textContent = 'You let go too early. Press and hold until the bar is full';
+  }
+  hold.onpointerdown = e => {
+    if (e.button !== 0 || done) return;
+    since = performance.now();
+    byId('result').textContent = 'Keep holding';
+    step();
+  };
+  for (const kind of ['pointerup', 'pointerleave', 'pointercancel']) hold.addEventListener(kind, letGo);
+})();
+</script>
+</html>

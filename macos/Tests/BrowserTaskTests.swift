@@ -3,17 +3,26 @@ import Testing
 
 @testable import Latchkey
 
+/// The made-up pages in `Tests/Pages`. They open in any browser too.
+enum MadeUpPage: String, CaseIterable {
+    case areYouABot = "are-you-a-bot"
+    case pushAndHold = "captcha-push-and-hold"
+    case trafficLights = "captcha-traffic-lights"
+
+    /// The page; `fixed` takes the place of what it otherwise makes up at random.
+    func html(fixed: String? = nil) throws -> String {
+        let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Pages/\(rawValue).html")
+        let html = try String(contentsOf: file, encoding: .utf8)
+        guard let fixed else { return html }
+        let made = html.replacing("const fixed = null;", with: "const fixed = \(fixed);")
+        try #require(made != html, "\(rawValue) takes nothing fixed")
+        return made
+    }
+}
+
 /// What Claude does around a browser task, scripted: opens a page, hands the task over, and goes on
 /// in the same page. The tests run it with a stand-in model, the evals with the real ones.
 @MainActor struct ClaudeWithTasks {
-    static let html = """
-        <title>Dinner</title><h1>Are you coming to dinner?</h1>
-        <button onclick="document.getElementById('a').textContent = 'You answered: yes';
-          document.getElementById('b').hidden = false">Yes</button>
-        <button onclick="document.getElementById('a').textContent = 'You answered: no'">No</button>
-        <p id="a">No answer yet</p>
-        <button id="b" hidden onclick="this.textContent = 'Claude was here'">Confirm</button>
-        """
     static let task = "Answer the question on the page with yes, by clicking the Yes button."
 
     let pages: OwnPages
@@ -40,8 +49,8 @@ import Testing
         await tools[tool]!.handler(.object(args))
     }
 
-    func open() async throws -> String {
-        try await pages.open(html: Self.html, base: URL(string: "https://dinner.example.com/")!)
+    func open(_ page: MadeUpPage = .areYouABot, fixed: String? = nil) async throws -> String {
+        try await pages.open(html: page.html(fixed: fixed), base: URL(string: "https://check.example.com/")!)
     }
 
     /// The reference of the button with this text, as an answer lists it.
@@ -60,11 +69,11 @@ import Testing
     }
 
     /// The whole flow, checked against the page itself.
-    func dinner() async throws {
+    func answersYes() async throws {
         defer { pages.closeAll() }
         let page = try await open()
         let before = await call("browser_look", ["page": .string(page)])
-        #expect(before.plainText.contains("No answer yet"), "\(before.plainText)")
+        #expect(before.plainText.contains("Not answered yet"), "\(before.plainText)")
 
         let done = await call("browser_task", ["page": .string(page), "task": .string(Self.task)])
         #expect(!done.isError, "\(done.plainText)")
@@ -72,10 +81,10 @@ import Testing
         // Claude goes on in the same page: it sees the model's click and clicks what it brought up.
         let after = await call("browser_look", ["page": .string(page)])
         #expect(after.plainText.contains("You answered: yes"), "\(after.plainText)")
-        let confirm = try #require(Self.ref("Confirm", in: after.plainText), "\(after.plainText)")
+        let goOn = try #require(Self.ref("Continue", in: after.plainText), "\(after.plainText)")
         let clicked = await call(
-            "browser_act", ["action": .string("click"), "page": .string(page), "ref": .string(confirm)])
-        #expect(clicked.plainText.contains("Claude was here"), "\(clicked.plainText)")
+            "browser_act", ["action": .string("click"), "page": .string(page), "ref": .string(goOn)])
+        #expect(clicked.plainText.contains("Welcome to the site"), "\(clicked.plainText)")
         #expect(pages.names == [page], "one page the whole time")
     }
 }
@@ -163,7 +172,7 @@ struct StandInModel: Sendable {
     func aModelDoesATaskInClaudesPageAndClaudeGoesOn(_ id: String) async throws {
         let (claude, model, clean) = try scripted(id, StandInModel.clicksYes)
         defer { clean() }
-        try await claude.dinner()
+        try await claude.answersYes()
         #expect(model.turns.value == 3)
         #expect(claude.told.value.contains { $0.contains("Clicked") }, "the Owner hears of the model's click")
         #expect(claude.tasks.atWork == 0)
@@ -349,6 +358,61 @@ struct StandInModel: Sendable {
     }
 }
 
+/// The CAPTCHA pages for later evals: each lets a right answer through and no wrong one, and its
+/// text doesn't give the answer away.
+@MainActor @Suite struct MadeUpPageTests {
+    func opened(_ page: MadeUpPage, fixed: String) async throws -> (OwnPages, (String) async throws -> String) {
+        let own = OwnPages(cookies: { [] }, isLocked: { false })
+        let act = BrowserCapability.writeTools(
+            browser: SafariBrowser(scripts: FakeSafariTabs(), settleLimit: .seconds(3)), own: own)[0]
+        let name = try await own.open(html: page.html(fixed: fixed), base: URL(string: "https://check.example.com/")!)
+        return (
+            own,
+            { code in
+                await act.handler(
+                    .object(["action": .string("script"), "page": .string(name), "code": .string(code)])
+                ).plainText
+            }
+        )
+    }
+
+    // Validates: FR-1821
+    @Test func pushAndHoldNeedsTheWholeHold() async throws {
+        let (own, run) = try await opened(.pushAndHold, fixed: "300")
+        defer { own.closeAll() }
+        let press =
+            "const h = document.getElementById('hold'); h.dispatchEvent(new PointerEvent('pointerdown', {button: 0}));"
+        let result = "document.getElementById('result').textContent"
+        let early = try await run("\(press) h.dispatchEvent(new PointerEvent('pointerup')); return \(result)")
+        #expect(early.contains("You let go too early"), "\(early)")
+        var held = try await run("\(press) return \(result)")
+        #expect(held.contains("Keep holding"), "\(held)")
+        let until = ContinuousClock.now + .seconds(20)
+        while !held.contains("Verified"), .now < until { held = try await run("return \(result)") }
+        #expect(held.contains("Verified. You can go on"), "\(held)")
+    }
+
+    // Validates: FR-1821
+    @Test(arguments: [
+        // The light covers column 2 of rows 1 and 2; its pole goes on to row 3.
+        ([1, 5], true), ([1, 5, 9], true), ([1], false), ([1, 5, 6], false), ([], false),
+    ])
+    func trafficLightsNeedEverySquareOfTheLight(_ squares: [Int], _ passes: Bool) async throws {
+        let (own, run) = try await opened(.trafficLights, fixed: "[[150, 110]]")
+        defer { own.closeAll() }
+        let text = try await run("return document.querySelector('main').innerHTML")
+        #expect(!text.contains("150"), "the page doesn't say where the light is")
+        let said = try await run(
+            """
+            const all = document.querySelectorAll('#squares button');
+            for (const i of \(squares)) all[i].click();
+            document.getElementById('verify').click();
+            return document.getElementById('result').textContent
+            """)
+        #expect(said.contains("Verified. You can go on") == passes, "\(said)")
+    }
+}
+
 /// The evals: each real model does the same task. They cost money and need keys, so they run only
 /// when asked for (`macos/scripts/browser-task-evals.sh`), never in CI.
 @MainActor
@@ -368,6 +432,6 @@ struct BrowserTaskEvals {
         let key = try #require(ProcessInfo.processInfo.environment[variable], "\(variable) isn't set")
         let (settings, clean) = try ClaudeWithTasks.settings(id, key: key)
         defer { clean() }
-        try await ClaudeWithTasks(settings, .live).dinner()
+        try await ClaudeWithTasks(settings, .live).answersYes()
     }
 }

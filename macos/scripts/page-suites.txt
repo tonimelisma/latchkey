@@ -16,6 +16,7 @@ HumanCheckTests
 LockedBrowserActionTests
 LockedBrowserTests
 LockedSafariTests
+MadeUpPageTests
 OwnPagesTests
 OwnPagesToolTests
 OwnSessionsBrowserTests
