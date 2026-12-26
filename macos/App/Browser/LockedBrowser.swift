@@ -1323,11 +1323,12 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     }
 
     /// `press` with the button held for `time`, for as long as the document that took the press is
-    /// there (the page's, and `frame`'s when the element is in one), so that no other gets the
+    /// there (the page's, and its frame's when it is in one: `frame` for another site's,
+    /// `sameSiteFrame` for one `RealInput.spot` found), so that no other gets the
     /// release: no other action comes in between, and the page's sound is paused all along
     /// (FR-489). `landed`: asked once, soon after the press; on false the button is let go at once.
     private func holding(
-        _ time: Duration, in w: WKWebView, frame: FrameTarget? = nil,
+        _ time: Duration, in w: WKWebView, frame: FrameTarget? = nil, sameSiteFrame: Bool = false,
         landed: @escaping @MainActor () async -> Bool = { true },
         _ press: (RealInput.Hold) async -> Void
     ) async {
@@ -1344,6 +1345,11 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 }
                 await self.pauseMedia()
                 if let frame, !(await Self.isThere(frame, in: w)) { return false }
+                if sameSiteFrame {
+                    let said = try? await self.bounded(
+                        RealInput.pressedThere, world: RealInput.world, within: .seconds(2))
+                    guard said == "there" else { return false }
+                }
                 return self.web === w && self.loads == load && self.commits == shown
             })
     }
@@ -2947,11 +2953,18 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         guard let x = at.x, let y = at.y else {
             throw SafariBrowser.Failure.failed("The page didn't answer as expected.")
         }
+        if hold != nil, at.otherSite == true {
+            throw SafariBrowser.Failure.failed(
+                "Nothing was clicked: another site's frame is drawn over \(ref), and would take the held button. Hold the frame's own control instead, by its reference in the page's list (like f1e2)."
+            )
+        }
         if let c = at.covered { inputNote("The click on \(ref) landed on what is drawn over it there: \(c).") }
         try touch()
         let p = RealInput.windowPoint(x, y, in: w)
         if let hold {
-            await holding(hold, in: w) { await RealInput.click(at: p, in: w, hold: $0) }
+            await holding(hold, in: w, sameSiteFrame: at.framed == true) {
+                await RealInput.click(at: p, in: w, hold: $0)
+            }
         } else {
             await RealInput.click(at: p, in: w)
         }

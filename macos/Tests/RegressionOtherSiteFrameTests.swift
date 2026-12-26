@@ -170,8 +170,8 @@ import Testing
     /// A page, or a frame, that goes elsewhere by itself during a hold ends it: the document it
     /// went to gets no release at that place (commit review 2026-12-25).
     // Validates: FR-478a
-    @Test(arguments: [false, true])
-    func aHoldEndsWithTheDocumentThatTookIt(inFrame: Bool) async throws {
+    @Test(arguments: ["page", "same site's frame", "other site's frame"])
+    func aHoldEndsWithTheDocumentThatTookIt(place: String) async throws {
         let page = """
             <body style="margin:0"><button id="h" style="width:280px;height:50px">Verify you are human</button>
             <script>
@@ -190,12 +190,34 @@ import Testing
         defer { server.stop() }
         let b = LockedBrowser()
         defer { b.discard() }
-        _ = try await b.open(html: inFrame ? Self.challenge(port: server.port) : page, base: served(server))
+        let sameSite = """
+            <body style="margin:0"><iframe src="/frame" style="border:0;width:300px;height:65px"></iframe>
+            <script>addEventListener('message', function (e) { document.title = 'Passed'; });</script></body>
+            """
+        let html = ["page": page, "same site's frame": sameSite][place] ?? Self.challenge(port: server.port)
+        _ = try await b.open(html: html, base: served(server))
         let button = try #require(await readUntilCheck(b))
         let start = ContinuousClock.now
         let after = try await b.click(button.ref, hold: .seconds(8))
         #expect(after.title != "Passed", "the next document got the release")
         #expect(ContinuousClock.now - start < .seconds(8), "let go as it left")
+    }
+
+    /// Another site's frame drawn over the page's own button would take the hold: refused.
+    // Validates: FR-478a
+    @Test func aHoldOnAButtonUnderAnotherSitesFrameIsRefused() async throws {
+        let server = try await OneFileServer.start(type: "text/html", body: Data("<p>Over</p>".utf8))
+        defer { server.stop() }
+        let b = LockedBrowser()
+        defer { b.discard() }
+        let html = """
+            <body style="margin:0"><button data-latchkey="e1" style="width:280px;height:50px">Hold</button>
+            <iframe src="http://localhost:\(server.port)/over" style="position:absolute;left:0;top:0;width:300px;height:80px;border:0"></iframe>
+            """
+        _ = try await b.open(html: html, base: served(server))
+        await #expect {
+            _ = try await b.click("e1", hold: .seconds(2))
+        } throws: { Self.said($0).contains("another site's frame is drawn over") }
     }
 
     /// FR-497: something of the page drawn over the frame at the check takes no click meant for

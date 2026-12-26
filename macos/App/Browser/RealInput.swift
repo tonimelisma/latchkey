@@ -159,11 +159,20 @@ enum RealInput {
         var filled: Bool?
         /// A date or time field: typed into after `focus()`, not clicked (FR-484).
         var dateField: Bool?
+        /// What is on top there is in a frame of the same site.
+        var framed: Bool?
+        /// What is on top there is another site's frame.
+        var otherSite: Bool?
         /// The inside of the window the element is in (its frame's, for one in a frame): how
         /// another site's frame is told apart in its parent (`OtherFrames.place`).
         var vw: Double?
         var vh: Double?
     }
+
+    /// Whether the document `spot` last found on top still shows ("there"): a frame that went
+    /// elsewhere has another.
+    static let pressedThere =
+        "(function () { var d = window.__lkPressed; return d && d.defaultView ? 'there' : 'gone'; })()"
 
     /// The script that answers a `Spot` (JSON) for `ref`. `scroll`: scroll it into view first.
     /// `lookup`: how the element is found, when not by the page's reference attribute (in
@@ -232,6 +241,11 @@ enum RealInput {
           }
           function within(n) { for (; n; n = n.parentNode || n.host) if (n === e) return true; return false; }
           var hit = hitAt(document, x, y);
+          // The document a press there goes to, kept in this world for a hold (`pressedThere`).
+          var taker = (hit || e).ownerDocument;
+          if (taker !== document) out.framed = true;
+          if (hit && (hit.tagName === 'IFRAME' || hit.tagName === 'FRAME')) out.otherSite = true;
+          window.__lkPressed = taker;
           var label = e.labels && Array.prototype.some.call(e.labels, function (l) { return hit && l.contains(hit); });
           function picker(n) {
             for (; n && n.tagName; n = n.parentNode || n.host) {

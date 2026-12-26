@@ -479,8 +479,8 @@ the sign-in came back unchanged without a word.
   in that page and pause any sound the page starts, and it shall let go at once when the press
   missed the element, the page or that frame went to another document, the page closed or the call
   was given up.
-  In a Safari tab, where a click is a
-  script's, it shall click nothing and say so. [verified]
+  In a Safari tab, where a click is a script's, and where another site's frame is drawn over the
+  element, it shall click nothing and say so. [verified]
 - **FR-479** When another element is drawn over the element Claude names at that point, the
   click shall land on what is on top, as a mouse's would, and the answer shall say what it hit
   (its reference, kind and text). [verified]
