@@ -164,7 +164,9 @@ enum LoginsCapability {
                     texts (messages_find, messages_read) or email (Claude's own email tool, else mail_find and \
                     mail_read), and afterwards cleared with messages_delete or mail_archive; code_from, where \
                     Latchkey finds it; or code with check_code, where Latchkey checks it. A code can take a while \
-                    to come: look again, or call again.
+                    to come: look again, or call again. When the site offers a choice, take a text or an email, \
+                    not WhatsApp: WhatsApp usually shows sign-in codes only on the owner's phone, not on the \
+                    Mac. If WhatsApp is the only way, ask the owner for the code and pass it as code.
 
                     A sign-in that fails in Latchkey's own browser but would work in Safari (the site ends it, the \
                     same sign-in page comes back with no error, or a button does nothing; Latchkey can't tell \
@@ -184,7 +186,8 @@ enum LoginsCapability {
                     ),
                     "user": .stringParam("Which saved user name, when logins_find lists several for the site"),
                     "code": .stringParam(
-                        "With fill code: a code Claude read in the owner's texts or email (left out: the one from Passwords)"
+                        "With fill code: a code Claude read in the owner's texts or email, or the owner gave (left out: the one "
+                            + "from Passwords)"
                     ),
                     "code_from": .enumParam(
                         ["text", "email"],

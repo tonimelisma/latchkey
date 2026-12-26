@@ -144,7 +144,7 @@ interface another app can read (`docs/research/2026-11-20-sign-in.md`), so the o
   address, never from anything the page's scripts report, and the page shall be checked again
   just before each fill (security review, 2026-11-21). [verified]
 - **FR-1375** A code shall be typed only when Claude passes it (read from the owner's texts or
-  email by Claude itself, with whatever waiting Claude likes) or when the sign-in has a code
+  email by Claude itself, with whatever waiting Claude likes, or given to Claude by the owner) or when the sign-in has a code
   generator in Passwords (each 30-second code typed once, counted as used only once typed);
   without either, nothing is typed and Claude is told to read the code itself (decided 2026-11-22).
   A code Claude passes needs no saved sign-in chosen when the site has several. [verified]
@@ -238,6 +238,10 @@ interface another app can read (`docs/research/2026-11-20-sign-in.md`), so the o
   sign-ins so that Claude can sign in for them, approved that export, and isn't asked for each
   sign-in; never that the Owner approved a particular sign-in. unverified: descriptions aren't
   pinned by any test
+- **FR-1383** The Mac app's description of logins_fill shall tell Claude to choose a text or an email
+  over WhatsApp for a verification code, because WhatsApp usually shows such codes only on the Owner's
+  phone, and to ask the Owner for the code when WhatsApp is the only way. unverified: descriptions
+  aren't pinned by any test
 - **FR-1374** browser_look sign_in_again on a page of a site Latchkey signs in to itself (FR-1350)
   shall, while the Mac is unlocked, move the page into a Safari tab of Claude's at the same
   address under the same name (amends FR-1351 for that page only; the next page of the site
