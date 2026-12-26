@@ -23,13 +23,13 @@ every frame around it is on the site too; with none held it says they come from 
 
 decided 2026-11-22: "Fill-only tool". Latchkey types; Claude reads the page and decides (FR-1371).
 
-- Title: "Type a Saved Sign-in". Annotations: readOnly false, destructive false, openWorld true.
+- Title: "Fill a Saved Sign-in". Annotations: readOnly false, destructive false, openWorld true.
   Limit 30 s (one fill and one press; nothing waits for a code).
 - Input: `page` (Claude's page, like "p4k2"), `field` (required: the field's reference from
   browser_look, like "e18"), `fill` (required: `user`, `password`, or `code`), `press` (the
   button's reference to press right after; required for `password` and `code`), `user` (which
   saved user name, when there are several), `code` (a code Claude read in the owner's texts or
-  email, 4 to 10 letters or digits; with `fill` `code`).
+  email, or the owner gave, 4 to 10 letters or digits; with `fill` `code`).
 - What goes where (FR-1372): `password` only into an `input type=password` that isn't a
   one-character box; `user` only into a text, email, or phone input; `code` into a password input,
   across one-character boxes starting at `field`, or into a text, number, or phone input marked or
@@ -44,6 +44,10 @@ decided 2026-11-22: "Fill-only tool". Latchkey types; Claude reads the page and 
   for <site> in Passwords, so nothing was typed. Read the code yourself (…), then call again with
   code." After a code Claude passed: "If it came by text or email, delete that text
   (messages_delete) or archive that email now."
+- A code sent by WhatsApp (FR-1383): the description says to choose a text or an email instead, and,
+  when WhatsApp is the only way, to ask the owner for the code and pass it as `code`. Neither
+  `code_from` nor `check_code` looks in WhatsApp: its codes are hidden on linked devices
+  ([research](../../research/2026-11-20-sign-in.md), "Codes sent by WhatsApp").
 - The codes experiment (FR-1376): `code_from` (`text` or `email`, with `fill` `code`, without
   `code` or `check_code`): Latchkey finds the site's newest unused code since the password it
   typed (10 minutes, else the last 3) and types it; the answer never holds it: "Typed the code
