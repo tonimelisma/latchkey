@@ -284,6 +284,24 @@ struct StandInModel: Sendable {
         _ = await claude.call("browser_task", ["page": .string(page), "stop": .bool(true)])
     }
 
+    /// A call stopped before its task began (the Mac disconnected) begins none.
+    // Validates: FR-1808
+    @Test func aStoppedCallStartsNoTask() async throws {
+        let (claude, model, clean) = try scripted { _, _ in ("browser_look", "{}") }
+        defer {
+            claude.pages.closeAll()
+            clean()
+        }
+        let page = try await claude.open()
+        let tool = claude.tools["browser_task"]!
+        await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            _ = await tool.handler(.object(["page": .string(page), "task": .string("Look")]))
+        }.value
+        #expect(claude.tasks.atWork == 0 && model.turns.value == 0)
+        await claude.tasks.stopAll("the test ended")
+    }
+
     /// The key taken away under a running task: nothing more is sent with it.
     // Validates: FR-1808
     @Test func aKeyTakenAwayStopsTheTask() async throws {

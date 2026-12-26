@@ -178,6 +178,8 @@ struct BrowserTask: Sendable {
                 return .text("No model is set up for browser tasks in Latchkey's Settings on this Mac.", isError: true)
             }
             if let missing = await missing(page) { return .text(missing, isError: true) }
+            // The call was stopped meanwhile (the Mac disconnected, or a pause): nothing begins.
+            if Task.isCancelled { return .text("The call was stopped before the task began.", isError: true) }
             guard await tasks.start(page, { await run(task, page, ready.model, ready.key, $0) }) else {
                 return .text(
                     "A task is already at work in page \"\(page)\", so this one wasn't started. Call with page alone to wait for it, or with stop to end it.",

@@ -18,7 +18,11 @@ pids=()
 names=()
 dir=$(mktemp -d)
 # A fetch whose key was never read would wait on its pipe for ever.
-trap 'for p in ${pids[@]+"${pids[@]}"}; do kill "$p" 2>/dev/null || true; done; rm -rf "$dir"' EXIT
+cleanup() {
+	for pid in ${pids[@]+"${pids[@]}"}; do kill "$pid" 2>/dev/null || true; done
+	rm -rf "$dir"
+}
+trap cleanup EXIT
 run() {
 	xcodebuild -project Latchkey.xcodeproj -scheme Latchkey -destination 'platform=macOS' \
 		-derivedDataPath build/DerivedData -only-testing:LatchkeyTests/BrowserTaskEvals "$@"
