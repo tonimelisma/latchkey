@@ -1,0 +1,16 @@
+{
+  "type": "call",
+  "id": "call_7Q2MXK4RZB3N8P5TVWYC6DHJ9G",
+  "tool": "files_put",
+  "arguments": {
+    "path": "~/Documents/lease.pdf",
+    "file": {
+      "id": "f1",
+      "mimeType": "application/pdf",
+      "size": 1048576,
+      "digest": {"algorithm": "sha-256", "value": "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU"}
+    }
+  },
+  "deadline_ms": 30000,
+  "put": {"stage": "finish", "upload": "upl_7Q2MXK4RZB3N8P5T"}
+}

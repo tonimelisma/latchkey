@@ -1,0 +1,15 @@
+{
+  "type": "result",
+  "id": "c_18",
+  "content": [{"type": "text", "text": "/Users/sam/Documents/lease.pdf (1 MB, modified 2026-12-26T10:00:00Z) is ready for this app to fetch."}],
+  "is_error": false,
+  "file": {
+    "path": "/Users/sam/Documents/lease.pdf",
+    "name": "lease.pdf",
+    "mime_type": "application/pdf",
+    "size": 1048576,
+    "modified_at": "2026-12-26T10:00:00Z",
+    "version": "1000010-2f3a-100000-694e5d20-0-694e5d20-0",
+    "sha256": "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "type": "tools",
+  "tools": [],
+  "file_tools": [
+    {
+      "name": "battery_status",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  ]
+}

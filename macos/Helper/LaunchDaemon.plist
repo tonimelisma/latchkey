@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>$(LATCHKEY_APP_ID).helper</string>
+	<key>BundleProgram</key>
+	<string>Contents/MacOS/LatchkeyHelper</string>
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>$(LATCHKEY_APP_ID)</string>
+	</array>
+	<key>MachServices</key>
+	<dict>
+		<key>$(LATCHKEY_APP_ID).helper</key>
+		<true/>
+	</dict>
+	<key>RunAtLoad</key>
+	<true/>
+</dict>
+</plist>

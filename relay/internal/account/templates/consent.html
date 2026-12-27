@@ -1,0 +1,11 @@
+{{template "head" .}}
+<h1>Allow {{or .Data.ClientName "this app"}} to use your machines?</h1>
+{{if .Data.ClientHost}}<p class="host">This app is at <strong>{{.Data.ClientHost}}</strong>. Allow it only if that's the app you expect.</p>{{end}}
+<p class="lead decision">It will see which of your machines are online and can use the tools you've turned on in Latchkey on each one.</p>
+<form method="post">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <button class="primary wide" type="submit" name="decision" value="allow">Allow</button>
+  <button class="wide" type="submit" name="decision" value="deny">Don't Allow</button>
+</form>
+<p class="small center">You'll go back to {{.Data.RedirectHost}}. You can remove access at any time on your account page.</p>
+{{template "foot" .}}

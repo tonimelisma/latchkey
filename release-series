@@ -1,0 +1,5 @@
+# The release series of each program, <program> <major.minor>: scripts/release-tag.sh numbers
+# the next release <major.minor>.0 when this line is newer than the last release, patch + 1 when
+# it is the same. Edit a line to start a new series.
+mac 0.8
+linux 0.1

@@ -1,0 +1,120 @@
+{{template "head" .}}
+<article class="legal">
+<h1>Privacy Policy</h1>
+<p class="small">Effective {{.Data.Effective}}</p>
+
+<p>This policy says what this Latchkey relay knows about you, what it is used for, and how long it is kept. This relay is run by {{.Data.Name}} ("we", "us"). The policy covers this relay. You connect it to an AI service that you choose ("your AI service"). That service, and the Latchkey app on your Mac, are mentioned where they matter.</p>
+
+<h2>The short version</h2>
+<ul>
+<li>The relay stores what it needs to sign you in, to find your Mac, and to show you what happened. All of it is listed below.</li>
+<li>The relay keeps the full content of every tool call your AI service makes through it: what your AI service asked your machines (your notes, messages, files, screen contents, commands) and everything they answered, screenshots and other images included. It is stored encrypted, kept until you delete your account, and you can download all of it from your account page.</li>
+<li>We do not sell your data. There is no advertising, no tracking, and no analytics.</li>
+<li>Delete account, on your account page, removes what the relay stores about you at once, the full activity included.</li>
+</ul>
+
+<h2>What the relay stores</h2>
+
+<p><strong>About your account</strong></p>
+<ul>
+<li>Your email address, when you signed up and when you confirmed the address, and how many wrong sign-in codes were entered for it today.</li>
+<li>Who can connect, if you limited it: the AI services you picked and the IP addresses you entered.</li>
+<li>Your passkeys' public keys, with what a passkey check needs: an identifier, a use counter, the kind of authenticator that made it, and when it was created and last used. The private part of a passkey never leaves your devices. There are no passwords.</li>
+<li>A record of each browser you are signed in with: a hashed form of its session cookie, when it was created, when it expires, and when you last confirmed with your passkey. That cookie is the only one this site sets.</li>
+<li>The codes we email you for sign-up and recovery, in hashed form, for 15 minutes. That a recovery code was used is kept for 30 days, so your Mac can tell you about it.</li>
+</ul>
+
+<p><strong>About your machines</strong></p>
+<ul>
+<li>Each machine's name, whether it is a Mac or a Linux server, whether it is a browser that gets your sign-ins, the public key it identifies itself with, the versions of Latchkey and of its operating system it reported, and when it was connected to your account. Its private key never leaves the machine.</li>
+<li>Each machine's last reported state: whether it is connected, when it connected and was last seen, and why it went offline if it said so; for a Mac also its battery level, power source, whether it is charging and how long the battery should last, how warm it is running, low power mode, whether the lid is closed, its time zone, and whether keep-awake is on; for a Linux server how long it has been running and its time zone. Only the latest state is kept, not a history.</li>
+<li>The list of tools each machine offers to your AI service (their names and descriptions), which follows what you turned on with Latchkey on that machine.</li>
+<li>The one-time code that connects your Mac to your account, in hashed form, for 5 minutes.</li>
+<li>The request a Linux server makes to be connected: the name, kind, and public key it sent, the codes it showed you (in hashed form), and whether and by whom it was approved, for an hour after its 10 minutes run out.</li>
+</ul>
+
+<p>If you turn on Latchkey's browser on a Linux server, the passwords and verification-code keys that the Latchkey app on your Mac holds pass through this relay to that server each time they change or both connect. The relay doesn't store or log them. Unless such a server has been online your Mac never sends them; after you turn off the last one, your Mac may send them to this relay until it next reconnects, and the relay discards them.</p>
+
+<p><strong>About your AI service's access</strong></p>
+<ul>
+<li>Which AI apps you approved: for each approval, the app's name and web address as you saw them when you approved it, where the approval was sent, when you gave it, and when it was last used.</li>
+<li>The sign-in codes and access tokens issued for those approvals, kept as signatures that can't be used to sign in, with their expiry times.</li>
+<li>A description of each AI app that asked to connect: its name and where it sends people back to, as the app published or registered it. This describes the app, not you.</li>
+<li>A note of each approval, for 30 days, so that your Mac can notify you of it once.</li>
+</ul>
+
+<p><strong>About what happened</strong></p>
+<ul>
+<li>Problem reports to Latchkey's developer, only if you turned on sharing them in the Latchkey app. While it is on, when your AI service finds that something it did through Latchkey didn't work, it writes a report. A report holds what went wrong, in the AI's words, and which AI app it was; the Latchkey and operating system versions and the screen state (locked or not) of the machines involved, or of every machine online at the time when it names none; the tool calls of that chat, with what your AI service sent and what it got back; the relay's own log lines about your account for that time, and each machine's Latchkey log and its own record of those calls; and, on a Mac, a record of each web page the chat used in Latchkey's browser, including what the page showed. Before a report leaves the relay, passwords and codes your AI service handled are blanked out, and your email address, your machines' names and the relay's address are replaced by labels such as "machine 1". The report carries no account, email address, machine name, or relay address. It is encrypted so that only Latchkey's developer can read it; the relay itself can't. The relay keeps it, encrypted, only until the developer's service accepts it, at most 7 days. The developer's service then keeps it, still encrypted, until the developer has dealt with it, and then deletes it. Turning sharing off deletes any report not yet sent. To build a report, the relay keeps its last 500 log lines about each account, for at most 24 hours, in memory only: they are never written to disk for this, and are gone when the relay restarts.</li>
+<li>An activity log: for each tool call, an identifier of the call, which tool ran, when, which AI app made the call (the name it gave), how long it took, and the outcome (worked, failed, timed out, or your Mac was offline). It holds no arguments and no results; those are in the full activity below. Removing an app's access from your Mac is logged the same way. Your Mac can ask for its part of this log, to check it against its own. Each machine's entries are linked by checksums, so a change to an earlier entry shows.</li>
+<li>Each machine's last check of that log: the number and checksum of the newest entry it checked, the number and checksum of the newest entry in its own log, and both clocks at the time. It holds nothing about what the calls did. It is replaced at each check and deleted with the machine.</li>
+<li>A record of events on your account, with the time and, where it applies, your Mac: each time your Mac connects and disconnects (and why), each change of keep-awake, each sign-in attempt and how it went (passkey, emailed code, or recovery), each AI app you approved, refused, or that lost its access, each time a Mac was connected to or disconnected from your account, and each request the relay refused or failed, with the reason. Refused requests are counted per hour rather than one by one. The record never holds what your AI service did on your Mac, codes, tokens, keys, or network addresses. Requests refused without any account are counted per hour in the same way, without anything that identifies who sent them.</li>
+<li>Your full activity: for each tool call your AI service made through the relay, including calls that never reached a machine and its questions to the relay about your machines, what your AI service sent (the tool and everything it asked for), the whole answer it got back (text, screenshots and other images, and the status of your machines that the relay adds), whether it failed, how long it took, the call's identifier, which AI app made it and what it said about itself (in the AI's words, who is calling and why; its version and other technical details of its request; a code that is the same for all calls of one chat; its own identifier of the call), and which machine it went to; and the events on your account listed above. It is kept in files of one day each, encrypted with the relay's own key. Nothing in it is deleted because of its age. You can download all of it from your account page (Download full activity).</li>
+</ul>
+
+<p><strong>For running the relay</strong></p>
+<ul>
+<li>The relay's own secret keys, which sign tokens and protect forms, stored encrypted. They are not about you.</li>
+<li>A list of blocked email addresses, if we blocked any because of abuse, with when and why.</li>
+<li>A record of what the operator did to an account (suspending it, lifting a suspension, deleting it, blocking its address, exporting its full activity): the email address, what was done (for an export, which days), the reason given, who did it, and when. The operator can't export an account's full activity without giving a reason, and every export is recorded. Kept for one year, also when the account is gone.</li>
+<li>Counters that limit abuse: how many requests came from a network address, for an account, or for an email address in the last minutes. They are held in memory only and are gone when the relay restarts.</li>
+<li>The relay's own output, for troubleshooting: the events above, one line each (refused requests: the first of each hour), and error messages. They can hold the relay's internal identifier of an account or a Mac, and never content, codes, tokens, or network addresses.</li>
+<li>If this relay runs behind the web server that Latchkey's own deployment sets up, that web server keeps an access log for 30 days: the network address a request came from, the web address requested (which can include your Mac's name when you connect it), the time, and technical details of the request such as the kind of browser or app. Cookies, tokens, and one-time codes are left out of it.</li>
+</ul>
+
+<h2>What the relay does not store</h2>
+<ul>
+<li>Your machines' own activity logs. Each Mac and Linux server keeps its own detailed log, including the content of tool calls, on that machine. It is not sent to the relay.</li>
+<li>Passwords (there are none), the private part of your passkeys, and your Mac's private key.</li>
+<li>Your conversations with your AI service. Those are between you and the company that runs it.</li>
+</ul>
+
+<h2>What can be seen in transit</h2>
+<p>Everything between your AI service, the relay, and your Mac travels over encrypted connections (HTTPS). The relay is where those connections meet, and tool traffic is not encrypted beyond that. So the server this relay runs on can technically see tool traffic while it passes through, and the relay keeps it in your full activity, encrypted with the relay's own key; whoever runs the server holds that key. If that matters for what you let your AI service do, you can run your own relay: the software is open source.</p>
+<p>Your AI service is run by its own company, under that company's own terms and privacy policy, and which one you connect is your choice. On your account page you can limit which AI services and IP addresses may connect; whoever runs this relay can also limit which may ask for access. What you say to it, and what your Mac's tools return to it, is handled by that company, not by us. With each answer from your Mac, the relay also tells your AI service your Mac's status, such as its battery level and whether it is online.</p>
+
+<h2>What we use it for</h2>
+<ul>
+<li>To sign you in and keep your account safe.</li>
+<li>To connect your AI service to your Mac, and to tell it when your Mac is offline and why.</li>
+<li>To show you your Mac's status, the apps that have access, and the activity log, and to let you download your full activity.</li>
+<li>To find and fix what goes wrong and to improve how Latchkey works with your AI service, by reviewing what happened in tool calls.</li>
+<li>To email you sign-in and recovery codes, and a notice whenever a machine is connected to your account, an app is allowed to use your machines, or your account is recovered. Each notice names the network address the request came from; the relay doesn't keep that address.</li>
+<li>To protect this relay from abuse and to keep it running.</li>
+</ul>
+<p>Nothing else: no advertising, no profiles, no training of AI models.</p>
+
+<h2>Who else handles it</h2>
+<p>We do not sell your data, and we do not share it for advertising. It is handled only by {{if .Data.Providers}}the companies we need in order to run this relay: {{.Data.Providers}}{{else}}the operator's hosting and email providers{{end}}. They process it for us, to host the relay and to deliver its emails, so your email address and the emails we send you pass through the email provider. We may also have to disclose what the relay stores when the law requires it.</p>
+<p>The server may be in a different country from the one you live in.</p>
+
+<h2>How long it is kept</h2>
+<ul>
+<li>Your account, passkeys, Mac details, and approvals: until you remove them or delete your account.</li>
+<li>The activity log, the record of events, and your full activity: until you delete your account. Nothing in them is deleted because of its age. If the server's disk runs low, the relay stops adding to the full activity until there is room again, and deletes none of it.</li>
+<li>Browser sign-ins: 30 days, or until you sign out.</li>
+<li>Emailed codes: 15 minutes. The code that connects your Mac: 5 minutes. A sign-up that was never finished: one day.</li>
+<li>Access tokens: one hour. The tokens that renew them: 90 days from their last renewal. Both are removed at once when you remove an app's access.</li>
+<li>The notes of approvals and the web server's access log: 30 days.</li>
+<li>The record of what the operator did: one year. A blocked address: until it is unblocked.</li>
+</ul>
+<p>Delete account removes all of this at once and disconnects your Mac. Only a blocked address and the operator's record stay, if there are any.{{if .Data.BackupDays}} Copies of the server made for recovery are kept for {{.Data.BackupDays}} days, so deleted data can remain in such a backup for up to that long. Backups are used only to restore the relay after a failure.{{end}}</p>
+
+<h2>Security</h2>
+<p>You sign in with a passkey, never a password. Codes, session cookies, and tokens are stored only as hashes or signatures, never in a form that could be used to sign in. Connections are encrypted. Your Mac only ever connects outward to the relay, and proves who it is with a key kept in its secure hardware. No system is perfectly secure. If we learn that your data was exposed, we will tell you by email.</p>
+
+<h2>Children</h2>
+<p>This relay is not for anyone under 18, and we don't knowingly collect data from children.</p>
+
+<h2>Your choices and rights</h2>
+<p>Your account page shows your Mac, the apps that have access, and the activity log, and lets you download your full activity. There you can remove an app's access, disconnect your Mac, and delete everything with Delete account.</p>
+<p>You can also ask us for a copy of what the relay stores about you, to correct it, or to delete it. Write to <a href="mailto:{{.Data.Contact}}">{{.Data.Contact}}</a>. Depending on where you live, the law gives you such rights: residents of California, of the European Union and the European Economic Area, and of the United Kingdom, among others, can ask for access to their data, for its correction, and for its deletion. We will not treat you differently for asking, and we will answer as soon as we reasonably can and within the time the law sets.</p>
+<p>If European or UK data protection law applies to you: we handle your data because it is needed to provide the service you asked for and to keep it secure, and you can also complain to your data protection authority.</p>
+
+<h2>Changes</h2>
+<p>We may change this policy. When we do, we will change the date at the top, and we will tell you about changes that matter, by email or on this site, before they take effect.</p>
+
+<h2>Contact</h2>
+<p>Questions, privacy requests, security reports, and reports of abuse: <a href="mailto:{{.Data.Contact}}">{{.Data.Contact}}</a>.</p>
+</article>
+{{template "foot" .}}

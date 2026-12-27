@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Refuses a commit that holds something private about this Mac or its owner. Python 3 standard library.
+
+    script/private-check [commit]     default: HEAD
+
+It looks for this Mac's names, user name, home folder, serial number, hardware model, hardware
+ID, temporary folder and network addresses, and the owner's email addresses, in every file of the commit (its name
+and content, binary files too), and in the files, messages and authors of every commit that isn't on GitHub's main
+yet: a push publishes those too, even what a later one took out.
+The values are read when it runs, never kept: from the Mac, from Git's settings, from the
+deployment's own settings (.env, macos/Config/Local.xcconfig), and from .private-values, a
+gitignored file at the top of the checkout or of the main checkout with one value per line.
+It says what kind of value it found and where, never the value. script/ci and the push hook run it.
+"""
+import os
+import platform
+import re
+import subprocess
+import sys
+import unicodedata
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# Public: the GitHub name, which may also be the owner's user name on the Mac.
+PUBLIC = {"tonimelisma"}
+# A name a Mac has out of the box says nothing about whose it is.
+GENERIC = re.compile(r"(localhost|(apple )?(imac|mac|virtual machine|macbook|mac mini|mac studio|mac pro)"
+                     r"([ -]?(air|pro|neo|mini|studio))?([ -]?\d{1,2})?)(\.local)?", re.I)
+# Addresses the tests and docs use as examples; a network may hand one of them to this Mac.
+EXAMPLES = {"192.168.0.1", "192.168.1.1", "192.168.1.9", "10.0.0.1", "10.0.0.5", "172.17.0.1"}
+NOREPLY = re.compile(r"(.*@users\.noreply\.github\.com|no-?reply@.*)", re.I)
+
+
+def output(*command):
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=20, check=False).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def git(*args, binary=False, given=None):
+    done = subprocess.run(["git", "-C", ROOT, *args], capture_output=True, input=given, check=True)
+    return done.stdout if binary else done.stdout.decode(errors="replace").strip()
+
+
+def mac_values():
+    """(kind, value) for what this Mac says about itself; nothing on another system."""
+    if platform.system() != "Darwin":
+        return []
+    found = [("this Mac's name", output("/usr/sbin/scutil", "--get", n)) for n in ("ComputerName", "LocalHostName", "HostName")]
+    found.append(("this Mac's name", output("/bin/hostname")))
+    home = os.path.expanduser("~")
+    found += [("this Mac's home folder", home), ("this Mac's user name", os.path.basename(home))]
+    # /var/folders/<two letters>/<this user's own>/T/: programs keep the folder they were built in.
+    found.append(("this Mac's temporary folder", os.path.dirname(output("/usr/bin/getconf", "DARWIN_USER_TEMP_DIR").rstrip("/"))))
+    found.append(("this Mac's hardware model", output("/usr/sbin/sysctl", "-n", "hw.model")))
+    hardware = output("/usr/sbin/ioreg", "-rd1", "-c", "IOPlatformExpertDevice")
+    for kind, key in (("this Mac's serial number", "IOPlatformSerialNumber"), ("this Mac's hardware ID", "IOPlatformUUID")):
+        found += [(kind, v) for v in re.findall(rf'"{key}" = "([^"]+)"', hardware)]
+    for line in output("/sbin/ifconfig").splitlines():
+        at = re.match(r"\s+(ether|inet|inet6) ([0-9a-fA-F.:]+)", line)
+        if at and at[2] != "::1" and not at[2].startswith(("127.", "fe80::1")):
+            found.append(("a network address of this Mac", at[2]))
+    accounts = output("/usr/bin/defaults", "read", "MobileMeAccounts", "Accounts")
+    found += [("an address of yours", v) for v in re.findall(r'AccountID = "?([^";\s]+@[^";\s]+)', accounts)]
+    return found
+
+
+def plain(data):
+    """The text as it is compared: any case, one spelling of accents and of the apostrophe."""
+    text = data.decode("utf-8", "surrogateescape") if isinstance(data, bytes) else data
+    return unicodedata.normalize("NFC", text).replace("\u2019", "'").lower()
+
+
+def objects(names):
+    """(name, type, content) of each of Git's objects named."""
+    contents = git("cat-file", "--batch", binary=True, given=b"".join(n + b"\n" for n in names))
+    at = 0
+    for name in names:
+        start = contents.index(b"\n", at) + 1
+        _, kind, size = contents[at:start].split()
+        data, at = contents[start:start + int(size)], start + int(size) + 1
+        yield name, kind, data
+
+
+def local_files(name):
+    """The gitignored file in this checkout and in the main one, whose worktree this may be."""
+    main = os.path.dirname(git("rev-parse", "--path-format=absolute", "--git-common-dir"))
+    for folder in dict.fromkeys((ROOT, main)):
+        path = os.path.join(folder, name)
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                yield from (line.strip() for line in f)
+
+
+def values():
+    found = [("an address of yours", output("git", "-C", ROOT, "config", "user.email")), *mac_values()]
+    found += [("a value of .private-values", line) for line in local_files(".private-values") if not line.startswith("#")]
+    for line in local_files(".env"):
+        at = re.match(r"(?:export\s+)?(DEPLOY_HOST|DEPLOY_VM|DEPLOY_PROJECT)=(.*)", line)
+        if at:
+            found.append((at[1] + " of .env", at[2].strip(" \"'")))
+    for line in local_files("macos/Config/Local.xcconfig"):
+        at = re.match(r"(DEVELOPMENT_TEAM|LATCHKEY_DEFAULT_RELAY_HOST)\s*=\s*(\S+)", line)
+        if at:
+            found.append((at[1] + " of Local.xcconfig", at[2]))
+    kept = {}
+    for kind, value in found:
+        low = plain(value)
+        if len(low) >= 4 and low not in PUBLIC | EXAMPLES and not GENERIC.fullmatch(low) and not NOREPLY.fullmatch(low):
+            kept.setdefault(low, kind)
+    return kept
+
+
+def main(args):
+    if args[:1] in (["-h"], ["--help"]):
+        print(__doc__)
+        return 0
+    commit = git("rev-parse", "--verify", (args[0] if args else "HEAD") + "^{commit}")
+    kinds = values()
+    if not kinds:
+        print("private-check: nothing to look for on this computer")
+        return 0
+    longest_first = sorted(kinds, key=len, reverse=True)
+    # Whole words only; a path or anything else that starts with a sign may follow anything.
+    edged = [(r"(?<![0-9a-z])" if v[0].isalnum() else "") + re.escape(v) for v in longest_first]
+    pattern = re.compile("(?:" + "|".join(edged) + ")(?![0-9a-z])")
+    problems = []
+
+    def look(data, where, lines=False):
+        text = plain(data)
+        for m in pattern.finditer(text):
+            line = text.count("\n", 0, m.start()) + 1
+            problems.append(f"{kinds[m[0]]}: {where}" + (f":{line}" if lines else ""))
+
+    entries = [e.split(b"\t", 1) for e in git("ls-tree", "-rz", commit, binary=True).split(b"\0") if e]
+    blobs = [(head.split()[2], path) for head, path in entries if head.split()[1] == b"blob"]
+    for (_, _, data), (_, path) in zip(objects([sha for sha, _ in blobs]), blobs):
+        hidden = pattern.search(plain(path))  # a path is only shown when it holds no such value itself
+        if hidden:
+            look(path, "a file's name")
+        look(data, "a file whose name is private too" if hidden else path.decode(errors="replace"), lines=True)
+    base = subprocess.run(["git", "-C", ROOT, "rev-parse", "-q", "--verify", "origin/main"], capture_output=True, check=False)
+    since = ["--not", "origin/main"] if base.returncode == 0 else []
+    # What the commits before it brought along. Folders too: they hold the names of the files in them.
+    tip = {sha for sha, _ in blobs} | {git("rev-parse", commit + "^{tree}").encode()}
+    listed = git("rev-list", "--objects", commit, *since, binary=True) if since else b""
+    earlier = [n for n in dict.fromkeys(line.split(b" ", 1)[0] for line in listed.splitlines()) if n not in tip]
+    for _, kind, data in objects(earlier):
+        if kind in (b"blob", b"tree"):
+            look(data, "a file of an earlier commit that would be pushed with it")
+    for new in git("rev-list", commit, *since).split():
+        look(git("show", "-s", "--format=%B", new, binary=True), f"the message of commit {new[:12]}")
+        look(git("show", "-s", "--format=%an%n%ae%n%cn%n%ce", new, binary=True), f"the author of commit {new[:12]}")
+    for problem in sorted(set(problems)):
+        print(f"private-check: {problem}")
+    if problems:
+        print(f"private-check: {commit[:12]} holds something private; take it out of the commit that brought it (amend or rebase what isn't pushed yet)")
+        return 1
+    print(f"private-check: {commit[:12]} holds nothing private that this computer knows of")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,107 @@
+#!/bin/sh
+# Releases what changed on main, from this computer: the relay's images, the Linux program and the
+# Mac app, each only when it changed since its last release (its tests don't count).
+#
+#   script/release [commit]          a commit on GitHub's main (default: its newest)
+#   script/release --plan [commit]   only say what it would release
+#
+# The commit must have passed CI (script/ci runs what is still missing). It is built in a checkout of its
+# own, removed afterwards, so nothing in anyone's working folder can get into a release. One release
+# at a time per computer; two computers can't give out the same number (scripts/release-tag.sh).
+# A release that broke off is finished by running this again.
+#
+# When one fails, the others are still released, and it ends with an error that names it.
+#
+# Needs: a Mac with Xcode and the signing certificate (the Mac app), git and gh signed in, and
+# `az login` with LATCHKEY_KEYVAULT_RELEASE naming the release vault, which holds every signing key.
+set -eu
+cd "$(dirname "$0")/.."
+plan=
+[ "${1:-}" != --plan ] || { plan=1; shift; }
+say() { printf 'release: %s\n' "$*"; }
+fail() { say "$*" >&2; exit 1; }
+
+repo=tonimelisma/latchkey
+git fetch -q origin main '+refs/tags/mac-*:refs/tags/mac-*' '+refs/tags/linux-*:refs/tags/linux-*'
+commit=$(git rev-parse --verify -q "${1:-origin/main}^{commit}") || fail "no commit $1"
+git merge-base --is-ancestor "$commit" origin/main || fail "$commit isn't on GitHub's main"
+
+# same <commit> <folder>: whether the folder's program is the same in both: nothing changed but tests and
+# what runs them, which would only give people an update with nothing in it.
+same() {
+  git diff --quiet "$1" "$commit" -- "$2/" ':(exclude,glob)**/*_test.go' ':(exclude)relay/Makefile' \
+    ':(exclude)relay/cmd/e2e' ':(exclude)macos/Tests' ':(exclude)macos/scripts/ci.sh' \
+    ':(exclude)macos/scripts/shard-suites.py' ':(exclude,glob)macos/scripts/*.txt'
+}
+# due <program>: whether the commit has something newer than the program's last release, or that
+# release never got out.
+due() {
+  tag=$(git tag --merged "$commit" --list "$1-[0-9]*" --sort=-v:refname | head -1)
+  [ -n "$tag" ] || return 0
+  [ -z "$(git tag --contains "$commit" --list "$1-[0-9]*" | grep -vx "$tag" || true)" ] || return 1
+  same "$tag" "$([ "$1" = mac ] && echo macos || echo "$1")" || return 0
+  ! gh release view "$tag" -R "$repo" >/dev/null 2>&1
+}
+due_relay() {
+  last=$(scripts/image-commit.py latchkey-intake) || fail "couldn't read which commit the newest images are of"
+  # Not in this clone, or on another line of history: released from elsewhere, so not known to be older.
+  git merge-base --is-ancestor "$last" "$commit" 2>/dev/null || { [ -z "$last" ]; return; }
+  ! same "$last" relay
+}
+todo=
+if due_relay; then todo="$todo relay"; fi
+if due linux; then todo="$todo linux"; fi
+if due mac; then todo="$todo mac"; fi
+[ -n "$todo" ] || { say "nothing changed since the last releases"; exit 0; }
+say "$(git rev-parse --short "$commit"):$todo"
+[ -z "$plan" ] || exit 0
+
+lock=$(git rev-parse --path-format=absolute --git-common-dir)/latchkey-release.lock
+mkdir "$lock" 2>/dev/null || {
+  if kill -0 "$(cat "$lock/pid" 2>/dev/null)" 2>/dev/null; then fail "another release is running here"; fi
+  say "clearing up after a release that was stopped"
+}
+echo $$ >"$lock/pid"
+# Not in the user's own temporary folder: programs keep the path they were built in, and that one names this Mac's user.
+work=$(mktemp -d /tmp/latchkey-release.XXXXXX)
+checkout=$work/latchkey
+here=$PWD
+running=
+finish() {
+  for one in $running; do pkill -P "${one#*:}" || true; kill "${one#*:}" 2>/dev/null || true; done
+  wait
+  cd "$here"
+  git worktree remove --force "$checkout" 2>/dev/null || true
+  rm -rf "$work" "$lock"
+  git worktree prune
+}
+trap finish EXIT
+trap 'exit 130' INT TERM
+
+git worktree add -q --detach "$checkout" "$commit"
+cd "$checkout"
+script/ci
+export RELEASE_TAG_ON_MAIN=1 # main may have moved on meanwhile
+# Side by side: each builds in its own folder. What each printed is shown when all have ended.
+running=
+for program in $todo; do
+  case $program in
+    relay) set -- script/with-docker scripts/release-images.sh ;;
+    linux) set -- linux/scripts/release.sh ;;
+    mac) set -- macos/scripts/release.sh ;;
+  esac
+  "$@" >"$work/$program.log" 2>&1 &
+  running="$running $program:$!"
+done
+failed=
+for one in $running; do
+  program=${one%%:*}
+  code=0
+  wait "${one#*:}" || code=$?
+  say "$program"
+  cat "$work/$program.log"
+  [ "$code" = 0 ] || failed="$failed $program"
+done
+running=
+[ -z "$failed" ] || fail "not released:$failed; run script/release again once that is fixed"
+say "done:$todo"

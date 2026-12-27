@@ -1,0 +1,170 @@
+{{define "connect-ai"}}
+      <div class="copyfield"><code id="connector{{.Suffix}}">{{breakable .Connector}}</code><button type="button" class="small-button" data-copy="connector{{.Suffix}}">Copy</button></div>
+      <ol class="steps">
+        <li>Open your AI service’s settings and find where it adds a custom connector or MCP server.</li>
+        <li>Name it Latchkey and paste the address above. If it asks how to sign in, choose OAuth.</li>
+        <li>A Latchkey page opens: sign in with your passkey, then click <strong>Allow</strong>. That lets your AI use your machines.</li>
+      </ol>
+      <p>Reload this page and your AI is listed under Your AI. Try asking it: “What’s my Mac’s battery level?”</p>
+      <details class="by-service">
+        <summary>Claude</summary>
+        <p><a class="button" href="{{.ClaudeLink}}" target="_blank" rel="noopener">Add to Claude</a></p>
+        <ol class="steps">
+          <li>Click <strong>Add to Claude</strong>. Claude opens in a new tab (sign in to Claude if it asks) with a form titled “Add custom connector”, already filled in. Claude cautions that the details came from a link; that’s expected, since the link came from Latchkey.</li>
+          <li>Check that the address is the one above, then click <strong>Add</strong>. Claude shows the settings it found: change nothing, click <strong>Add</strong> once more, then <strong>Connect</strong>.</li>
+          <li>On the Latchkey page that opens, sign in and click <strong>Allow</strong>.</li>
+        </ol>
+        <p>If the button doesn’t work: on claude.ai, click <strong>Customize</strong>, then <strong>Connectors</strong>, then <strong>Add custom connector</strong>, name it Latchkey, paste the address, and click <strong>Add</strong>.</p>
+      </details>
+      <details class="by-service">
+        <summary>ChatGPT</summary>
+        <ol class="steps">
+          <li>In ChatGPT on the web, open <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener">Plugins</a>, click the plus button, then <strong>Add custom MCP server</strong>.</li>
+          <li>Name it Latchkey. For <strong>Server URL</strong>, paste the address above, and choose <strong>OAuth</strong>. Read the warning, then click <strong>I understand and want to continue</strong> and <strong>Create as a plugin</strong>.</li>
+          <li>Install the plugin. On the Latchkey page that opens, sign in and click <strong>Allow</strong>.</li>
+        </ol>
+        <p>From <a href="https://developers.openai.com/api/docs/guides/developer-mode" target="_blank" rel="noopener">OpenAI’s instructions</a>. A workspace’s settings can turn this off.</p>
+      </details>
+{{end}}
+{{template "head" .}}
+<h1>Your account</h1>
+{{with .Data.Done}}<p class="notice" role="status" tabindex="-1" data-focus>{{.}}</p>{{end}}
+{{if and .Data.Machines (not .Data.HasAI)}}
+<section id="next-ai" class="next-step" aria-labelledby="next-ai-title">
+  <h2 id="next-ai-title">Next: connect your AI</h2>
+  <div class="panel">
+    <div class="howto">
+{{template "connect-ai" .Data.ConnectNext}}
+    </div>
+  </div>
+</section>
+{{end}}
+
+<section aria-labelledby="machines">
+  <h2 id="machines">Machines</h2>
+  <div class="panel">
+  {{if .Data.Machines}}
+    <ul class="rows">{{range .Data.Machines}}
+      <li class="machine{{if .New}} new{{end}}">
+        <div class="row-main">
+          <div class="row-title"><strong>{{.Name}}</strong>{{if .New}} <span class="tag">New</span>{{end}}</div>
+          <div class="row-sub">{{if .Online}}<span class="status online">Online</span>{{else if .New}}<span class="status offline">Finishing setup…</span>{{else}}<span class="status offline">Offline</span>{{end}} · {{if eq .Kind "linux"}}Linux server{{if .AppVersion}} · Latchkey {{.AppVersion}}{{if .OSVersion}} on {{.OSVersion}}{{end}}{{end}}{{else}}Mac{{if .AppVersion}} · Latchkey {{.AppVersion}}{{if .OSVersion}} on macOS {{.OSVersion}}{{end}}{{end}}{{end}}{{if and (not .Online) (not .LastSeen.IsZero)}} · last seen <time datetime="{{iso .LastSeen}}">{{when .LastSeen}}</time>{{end}}</div>
+        </div>
+        <form method="post" action="/account/machines/remove" data-confirm="Remove “{{.Name}}”? Your AI can no longer reach it until you connect it again.">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="id" value="{{.ID}}">
+          <button type="submit" class="destructive small-button" aria-label="Remove {{.Name}}">Remove</button>
+        </form>
+      </li>{{end}}
+    </ul>
+  {{else}}
+    <p class="empty">No machine is connected yet. Add one below.</p>
+  {{end}}
+  </div>
+  {{if .Data.Machines}}<p class="hint">Removing a machine disconnects it at once, and your AI can no longer reach it.</p>{{end}}
+</section>
+
+<section aria-labelledby="add">
+  <h2 id="add">Add a machine</h2>
+  <div class="panel">
+    <div class="howto">
+      <h3>A Mac</h3>
+      <p>Open Latchkey on the Mac and click <strong>Connect</strong>. <a href="https://github.com/tonimelisma/latchkey#get-started">How to get Latchkey for Mac</a></p>
+    </div>
+    <div class="howto">
+      <h3>A Linux server</h3>
+      <p>Run this on the server, signed in as the account your AI should use. It shows a code to enter here.</p>
+      <div class="copyfield"><code id="install-line">{{breakable .Data.InstallLine}}</code><button type="button" class="small-button" data-copy="install-line">Copy</button></div>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="ai">
+  <h2 id="ai">Your AI</h2>
+  <div class="panel">
+    <div class="howto">
+{{if and .Data.Machines (not .Data.HasAI)}}
+      <p>{{if .Data.Clients}}Only apps on a computer have access so far.{{else}}No AI app has access yet.{{end}} <a href="#next-ai">Connect your AI</a> at the top of this page.</p>
+{{else}}
+      <h3>Connect your AI</h3>
+{{template "connect-ai" .Data.ConnectHere}}
+{{end}}    </div>
+  {{if .Data.Clients}}
+    <ul class="rows">{{range .Data.Clients}}
+      <li>
+        <div class="row-main">
+          <div class="row-title"><strong>{{.Name}}</strong></div>
+          <div class="row-sub">Allowed <time datetime="{{iso .Approved}}">{{when .Approved}}</time>{{if eq .Redirect "this computer"}}, on this computer{{end}} · {{if .LastUsed.IsZero}}not used yet{{else}}last used <time datetime="{{iso .LastUsed}}">{{when .LastUsed}}</time>{{end}}</div>
+        </div>
+        <form method="post" action="/account/revoke-client" data-confirm="Remove {{.Name}}'s access? It will ask you to allow it again next time.">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="id" value="{{.ID}}">
+          <button type="submit" class="destructive small-button" aria-label="Remove {{.Name}}">Remove</button>
+        </form>
+      </li>{{end}}
+    </ul>
+  {{else if not (and .Data.Machines (not .Data.HasAI))}}
+    <p class="empty">No AI app has access yet.</p>
+  {{end}}
+  </div>
+  {{if .Data.Clients}}
+  <form method="post" action="/account/revoke-claude" class="after-panel" data-confirm="Remove every AI app's access? Each will ask you to allow it again.">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <button type="submit" class="destructive">Remove your AI's access</button>
+    <p class="hint">Removes every app listed above.</p>
+  </form>
+  {{end}}
+</section>
+
+<section aria-labelledby="origins">
+  <h2 id="origins">Who can connect</h2>
+  <div class="panel">
+    <form method="post" action="/account/origins" class="howto">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      {{with .Data.Origins}}
+      {{if .Unread}}<p class="error-box" role="alert">This setting couldn’t be read, so no AI service can connect. Choose again and save.</p>{{end}}
+      <label class="choice"><input type="radio" name="who" value="any"{{if not .Limited}} checked{{end}}> Any AI service you allow</label>
+      <label class="choice"><input type="radio" name="who" value="only"{{if .Limited}} checked{{end}}> Only these</label>
+      <fieldset class="only">
+        <legend>AI services</legend>
+        {{range .Services}}<label class="choice"><input type="checkbox" name="service" value="{{.ID}}"{{if .Picked}} checked{{end}}> {{.Name}}</label>
+        {{end}}<label for="custom">Other IP addresses or ranges</label>
+        <textarea id="custom" name="custom" rows="3" spellcheck="false" autocapitalize="off" placeholder="203.0.113.7&#10;203.0.113.0/24">{{.Custom}}</textarea>
+        <p class="hint">One a line. The services’ own addresses come from what each company publishes ({{range $i, $s := .Services}}{{if $i}}, {{end}}<a href="{{$s.Source}}" rel="noopener noreferrer">{{$s.Name}}</a>{{end}}) and cover everyone who uses that service, not only you. An app that runs on a computer connects from that computer’s own address: add it here too.</p>
+      </fieldset>
+      {{end}}
+      <button type="submit">Save</button>
+    </form>
+  </div>
+</section>
+
+<section aria-labelledby="recent">
+  <h2 id="recent">Recent activity</h2>
+  <div class="panel">
+  {{if .Data.Recent}}{{template "entries" .Data.Recent}}{{else}}<p class="empty">Nothing yet. Your AI's tool calls and changes to your account appear here.</p>{{end}}
+  </div>
+  <p class="hint"><a href="/account/activity">See all activity ›</a></p>
+  {{if .Data.Traces}}<p class="hint"><a href="/account/trace" download>Download full activity</a>: every tool call in full, with what your AI sent and got back (screenshots included), and every change to your account, as a file of JSON lines.</p>{{end}}
+</section>
+
+<section aria-labelledby="acct">
+  <h2 id="acct">Account</h2>
+  <div class="panel">
+    <div class="howto">
+      <p>Signed in as <strong>{{.Email}}</strong></p>
+      <form method="post" action="/signout">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button type="submit">Sign out</button>
+      </form>
+    </div>
+    <div class="howto">
+      <form method="post" action="/account/delete" data-reauth>
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        {{template "error" .}}
+        <button type="submit" class="destructive">Delete account…</button>
+        <p class="hint">Deletes everything this relay stores about you and disconnects your machines. You'll confirm with your passkey.</p>
+      </form>
+    </div>
+  </div>
+</section>
+{{template "foot" .}}

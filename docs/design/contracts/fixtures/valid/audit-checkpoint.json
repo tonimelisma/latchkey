@@ -1,0 +1,9 @@
+{
+  "type": "audit_checkpoint",
+  "id": "k1",
+  "relay_seq": 1,
+  "relay_hash": "fd63b3b5beacbf37cfffff4f2e88d4e8ae02a83fee08157083e3a2347050be05",
+  "agent_seq": 41,
+  "agent_hash": "abababababababababababababababababababababababababababababababab",
+  "agent_time": 1793160300000
+}

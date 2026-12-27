@@ -1,0 +1,163 @@
+# The browser on a Linux server: design
+
+GOVERNS: `linux/internal/browser/`, `linux/internal/logins/`, `linux/cmd/latchkey/browser.go`, `relay/internal/hub/logins.go`
+
+What it must do: [requirements/linux-browser.md](../requirements/linux-browser.md). Why it is built
+this way: [ADR 0252](../adr/0252-the-browser-runs-in-the-linux-program.md),
+[ADR 0258](../adr/0258-latchkey-uses-a-browser-the-server-has-and-installs-none.md),
+[ADR 0247](../adr/0247-the-browser-container-is-driven-with-chromedp.md) and
+[ADR 0248](../adr/0248-the-mac-sends-its-sign-ins-to-the-browser-container.md).
+
+## Parts
+
+- **`latchkey browser on|off`** (`linux/cmd/latchkey/browser.go`): on starts the server's
+  browsers until one works and says which, pairs again if this pairing's approval didn't cover the passwords (`takes_logins` in
+  `settings.json`), and saves the setting, which the service follows.
+- **The browser** (`linux/internal/browser/`): part of the service. It starts Chromium with no screen at the
+  first page, drives it through a pipe (no port is open), and starts it again after a crash.
+- **Its files**, in `~/.local/share/latchkey/`: Chromium's profile (`browser/`) with the session cookies
+  (`browser/latchkey-sessions.json`), and the owner's sign-ins (`logins/list.json`). Both
+  folders can hold secrets in any file, so Files refuses them whole.
+
+## Turning it on and off
+
+A new pairing gets a new key and device ID. Once it is approved, the program saves both, and only then
+says goodbye for the old pairing, which makes the relay remove it. Until the approval nothing changes, and
+what the owner changed meanwhile, such as a pause, stays. The service sees the new device ID within a second,
+in the middle of a long wait too, or when the relay ends the old connection, and connects again at once: the way the old
+pairing ended says nothing about the new one, so the new key stays. The name is free again when the
+old pairing is gone, and the new one takes it with its next hello.
+
+The profile's folder names the pairing it belongs to (`latchkey-pairing`). Before each connection the service
+compares it: what another pairing left may be another account's, so Chromium ends, and the sign-ins and the
+profile go. Only the service does this, because only it knows whether Chromium runs and when the last
+list of the old connection was written.
+
+The setting is part of the hello (the feature `logins`), so a change of it connects again. Before each
+connection with the browser off, the service stops Chromium and deletes `logins/`; so a list that
+crossed the change, or a change made while the service didn't run, leaves nothing. The command deletes them too, for when the service doesn't run. The profile stays.
+
+## Which Chromium
+
+`chromium`, then Google Chrome, in `/usr/bin`, where the system's packages put them. Not the `PATH`: the
+owner's shell and the service have different ones. Ubuntu's own `chromium` isn't there: it is a snap, and a
+snap can't open the hidden folders of a home folder. The first that starts is used: `browser on` tries them as
+the service does, each once with an empty profile, and says which works. Latchkey installs none; when there is none it says what
+the owner can install.
+
+The system's package manager updates the program. A running Chromium doesn't notice, so each new page compares the program's
+file with the one that was started, and starts anew when it changed and no page was used for 10
+minutes.
+
+Its four tools have the Mac's names, so the relay offers one tool for both kinds of machine, and the AI names the machine when both are online.
+
+## How a page is read
+
+`page.js` runs in a JavaScript world of Latchkey's own (`Page.createIsolatedWorld`), which shares the
+page's document and none of its functions. Its reading part is the Mac's
+(`macos/App/Browser/PageScripts.swift`); a fix to one goes into the other. References (`e12`) are
+attributes on the elements, so they last until the element goes.
+
+A frame of another site runs in a process of its own (a target of its own to Chromium); a frame of
+another host of the same site runs in the page's process but can't be read from it either. Both are
+read on their own and listed as `f1e3`. `joined` in `page.js` asks each frame whether the document
+around it can read it, so nothing is listed twice.
+
+## How a page is used
+
+Clicks and keys go to the page's top target at a place in its view; Chromium finds the frame there,
+as for a person's mouse. A place in a frame is its place in the frame plus the frame's own place, added
+up. After an action the page is read once it has loaded and stayed the same for half a second, at most
+10 seconds; the answer says when it was still changing.
+
+Chromium answers nothing about a page while a dialog waits, so each step ends when one opens.
+
+Before each character the element's document must still have the keyboard: a page can take it back from
+a frame, and the rest would go into a field the AI didn't name.
+
+## Saving and uploading files
+
+Chromium saves into a folder of Latchkey's own (`saves.go`), under a name of its own, and tells of each
+save. Which page began it comes from the frame, or from the page that opened the tab when a link opened one
+for the file. It goes to Downloads, by rename to a free name, only when an action of the AI's brought it, no
+frame of another site did, and Files may write; else Chromium is told to stop and the part is deleted. What one
+page and all pages together may save is limited in number, size and time.
+
+An upload (`upload.go`) sets the files of a file field, or drops them on another element, as a person would.
+The paths go through the same check as `files_read`, so a file Files refuses can't leave by a page.
+
+## What it can reach
+
+Any http or https address the computer can: the web, and also that computer's own network. That is
+what lets it use a router's or a home server's page. It reaches services that listen only on the server itself, too.
+
+## Sessions
+
+Chromium writes only cookies with an end date to its profile. The others are read over the pipe
+after each call and at the end, and given back at the next start. `SingletonLock` in the profile names
+the computer that made it, so it is removed before each start: nothing else uses the profile, and a server
+can get another name.
+
+## The owner's sign-ins
+
+The Mac app holds them already (one export, one Touch ID). They travel in two messages
+([agent protocol](contracts/agent-protocol.md), "Sign-ins for a Linux server's browser"):
+
+1. The server asks for sign-ins when it is paired with the browser on, and the page where the owner types its code says
+   so; the relay remembers that approval (`devices.takes_logins`). The server and the
+   Mac say `logins` in their hello's features. Whichever connects second, the relay finds the other and
+   sends the Mac `logins_wanted`.
+2. The Mac answers with `logins`: the time of the last export or removal, and the whole list. On that
+   connection it sends again after each export or removal.
+3. The relay passes the list to every server of the account with the browser on and forgets it.
+4. The server writes `logins/list.json` (this user's own, not encrypted), unless the list it holds is
+   newer: two messages can cross, and an account can have two Macs.
+
+Removing the sign-ins on the Mac leaves an empty list with its time, so a server that was offline
+still learns of it. A Mac that never held any sends nothing, so it can't empty a server filled by
+another Mac. Turning Sign-in off on the Mac, pausing it or uninstalling the app changes nothing on the
+server; removing the server from the account deletes its file, also when it was offline then: the
+relay then no longer knows it (4001), and it takes that as removed. A wrong guess costs nothing, since
+the Mac sends the list again. A held list dated in the future (a Mac's clock was wrong) stops no newer
+one. Pairing the server again deletes the file and the browser's profile, with the sites it is signed in
+to: they may be another account's. A list over the protocol's 4 MiB is not sent, and the Mac's activity log says so.
+
+`logins_fill` follows the Mac's rules ([login-tools](contracts/login-tools.md)). What differs is how:
+
+- **Where it may go** is decided from Chromium's own record of the frames' addresses, from the field up
+  to the page: each must be https and on the saved site (the same registered domain by the Public
+  Suffix List; for a shared host such as `github.io`, that very host).
+- **Typing** is one script in Latchkey's world. Before each character it checks the site, the kind of
+  the field and that the field has the focus, so nothing a page does can put a character elsewhere.
+  Keys sent with the mouse's channel would go wherever the page had moved the keyboard.
+- **Emptying** happens before the page is read for the answer. When a dialog or the time limit comes
+  first, the next call empties it before it reads. A page that is left is emptied as it goes, since
+  Chromium may keep it for Back.
+- **Hiding**: what was typed is blanked out of every answer (a password as long as the program runs, a code for 10
+  minutes), so a page that shows it back shows the AI dots: however an address, HTML or a script writes
+  its characters, and also a piece of it (4 characters or more) beside a cut, which every answer marks
+  with "…". A page that has it in any text or field gives no screenshot, by Chromium's own snapshot of the
+  page (a script couldn't see a closed shadow root); so does one Latchkey can't look into whole. A page can still tell the AI a password in a
+  way no pattern finds (reversed, or drawn as a picture); only the site it belongs to has it to tell.
+
+## The sandbox
+
+Chromium's sandbox makes user namespaces, or uses its setuid helper where the system refuses them. Debian's
+package brings the helper, and Ubuntu's AppArmor has a rule for Google Chrome's own place, so both start with
+no setting changed. Without a sandbox Chromium doesn't start; the program never passes `--no-sandbox`.
+
+## Who can read the sign-ins
+
+Files refuses `logins/` and the profile. Anything else that runs as the owner can read them, the AI's
+Shell included, which the relay's approval page says, and so can a page that breaks out of Chromium's
+sandbox; [how-it-works](../how-it-works.md#add-a-browser-that-works-while-your-mac-is-off) tells of both. An owner who
+doesn't want that turns Shell off and Files to read-only or off (a changed shell profile runs as the owner at
+the next login), or gives the browser a server of its own.
+
+## Tests
+
+`linux/internal/browser/browser_test.go` drives a real Chrome against pages on this computer.
+`go run ./cmd/e2e browser` in `relay/` installs the program and Debian's Chromium on a server with
+systemd (in a test container) against a private relay, with a pretend Mac
+that hands over sign-ins and a shop that asks for them over https; `-open <address>`
+also prints what the AI would see of a real site.

@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""Latchkey's CI: every check, run on the computer of whoever works on it. Python 3 standard library.
+
+    script/ci                 run the parts this commit still needs, and record what passed
+    script/ci relay mac       only these parts
+    script/ci check           say at once which parts this commit still needs; exit 1 when any
+    script/ci check --here    the same, without the parts this computer can't run (the push hook)
+    script/ci parts           list the parts
+
+A part is a group of checks with the paths it depends on. Its key is a hash of those paths as this
+commit has them, so a part that passed is never run again for the same code: not in another
+worktree, not after a merge, not because a document changed. The records and logs are in the
+clone's .git/latchkey-ci, shared by its worktrees. Security checks also run again each day, because
+new vulnerabilities are published without a commit.
+
+It tests the commit, so everything must be committed first. One run at a time per clone: a second
+one waits. A part that outlives its limit is stopped and has failed.
+"""
+import datetime
+import fcntl
+import hashlib
+import json
+import os
+import platform
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MAC = platform.system() == "Darwin"
+
+
+class Part:
+    def __init__(self, name, what, commands, inputs, minutes, stage, daily=False, mac=False, required=True):
+        self.name, self.what, self.commands, self.inputs = name, what, commands, inputs
+        self.minutes, self.stage, self.daily, self.mac, self.required = minutes, stage, daily, mac, required
+
+    def runs_here(self):
+        return MAC or not self.mac
+
+
+# Parts of one stage run side by side. The Mac app's tests come last and alone: they measure time.
+# debian and e2e share one Docker (script/with-docker).
+PARTS = [
+    Part("process", "requirements, tests and doc links agree", ["script/process-check"], ["."], 5, 1),
+    Part("private", "nothing private about this Mac or its owner is in the commit", ["script/private-check"], ["."], 5, 1,
+         daily=True),
+    Part("scripts", "the repository scripts' tests", ["make -C relay script-tests"],
+         ["script", "scripts", "macos", "linux/scripts", "relay/Makefile", "relay/scripts", "release-series",
+          ".githooks", ".github", "linux/Makefile"], 10, 1),
+    Part("security", "vulnerabilities, committed secrets, static analysis, ShellCheck, tidy modules",
+         ["make -C relay security", "make -C linux vuln"], ["."], 15, 1, daily=True),
+    Part("relay", "the relay: build, lint, tests", ["make -C relay build lint test"],
+         ["relay", "docs/design/contracts", "docs/design/data-model.md", "docs/self-hosting.md",
+          "docs/regression-coverage.md", "docs/requirements"], 20, 1),
+    Part("linux", "the Linux program: lint, tests", ["make -C linux lint test"], ["linux", "relay"], 15, 1),
+    Part("debian", "every test of the Linux program, on Debian with systemd",
+         ["script/with-docker make -C linux test-linux"], ["linux", "relay"], 20, 1),
+    Part("e2e", "end to end through a private relay: reported, never required (spec 015 FR-1502)",
+         ["script/with-docker make -C relay e2e BASE={base}"], ["linux", "relay"], 30, 1, required=False),
+    Part("mac", "the Mac app: lint, build, tests", ["macos/scripts/ci.sh"],
+         ["macos", "docs/design/contracts/fixtures"], 45, 2, mac=True),
+]
+
+
+def git(*args):
+    return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def store():
+    return os.path.join(git("rev-parse", "--path-format=absolute", "--git-common-dir"), "latchkey-ci")
+
+
+def key(part, commit):
+    """What the part's result depends on: its commands, and its inputs as the commit has them."""
+    lines = [part.name, *part.commands]
+    docker = ["script/with-docker"] if any("with-docker" in c for c in part.commands) else []
+    for path in [*part.inputs, *docker]:
+        spec = commit + "^{tree}" if path == "." else f"{commit}:{path}"
+        found = subprocess.run(["git", "-C", ROOT, "rev-parse", "-q", "--verify", spec], capture_output=True, text=True)
+        lines.append(f"{path} {found.stdout.strip() or 'none'}")
+    if part.daily:
+        lines.append(datetime.date.today().isoformat())
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()[:32]
+
+
+def record(part, commit):
+    return os.path.join(store(), "passed", part.name, key(part, commit) + ".json")
+
+
+def needed(commit, parts):
+    return [p for p in parts if not os.path.exists(record(p, commit))]
+
+
+def base(commit):
+    """What the change is compared with: where it left main, or, on main, the commit before."""
+    try:
+        left = git("merge-base", "origin/main", commit)
+        return left if left != git("rev-parse", commit) else git("rev-parse", commit + "^")
+    except subprocess.CalledProcessError:
+        return ""
+
+
+def unchanged(commit):
+    return git("rev-parse", "HEAD") == commit and not git("status", "--porcelain")
+
+
+def run(part, commit, say):
+    log = os.path.join(store(), "logs", part.name + ".log")
+    began = time.monotonic()
+    limit = part.minutes * 60
+    ok, why = True, ""
+    # A hook's git settings (GIT_DIR and the like) would point the tests' own repositories at this one.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env["CI"] = "1"
+    with open(log, "wb") as out:
+        for command in part.commands:
+            line = command.format(base=base(commit))
+            out.write(f"$ {line}\n".encode())
+            out.flush()
+            p = subprocess.Popen(line, shell=True, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=out,
+                                 stderr=subprocess.STDOUT, start_new_session=True, env=env)
+            RUNNING.add(p)
+            try:
+                code = p.wait(timeout=max(1, limit - (time.monotonic() - began)))
+                if code != 0:
+                    ok, why = False, f"exit {code}: {line}"
+            except subprocess.TimeoutExpired:
+                ok, why = False, f"stopped after {part.minutes} minutes: {line}"
+            finally:
+                stop(p)
+                RUNNING.discard(p)
+            if not ok:
+                break
+    took = time.monotonic() - began
+    if ok and not unchanged(commit):
+        ok, why = False, "the checkout changed while it ran, so what was tested isn't known"
+    if ok:
+        path = record(part, commit)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"commit": commit, "at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+                       "seconds": round(took), "system": platform.system()}, f)
+        say(f"passed  {part.name} in {took:.0f} s")
+        return True
+    with open(log, encoding="utf-8", errors="replace") as f:
+        tail = f.read().splitlines()[-60:]
+    say(f"FAILED  {part.name} after {took:.0f} s ({why})\n" + "\n".join("    " + t for t in tail) + f"\n    all of it: {log}")
+    return False
+
+
+RUNNING = set()
+
+
+def stop(p):
+    """Ends the part's whole process group: a hung child must not outlive it."""
+    for sig, wait in ((signal.SIGTERM, 5), (signal.SIGKILL, 5)):
+        try:
+            os.killpg(p.pid, sig)
+        except (ProcessLookupError, PermissionError):
+            return
+        try:
+            p.wait(timeout=wait)
+        except subprocess.TimeoutExpired:
+            continue
+
+
+def pick(names):
+    known = {p.name: p for p in PARTS}
+    unknown = [n for n in names if n not in known]
+    if unknown:
+        sys.exit(f"ci: no part {', '.join(unknown)}; there are {', '.join(known)}")
+    return [known[n] for n in names] or PARTS
+
+
+def main(args):
+    if args[:1] in (["-h"], ["--help"]):
+        print(__doc__)
+        return 0
+    if args[:1] == ["parts"]:
+        for p in PARTS:
+            print(f"{p.name:9} {p.what}{' (needs a Mac)' if p.mac else ''}")
+        return 0
+    if args[:1] == ["check"]:
+        rest = [a for a in args[1:] if a != "--here"]
+        commit = git("rev-parse", (rest[0] if rest else "HEAD") + "^{commit}")
+        left = [p for p in needed(commit, PARTS) if p.required]
+        elsewhere = [p for p in left if not p.runs_here()]
+        if "--here" in args:
+            left = [p for p in left if p.runs_here()]
+        if left:
+            print(f"ci: {commit[:12]} hasn't passed {', '.join(p.name for p in left)}. Run: script/ci")
+            return 1
+        print(f"ci: {commit[:12]} passed" + (f", but for {', '.join(p.name for p in elsewhere)}, which needs a Mac" if elsewhere else ""))
+        return 0
+
+    parts = pick(args)
+    commit = git("rev-parse", "HEAD")
+    if git("status", "--porcelain"):
+        sys.exit("ci: commit everything first: it tests the commit, and a record of anything else would mean nothing")
+    for d in ("logs", "passed"):
+        os.makedirs(os.path.join(store(), d), exist_ok=True)
+    with open(os.path.join(store(), "lock"), "w", encoding="utf-8") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("ci: another run is going on in this clone; waiting for it", flush=True)
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        return run_all(parts, commit)
+
+
+def run_all(parts, commit):
+    """Runs what the commit still needs of the parts; the exit status."""
+    todo = needed(commit, parts)
+    skipped = [p for p in todo if not p.runs_here()]
+    todo = [p for p in todo if p.runs_here()]
+    printing = threading.Lock()
+
+    def say(text):
+        with printing:
+            print(text, flush=True)
+
+    for p in parts:
+        if p not in todo and p not in skipped:
+            say(f"passed  {p.name} before, for the same code")
+    for p in skipped:
+        say(f"left    {p.name}: it needs a Mac")
+    failed = []
+    for stage in sorted({p.stage for p in todo}):
+        now = [p for p in todo if p.stage == stage]
+        say("running " + ", ".join(p.name for p in now))
+        threads = [threading.Thread(target=lambda p=p: run(p, commit, say) or failed.append(p.name)) for p in now]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+    reported = [p.name for p in PARTS if p.name in failed and not p.required]
+    failed = [n for n in failed if n not in reported]
+    if failed:
+        say(f"ci: failed: {', '.join(failed)}")
+        return 1
+    if reported:
+        say(f"ci: {', '.join(reported)} failed, which blocks nothing: say so in the pull request")
+    if skipped:
+        say(f"ci: {commit[:12]} passed what this computer can run; a Mac has to run {', '.join(p.name for p in skipped)}")
+        return 0
+    say(f"ci: {commit[:12]} passed {'all of it' if parts is PARTS else ', '.join(p.name for p in parts)}")
+    return 0
+
+
+if __name__ == "__main__":
+    def interrupted(*_):
+        for child in list(RUNNING):
+            stop(child)
+        os._exit(130)
+    signal.signal(signal.SIGTERM, interrupted)
+    signal.signal(signal.SIGINT, interrupted)
+    sys.exit(main(sys.argv[1:]))

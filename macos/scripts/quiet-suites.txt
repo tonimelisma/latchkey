@@ -1,0 +1,7 @@
+ActivityLogScaleTests
+CloudFileTests
+LevelChangeTests
+MenuTests
+MessagesStoreTests
+PasswordsExportCleanupTests
+SingleCopyTests

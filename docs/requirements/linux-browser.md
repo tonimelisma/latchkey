@@ -1,0 +1,110 @@
+# The browser on a Linux server: requirements
+
+Spec 017. The how is in [the design](../design/linux-browser.md).
+Each requirement is one `- **ID**` item ending `[verified]` (a test carries
+`Validates: <ID>`) or `unverified: <why>`.
+
+Status: approved by the maintainer 2026-12-25; in the Linux program instead of a container since
+2026-12-26 ([ADR 0252](../adr/0252-the-browser-runs-in-the-linux-program.md)).
+Scope: a paired Linux server whose owner turns the browser on lets the AI use the web with the server's
+own Chromium, also while the Mac is off.
+Out of scope (decided 2026-12-25): encrypting the sign-ins, choosing which of them the server gets,
+passkeys, a live view and scripts in its pages.
+
+## Problem
+
+The AI's browser is in the Mac app, so with the Mac off or away there is no browser. A server is always
+on.
+
+## User stories
+
+1. Given my Mac is off, when I ask the AI to look something up on a site, then it opens the site in
+   the server's browser and reads it.
+2. Given a site's sign-in form is in another site's frame, then the AI can fill it.
+3. Given the server restarts or Latchkey updates itself, then the browser is still signed in.
+4. Given my Mac is off, when a site asks for my password, then the AI has it typed without seeing it.
+5. Given I changed a password and exported it on my Mac, then the server uses the new one.
+6. Given I turn the browser on on another server, then it has my passwords without my touching the Mac.
+7. Given I turn the browser off, then my passwords are gone from the server.
+
+## Requirements
+
+- **FR-1700** When the AI opens a page, the answer shall give the page's name, its text, and its
+  links, buttons and fields, each with a reference. [verified]
+- **FR-1701** The AI shall be able to click, type, choose, press keys, hover and scroll by those
+  references, as a real mouse and keyboard do, and get the page as it is afterwards. [verified]
+- **FR-1702** Controls in a frame the page itself can't read shall be listed with whose frame it is,
+  and be usable like the page's own; a frame the page can read shall be listed once. [verified]
+- **FR-1703** Typing shall replace what the field holds; a date or colour field shall be set. [verified]
+- **FR-1704** An alert shall be dismissed and told; a confirm or prompt shall wait for the AI's
+  answer, or get the one the AI gave in advance, and Cancel after 5 minutes. [verified]
+- **FR-1705** A tab that a page opens shall be another page of the AI's, named in the answer. [verified]
+- **FR-1706** Only http and https addresses shall open, so no page shows the server's own files. [verified]
+- **FR-1707** Signed-in sessions shall stay across a restart, those a browser forgets when it closes
+  too. [verified]
+- **FR-1708** Every call shall be answered within its 30 seconds, and Chromium shall start again
+  after a crash. [verified]
+- **FR-1709** A Linux server shall offer the browser only after its owner turned it on there, with
+  `latchkey browser on` or `latchkey install --browser`, and approved that on the relay's page; one
+  that isn't approved shall change nothing, what the owner changed while it waited shall stay, and the approval's pairing shall take the old one's
+  place under the same name. [verified]
+- **FR-1710** The browser shall be the Chromium or Google Chrome installed from the system's packages,
+  never a snap. Turning the browser on shall start those that are there, one after the other, until one works,
+  and say which it is and its version; the service shall use that one too. When there is none, or none starts,
+  turning the browser on shall say so and change nothing. [verified]
+- **FR-1711** Chromium's own sandbox shall be on. [verified]
+- **FR-1712** When the system has updated Chromium, the next page the AI opens shall start the new one,
+  unless a page was used in the last 10 minutes. [verified]
+- **FR-1713** Latchkey shall install no browser or other software on the server for its browser, and change none of
+  the server's package settings; it shall say what the owner can install. [verified]
+
+### The owner's sign-ins
+
+- **FR-1720** When a Linux server with the browser on and a Mac of the same account are both online, whichever came
+  first, the relay shall ask the Mac for its sign-ins, and the Mac shall send every one it holds. A Mac
+  that wasn't asked on its present connection shall send none. [verified]
+- **FR-1721** After each export and each removal on the Mac, the servers with the browser on shall get the new list; one
+  that was offline, or whose Mac was, shall get it when both are next online. [verified]
+- **FR-1722** Sign-ins shall reach only Linux servers of the same account with the browser on: no other server, no
+  other Mac, no other account. A machine shall be one only if its pairing request said so and the page
+  where the owner approved it told them that it gets their passwords, as the email about it shall too.
+  The relay shall refuse them from anything but a Mac. [verified]
+- **FR-1723** The relay shall neither store nor log a sign-in, and the server's logs shall say only
+  how many came. [verified]
+- **FR-1724** A list shall replace the one the server holds, whole, unless that one is newer. A
+  server removed from the account shall delete its list, one that was offline then at its next
+  connection. One that is paired again shall start without the list and without signed-in sites. [verified]
+- **FR-1725** `logins_find` shall list sites and user names, never a password or code. What
+  `logins_fill` types shall be emptied after the press, and hidden from the AI wherever a page shows
+  it, however the page writes it; a page that shows it shall give no screenshot. [verified]
+- **FR-1726** A password shall be typed only into a password field, in a page and frames that are all
+  https pages of the site it was saved for, and never sent to a plain http address. [verified]
+- **FR-1727** A code shall come from the sign-in's own generator, each used once, or be the one the AI
+  passes, and shall be typed into a code field or across its boxes. [verified]
+- **FR-1728** With several user names for a site, the AI shall be asked which; with no sign-ins,
+  the AI shall be told where they come from. [verified]
+- **FR-1729** When the browser is turned off, the server shall stop Chromium, delete the sign-ins, also when the
+  service doesn't run, and get no more of them; turned on again, it shall get them without a new approval. [verified]
+- **FR-1730** Files shall read, list and search neither the sign-ins nor the browser's profile, however the path
+  is written. [verified]
+
+### Saving and uploading files (2026-12-26)
+
+- **FR-1740** When the AI's action makes a page save a file, the browser shall put it in the owner's Downloads
+  folder under its own name, never over another file, and tell the AI the path and size. [verified]
+- **FR-1741** The page shall stay as it was, and a file shall appear only whole; one that is too large, takes too
+  long or breaks off shall leave nothing, and the AI shall be told. [verified]
+- **FR-1742** A page shall not save files that no action of the AI's brought, or fill Downloads by itself;
+  the AI shall be told of a save that was stopped. [verified]
+- **FR-1743** The browser shall save files only while Files may write, and shall stop a running save when the
+  owner turns that off. [verified]
+- **FR-1744** When the AI gives a page a file, the browser shall take only files that Files may read; nothing is
+  sent until the page sends it. [verified]
+
+## Success criteria
+
+- **SC-1701** Through the relay, the AI signs in with a form in another site's frame, and after a
+  restart of the server the browser is still signed in. [verified]
+- **SC-1702** With the Mac off, the AI signs in to a site whose form is in a frame, with a password
+  changed on the Mac after the server had the old one. [verified]
+- **SC-1703** A newly installed server gets the list, and signs in, without a new export. [verified]

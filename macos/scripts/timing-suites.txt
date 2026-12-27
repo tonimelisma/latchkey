@@ -1,0 +1,11 @@
+ActivityLogScaleTests
+CloudFileTests
+FencedBuildTests
+LeftoversTests
+LevelChangeTests
+MenuTests
+MessagesStoreTests
+MissingPermissionAnswerTests
+PasswordsExportCleanupTests
+ShellJobTests
+SingleCopyTests

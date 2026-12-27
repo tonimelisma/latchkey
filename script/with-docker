@@ -1,0 +1,72 @@
+#!/bin/sh
+# Runs a command that needs Docker: script/with-docker <command> [argument…]
+# Where Docker already answers (a Linux computer, Docker Desktop), it just runs the command. On a Mac
+# without it, it starts Colima (a small Linux machine; `brew install colima docker docker-buildx`)
+# under a profile of its own. Several commands at once share it; the last to end deletes stale images
+# and stops it, unless it was running before the first. Docker's settings are a temporary folder's, so
+# the person's own ~/.docker is neither read nor changed.
+set -eu
+[ $# -gt 0 ] || { echo "usage: script/with-docker <command> [argument…]" >&2; exit 2; }
+profile=latchkey
+shared=$HOME/Library/Caches/latchkey-with-docker # users/<process id> of each command using it; started: by us
+
+case $1 in
+  --start) # with the lock held
+    ! docker info >/dev/null 2>&1 || exit 0
+    : >"$shared/started"
+    colima start --profile "$profile" --activate=false --vm-type vz --cpu 4 --memory 3 --disk 10 >"$DOCKER_CONFIG/start.log" 2>&1 || {
+      cat "$DOCKER_CONFIG/start.log" >&2
+      echo "with-docker: Colima didn't start" >&2
+      exit 1
+    }
+    # Colima's machine is Ubuntu, whose kernel keeps programs without a rule of their own from making user
+    # namespaces. The Debian servers tested in it share that kernel, and a real Debian has no such limit:
+    # Chromium's sandbox needs them.
+    colima ssh --profile "$profile" -- sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
+    exit 0
+    ;;
+  --stop) # with the lock held
+    for user in "$shared"/users/*; do
+      [ -e "$user" ] || continue
+      ! kill -0 "${user##*/}" 2>/dev/null || exit 0
+      rm -f "$user" # it was killed before it could say it ended
+    done
+    [ -e "$shared/started" ] || exit 0
+    # Stale images and build cache go after every use, so they never pile up; what this week's runs use stays.
+    docker system prune --all --force --filter until=168h >/dev/null 2>&1 || true
+    colima stop --profile "$profile" >/dev/null 2>&1 || true
+    rm -f "$shared/started"
+    exit 0
+    ;;
+esac
+
+if docker info >/dev/null 2>&1; then exec "$@"; fi
+[ "$(uname)" = Darwin ] || { echo "with-docker: Docker isn't running here" >&2; exit 1; }
+for tool in colima docker docker-buildx; do
+  command -v "$tool" >/dev/null 2>&1 || {
+    echo "with-docker: $tool is missing; run: brew install colima docker docker-buildx" >&2
+    exit 1
+  }
+done
+settings=$(mktemp -d)
+child=
+finish() {
+  [ -z "$child" ] || kill "$child" 2>/dev/null || true
+  rm -f "$shared/users/$$"
+  lockf -k "$shared/lock" "$0" --stop || true
+  rm -rf "$settings"
+}
+trap finish EXIT
+trap 'exit 130' INT TERM
+printf '{"cliPluginsExtraDirs": ["%s/lib/docker/cli-plugins"]}\n' "$(brew --prefix)" >"$settings/config.json"
+export DOCKER_CONFIG="$settings"
+export DOCKER_HOST="unix://$HOME/.colima/$profile/docker.sock"
+mkdir -p "$shared/users"
+: >"$shared/users/$$"
+lockf -k "$shared/lock" "$0" --start
+"$@" &
+child=$!
+code=0
+wait "$child" || code=$?
+child=
+exit "$code"

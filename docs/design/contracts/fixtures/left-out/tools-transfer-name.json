@@ -1,0 +1,9 @@
+{
+  "type": "tools",
+  "tools": [
+    {
+      "name": "latchkey_transfer",
+      "inputSchema": {"type": "object"}
+    }
+  ]
+}

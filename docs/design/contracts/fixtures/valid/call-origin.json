@@ -1,0 +1,16 @@
+{
+  "type": "call",
+  "id": "call_7Q2MXK4RZB3N8P5TVWYC6DHJ9F",
+  "tool": "shell_run",
+  "arguments": {"command": "uptime"},
+  "deadline_ms": 30000,
+  "client": "claude-code",
+  "origin": {
+    "caller": "Claude Code on Work Mac: fix the login page",
+    "chat": "3f9a51c2",
+    "tool_use": "toolu_01AbC",
+    "client_version": "2.1.330",
+    "user_agent": "claude-code/2.1.330 (claude-desktop)",
+    "meta_keys": ["claudecode/toolUseId", "com.anthropic/session"]
+  }
+}

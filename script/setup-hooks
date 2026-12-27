@@ -1,0 +1,18 @@
+#!/bin/sh
+# Installs main's push hook (.githooks/pre-push) in this clone, for all its worktrees. A copy in git's own
+# folder, never core.hooksPath pointing at a tracked one: checking out a stranger's branch would run
+# the hooks that branch brings. Run by `script/stage start` after a fetch, which also renews the copy.
+set -eu
+cd "$(dirname "$0")/.."
+hooks=$(git rev-parse --path-format=absolute --git-common-dir)/hooks
+new=$(mktemp)
+trap 'rm -f "$new"' EXIT
+git show origin/main:.githooks/pre-push >"$new" 2>/dev/null || { echo "hooks: origin/main has no push hook yet"; exit 0; }
+cmp -s "$new" "$hooks/pre-push" && exit 0
+if [ -e "$hooks/pre-push" ] && ! grep -q 'script/setup-hooks' "$hooks/pre-push"; then
+  echo "hooks: $hooks/pre-push is another hook; not replaced" >&2
+  exit 1
+fi
+mkdir -p "$hooks"
+install -m 755 "$new" "$hooks/pre-push"
+echo "Pushes now need the checks to have passed here (script/ci)"

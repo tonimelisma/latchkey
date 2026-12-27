@@ -1,0 +1,28 @@
+{
+  "type": "tools",
+  "tools": [
+    {
+      "name": "battery_status",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  ],
+  "file_tools": [
+    {
+      "name": "files_get",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    }
+  ]
+}

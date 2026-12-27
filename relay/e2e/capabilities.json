@@ -1,0 +1,34 @@
+{
+  "comment": "Spec 015 FR-1500: which end-to-end checks a pull request's changed files select. A path under 'shared' selects every capability. A capability with no checks on a runner is reported as skipped with its reason (FR-1506); relay/cmd/e2e tests that every source file matches a path here.",
+  "shared": [
+    "relay/agentproto/**",
+    "relay/internal/server/**",
+    "relay/internal/hub/**",
+    "relay/internal/mcpserver/**",
+    "relay/internal/e2e/**",
+    "relay/internal/testagent/**",
+    "relay/cmd/e2e/**",
+    "relay/e2e/capabilities.json",
+    "relay/go.mod",
+    "relay/go.sum"
+  ],
+  "capabilities": {
+    "relay": {"runner": "linux", "checks": ["relay"], "paths": ["relay/**"]},
+    "linux": {"runner": "linux", "checks": ["linux"], "paths": ["linux/**"]},
+    "linux-browser": {"runner": "linux", "checks": ["linux-browser"], "paths": ["linux/internal/browser/**", "linux/internal/logins/**", "linux/internal/agent/**", "linux/cmd/**", "linux/go.mod"]},
+    "mac": {"runner": "mac", "checks": ["core"], "paths": ["macos/App/*", "macos/Shared/**", "macos/Helper/**", "macos/project.yml", "macos/Config/**", "macos/Tests/E2EHostTests.swift", "macos/App/Assets.xcassets/**"], "selects": ["files", "shell", "browser", "logins", "notes", "messages", "mail", "whatsapp", "computer", "calendar", "reminders", "contacts", "location"]},
+    "files": {"runner": "mac", "checks": ["files"], "paths": ["macos/App/Files/**"]},
+    "shell": {"runner": "mac", "checks": ["shell"], "paths": ["macos/App/Shell/**"]},
+    "browser": {"runner": "mac", "checks": ["browser"], "paths": ["macos/App/Browser/**"]},
+    "logins": {"runner": "mac", "checks": [], "skip": "needs the Owner's Passwords, which a Mac made for the check doesn't have", "paths": ["macos/App/SignIn/**"]},
+    "notes": {"runner": "mac", "checks": [], "skip": "needs Automation permission for Notes, which can't be granted without a person", "paths": ["macos/App/Notes/**"]},
+    "messages": {"runner": "mac", "checks": [], "skip": "needs Messages and Full Disk Access, which a Mac made for the check doesn't have", "paths": ["macos/App/Messages/**"]},
+    "mail": {"runner": "mac", "checks": [], "skip": "needs an Apple Mail account and Full Disk Access, which a Mac made for the check doesn't have", "paths": ["macos/App/Mail/**"]},
+    "whatsapp": {"runner": "mac", "checks": [], "skip": "needs WhatsApp signed in, which no test machine has", "paths": ["macos/App/WhatsApp/**"]},
+    "computer": {"runner": "mac", "checks": [], "skip": "needs Accessibility and Screen Recording, which can't be granted without a person", "paths": ["macos/App/Computer/**"]},
+    "calendar": {"runner": "mac", "checks": [], "skip": "needs Calendar access, which can't be granted without a person", "paths": ["macos/App/Calendar/**"]},
+    "reminders": {"runner": "mac", "checks": [], "skip": "needs Reminders access, which can't be granted without a person", "paths": ["macos/App/Reminders/**"]},
+    "contacts": {"runner": "mac", "checks": [], "skip": "needs Contacts access, which can't be granted without a person", "paths": ["macos/App/Contacts/**"]},
+    "location": {"runner": "mac", "checks": [], "skip": "needs Location Services, which can't be granted without a person", "paths": ["macos/App/Location/**"]}
+  }
+}

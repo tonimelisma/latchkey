@@ -1,0 +1,126 @@
+#!/bin/sh
+# The increment's three checkpoints, over the GitHub REST API only (gh api; no GraphQL, which the
+# cloud sessions' proxy refuses).
+#
+#   script/stage start            set up the push hook; fetch; say whether main passed its checks and
+#                                 is released; run the day's security checks; list open issues, and
+#                                 review comments nobody replied to on the last 5 merged PRs; clear
+#                                 away finished worktrees and local branches (scripts/local-cleanup.sh)
+#   script/stage pre-merge <PR>   fail unless the PR's newest commit passed script/ci on this computer and
+#                                 its description is complete, then tell GitHub (the status
+#                                 `CI gate`, without which main takes no merge)
+#   script/stage post-merge <PR>  squash-merge pinned to the head commit if not merged yet, release what
+#                                 it changed (script/release), delete branches whose PR is over, and
+#                                 list the others besides main and open PRs' heads; clear away
+#                                 finished worktrees and local branches here too
+#
+# Needs git, jq and gh (logged in). The repository is $GH_REPO or origin's owner/name.
+set -eu
+cd "$(dirname "$0")/.."
+
+repo=${GH_REPO:-}
+if [ -z "$repo" ]; then
+  url=$(git remote get-url origin)
+  repo=$(printf '%s\n' "$url" | sed -E 's#\.git$##; s#/+$##; s#.*[:/]([^/:]+/[^/]+)$#\1#')
+fi
+case "$repo" in */*) ;; *) echo "stage: cannot tell the repository from origin; set GH_REPO" >&2; exit 2 ;; esac
+api() { gh api -H "Accept: application/vnd.github+json" "$@"; }
+default=$(api "repos/$repo" --jq .default_branch)
+
+# What finished work left on this computer. Its trouble never stops the stage. A cloud session's clone is
+# its own.
+clear_local() {
+  [ "${CLAUDE_CODE_REMOTE:-}" != true ] || return 0
+  echo "== finished worktrees and branches on this computer"
+  GH_REPO=$repo scripts/local-cleanup.sh || true
+}
+
+cmd_start() {
+  git fetch --prune --quiet origin
+  script/setup-hooks || true
+  echo "== $repo, $default at $(git rev-parse --short "origin/$default")"
+  echo "== $default's checks and releases"
+  script/ci check "origin/$default" || true
+  script/release --plan || true
+  echo "== today's security checks, of this checkout"
+  script/ci security || true
+  echo "== open issues"
+  api "repos/$repo/issues?state=open&per_page=100" --paginate \
+    --jq '.[] | select(.pull_request | not) | "  #\(.number) \(.title)"'
+  echo "== review comments without a reply on the last 5 merged PRs"
+  echo "   (REST cannot see thread resolution: read each one and resolve or answer it)"
+  for n in $(api "repos/$repo/pulls?state=closed&sort=updated&direction=desc&per_page=30" \
+    --jq '[.[] | select(.merged_at)] | sort_by(.merged_at) | reverse | .[0:5] | .[].number'); do
+    api "repos/$repo/pulls/$n/comments?per_page=100" --paginate --jq "
+      [.[] | {id, reply: .in_reply_to_id, user: .user.login, path, body: (.body | split(\"\n\")[0])}]
+      | (map(.reply) | map(select(.))) as \$replied
+      | .[] | select(.reply == null and ((.id | IN(\$replied[])) | not))
+      | \"  #$n \(.user) \(.path): \(.body[0:100])\""
+  done
+  clear_local
+  echo "== anything red above is fixed before new work"
+}
+
+cmd_pre_merge() {
+  pr=$1
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  api "repos/$repo/pulls/$pr" >"$work/pr.json"
+  field() { jq -r "$1 // \"\"" "$work/pr.json"; }
+  sha=$(field .head.sha)
+  git fetch --quiet origin "$default" "refs/pull/$pr/head"
+  script/ci check "$sha"
+  field .body >"$work/body.md"
+  script/pr-check --title "$(field .title)" --author "$(field .user.login)" --body-file "$work/body.md" \
+    --base "origin/$default" --head "$sha"
+  api "repos/$repo/statuses/$sha" -f state=success -f context="CI gate" \
+    -f description="script/ci passed on the developer's computer" --jq '"CI gate on #'"$pr"': \(.state)"'
+}
+
+cmd_post_merge() {
+  pr=$1
+  merged=$(api "repos/$repo/pulls/$pr" --jq .merged)
+  if [ "$merged" != true ]; then
+    sha=$(api "repos/$repo/pulls/$pr" --jq .head.sha)
+    title=$(api "repos/$repo/pulls/$pr" --jq .title)
+    body=$(api "repos/$repo/pulls/$pr" --jq '.body // ""')
+    # A squash merge drops commit trailers, so the merge message carries the
+    # attribution trailer explicitly (STAGE_TRAILER overrides the default).
+    trailer=${STAGE_TRAILER-"Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"}
+    msg=$body
+    [ -n "$trailer" ] && msg=$(printf '%s\n\n%s' "$body" "$trailer")
+    api -X PUT "repos/$repo/pulls/$pr/merge" -f merge_method=squash -f sha="$sha" \
+      -f commit_title="$title (#$pr)" -f commit_message="$msg" --jq .message
+  fi
+  merge_sha=$(api "repos/$repo/pulls/$pr" --jq .merge_commit_sha)
+  echo "#$pr merged as $merge_sha"
+  git fetch --quiet origin "$default"
+  ok=true
+  echo "== releases"
+  if [ "${CLAUDE_CODE_REMOTE:-}" = true ]; then
+    echo "  a cloud session can't release: run script/release on the Mac"
+  else
+    script/release "$merge_sha" || ok=false
+  fi
+  api "repos/$repo/releases?per_page=1" --jq '.[] | "latest release: \(.tag_name) \(.html_url)"' || true
+  GITHUB_REPOSITORY=$repo scripts/branch-cleanup.sh || ok=false
+  echo "== remote branches besides $default and open PRs' heads"
+  open=$(api "repos/$repo/pulls?state=open&per_page=100" --paginate --jq '.[].head.ref')
+  extra=0
+  for b in $(api "repos/$repo/branches?per_page=100" --paginate --jq '.[].name'); do
+    [ "$b" = "$default" ] && continue
+    printf '%s\n' "$open" | grep -qx "$b" && continue
+    echo "  $b"
+    extra=$((extra + 1))
+  done
+  [ "$extra" = 0 ] && echo "  none"
+  clear_local
+  $ok
+}
+
+case "${1:-}" in
+  start) cmd_start ;;
+  pre-merge) [ $# -eq 2 ] || { echo "usage: $0 pre-merge <PR>" >&2; exit 2; }; cmd_pre_merge "$2" ;;
+  post-merge) [ $# -eq 2 ] || { echo "usage: $0 post-merge <PR>" >&2; exit 2; }; cmd_post_merge "$2" ;;
+  *) echo "usage: $0 start | pre-merge <PR> | post-merge <PR>" >&2; exit 2 ;;
+esac
