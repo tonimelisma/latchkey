@@ -29,12 +29,13 @@ type env struct {
 	home   string
 	paths  config.Paths
 	byName map[string]tools.Tool
+	files  *files.Files
 }
 
 // TestMain lets the test program draw a PDF's page, as the installed program does when Files starts it.
 func TestMain(m *testing.M) {
-	if len(os.Args) > 1 && os.Args[1] == pdfpage.Command {
-		os.Exit(pdfpage.Main(os.Args[2:]))
+	if pdfpage.Mine(os.Args) {
+		os.Exit(pdfpage.Main(os.Args))
 	}
 	os.Exit(m.Run())
 }
@@ -45,7 +46,7 @@ func setup(t *testing.T, level string) *env {
 	p := config.PathsFor(home, "", "", "")
 	f := files.New(p)
 	f.SearchTime = 5 * time.Second
-	e := &env{t: t, home: home, paths: p, byName: map[string]tools.Tool{}}
+	e := &env{t: t, home: home, paths: p, byName: map[string]tools.Tool{}, files: f}
 	for _, tool := range f.Tools(level) {
 		e.byName[tool.Def.Name] = tool
 	}
@@ -228,16 +229,17 @@ func TestReadRTFAndHTML(t *testing.T) {
 	text, _ = e.call("files_read", tools.Args{"path": "russian.rtf"})
 	assert.True(t, strings.HasSuffix(text, "Привет"), "%q", text)
 
-	e.write("page.html", `<!doctype html><html><head><title>Rent</title><style>p{color:red}</style><script>var hidden=1</script></head>`+
+	e.write("page.html", `<!doctype html><html><head><title>Rent</title><style>p{color:red}</style><script>var hidden=1</script><script/>var hidden=2</script></head>`+
 		`<body><!-- a comment --><h1>Your   rent</h1><p>is <b>due</b> on&nbsp;the 1st &amp; late</p><table><tr><td>May</td><td>900</td></tr></table><pre>a
   b</pre></body></html>`)
 	text, isErr = e.call("files_read", tools.Args{"path": "page.html"})
 	require.False(t, isErr, text)
 	assert.True(t, strings.HasSuffix(text, "Rent\nYour rent\nis due on the 1st & late\nMay\t900\na\n  b"), "%q", text)
 
-	for _, broken := range []string{`{\rtf1 {{{`, `{\rtf1 \'`, `{\rtf1 \'zz\u99999999999 \bin99999999 x`, `{\rtf1 }}}} text`} {
+	for _, broken := range []string{`{\rtf1 {{{`, `{\rtf1 \'`, `{\rtf1 \'zz\u99999999999 \bin99999999 x`, `{\rtf1 }}}} text`, `{\rtf1 \bin9223372036854775807 x`} {
 		e.write("broken.rtf", broken)
 		e.call("files_read", tools.Args{"path": "broken.rtf"}) // answers, whatever is in it
+		e.call("files_find", tools.Args{"query": "nothing has this"})
 	}
 }
 
@@ -292,6 +294,34 @@ func TestSearchLooksInsideDocuments(t *testing.T) {
 	}
 	assert.NotContains(t, text, "e.docx")
 	assert.NotContains(t, text, "f.pdf")
+}
+
+// Files made to break a reader end nothing but the reading of them (security review, 2026-12-27): a
+// page tree in a circle overflowed the stack or never ended, and deep nesting took gigabytes.
+// Validates: FR-1040c
+func TestHostileDocumentsAreGivenUpOn(t *testing.T) {
+	e := setup(t, config.FilesRead)
+	e.files.DrawTime, e.files.DocumentTime = 2*time.Second, time.Second
+	e.write("good.pdf", string(minimalPDF("Flights to Zanzibar")))
+	long := time.Now().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(filepath.Join(e.home, "good.pdf"), long, long)) // looked into last
+	circle := func(count int) string {
+		return string(pdfOf([]string{"<< /Type /Catalog /Pages 2 0 R >>", fmt.Sprintf("<< /Type /Pages /Kids [2 0 R] /Count %d >>", count)}))
+	}
+	e.write("circle1.pdf", circle(1))
+	e.write("circle5.pdf", circle(5))
+	e.write("deep.docx", zipped(t, "word/document.xml", strings.Repeat("<a>", 1<<20)))
+	e.write("deep.rtf", `{\rtf1 `+strings.Repeat("{", 1<<20)+"end")
+	text, isErr := e.call("files_find", tools.Args{"query": "zanzibar"})
+	require.False(t, isErr, text)
+	assert.Contains(t, text, "good.pdf")
+	for _, name := range []string{"circle1.pdf", "circle5.pdf", "deep.docx"} {
+		text, isErr = e.call("files_read", tools.Args{"path": name})
+		assert.True(t, isErr, "%s: %s", name, text)
+	}
+	assert.Contains(t, text, "nested too deep")
+	text, _ = e.call("files_read", tools.Args{"path": "deep.rtf"})
+	assert.Contains(t, text, "end")
 }
 
 // scannedPDF has pages without text: a dark square in the middle of the paper.

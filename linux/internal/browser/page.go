@@ -50,6 +50,8 @@ type webPage struct {
 	brought int       // the files it has started
 	saves   []*save   // files Claude hasn't been told the end of
 
+	pressed bool // the mouse button may be down in the page
+
 	typedIn []*frame // frames that may still hold a password or code Latchkey typed
 
 	numbers map[cdp.FrameID]int // a frame's number in references like f1e3

@@ -72,6 +72,8 @@ func TestAScriptThatDoesntEndIsStopped(t *testing.T) {
 	assert.Less(t, time.Since(began), 10*time.Second)
 	assert.Contains(t, ok(t, script("1 + 1")), "\n2")
 	refused(t, script("await new Promise(() => {})"))
+	assert.Contains(t, ok(t, script("1 + 4")), "\n5")
+	assert.Contains(t, refused(t, script("await new Promise(r => setTimeout(r, 50)); while (true) {}")), "stopped")
 	assert.Contains(t, ok(t, script("1 + 2")), "\n3")
 }
 
@@ -104,4 +106,23 @@ let at; b.onmousedown = () => at = performance.now(); b.onmouseup = () => n.text
 	assert.Contains(t, said, "held long")
 	assert.Contains(t, refused(t, run(t, b, "browser_act", tools.Args{"action": "click", "ref": button, "hold": 16})), "15")
 	assert.Contains(t, refused(t, run(t, b, "browser_act", tools.Args{"action": "hover", "ref": button, "hold": 2})), "hold is for click")
+}
+
+// A page that asks something when it is pressed took no release: the button stayed down (security review, 2026-12-27).
+// Validates: FR-1753
+func TestAQuestionLeavesNoButtonPressed(t *testing.T) {
+	t.Parallel()
+	b := start(t, t.TempDir())
+	s := site(t, map[string]string{"/": `<button id=b>Now</button><button id=l>Later</button><p id=n></p><script>
+const say = w => n.textContent += w + " ";
+b.onmousedown = () => { say("down"); confirm("Sure?") }; l.onmousedown = () => { say("down"); setTimeout(() => confirm("Sure?"), 300) };
+b.onclick = l.onclick = () => say("clicked"); document.addEventListener("mouseup", () => say("up"))</script>`})
+	page := ok(t, run(t, b, "browser_look", tools.Args{"url": s.URL}))
+	assert.Contains(t, ok(t, run(t, b, "browser_act", tools.Args{"action": "click", "ref": ref(t, page, "Now")})), "Sure?")
+	assert.Contains(t, ok(t, run(t, b, "browser_act", tools.Args{"action": "dialog", "confirm": true})), "down up")
+	assert.Contains(t, ok(t, run(t, b, "browser_act", tools.Args{"action": "click", "ref": ref(t, page, "Later"), "hold": 3})), "Sure?")
+	time.Sleep(2500 * time.Millisecond) // longer than letting go is tried for
+	said := ok(t, run(t, b, "browser_act", tools.Args{"action": "dialog", "confirm": true}))
+	assert.Contains(t, said, "down up down up")
+	assert.NotContains(t, said, "clicked")
 }

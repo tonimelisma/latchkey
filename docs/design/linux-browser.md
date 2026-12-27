@@ -147,11 +147,14 @@ to: they may be another account's. A list over the protocol's 4 MiB is not sent,
 reaches the page's variables, in the mode of the developer tools' console: `await` works at the top, and a second
 script may declare the same names again. Code with a `return` is first read by V8 inside `if (false) { … }`, which runs none of
 it; "Illegal return statement" there makes it the body of an async function. Nothing a page throws can have it run again.
-Chromium stops it 3 seconds before the call's own limit. The result is at most 20,000 characters and goes through the same
-blanking as every answer.
+It is stopped 4 seconds before the call's own limit; when the page doesn't answer then, a loop holds it, and
+`Runtime.terminateExecution` ends that. The result is at most 20,000 characters and goes through the same blanking as every
+answer. Chromium gives a text whole before it is cut, so one of hundreds of megabytes takes several times that memory for
+a moment.
 
 `hold` keeps the mouse button down between the press and the release. When a dialog or the time limit cuts it
-short, the button is let go outside the page, so the page takes no click for it.
+short, the button is let go outside the page, so the element takes no click for it: at once, or after the dialog's answer, since a page
+that asks something takes no mouse.
 
 ## The sandbox
 

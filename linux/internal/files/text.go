@@ -72,7 +72,7 @@ func htmlText(data []byte) (string, error) {
 			}
 			switch name {
 			case "script", "style", "template", "noscript":
-				if kind == html.StartTagToken {
+				if kind != html.EndTagToken { // "<script/>" starts one too, as in a browser
 					skip = name
 				}
 			case "td", "th":
@@ -132,6 +132,7 @@ func rtfText(data []byte) string {
 	}
 	now := group{after: 1}
 	var stack []group
+	deeper := 0
 	var b strings.Builder
 	var coded []byte   // characters in the file's code page
 	var units []uint16 // \u characters, which may come in pairs
@@ -168,10 +169,16 @@ func rtfText(data []byte) string {
 	for i := 0; i < len(data); i++ {
 		switch c := data[i]; c {
 		case '{':
+			if len(stack) == maxDepth { // counted, not kept
+				deeper++
+				break
+			}
 			stack = append(stack, now)
 			pass = 0
 		case '}':
-			if len(stack) > 0 {
+			if deeper > 0 {
+				deeper--
+			} else if len(stack) > 0 {
 				now, stack = stack[len(stack)-1], stack[:len(stack)-1]
 			}
 			pass = 0
@@ -222,7 +229,7 @@ func rtfText(data []byte) string {
 			}
 			switch {
 			case word == "bin": // so many bytes of anything
-				i = min(len(data), i+max(0, n))
+				i += min(max(0, n), len(data)-i)
 			case word == "uc":
 				now.after = max(0, n)
 			case word == "ansicpg":

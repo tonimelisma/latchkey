@@ -20,7 +20,9 @@ Measured on an M-series Mac with a 300 dpi A4 scan:
 
 PDFium, compiled to WebAssembly (`github.com/klippa-app/go-pdfium`, run by wazero), is part of the program. `files_read` starts the
 program again as `latchkey pdf-page`, which draws one page and ends. The compiled form is kept in `~/.cache/latchkey/pdfium`.
-Text still comes from the small reader the program had; only a PDF without readable text is drawn.
+Text still comes from the small reader the program had, in a process of its own too (`latchkey pdf-text`): a page
+tree that goes in a circle made that reader overflow its stack, which ends a Go program whatever it catches, or never
+end. Only a PDF without readable text is drawn.
 
 ## Alternatives
 

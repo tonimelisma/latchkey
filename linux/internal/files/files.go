@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/tonimelisma/latchkey/linux/internal/config"
+	"github.com/tonimelisma/latchkey/linux/internal/pdfpage"
 	"github.com/tonimelisma/latchkey/linux/internal/tools"
 )
 
@@ -28,8 +29,10 @@ type Files struct {
 	SearchTime time.Duration
 	// HashTime bounds files_get's checksum of a big file (the relay's deadline for it is 30 s).
 	HashTime time.Duration
-	// DrawTime bounds drawing a page of a PDF (the relay's deadline for files_read is 30 s).
+	// DrawTime bounds reading a PDF or document (the relay's deadline for files_read is 30 s).
 	DrawTime time.Duration
+	// DocumentTime is the most one document may take of a search, so a malformed one doesn't use it all up.
+	DocumentTime time.Duration
 	// Drawer is where the compiled PDF reader is kept.
 	Drawer string
 
@@ -38,7 +41,7 @@ type Files struct {
 
 // New makes the tools' state from the program's paths.
 func New(p config.Paths) *Files {
-	return &Files{Home: p.Home, Own: p.Own(), Secrets: p.Secrets(), SearchTime: 20 * time.Second, HashTime: 20 * time.Second, DrawTime: 25 * time.Second, Drawer: p.Drawer, incoming: incoming{dir: p.Incoming}}
+	return &Files{Home: p.Home, Own: p.Own(), Secrets: p.Secrets(), SearchTime: 20 * time.Second, HashTime: 20 * time.Second, DrawTime: 25 * time.Second, DocumentTime: 5 * time.Second, Drawer: p.Drawer, incoming: incoming{dir: p.Incoming}}
 }
 
 // Tools are the Files tools at a level: read for FilesRead, read and change for FilesWrite.
@@ -239,7 +242,7 @@ func (f *Files) search(ctx context.Context, root, query string, limit int) tools
 		if stopped != "" || len(hits) >= limit*5 {
 			break
 		}
-		if d.size <= maxSearchedDocument && documentContains(ctx, d.path, needle) {
+		if d.size <= maxSearchedDocument && f.documentContains(ctx, d.path, needle) {
 			hits = append(hits, d)
 		}
 		if ctx.Err() != nil {
@@ -299,30 +302,23 @@ func isDocument(path string) bool {
 }
 
 // documentContains reports whether a PDF's or document's text has the (lower-case) needle, however
-// its lines break. A document that takes past ctx is left behind, so the search still answers.
-func documentContains(ctx context.Context, path, needle string) bool {
-	found := make(chan bool, 1)
-	go func() {
-		var text string
-		switch ext := strings.ToLower(filepath.Ext(path)); ext {
-		case ".pdf":
-			text, _ = pdfText(ctx, path)
-		case ".rtf":
-			if data, err := os.ReadFile(path); err == nil && isRTF(data) { //nolint:gosec // search reads the files it walks, by design (FR-1040)
-				text = rtfText(data)
-			}
-		default:
-			text, _ = documentText(path, ext)
+// its lines break.
+func (f *Files) documentContains(ctx context.Context, path, needle string) bool {
+	ctx, cancel := context.WithTimeout(ctx, f.DocumentTime)
+	defer cancel()
+	var text string
+	switch ext := strings.ToLower(filepath.Ext(path)); ext {
+	case ".pdf":
+		text, _ = pdfpage.Text(ctx, path)
+	case ".rtf":
+		if data, err := os.ReadFile(path); err == nil && isRTF(data) { //nolint:gosec // search reads the files it walks, by design (FR-1040)
+			text = rtfText(data)
 		}
-		words := func(s string) string { return strings.Join(strings.Fields(strings.ToLower(s)), " ") }
-		found <- strings.Contains(words(text), words(needle))
-	}()
-	select {
-	case yes := <-found:
-		return yes
-	case <-ctx.Done():
-		return false
+	default:
+		text, _ = documentText(ctx, path, ext)
 	}
+	words := func(s string) string { return strings.Join(strings.Fields(strings.ToLower(s)), " ") }
+	return strings.Contains(words(text), words(needle))
 }
 
 func size(n int64) string {

@@ -71,27 +71,52 @@ func (p *webPage) mouse(ctx context.Context, kind input.DispatchMouseEventType, 
 	return chromedp.Do(c, chromedp.MouseEvent(kind, x, y, opts...))
 }
 
-// press clicks the spot, keeping the button down for hold.
+// press clicks the spot, keeping the button down for hold. Whatever cuts it short, the button is let go.
 func (p *webPage) press(ctx context.Context, s spot, hold time.Duration) error {
 	if err := p.mouse(ctx, chromedp.MouseMoved, s.X, s.Y); err != nil {
 		return err
 	}
-	if err := p.mouse(ctx, chromedp.MousePressed, s.X, s.Y, chromedp.ButtonLeft, chromedp.ClickCount(1)); err != nil {
-		return err
-	}
-	if hold > 0 {
+	p.setPressed(true) // before the page knows: one that answers a press with a question ends this call
+	err := p.mouse(ctx, chromedp.MousePressed, s.X, s.Y, chromedp.ButtonLeft, chromedp.ClickCount(1))
+	if err == nil && hold > 0 {
 		select {
 		case <-time.After(hold):
 		case <-ctx.Done():
-			// Cut short: let go away from the button, so the page isn't left with it pressed and takes no
-			// click for it, as on the Mac.
-			free, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-			defer cancel()
-			_ = p.mouse(free, chromedp.MouseReleased, -10, -10, chromedp.ButtonLeft, chromedp.ClickCount(1))
-			return ctx.Err()
+			err = ctx.Err()
 		}
 	}
-	return p.mouse(ctx, chromedp.MouseReleased, s.X, s.Y, chromedp.ButtonLeft, chromedp.ClickCount(1))
+	if err == nil {
+		err = p.mouse(ctx, chromedp.MouseReleased, s.X, s.Y, chromedp.ButtonLeft, chromedp.ClickCount(1))
+	}
+	if err != nil {
+		p.letGo(ctx)
+		return err
+	}
+	p.setPressed(false)
+	return nil
+}
+
+func (p *webPage) setPressed(down bool) {
+	p.mu.Lock()
+	p.pressed = down
+	p.mu.Unlock()
+}
+
+// letGo lets go of a mouse button an earlier press left down, away from the element, so that it takes
+// no click for it, as on the Mac. While the page asks something it takes no mouse: the button then goes
+// once Claude has answered.
+func (p *webPage) letGo(ctx context.Context) {
+	p.mu.Lock()
+	now := p.pressed && p.dialog == nil
+	p.mu.Unlock()
+	if !now {
+		return
+	}
+	free, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	if p.mouse(free, chromedp.MouseReleased, -10, -10, chromedp.ButtonLeft, chromedp.ClickCount(1)) == nil {
+		p.setPressed(false)
+	}
 }
 
 // click presses the element's middle, as a mouse does: on whatever is drawn there.
@@ -368,7 +393,7 @@ func (p *webPage) focus(ctx context.Context, ref string) error {
 }
 
 // answerDialog gives Claude's answer to the dialog that waits.
-func (p *webPage) answerDialog(a answer) (string, error) {
+func (p *webPage) answerDialog(ctx context.Context, a answer) (string, error) {
 	p.mu.Lock()
 	d := p.dialog
 	p.dialog = nil
@@ -377,6 +402,7 @@ func (p *webPage) answerDialog(a answer) (string, error) {
 		return "", errors.New("no dialog is waiting on this page")
 	}
 	p.reply(a)
+	p.letGo(ctx)
 	return fmt.Sprintf("Answered %s to %q.", a, oneLine(d.message, 500)), nil
 }
 

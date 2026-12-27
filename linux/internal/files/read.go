@@ -19,7 +19,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/ledongthuc/pdf"
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp" // decodes WebP for scaling
 
@@ -86,6 +85,8 @@ func (f *Files) read(ctx context.Context, a tools.Args) tools.Result {
 	if !info.Mode().IsRegular() {
 		return tools.Failf("%s isn't a regular file (it's a %s).", path, info.Mode().Type())
 	}
+	ctx, cancel := context.WithTimeout(ctx, f.DrawTime)
+	defer cancel()
 	head := make([]byte, 512)
 	file, err := os.Open(path) //nolint:gosec // Files opens the paths Claude names, by design (FR-1040)
 	if err != nil {
@@ -97,13 +98,13 @@ func (f *Files) read(ctx context.Context, a tools.Args) tools.Result {
 	ext := strings.ToLower(filepath.Ext(path))
 	switch {
 	case bytes.HasPrefix(head, []byte("%PDF")):
-		text, err := pdfText(ctx, path)
+		text, err := pdfpage.Text(ctx, path)
 		if text == "" { // a scan, or text this reader can't take out of it
 			return f.pdfPage(ctx, path, offset, err)
 		}
 		return page(path, text, offset)
 	case ext == ".docx" || ext == ".odt":
-		text, err := documentText(path, ext)
+		text, err := documentText(ctx, path, ext)
 		if err != nil {
 			return tools.Failf("%s can't be read as a document: %v", path, err)
 		}
@@ -137,8 +138,6 @@ func (f *Files) read(ctx context.Context, a tools.Args) tools.Result {
 // pdfPage shows one page of a PDF without text as a picture, as the Mac does (FR-1040b). noText is
 // what kept the text from being read, if anything did.
 func (f *Files) pdfPage(ctx context.Context, path string, index int, noText error) tools.Result {
-	ctx, cancel := context.WithTimeout(ctx, f.DrawTime)
-	defer cancel()
 	p, err := pdfpage.Draw(ctx, f.Drawer, path, index)
 	switch {
 	case errors.Is(err, pdfpage.ErrNoPage):
@@ -198,46 +197,11 @@ func toUTF8(data []byte) string {
 	return string(runes)
 }
 
-// pdfText reads a PDF's text; "" for one without any, such as a scan. The parser panics on some
-// malformed files; that becomes an error (security review, 2026-10-31).
-func pdfText(ctx context.Context, path string) (text string, err error) {
-	defer func() {
-		if p := recover(); p != nil {
-			text, err = "", fmt.Errorf("the PDF is malformed (%v)", p)
-		}
-	}()
-	file, r, err := pdf.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = file.Close() }()
-	var b strings.Builder
-	fonts := map[string]*pdf.Font{}
-	for i := 1; i <= r.NumPage() && b.Len() < maxTextFile; i++ {
-		if ctx.Err() != nil {
-			return "", ctx.Err()
-		}
-		p := r.Page(i)
-		if p.V.IsNull() {
-			continue
-		}
-		for _, name := range p.Fonts() {
-			if _, known := fonts[name]; !known {
-				f := p.Font(name)
-				fonts[name] = &f
-			}
-		}
-		plain, err := p.GetPlainText(fonts)
-		if err != nil {
-			return "", err
-		}
-		b.WriteString(plain)
-	}
-	return strings.TrimSpace(b.String()), nil
-}
+// maxDepth is how deep a document's parts may be inside each other; more only takes memory.
+const maxDepth = 1000
 
 // documentText reads the paragraphs of a Word (.docx) or OpenDocument (.odt) file from its XML.
-func documentText(path, ext string) (string, error) {
+func documentText(ctx context.Context, path, ext string) (string, error) {
 	z, err := zip.OpenReader(path)
 	if err != nil {
 		return "", err
@@ -255,7 +219,10 @@ func documentText(path, ext string) (string, error) {
 	dec := xml.NewDecoder(io.LimitReader(file, maxTextFile))
 	var b strings.Builder
 	inText := textTag == ""
-	for {
+	for depth := 0; ; {
+		if ctx.Err() != nil {
+			return "", errors.New("reading it took too long")
+		}
 		tok, err := dec.Token()
 		if errors.Is(err, io.EOF) {
 			break
@@ -265,6 +232,9 @@ func documentText(path, ext string) (string, error) {
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
+			if depth++; depth > maxDepth {
+				return "", errors.New("it is nested too deep")
+			}
 			if textTag != "" && t.Name.Local == textTag {
 				inText = true
 			}
@@ -272,6 +242,7 @@ func documentText(path, ext string) (string, error) {
 				b.WriteByte('\t')
 			}
 		case xml.EndElement:
+			depth--
 			if textTag != "" && t.Name.Local == textTag {
 				inText = false
 			}

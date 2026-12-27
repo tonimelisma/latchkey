@@ -274,7 +274,7 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 		if !decided {
 			return tools.Failf("dialog needs confirm (true for OK, false for Cancel) or prompt_text.")
 		}
-		said, err := p.answerDialog(reply)
+		said, err := p.answerDialog(ctx, reply)
 		if err != nil {
 			return b.problem(p, err)
 		}
@@ -339,6 +339,7 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 	// Handed over by a channel: a step ended by a dialog may still be finishing.
 	said := make(chan string, 1)
 	err = p.do(ctx, func(ctx context.Context) error {
+		p.letGo(ctx)
 		s, err := step(ctx)
 		ended()
 		said <- s

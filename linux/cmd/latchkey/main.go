@@ -62,8 +62,8 @@ func main() {
 		fmt.Print(usage)
 		os.Exit(2)
 	}
-	if os.Args[1] == pdfpage.Command { // started by Files, never typed
-		os.Exit(pdfpage.Main(os.Args[2:]))
+	if pdfpage.Mine(os.Args) { // started by Files, never typed
+		os.Exit(pdfpage.Main(os.Args))
 	}
 	paths, err := config.DefaultPaths()
 	if err != nil {

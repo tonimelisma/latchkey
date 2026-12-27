@@ -1,7 +1,8 @@
 // Package browser is the Browser capability on Linux (docs/requirements/linux-browser.md): Chromium
-// with no screen, driven through a pipe, with pages of Claude's own. It has no way to run Claude's
-// scripts or open the server's files as pages, since the owner's sign-ins live beside it; it gives pages files, and saves
-// theirs, as far as Files is allowed on the server.
+// with no screen, driven through a pipe, with pages of Claude's own. It opens none of the server's
+// files as pages, since the owner's sign-ins live beside it; it gives pages files, and saves theirs, as far as Files
+// is allowed on the server. Claude's scripts run in its pages and reach what the page holds, a typed password
+// included; answers have what Latchkey typed blanked out (ADR 0265).
 package browser
 
 import (
