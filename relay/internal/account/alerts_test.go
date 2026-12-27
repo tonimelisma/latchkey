@@ -401,6 +401,40 @@ func slotsAreKeptForReserveCoveredEmails(t *testing.T) {
 	assert.Len(t, e.mail.Sent()[before:], 13, "12 ordinary ones and the Owner's")
 }
 
+// A reserve-covered email takes a slot kept for them while one is free, never one of the ordinary 12,
+// so 12 ordinary emails still go beside it (FR-699a). On synctest's fake clock.
+//
+// Validates: FR-699a, FR-1602
+func TestReserveCoveredEmailsLeaveTheOrdinarySlots(t *testing.T) {
+	synctest.Test(t, reserveCoveredEmailsLeaveTheOrdinarySlots)
+}
+
+func reserveCoveredEmailsLeaveTheOrdinarySlots(t *testing.T) {
+	e := setupOffline(t, func(*account.Config) {})
+	account.SetAlertTimes(t, 300*time.Millisecond, 5*time.Second)
+	owners := e.accounts("owner", 4)
+	attackers := e.accounts("attacker", 3)
+	e.spendReserves(attackers)
+
+	release := e.mailer.hold()
+	defer release()
+	before := len(e.mail.Sent())
+	ctx := context.Background()
+	for _, id := range owners { // 4 reserve-covered emails, first, for the 4 slots kept for them
+		e.svc.ClientAuthorized(ctx, id, "Claude (claude.ai)", "claude.ai")
+	}
+	synctest.Wait()
+	for _, id := range attackers {
+		for range 4 { // 12 ordinary emails for the 12 ordinary slots
+			e.svc.ClientAuthorized(ctx, id, "Claude (claude.ai)", "claude.ai")
+		}
+	}
+	time.Sleep(600 * time.Millisecond) // past the wait: whatever had no slot gave up
+	release()
+	e.svc.WaitForMail()
+	assert.Len(t, e.mail.Sent()[before:], 16, "every slot was used")
+}
+
 // Waiting for a slot and sending have deadlines of their own: an email that waited still gets its
 // whole send time once it holds a slot (FR-699a). On synctest's fake clock.
 //

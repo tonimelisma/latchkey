@@ -133,13 +133,6 @@ struct CapabilitiesPane: View {
                     }
                 }
             }
-            if model.capabilities.level(CapabilityRegistry.whatsapp) != .off {
-                Section("WhatsApp") {
-                    Text(WhatsAppCapability.settingsNote)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-            }
             if model.capabilities.level(CapabilityRegistry.logins) != .off {
                 SignInSection(model: model)
             }

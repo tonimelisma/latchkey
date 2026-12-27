@@ -43,7 +43,7 @@ One ADR per area, the rows unchanged, in the log's order:
 | DL-252 | 2026-11-02 | WhatsApp sends right away, Mac locked or not; never queued until the next unlock | spec 012 FR-1210, FR-1212 |
 | DL-253 | 2026-11-02 | WhatsApp sends to people and groups, with photos and files | spec 012 FR-1214 |
 | DL-254 | 2026-11-02 | WhatsApp reads from the desktop app's database when present, else Latchkey's own linked device (withdrawn 2026-11-04, below) | spec 012 FR-1221 |
-| DL-255 | 2026-11-02 | WhatsApp setup says in one sentence that WhatsApp's terms forbid automated messaging and a ban is possible | spec 012 FR-1232 |
+| DL-255 | 2026-11-02 | WhatsApp setup says in one sentence that WhatsApp's terms forbid automated messaging and a ban is possible (withdrawn 2026-12-27: Settings has no WhatsApp section) | spec 012 FR-1232 |
 | DL-257 | 2026-11-03 | WhatsApp is Latchkey's own linked device: WhatsApp Web in a hidden page, driven through WhatsApp Web's own functions, kept open; linking also by a code typed on the phone (`whatsapp_link`) (withdrawn 2026-11-04, below) | Claude, after the maintainer said to complete the work without asking; spec 012 plan D1 to D7, FR-1205 |
 | DL-258 | 2026-11-04 | WhatsApp uses only what the Owner linked themself: no device of Latchkey's own, no link codes; its stored data is deleted at the next start | spec 012 FR-1206, FR-1207 |
 | DL-259 | 2026-11-04 | WhatsApp sends through the Owner's WhatsApp Web tab in Safari first, else through WhatsApp for Mac's window (text to a person, Mac unlocked) | ("Safari tab first, window as fallback"), spec 012 FR-1215 |

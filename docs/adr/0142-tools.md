@@ -7,13 +7,13 @@
 ## Context and problem
 
 Decision D5 of spec 012's plan (WhatsApp); requirements in
-[requirements/whatsapp.md](../requirements/whatsapp.md). Requirement IDs it cites: FR-1232, FR-1240, FR-1244, FR-1222.
+[requirements/whatsapp.md](../requirements/whatsapp.md). Requirement IDs it cites: FR-1240, FR-1244, FR-1222.
 The design it belongs to: [design/whatsapp.md](../design/whatsapp.md).
 
 ## Decision
 
 
-Serves FR-1212 to FR-1232. Names follow Messages (spec 002).
+Serves FR-1212 to FR-1231. Names follow Messages (spec 002).
 
 - `whatsapp_find` (read): with nothing, the chats newest first (name, group or person, unread
   count, last message time); with `text`, `chat`, `since`, `until`: messages; `person`, `unread`,
@@ -49,8 +49,7 @@ Serves FR-1212 to FR-1232. Names follow Messages (spec 002).
   under both ids (the confirmation was the withdrawn window's, D3).
 - Files are checked for size and kind before they are read (security review 2026-11-03); at most
   64 MB per call; photos (`image/*`) go as photos, anything else as documents.
-- Settings, WhatsApp section: one line on what WhatsApp needs on the Mac and the warning
-  (FR-1232).
+- Settings has no WhatsApp section: the row in the list of what the AI can do says it all.
 
 ## Confirmation
 
