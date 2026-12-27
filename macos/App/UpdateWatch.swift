@@ -221,16 +221,22 @@ enum UpdateWatcher {
         let watcher = Process()
         watcher.executableURL = program
         watcher.arguments = [argument, folder.path]
-        watcher.launchRequirement = try LaunchCodeRequirement.allOf {
-            ValidationCategory(CodeSigning.debugBuild ? .development : .developerID)
-            TeamIdentifier(team)
-            SigningIdentifier(AppIdentity.current.bundleID)
-        }
+        watcher.launchRequirement = try requirement(identifier: AppIdentity.current.bundleID, team: team)
         // Closed, 0 to 2 would be taken by the first files opened, and stray output written into them.
         watcher.standardInput = FileHandle.nullDevice
         watcher.standardOutput = FileHandle.nullDevice
         watcher.standardError = FileHandle.nullDevice
         try watcher.run()
+    }
+
+    /// Releases are signed for development until there is a Developer ID (ADR 0010); both kinds are Apple's word
+    /// for the team.
+    static func requirement(identifier: String, team: String) throws -> LaunchCodeRequirement {
+        try .allOf {
+            ValidationCategory.in(.development, .developerID)
+            TeamIdentifier(team)
+            SigningIdentifier(identifier)
+        }
     }
 
     /// The watcher process, until the new version works or this one is back.
