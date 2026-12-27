@@ -28,7 +28,7 @@ func filing(t *testing.T, level string) (*Browser, config.Paths) {
 	p := config.PathsFor(t.TempDir(), "", "", "")
 	b := New(Options{
 		Exec: chrome(t), Profile: p.Browser, Files: files.New(p),
-		Downloads: filepath.Join(p.Home, "Downloads"), Saving: p.Saving,
+		Downloads: filepath.Join(p.Home, "Downloads"), Saving: p.Saving, Flags: software(),
 	})
 	b.Allow(level)
 	t.Cleanup(b.Close)

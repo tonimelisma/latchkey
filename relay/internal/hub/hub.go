@@ -25,6 +25,7 @@ import (
 
 	"github.com/tonimelisma/latchkey/relay/agentproto"
 	"github.com/tonimelisma/latchkey/relay/internal/events"
+	"github.com/tonimelisma/latchkey/relay/internal/limit"
 	"github.com/tonimelisma/latchkey/relay/internal/store"
 )
 
@@ -75,6 +76,8 @@ type Config struct {
 	// RevokeClient removes one app's access if it belongs to the user, and reports whether it
 	// removed anything (FR-191).
 	RevokeClient func(ctx context.Context, userID, id string) bool
+	// CommandFinished tells the owner's Macs that a long command on the server d ended.
+	CommandFinished func(ctx context.Context, d store.Device, m *agentproto.CommandFinished)
 }
 
 // Hub is an http.Handler for /agent/v1.
@@ -86,6 +89,7 @@ type Hub struct {
 	mu     sync.Mutex
 	conns  map[string]*conn // device ID → live connection
 	closed bool
+	told   *limit.Keyed // by device ID: long commands its owner is told of (FR-1037)
 	// running counts the agent connections being served, from accept until their last event is
 	// recorded, so Close returns only after nothing of theirs can still be written. Added to
 	// only under mu while not closed.
@@ -138,7 +142,7 @@ func New(st *store.Store, cfg Config) *Hub {
 	if cfg.OnToolsChanged == nil {
 		cfg.OnToolsChanged = func(string) {}
 	}
-	h := &Hub{store: st, cfg: cfg, started: cfg.Now(), conns: map[string]*conn{}}
+	h := &Hub{store: st, cfg: cfg, started: cfg.Now(), conns: map[string]*conn{}, told: limit.NewKeyed(10, time.Minute)}
 	if err := st.MarkAllOffline(context.Background()); err != nil {
 		cfg.Logger.Error("mark devices offline", "err", err)
 	}
@@ -560,6 +564,7 @@ func (h *Hub) start(ctx context.Context, c *conn, hello *agentproto.Hello, st *s
 	}
 	welcome := &agentproto.Welcome{
 		HeartbeatIntervalS: int(h.cfg.HeartbeatInterval / time.Second), ReportsBlocked: h.cfg.ReportsBlocked,
+		TellsFinished: h.cfg.CommandFinished != nil && c.device.Kind == store.KindLinux,
 	}
 	if hello.Name != "" { // the machine's own name for itself (spec 010 FR-1002)
 		name, err := h.store.RenameDevice(ctx, c.device.ID, store.CleanDeviceName(hello.Name, c.device.Name))
@@ -1042,6 +1047,17 @@ func (c *conn) handle(ctx context.Context, msg agentproto.Message, d Delivery) b
 			return false
 		}
 		c.revokeClient(ctx, m)
+	case *agentproto.CommandFinished:
+		if c.device.Kind != store.KindLinux || c.hub.cfg.CommandFinished == nil { // a Mac tells its owner itself
+			c.closeWith(ErrDisconnected, agentproto.CloseProtocolViolation, "command_finished from a machine that wasn't asked for it")
+			return false
+		}
+		// A server that tells of short commands, or of very many, fills no Mac's screen.
+		if m.Seconds < int(agentproto.LongCommand.Seconds()) || !c.hub.told.Allow(c.device.ID) {
+			c.hub.cfg.Logger.Warn("a long command's end wasn't passed on: too short or too many", "device", c.device.ID)
+			return true
+		}
+		go c.hub.cfg.CommandFinished(context.WithoutCancel(ctx), c.device, m) // sending to a slow Mac holds up nothing here
 	case *agentproto.AuditRequest:
 		if !c.auditFeature {
 			c.closeWith(ErrDisconnected, agentproto.CloseProtocolViolation, "audit_request without the audit feature")

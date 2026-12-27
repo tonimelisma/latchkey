@@ -34,7 +34,11 @@ COPYFILE_DISABLE=1 tar -C "$repo" -cf - linux relay | docker exec -i "$name" tar
 docker exec "$name" sh -c 'for u in sam pw; do rm -rf /home/$u/src; cp -r /src /home/$u/src; chown -R $u:$u /home/$u/src; done'
 
 echo "• unit tests as sam, in a service with its own control group"
-as_user sam /bin/sh -c 'cd ~/src/linux && go test -count=1 ./...'
+# Shell's start kills what an earlier run left in the service's control group. These packages start one each and
+# share the group here, so they run one after the other, or one kills another's commands.
+as_user sam /bin/sh -c 'cd ~/src/linux && one="./cmd/latchkey ./internal/agent ./internal/shell" &&
+  go test -count=1 $(go list ./... | grep -v -e /cmd/latchkey$ -e /internal/agent$ -e /internal/shell$) &&
+  go test -count=1 -p 1 $one'
 echo "• the sudo prompt test as a user whose sudo asks for a password"
 docker exec "$name" systemd-run --quiet --wait --pipe --collect --uid=pw -p Delegate=yes \
   -E HOME=/home/pw -E GOCACHE=/home/pw/.cache/go-build -E GOMODCACHE=/home/pw/go/pkg/mod -E GOFLAGS=-mod=mod \

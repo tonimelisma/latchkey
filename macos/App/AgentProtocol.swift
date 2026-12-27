@@ -47,6 +47,8 @@ struct AgentState: Codable, Equatable, Sendable {
     /// The Owner's choice to share problem reports with Latchkey's developer (spec 014 FR-1400,
     /// FR-1403).
     var shareReports: Bool? = nil
+    /// The Mac's room and load (spec 001 FR-065b); left out when not known.
+    var health: Health? = nil
     var observedAt: Date
 
     enum CodingKeys: String, CodingKey {
@@ -55,7 +57,7 @@ struct AgentState: Codable, Equatable, Sendable {
         case lowPowerMode = "low_power_mode", lidClosed = "lid_closed", timeZone = "time_zone"
         case keepAwake = "keep_awake", uptimeS = "uptime_s", screenLocked = "screen_locked"
         case hasBattery = "has_battery"
-        case shareReports = "share_reports", observedAt = "observed_at"
+        case shareReports = "share_reports", health, observedAt = "observed_at"
     }
 
     func encode(to encoder: Encoder) throws {
@@ -73,7 +75,32 @@ struct AgentState: Codable, Equatable, Sendable {
         try c.encodeIfPresent(screenLocked, forKey: .screenLocked)
         try c.encodeIfPresent(hasBattery, forKey: .hasBattery)  // FR-065a: only "false" is ever sent
         try c.encodeIfPresent(shareReports, forKey: .shareReports)
+        try c.encodeIfPresent(health, forKey: .health)
         try c.encode(observedAt, forKey: .observedAt)
+    }
+}
+
+/// How much room a machine has and how busy it is (spec 001 FR-065b).
+struct Health: Codable, Equatable, Sendable {
+    struct Disk: Codable, Equatable, Sendable {
+        var path: String
+        var freeBytes: Int64
+        var totalBytes: Int64
+
+        enum CodingKeys: String, CodingKey {
+            case path, freeBytes = "free_bytes", totalBytes = "total_bytes"
+        }
+    }
+
+    var disks: [Disk]? = nil
+    var memoryFreeBytes: Int64? = nil
+    var memoryTotalBytes: Int64? = nil
+    /// The last minute's load average.
+    var load: Double? = nil
+    var cpus: Int? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case disks, memoryFreeBytes = "memory_free_bytes", memoryTotalBytes = "memory_total_bytes", load, cpus
     }
 }
 
@@ -163,9 +190,11 @@ struct Welcome: Codable, Sendable {
     var name: String?
     /// The relay's operator blocks forwarding problem reports (spec 014 FR-1415a).
     var reportsBlocked: Bool?
+    /// Only to a Linux server: a Mac tells its Owner of long commands itself (spec 010 FR-1037).
+    var tellsFinished: Bool?
     enum CodingKeys: String, CodingKey {
         case heartbeatIntervalS = "heartbeat_interval_s", serverTime = "server_time", name
-        case reportsBlocked = "reports_blocked"
+        case reportsBlocked = "reports_blocked", tellsFinished = "tells_finished"
     }
 }
 
@@ -261,6 +290,36 @@ struct Notice: Codable, Sendable {
     var at: Date
     /// For `client_authorized`: the client's name.
     var client: String?
+    /// For `command_finished`: the server's name, and the command that ended there (spec 010 FR-1037).
+    var machine: String?
+    var command: CommandFinished?
+}
+
+/// A long command that ended by itself: its first line, how long it ran, and its exit status.
+struct CommandFinished: Codable, Equatable, Sendable {
+    /// How long a command runs before its end is told to the Owner (spec 004 FR-340).
+    static let long: TimeInterval = 5 * 60
+    var command: String
+    var seconds: Int
+    var exit: Int
+
+    init(command: String, seconds: Int, exit: Int) {
+        let text = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        let line = String(text.prefix { !$0.isNewline })
+        let short = line.prefix(199)
+        self.command = short.count < text.count ? short + "…" : line
+        self.seconds = seconds
+        self.exit = exit
+    }
+
+    /// The notification: plain text, since the command and the name come from elsewhere.
+    func told(machine: String?) -> (title: String, body: String) {
+        let time = Duration.seconds(seconds).formatted(
+            .units(allowed: [.hours, .minutes], width: .wide, maximumUnitCount: 2))
+        let place = machine.map { " on \($0)" } ?? ""
+        let title = exit == 0 ? "Command finished\(place)" : "Command ended with an error\(place)"
+        return (title, "After \(time)\(exit == 0 ? "" : ", exit status \(exit)"): \(command)")
+    }
 }
 
 /// One approval the Owner gave on the relay's Allow page that still works (FR-190). `name` and
@@ -465,7 +524,7 @@ struct FeedbackSaved: Codable, Equatable, Sendable {
 enum AgentMessage: Sendable {
     case challenge(Challenge), hello(Hello), welcome(Welcome), state(StateUpdate), tools(ToolsUpdate)
     case progress(Progress), result(CallResult), goodbye(Goodbye), call(Call), cancel(Cancel), notice(Notice)
-    case clients(ClientsUpdate), revokeClient(RevokeClient)
+    case clients(ClientsUpdate), revokeClient(RevokeClient), commandFinished(CommandFinished)
     case auditRequest(AuditRequest), audit(AuditPage)
     case auditCheckpoint(AuditCheckpoint), auditCheckpointSaved(AuditCheckpointSaved)
     case feedback(FeedbackMessage), feedbackSaved(FeedbackSaved)
@@ -487,6 +546,7 @@ enum AgentMessage: Sendable {
         case .notice: "notice"
         case .clients: "clients"
         case .revokeClient: "revoke_client"
+        case .commandFinished: "command_finished"
         case .auditRequest: "audit_request"
         case .audit: "audit"
         case .auditCheckpoint: "audit_checkpoint"
@@ -538,6 +598,7 @@ enum AgentMessage: Sendable {
                 let r = try dec.decode(RevokeClient.self, from: data)
                 guard ClientEntry.isValid(id: r.id) else { throw ProtocolError.violation("invalid client id") }
                 return .revokeClient(r)
+            case "command_finished": return .commandFinished(try dec.decode(CommandFinished.self, from: data))
             case "audit_request": return .auditRequest(try dec.decode(AuditRequest.self, from: data))
             case "audit": return .audit(try dec.decode(AuditPage.self, from: data))
             case "audit_checkpoint":
@@ -599,6 +660,7 @@ enum AgentMessage: Sendable {
         case .notice(let m): body = try enc.encode(m)
         case .clients(let m): body = try enc.encode(m)
         case .revokeClient(let m): body = try enc.encode(m)
+        case .commandFinished(let m): body = try enc.encode(m)
         case .auditRequest(let m): body = try enc.encode(m)
         case .audit(let m): body = try enc.encode(m)
         case .auditCheckpoint(let m): body = try enc.encode(m)

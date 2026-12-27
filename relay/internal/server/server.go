@@ -191,6 +191,9 @@ func New(ctx context.Context, o Options) (*Relay, error) {
 		}
 		return removed
 	}
+	hc.CommandFinished = func(ctx context.Context, d store.Device, m *agentproto.CommandFinished) {
+		acc.CommandFinished(ctx, d, m)
+	}
 	h := hub.New(o.Store, hc)
 	files := transfer.New(h, o.PublicURL, o.Logger, time.Now)
 	ms = mcpserver.New(o.Store, h, mcpserver.Options{Files: files, Logger: o.Logger, Version: o.Version, Traces: o.Traces, Reports: o.Reports, RelayLog: relayLog, PublicURL: o.PublicURL})

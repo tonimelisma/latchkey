@@ -20,6 +20,7 @@ import (
 
 	"github.com/tonimelisma/latchkey/linux/internal/config"
 	"github.com/tonimelisma/latchkey/linux/internal/files"
+	"github.com/tonimelisma/latchkey/linux/internal/pdfpage"
 	"github.com/tonimelisma/latchkey/linux/internal/tools"
 )
 
@@ -28,6 +29,15 @@ type env struct {
 	home   string
 	paths  config.Paths
 	byName map[string]tools.Tool
+	files  *files.Files
+}
+
+// TestMain lets the test program draw a PDF's page, as the installed program does when Files starts it.
+func TestMain(m *testing.M) {
+	if pdfpage.Mine(os.Args) {
+		os.Exit(pdfpage.Main(os.Args))
+	}
+	os.Exit(m.Run())
 }
 
 func setup(t *testing.T, level string) *env {
@@ -36,7 +46,7 @@ func setup(t *testing.T, level string) *env {
 	p := config.PathsFor(home, "", "", "")
 	f := files.New(p)
 	f.SearchTime = 5 * time.Second
-	e := &env{t: t, home: home, paths: p, byName: map[string]tools.Tool{}}
+	e := &env{t: t, home: home, paths: p, byName: map[string]tools.Tool{}, files: f}
 	for _, tool := range f.Tools(level) {
 		e.byName[tool.Def.Name] = tool
 	}
@@ -170,6 +180,11 @@ func minimalPDF(text string) []byte {
 		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(stream), stream),
 		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
 	}
+	return pdfOf(objs)
+}
+
+// pdfOf is a PDF file of these objects, the first its catalog.
+func pdfOf(objs []string) []byte {
 	var b bytes.Buffer
 	b.WriteString("%PDF-1.4\n")
 	offsets := make([]int, len(objs))
@@ -184,6 +199,112 @@ func minimalPDF(text string) []byte {
 	}
 	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objs)+1, xref)
 	return b.Bytes()
+}
+
+// zipped is a document's zip file with one part.
+func zipped(t *testing.T, part, xml string) string {
+	t.Helper()
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	w, err := z.Create(part)
+	require.NoError(t, err)
+	_, err = w.Write([]byte(xml))
+	require.NoError(t, err)
+	require.NoError(t, z.Close())
+	return buf.String()
+}
+
+// Validates: FR-1040a
+func TestReadRTFAndHTML(t *testing.T) {
+	e := setup(t, config.FilesRead)
+	e.write("letter.rtf", `{\rtf1\ansi\ansicpg1252\uc1{\fonttbl{\f0 Helvetica;}}{\colortbl;\red0\green0\blue0;}{\*\generator Hidden 1.0;}`+
+		`{\info{\title Hidden title}}\pard\f0\b Caf\'e9\b0  menu\par\n`+"\n"+`Price: 5\u8364? \{net\}\tab ok\line {\i last} line\par}`)
+	text, isErr := e.call("files_read", tools.Args{"path": "letter.rtf"})
+	require.False(t, isErr, text)
+	assert.True(t, strings.HasSuffix(text, "Café menu\nPrice: 5€ {net}\tok\nlast line"), "%q", text)
+	assert.NotContains(t, text, "Hidden")
+	assert.NotContains(t, text, "Helvetica")
+
+	e.write("russian.rtf", `{\rtf1\ansi\ansicpg1251 \'cf\'f0\'e8\'e2\'e5\'f2}`)
+	text, _ = e.call("files_read", tools.Args{"path": "russian.rtf"})
+	assert.True(t, strings.HasSuffix(text, "Привет"), "%q", text)
+
+	e.write("page.html", `<!doctype html><html><head><title>Rent</title><style>p{color:red}</style><script>var hidden=1</script><script/>var hidden=2</script></head>`+
+		`<body><!-- a comment --><h1>Your   rent</h1><p>is <b>due</b> on&nbsp;the 1st &amp; late</p><table><tr><td>May</td><td>900</td></tr></table><pre>a
+  b</pre></body></html>`)
+	text, isErr = e.call("files_read", tools.Args{"path": "page.html"})
+	require.False(t, isErr, text)
+	assert.True(t, strings.HasSuffix(text, "Rent\nYour rent\nis due on the 1st & late\nMay\t900\na\n  b"), "%q", text)
+
+	for _, broken := range []string{`{\rtf1 {{{`, `{\rtf1 \'`, `{\rtf1 \'zz\u99999999999 \bin99999999 x`, `{\rtf1 }}}} text`, `{\rtf1 \bin9223372036854775807 x`} {
+		e.write("broken.rtf", broken)
+		e.call("files_read", tools.Args{"path": "broken.rtf"}) // answers, whatever is in it
+		e.call("files_find", tools.Args{"query": "nothing has this"})
+	}
+}
+
+// Validates: FR-1040c
+func TestSearchLooksInsideDocuments(t *testing.T) {
+	e := setup(t, config.FilesRead)
+	e.write("a.docx", zipped(t, "word/document.xml", `<w:document xmlns:w="x"><w:p><w:r><w:t>The Zanz</w:t></w:r><w:r><w:t>ibar lease</w:t></w:r></w:p></w:document>`))
+	e.write("b.odt", zipped(t, "content.xml", `<o:document xmlns:o="x"><o:p>Zanzibar</o:p></o:document>`))
+	e.write("c.pdf", string(minimalPDF("Flights to Zanzibar")))
+	e.write("d.rtf", `{\rtf1 Zanz{\b ibar}}`)
+	e.write("e.docx", "not a zip file")
+	e.write("f.pdf", "%PDF-1.4 broken")
+	text, isErr := e.call("files_find", tools.Args{"query": "zanzibar"})
+	require.False(t, isErr, text)
+	for _, name := range []string{"a.docx", "b.odt", "c.pdf", "d.rtf"} {
+		assert.Contains(t, text, name)
+	}
+	assert.NotContains(t, text, "e.docx")
+	assert.NotContains(t, text, "f.pdf")
+}
+
+// Files made to break a reader end nothing but the reading of them (security review, 2026-12-27): a
+// page tree in a circle overflowed the stack or never ended, and deep nesting took gigabytes.
+// Validates: FR-1040c
+func TestHostileDocumentsAreGivenUpOn(t *testing.T) {
+	e := setup(t, config.FilesRead)
+	e.files.DrawTime, e.files.DocumentTime = 2*time.Second, time.Second
+	e.write("good.pdf", string(minimalPDF("Flights to Zanzibar")))
+	long := time.Now().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(filepath.Join(e.home, "good.pdf"), long, long)) // looked into last
+	circle := func(count int) string {
+		return string(pdfOf([]string{"<< /Type /Catalog /Pages 2 0 R >>", fmt.Sprintf("<< /Type /Pages /Kids [2 0 R] /Count %d >>", count)}))
+	}
+	e.write("circle1.pdf", circle(1))
+	e.write("circle5.pdf", circle(5))
+	e.write("deep.docx", zipped(t, "word/document.xml", strings.Repeat("<a>", 1<<20)))
+	e.write("deep.rtf", `{\rtf1 `+strings.Repeat("{", 1<<20)+"end")
+	text, isErr := e.call("files_find", tools.Args{"query": "zanzibar"})
+	require.False(t, isErr, text)
+	assert.Contains(t, text, "good.pdf")
+	for _, name := range []string{"circle1.pdf", "circle5.pdf", "deep.docx"} {
+		text, isErr = e.call("files_read", tools.Args{"path": name})
+		assert.True(t, isErr, "%s: %s", name, text)
+	}
+	assert.Contains(t, text, "nested too deep")
+	text, _ = e.call("files_read", tools.Args{"path": "deep.rtf"})
+	assert.Contains(t, text, "end")
+}
+
+// scannedPDF has pages without text: a dark square in the middle of the paper.
+func scannedPDF(pages int) []byte {
+	stream := "0 0 0 rg 206 296 200 200 re f"
+	kids := make([]string, pages)
+	for i := range kids {
+		kids[i] = fmt.Sprintf("%d 0 R", 4+i)
+	}
+	objs := []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", strings.Join(kids, " "), pages),
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(stream), stream),
+	}
+	for range pages {
+		objs = append(objs, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 3 0 R /Resources << >> >>")
+	}
+	return pdfOf(objs)
 }
 
 // Validates: FR-1040, SC-1006

@@ -43,7 +43,7 @@ func (b *Browser) loginTools() []tools.Tool {
 			Def: tools.Make(tools.Spec{
 				Name: "logins_fill", Title: "Type a Saved Sign-in",
 				Description: "Types the owner's saved user name, password, or a verification code into a field of one of your own pages (opened with browser_look), then presses the button you name. " +
-					"You never see the password or a saved code. You do the signing in: read the page, name the field by its reference from browser_look (field, like e18), " +
+					"No answer shows the password or a saved code. You do the signing in: read the page, name the field by its reference from browser_look (field, like e18), " +
 					"say what to type (fill: user, password, or code) and, for a password or a code, the button to press right after (press, like e21: Sign On, Continue). " +
 					"Latchkey types it, presses that button, empties what it typed, and answers with the page as it is; read the page after each fill and judge for yourself whether you are signed in, " +
 					"asked for a code, refused, or stopped by a check. It never presses anything else: press buttons like \"Text me\" yourself with browser_act. " +
@@ -266,7 +266,7 @@ func (b *Browser) typeSaved(ctx context.Context, p *webPage, all []agentproto.Lo
 	}
 	// The mouse first, as a person does; the script then takes the focus itself.
 	if spot.Shown {
-		if err := p.press(ctx, spot); err != nil {
+		if err := p.press(ctx, spot, 0); err != nil {
 			return "", err
 		}
 	}
@@ -304,7 +304,7 @@ func (b *Browser) typeSaved(ctx context.Context, p *webPage, all []agentproto.Lo
 	if ask.press == "" {
 		return said + ".", nil
 	}
-	_, err = p.click(ctx, ask.press)
+	_, err = p.click(ctx, ask.press, 0)
 	if errors.Is(err, errGone) {
 		// Some pages go on by themselves once the last character is in.
 		return said + "; " + ask.press + " was no longer on the page then, so nothing was pressed.", nil

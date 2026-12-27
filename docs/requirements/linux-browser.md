@@ -9,7 +9,7 @@ Status: approved by the maintainer 2026-12-25; in the Linux program instead of a
 Scope: a paired Linux server whose owner turns the browser on lets the AI use the web with the server's
 own Chromium, also while the Mac is off.
 Out of scope (decided 2026-12-25): encrypting the sign-ins, choosing which of them the server gets,
-passkeys, a live view and scripts in its pages.
+passkeys and a live view.
 
 ## Problem
 
@@ -100,6 +100,19 @@ on.
   owner turns that off. [verified]
 - **FR-1744** When the AI gives a page a file, the browser shall take only files that Files may read; nothing is
   sent until the page sends it. [verified]
+
+### Scripts and long clicks (2026-12-27)
+
+- **FR-1750** The AI shall be able to run JavaScript in its page, among the page's own scripts, and get its last value
+  as text or JSON, or what a Promise gives, and then the page as it is; also where the page forbids `eval`. A value that
+  can't be shown as text shall be told as such, saying that the script ran (as spec 005 FR-463a). [verified]
+- **FR-1751** A script shall run once. Whether it runs as the body of a function (it uses `return` outside one)
+  is decided before it runs, from its syntax alone (as spec 005 FR-463). One without an end shall be stopped in
+  time to answer the call, and the page shall be usable after it. [verified]
+- **FR-1752** While Files may read, the AI may give the script as a file on the server (`code_path`, at most 1 MB of
+  UTF-8) that Files may read, instead of its text. [verified]
+- **FR-1753** The AI may keep the mouse button pressed for 1 to 15 seconds with a click (`hold`), as on the
+  Mac; a hold cut short shall let the button go away from the element. [verified]
 
 ## Success criteria
 

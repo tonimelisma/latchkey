@@ -11,6 +11,13 @@
     "time_zone": "UTC",
     "keep_awake": "on",
     "uptime_s": 86400,
+    "health": {
+      "disks": [{ "path": "/", "free_bytes": 12300000000, "total_bytes": 100000000000 }],
+      "memory_free_bytes": 1288490189,
+      "memory_total_bytes": 8589934592,
+      "load": 0.42,
+      "cpus": 4
+    },
     "observed_at": "2026-10-31T17:02:25Z"
   }
 }

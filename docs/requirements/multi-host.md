@@ -141,12 +141,25 @@ and pairing a second Mac replaces the first (spec 001 FR-053).
 - **FR-1033** A removed scratch folder shall be deleted, not kept in a trash (as FR-1042). [verified]
 - **FR-1034** When Shell is turned off or access paused, no command shall start afterwards, even
   one whose call arrived just before (security review, 2026-10-31). [verified]
+- **FR-1037** When a command that ran for 5 minutes or longer ends by itself on a server, the Owner's Macs that are online
+  shall show the notification of spec 004 FR-340, with the server's name. The relay shall pass on the command's first line (at
+  most 200 characters), its time and its exit status, and neither store nor log them, and
+  not more than 10 at once and one a minute from a server; a Mac that is away isn't told later
+  (maintainer 2026-12-27: "both 2"). [verified]
 
 ### Linux server: Files
 
 - **FR-1040** While Files is Read only or Read & write, the AI shall search files by name and
   content, list a folder, see a file's details, and read a file: text, the text of PDFs and
   documents, and images as images (as spec 003 FR-211). [verified]
+- **FR-1040a** Reading an RTF file or a web page (HTML) shall give its text: without formatting codes,
+  tags, scripts, styles or comments, and without loading anything it names (maintainer 2026-12-27). [verified]
+- **FR-1040b** A PDF without text that can be read, such as a scan, shall be shown as a picture of one page,
+  with its number and how many there are; `offset` picks the page, from 0, as on the Mac (spec 003 FR-211;
+  maintainer 2026-12-27). [verified]
+- **FR-1040c** A search shall look inside PDFs and documents (.docx, .odt, RTF) of up to 20 MB too, after every
+  name and plain text, the newest first while its 20 seconds last, and say how many it didn't get to
+  (maintainer 2026-12-27). [verified]
 - **FR-1041** While Files is Read & write, the AI shall create and change text files, edit a
   passage, create folders, and move, rename, copy, and delete files and folders (as spec 003
   FR-202, FR-204). [verified]
@@ -161,8 +174,8 @@ and pairing a second Mac replaces the first (spec 001 FR-053).
 ### Linux server: activity
 
 - **FR-1050** Every command and file change on a server shall be recorded in an activity log on
-  the server, readable by the Owner with a command, and in the relay's audit trail; there are no
-  notifications (decided 2026-10-31). The server's log shall be compared with the relay's as the
+  the server, readable by the Owner with a command, and in the relay's audit trail; the server itself shows no
+  notifications (decided 2026-10-31; the Macs tell of long commands, FR-1037). The server's log shall be compared with the relay's as the
   Mac's is (spec 001 FR-630 to FR-637). Since 2026-11-15 the log is in daily files with
   arguments and results in full (FR-1057). Since 2026-12-08 a server also checks the relay's
   chain from its last checkpoint and sends checkpoints as the Mac does (spec 001 FR-634b to

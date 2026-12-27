@@ -153,9 +153,9 @@ func statusLine(name, kind string, s *agentproto.State) string {
 	}
 	if kind == store.KindLinux {
 		if s.UptimeS != nil {
-			return head + " · up " + uptime(time.Duration(*s.UptimeS)*time.Second)
+			head += " · up " + uptime(time.Duration(*s.UptimeS)*time.Second)
 		}
-		return head
+		return head + healthPhrase(s.Health)
 	}
 	var line string
 	if noBattery(s) { // FR-065a: a desktop or a virtual Mac, never a made-up 100%
@@ -184,7 +184,53 @@ func statusLine(name, kind string, s *agentproto.State) string {
 	if s.ThermalState == "serious" || s.ThermalState == "critical" {
 		line += " · the Mac is too hot and may go to sleep"
 	}
-	return line
+	return line + healthPhrase(s.Health)
+}
+
+// healthPhrase is a machine's room and load (FR-065b): numbers only, the AI judges them.
+func healthPhrase(h *agentproto.Health) string {
+	if h == nil {
+		return ""
+	}
+	var disks []string
+	for _, d := range h.Disks {
+		if d.TotalBytes <= 0 {
+			continue
+		}
+		room := fmt.Sprintf("%s free of %s", amount(d.FreeBytes, 1000), amount(d.TotalBytes, 1000))
+		if len(h.Disks) > 1 {
+			room = d.Path + " " + room
+		}
+		disks = append(disks, room)
+	}
+	out := ""
+	if len(disks) > 0 {
+		out += " · disk " + strings.Join(disks, ", ")
+	}
+	if h.MemoryTotalBytes > 0 {
+		out += fmt.Sprintf(" · memory %s free of %s", amount(h.MemoryFreeBytes, 1024), amount(h.MemoryTotalBytes, 1024))
+	}
+	if h.Load != nil && h.CPUs > 0 {
+		out += fmt.Sprintf(" · load %.1f on %s", *h.Load, plural(h.CPUs, "CPU"))
+	}
+	return out
+}
+
+// amount writes bytes as "3.4 GB" or "120 GB": unit is 1000 for a disk and 1024 for memory, as
+// computers are sold.
+func amount(bytes int64, unit float64) string {
+	v := max(0, float64(bytes)) / (unit * unit)
+	name := "MB"
+	for _, next := range []string{"GB", "TB"} {
+		if v < unit*0.9995 {
+			break
+		}
+		v, name = v/unit, next
+	}
+	if v < 9.95 && name != "MB" {
+		return strings.TrimSuffix(fmt.Sprintf("%.1f", v), ".0") + " " + name
+	}
+	return fmt.Sprintf("%.0f %s", v, name)
 }
 
 // othersLine names the account's other machines, so any answer tells Claude what else it can

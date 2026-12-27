@@ -28,6 +28,7 @@ import (
 	"github.com/tonimelisma/latchkey/linux/internal/devicekey"
 	"github.com/tonimelisma/latchkey/linux/internal/files"
 	"github.com/tonimelisma/latchkey/linux/internal/logins"
+	"github.com/tonimelisma/latchkey/linux/internal/pdfpage"
 	"github.com/tonimelisma/latchkey/linux/internal/setup"
 	"github.com/tonimelisma/latchkey/linux/internal/shell"
 	"github.com/tonimelisma/latchkey/linux/internal/update"
@@ -60,6 +61,9 @@ func main() {
 	if len(os.Args) < 2 {
 		fmt.Print(usage)
 		os.Exit(2)
+	}
+	if pdfpage.Mine(os.Args) { // started by Files, never typed
+		os.Exit(pdfpage.Main(os.Args))
 	}
 	paths, err := config.DefaultPaths()
 	if err != nil {

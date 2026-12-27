@@ -156,6 +156,11 @@ Format: EARS ("When <trigger>, the <system> shall <response>"). IDs are stable; 
 - **FR-065a** When the Mac has no battery (a desktop or a virtual Mac), its state line and the
   answer while it is away shall say so instead of a battery level (found by the sandbox Mac,
   2026-11-26: such a Mac was reported as "100% battery"; decided 2026-11-27: "Say no battery"). [verified]
+- **FR-065b** The state line of every machine, Mac and Linux server, shall also say the free and whole room of
+  its disk (on a server, of each file system that holds `/`, `/home` or `/var`), the memory programs can still get
+  and all of it, and the last minute's load and the number of CPUs (maintainer 2026-12-27: "Include health on
+  both platforms"). It is at most one heartbeat (15 s) old. What a machine can't read is left out, and a disk that doesn't
+  answer shall hold up no answer. The line gives the numbers and judges none. [verified]
 - **FR-200** The line of the Mac's state (FR-065) shall always start on a line of its own,
   whatever the result ends with (text with or without a line break at its end, empty text, an
   image, several parts, an error), without a blank line added where the text already ends with
@@ -763,6 +768,15 @@ So that a stolen account or a rogue connector shows up in the Owner's inbox at o
   the newest release. unverified: done by macos/scripts/release.sh after every merge that changed the app; the evidence is each published release, not a test (scripts/tests/appcast_test.sh checks that the feed lists only the newest release)
 - **FR-072d** Each release's build number shall grow with its release number, so an installed
   copy always sees a newer release as newer. [verified]
+- **FR-072e** When an update the app installed by itself (FR-072b) doesn't work on this Mac, the version before
+  it shall come back by itself, tell the Owner in one notification, and not install that release again; the next
+  release is installed as usual. An update doesn't work when the new version stops each of the 3 times it is started again,
+  or runs for 3 minutes without the relay taking its connection while the relay answers this Mac (maintainer 2026-12-27:
+  "Mac 1", as FR-1026 on a server). [verified]
+- **FR-072f** Without network, or while the relay takes no connection from this Mac, a new version shall stay. An app the Owner quit, moved
+  to the Trash, replaced or uninstalled shall not be started or put back. Only a complete Latchkey
+  signed by the same team shall be put back, in one step. When an update isn't installed after all, the app shall be
+  running again within 3 minutes. [verified]
 - **FR-669** While the app has no signed updates, it shall check once a day whether a newer
   release of the Mac app is published and, when one is, offer to download it from the menu and
   from Settings; installing stays the Owner's (decided 2026-11-09). The check sends no account,

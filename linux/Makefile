@@ -11,6 +11,7 @@ VERSION ?= $(or $(shell git describe --tags --exact-match --match 'linux-[0-9]*'
 ## test: the tests that run anywhere (the Linux-only ones skip themselves)
 test:
 	go test -race -count=1 ./...
+	go test -count=1 -run TestAScannedPDFIsShownAsAPicture ./internal/files # not under -race (scan_test.go)
 
 ## test-linux: every test, on Debian with systemd in a container (needs Docker)
 test-linux:

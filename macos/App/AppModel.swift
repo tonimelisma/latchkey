@@ -72,6 +72,9 @@ final class AppModel {
     /// a crash never leaves a call out of the log (FR-666, FR-667).
     let inFlight: CallsInFlight
     let updates = Updates()
+    /// Where an update and its undoing are recorded (FR-072e); none in tests.
+    @ObservationIgnored private let updateFolder: UpdateFolder? =
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil ? UpdateFolder() : nil
     private let keepAwakeController = KeepAwakeController()
     private var connection: RelayConnection?
     private var powerMonitor: PowerMonitor?
@@ -215,7 +218,9 @@ final class AppModel {
         }
         leftoverTimer = Self.tidyEveryMinute()
         updates.watchCalls(inFlight)  // FR-072b
+        updates.watchRelay { [weak self] in self?.relayURL }
         updates.startDailyCheck(current: Self.version)  // FR-669
+        watchedStart()
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
             // Spec 013: the import folder and the weekly reminder.
             let watcher = SignInWatcher.shared
@@ -428,9 +433,13 @@ final class AppModel {
         NSApp.terminate(nil)
     }
 
+    /// The quit under way isn't the Owner's: a logout, a restart, or a signal. It says nothing about an update.
+    @ObservationIgnored var endedByTheSystem = false
+
     /// Quit: tell the relay, restore sleep (FR-035).
     func shutdown() async {
         if uninstalling { return }
+        if !endedByTheSystem { updateWorks() }  // quit by the Owner: starting it again would be against their will
         await BrowserCapability.ownPages.saveSignIns()  // spec 013 FR-1356
         // Spec 005 FR-460: Claude's Safari tabs don't outlive Latchkey (2.5 s of the 6 s to quit).
         _ = await Deadline.first(within: .milliseconds(2500)) {
@@ -585,6 +594,7 @@ final class AppModel {
         s.lidClosed = PowerReader.lidClosed()
         s.screenLocked = SystemScreen().isLocked()  // FR-671
         s.shareReports = shareReports  // spec 014 FR-1403
+        s.health = HealthReader.read()  // FR-065b
         return s
     }
 
@@ -1290,6 +1300,7 @@ final class AppModel {
         finishRemovals(access.disconnected())
         event(.pairing, "Disconnect This Mac: forgetting the pairing")
         DeviceIdentity.delete()
+        updateWorks()  // no relay to connect to from here on, by the Owner's choice
         status = .notPaired
     }
 
@@ -1318,8 +1329,54 @@ final class AppModel {
         Task { await c.start() }
     }
 
+    /// This version works: the one kept from before the update lets it be (FR-072e).
+    private func updateWorks() {
+        guard let updateFolder, let build = UpdateGate.buildNumber(Self.version) else { return }
+        do {
+            try updateFolder.confirm(build: build)
+        } catch {
+            event(.app, "Couldn't record that this version works: \(error.localizedDescription)", error: true)
+            Task { [weak self] in  // unrecorded, it would be undone after 3 minutes
+                try? await Task.sleep(for: .seconds(20))
+                self?.updateWorks()
+            }
+        }
+    }
+
+    /// Tells the Owner of an update that was undone. A Mac without a pairing has no relay to connect to:
+    /// there an update works when it runs for half a minute.
+    private func watchedStart() {
+        if let undone = updateFolder?.takeUndone() {
+            event(
+                .app, "Went back to Latchkey \(undone.from) from \(undone.to): \(undone.reason ?? "it didn't work")",
+                error: true)
+            Notifier.post(
+                "Version \(undone.to) didn’t work on this Mac. The next version will be installed as usual.",
+                title: "Latchkey went back to version \(undone.from)")
+        }
+        guard let updateFolder, let build = UpdateGate.buildNumber(Self.version),
+            let record = updateFolder.watches(build)
+        else { return }
+        do {
+            try updateFolder.startWatcher(build)  // a restart of the Mac ended it; a running one stays the only one
+        } catch {
+            event(.app, "Couldn't start the watch over this update: \(error.localizedDescription)", error: true)
+        }
+        // Only where there was no pairing before the update: a version that can't read the pairing is a bad one.
+        guard record.relay == nil else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(30))
+            self?.updateWorks()
+        }
+    }
+
     private func connectionChanged(_ s: ConnectionStatus) {
         status = s
+        switch s {
+        // The relay took this version's connection, or refused this Mac and not the version.
+        case .connected, .signInAgain, .revoked, .replaced, .updateRequired, .suspended: updateWorks()
+        case .notPaired, .connecting, .waiting: break
+        }
         // The list is shown only while connected: after a drop it may have changed elsewhere.
         if s != .connected { finishRemovals(access.disconnected()) }
         if s == .revoked {  // 4002: delete the local key (agent-protocol.md)
@@ -1666,6 +1723,11 @@ final class AppModel {
 
     /// Account recovered or a Claude client given access: tell the Owner on this Mac.
     private func show(_ n: Notice) async {
+        if n.kind == "command_finished", let command = n.command {  // spec 010 FR-1037
+            let told = command.told(machine: n.machine)
+            Notifier.post(told.body, title: told.title)
+            return
+        }
         let content = UNMutableNotificationContent()
         let when = n.at.formatted(date: .abbreviated, time: .shortened)
         switch n.kind {

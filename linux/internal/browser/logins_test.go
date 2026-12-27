@@ -72,7 +72,7 @@ func signedIn(t *testing.T, list ...agentproto.Login) *Browser {
 	}
 	b := New(Options{
 		Exec: chrome(t), Profile: t.TempDir(), Logins: store, Logger: slog.New(slog.NewTextHandler(testLog{t}, nil)),
-		Flags: []chromedp.ExecAllocatorOption{chromedp.Flag("ignore-certificate-errors", true), chromedp.Flag("host-resolver-rules", "MAP * 127.0.0.1")},
+		Flags: software(chromedp.Flag("ignore-certificate-errors", true), chromedp.Flag("host-resolver-rules", "MAP * 127.0.0.1")),
 	})
 	t.Cleanup(b.Close)
 	return b

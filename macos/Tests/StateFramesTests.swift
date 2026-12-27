@@ -33,6 +33,30 @@ import Testing
         #expect(frames.decide(Self.state(80), at: t0 + .seconds(3)) == .skip, "its hello carried the state")
     }
 
+    /// Memory and load change all the time: they go with the heartbeat, never as a change.
+    // Validates: FR-065b
+    @Test func healthAloneIsNoChange() {
+        var frames = StateFrames()
+        var state = Self.state(80)
+        state.health = Health(memoryFreeBytes: 1)
+        frames.sent(state, at: .now)
+        state.health = Health(memoryFreeBytes: 2)
+        #expect(frames.decide(state, at: .now + .seconds(30)) == .skip)
+    }
+
+    // Validates: FR-065b
+    @Test func theMacsHealthIsRead() throws {
+        let health = HealthReader.read()
+        let disk = try #require(health.disks?.first)
+        #expect(disk.totalBytes > 10_000_000_000)
+        #expect((0...disk.totalBytes).contains(disk.freeBytes))
+        let total = try #require(health.memoryTotalBytes)
+        #expect(total == Int64(ProcessInfo.processInfo.physicalMemory))
+        #expect((1..<total).contains(try #require(health.memoryFreeBytes)))
+        #expect(try #require(health.load) >= 0)
+        #expect(try #require(health.cpus) > 0)
+    }
+
     /// Sixty changes in a second would use up the relay's whole burst allowance; the app sends
     /// one of them now and the latest a second later.
     // Validates: FR-036a

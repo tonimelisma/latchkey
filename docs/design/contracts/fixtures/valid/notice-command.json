@@ -1,0 +1,7 @@
+{
+  "type": "notice",
+  "kind": "command_finished",
+  "at": "2026-12-27T18:30:00Z",
+  "machine": "homeserver",
+  "command": {"command": "make -j4 world…", "seconds": 754, "exit": 0}
+}

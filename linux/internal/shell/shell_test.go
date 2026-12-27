@@ -218,3 +218,29 @@ func TestSudoAnswersAtOnce(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(wrapper), "-n \"$@\"")
 }
+
+// Validates: FR-1037
+func TestTheEndOfALongCommandIsTold(t *testing.T) {
+	e := setup(t)
+	told := make(chan *agentproto.CommandFinished, 4)
+	e.sh.OnLong(func(m *agentproto.CommandFinished) { told <- m })
+	e.sh.Long = 500 * time.Millisecond
+	e.do(e.run, tools.Args{"command": "true # quick"})
+	e.do(e.run, tools.Args{"command": "sleep 1; exit 3\n# more", "wait": 10})
+	select {
+	case m := <-told:
+		assert.Equal(t, "sleep 1; exit 3…", m.Command)
+		assert.Equal(t, 3, m.Exit)
+		assert.Equal(t, 1, m.Seconds)
+	case <-time.After(5 * time.Second):
+		t.Fatal("nobody was told")
+	}
+	job := jobRE.FindStringSubmatch(e.do(e.run, tools.Args{"command": "sleep 60", "wait": 1}))
+	require.Len(t, job, 2)
+	e.do(e.run, tools.Args{"job": job[1], "stop": true})
+	select {
+	case m := <-told:
+		t.Fatalf("told of a command that was stopped, or was quick: %v", m)
+	case <-time.After(500 * time.Millisecond):
+	}
+}
