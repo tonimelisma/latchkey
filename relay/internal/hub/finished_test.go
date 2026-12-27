@@ -23,7 +23,8 @@ func TestAServerTellsOfALongCommand(t *testing.T) {
 	e := setup(t, func(c *hub.Config) {
 		c.CommandFinished = func(_ context.Context, d store.Device, m *agentproto.CommandFinished) { got <- told{d, m} }
 	})
-	server := dialAgent(t, e.machine(e.user, store.KindLinux))
+	machine := e.machine(e.user, store.KindLinux)
+	server := dialAgent(t, machine)
 	assert.True(t, server.Welcome.TellsFinished)
 	require.NoError(t, server.Send(ctxT(t), &agentproto.CommandFinished{Command: "make", Seconds: 600}))
 	select {
@@ -50,6 +51,14 @@ func TestAServerTellsOfALongCommand(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 9, many, "10 at once, with the first")
+
+	again := dialAgent(t, machine) // a new connection brings no new allowance
+	require.NoError(t, again.Send(ctxT(t), &agentproto.CommandFinished{Command: "again", Seconds: 600}))
+	select {
+	case one := <-got:
+		t.Fatalf("passed on %q", one.m.Command)
+	case <-time.After(500 * time.Millisecond):
+	}
 
 	mac := e.dial() // tells its owner itself, so it isn't asked
 	assert.False(t, mac.Welcome.TellsFinished)

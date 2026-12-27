@@ -86,6 +86,9 @@ actor RelayConnection {
         session = URLSession(configuration: config)
     }
 
+    /// The relay closes a connection that doesn't ask for it, before its first message.
+    static let subprotocol = "latchkey.v1"
+
     static func agentURL(relay: URL) -> URL {
         var c = URLComponents(url: relay, resolvingAgainstBaseURL: false)!
         c.scheme = c.scheme == "http" ? "ws" : "wss"
@@ -292,7 +295,7 @@ actor RelayConnection {
             // A Mac shown suspended, replaced, or refused keeps saying so while it tries again
             // (FR-204, FR-206).
             if !showing { await hooks.status(.connecting) }
-            let t = session.webSocketTask(with: Self.agentURL(relay: identity.relayURL), protocols: ["latchkey.v1"])
+            let t = session.webSocketTask(with: Self.agentURL(relay: identity.relayURL), protocols: [Self.subprotocol])
             t.maximumMessageSize = 4 << 20
             opening = t
             t.resume()

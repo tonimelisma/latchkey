@@ -25,6 +25,7 @@ import (
 
 	"github.com/tonimelisma/latchkey/relay/agentproto"
 	"github.com/tonimelisma/latchkey/relay/internal/events"
+	"github.com/tonimelisma/latchkey/relay/internal/limit"
 	"github.com/tonimelisma/latchkey/relay/internal/store"
 )
 
@@ -88,6 +89,7 @@ type Hub struct {
 	mu     sync.Mutex
 	conns  map[string]*conn // device ID → live connection
 	closed bool
+	told   *limit.Keyed // by device ID: long commands its owner is told of (FR-1037)
 	// running counts the agent connections being served, from accept until their last event is
 	// recorded, so Close returns only after nothing of theirs can still be written. Added to
 	// only under mu while not closed.
@@ -140,7 +142,7 @@ func New(st *store.Store, cfg Config) *Hub {
 	if cfg.OnToolsChanged == nil {
 		cfg.OnToolsChanged = func(string) {}
 	}
-	h := &Hub{store: st, cfg: cfg, started: cfg.Now(), conns: map[string]*conn{}}
+	h := &Hub{store: st, cfg: cfg, started: cfg.Now(), conns: map[string]*conn{}, told: limit.NewKeyed(10, time.Minute)}
 	if err := st.MarkAllOffline(context.Background()); err != nil {
 		cfg.Logger.Error("mark devices offline", "err", err)
 	}
@@ -738,7 +740,6 @@ type conn struct {
 	receivedFeature   bool   // the agent confirms each call it gets (FR-022d)
 
 	frames *rate.Limiter // frames the Mac may send (FR-091)
-	told   *rate.Limiter // long commands its owner is told of (FR-1037)
 
 	// Apps with access (FR-190): whether the agent announced the feature, and under clientsMu
 	// the last list sent, so lists go out in order and an unchanged one isn't sent again.
@@ -771,7 +772,6 @@ func (h *Hub) newConn(ws *websocket.Conn, d store.Device) *conn {
 	return &conn{
 		hub: h, ws: ws, device: d, done: make(chan struct{}), pending: map[string]*pendingCall{}, late: map[string]*lateCall{},
 		frames: rate.NewLimiter(rate.Every(h.cfg.FrameInterval), h.cfg.FrameBurst),
-		told:   rate.NewLimiter(rate.Every(time.Minute), 10),
 	}
 }
 
@@ -1053,7 +1053,7 @@ func (c *conn) handle(ctx context.Context, msg agentproto.Message, d Delivery) b
 			return false
 		}
 		// A server that tells of short commands, or of very many, fills no Mac's screen.
-		if m.Seconds < int(agentproto.LongCommand.Seconds()) || !c.told.Allow() {
+		if m.Seconds < int(agentproto.LongCommand.Seconds()) || !c.hub.told.Allow(c.device.ID) {
 			c.hub.cfg.Logger.Warn("a long command's end wasn't passed on: too short or too many", "device", c.device.ID)
 			return true
 		}

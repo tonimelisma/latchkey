@@ -211,7 +211,9 @@ enum UpdateWatcher {
         return UpdateFolder(url: URL(filePath: arguments[2], directoryHint: .isDirectory))
     }
 
-    /// Starts the kept copy in a session of its own, so that it stays when this app quits.
+    /// Starts the kept copy in a session of its own, so that it stays when this app quits. It gets this app's
+    /// permissions, and any program of the Owner's can write to that folder: so nothing of it runs before
+    /// macOS has said that the process itself is Latchkey.
     static func start(_ program: URL, folder: URL) throws {
         var attributes: posix_spawnattr_t?
         posix_spawnattr_init(&attributes)
@@ -224,7 +226,9 @@ enum UpdateWatcher {
         posix_spawnattr_setsigdefault(&attributes, &allSignals)  // the app ignores SIGTERM; the watcher must not
         posix_spawnattr_setflags(
             &attributes,
-            Int16(POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF))
+            Int16(
+                POSIX_SPAWN_START_SUSPENDED | POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK
+                    | POSIX_SPAWN_SETSIGDEF))
         var files: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&files)
         defer { posix_spawn_file_actions_destroy(&files) }
@@ -236,6 +240,24 @@ enum UpdateWatcher {
         var pid: pid_t = 0
         let failed = posix_spawn(&pid, program.path, &files, &attributes, &arguments, environ)
         guard failed == 0 else { throw POSIXError(POSIXErrorCode(rawValue: failed) ?? .EIO) }
+        guard isLatchkey(pid) else {
+            kill(pid, SIGKILL)
+            var status: Int32 = 0
+            waitpid(pid, &status, 0)
+            throw NotLatchkey()
+        }
+        kill(pid, SIGCONT)
+    }
+
+    private static func isLatchkey(_ pid: pid_t) -> Bool {
+        guard let text = CodeSigning.requirement(identifier: AppIdentity.current.bundleID) else { return false }
+        var code: SecCode?
+        var requirement: SecRequirement?
+        let who = [kSecGuestAttributePid: pid] as CFDictionary
+        guard SecCodeCopyGuestWithAttributes(nil, who, [], &code) == errSecSuccess, let code,
+            SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess
+        else { return false }
+        return SecCodeCheckValidity(code, [], requirement) == errSecSuccess
     }
 
     /// The watcher process, until the new version works or this one is back.
@@ -248,7 +270,12 @@ enum UpdateWatcher {
         var judge = UpdateJudge(toBuild: record.toBuild, now: ProcessInfo.processInfo.systemUptime)
         var answered = false
         for round in 0... {
-            if round % 4 == 0 { answered = await answers(record.relay) }  // every 20 seconds
+            // Every 20 seconds, while the new version runs: the relay notes each as a sign-in that wasn't finished.
+            if build(of: app) != record.toBuild || processes(of: app).isEmpty {
+                answered = false
+            } else if round % 4 == 0 {
+                answered = await answers(record.relay)
+            }
             // The rest is read after that wait, so the verdict is about now.
             let now = folder.read()
             let look = UpdateJudge.Look(
@@ -328,7 +355,7 @@ enum UpdateWatcher {
 
     /// The processes running the installed app's program. This process runs the copy's.
     static func processes(of app: URL) -> [pid_t] {
-        let program = app.appending(path: "Contents/MacOS/\(program)").resolvingSymlinksInPath().path
+        let program = OwnFiles.real(app.appending(path: "Contents/MacOS/\(program)")).path  // as the kernel names it
         var pids = [pid_t](repeating: 0, count: Int(proc_listallpids(nil, 0)) + 64)
         let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
         return pids.prefix(max(0, Int(count))).filter { pid in
@@ -364,7 +391,8 @@ enum UpdateWatcher {
         guard let relay else { return false }
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
-        let socket = session.webSocketTask(with: RelayConnection.agentURL(relay: relay))
+        let socket = session.webSocketTask(
+            with: RelayConnection.agentURL(relay: relay), protocols: [RelayConnection.subprotocol])
         socket.resume()
         return await Deadline.first(within: .seconds(10)) { (try? await socket.receive()) != nil } ?? false
     }

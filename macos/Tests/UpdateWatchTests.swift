@@ -124,9 +124,12 @@ struct UpdateWatchTests {
         #expect(folder.lock(new) != nil)
     }
 
-    @Test func aRelayThatOnlyShowsPagesDoesntAnswer() async throws {
+    @Test func aRelayAnswersWhenItTakesAConnection() async throws {
         #expect(await UpdateWatcher.answers(nil) == false)
         #expect(await UpdateWatcher.answers(URL(string: "http://127.0.0.1:9")) == false)
+        let relay = try LoopbackRelay(heartbeat: 1)
+        defer { relay.stop() }
+        #expect(await UpdateWatcher.answers(try relay.start()) == true)
     }
 
     private func temporary() throws -> URL {
@@ -177,6 +180,34 @@ struct UpdateWatchTests {
         #expect(UpdateWatcher.build(of: installed) == new)
         try UpdateWatcher.putBack(copy, over: installed) { _ in true }
         #expect(UpdateWatcher.build(of: installed) == old)
+    }
+
+    /// The kernel names a program by its real path, and the temporary folder is reached through a link.
+    @Test func theRunningAppIsFoundByItsRealPath() async throws {
+        let root = try temporary()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let app = root.appending(path: "Latchkey.app"), program = app.appending(path: "Contents/MacOS/Latchkey")
+        try self.app(new, at: app)
+        try FileManager.default.copyItem(at: URL(filePath: "/bin/sleep"), to: program)
+        #expect(UpdateWatcher.processes(of: app).isEmpty)
+        let running = Process()
+        running.executableURL = program
+        running.arguments = ["60"]
+        try running.run()
+        defer { running.terminate() }
+        #expect(UpdateWatcher.processes(of: app) == [running.processIdentifier])
+    }
+
+    /// Another program's file in Latchkey's folder never runs with Latchkey's permissions.
+    @Test func onlyLatchkeyIsStartedAsTheWatcher() async throws {
+        let root = try temporary()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let program = root.appending(path: "Latchkey"), mark = root.appending(path: "ran")
+        try "#!/bin/sh\ntouch '\(mark.path)'\n".write(to: program, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+        #expect(throws: UpdateWatcher.NotLatchkey.self) { try UpdateWatcher.start(program, folder: root) }
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(!FileManager.default.fileExists(atPath: mark.path))
     }
 
     @Test func onlyItsOwnArgumentMakesAProcessTheWatcher() {

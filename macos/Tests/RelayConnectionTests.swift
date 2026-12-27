@@ -25,7 +25,9 @@ final class LoopbackRelay: @unchecked Sendable {
         let ws = NWProtocolWebSocket.Options()
         ws.autoReplyPing = true
         ws.setClientRequestHandler(DispatchQueue(label: "loopback-relay-upgrade")) { protocols, _ in
-            NWProtocolWebSocket.Response(status: .accept, subprotocol: protocols.first)
+            // As the relay: nothing for a client that doesn't ask for its protocol.
+            NWProtocolWebSocket.Response(
+                status: protocols.contains("latchkey.v1") ? .accept : .reject, subprotocol: "latchkey.v1")
         }
         let params = NWParameters.tcp
         params.defaultProtocolStack.applicationProtocols.insert(ws, at: 0)
