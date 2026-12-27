@@ -95,10 +95,6 @@ As an Owner, I ask the AI to send a WhatsApp message, and it goes out right away
 
 - **FR-1230** WhatsApp shall have two settings, Off and On, and no sending tool at either
   (Constitution III; three settings like Messages until sending was withdrawn on 2026-11-07). [verified]
-- **FR-1232** Settings shall tell the Owner in one plain sentence what the AI can do with WhatsApp
-  (read and search, never send) and what it needs on the Mac (WhatsApp for Mac). (Until sending was
-  withdrawn on 2026-11-07 the sentence warned that WhatsApp's terms forbid automated messaging,
-  decided 2026-11-02, and named WhatsApp Web in Safari.) [verified]
 
 ## Success criteria
 
@@ -167,6 +163,8 @@ Not current behavior; kept so the IDs and their reasons stay findable.
   once that WhatsApp for Mac's window can't be used while the Mac is locked, and do nothing.
 - FR-1231: When the AI sends a WhatsApp message, the system shall show a notification and list
   it in the menu bar activity, as for Messages.
+- FR-1232: Withdrawn 2026-12-27 (a sentence about WhatsApp in Settings; its row in the list says what the
+  AI can do with it).
 - SC-1201: With the Mac locked and the lid closed, "WhatsApp <person> <text>" from the AI on a
   phone sends the message through the Safari tab, and the person receives it, within 60 s; or,
   where Safari doesn't answer while locked, the AI says so at once.

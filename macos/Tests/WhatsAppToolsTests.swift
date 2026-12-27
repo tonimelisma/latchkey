@@ -52,14 +52,6 @@ import Testing
         #expect(removed == 1, "only once")
     }
 
-    /// Settings says in one sentence what Claude can do with WhatsApp and what it needs on the Mac.
-    // Validates: FR-1232
-    @Test func settingsSaysWhatWhatsAppIsFor() {
-        let note = WhatsAppCapability.settingsNote
-        #expect(note.contains("reads and searches") && note.contains("can't send"))
-        #expect(note.contains("WhatsApp for Mac"))
-    }
-
     /// Reading only, at every level but off: there is no sending (decided 2026-11-07).
     // Validates: FR-1230, FR-1206
     @Test func onlyFindingAndReading() {
