@@ -246,6 +246,7 @@ func TestReadRTFAndHTML(t *testing.T) {
 // Validates: FR-1040b
 func TestAScannedPDFIsShownAsAPicture(t *testing.T) {
 	e := setup(t, config.FilesRead)
+	e.files.DrawTime = 2 * time.Minute // on a busy computer the drawing takes many times its 2 seconds
 	e.write("scan.pdf", string(scannedPDF(3)))
 	r := e.byName["files_read"].Run(context.Background(), tools.Args{"path": "scan.pdf"})
 	require.False(t, r.IsError, "%v", r.Content[0]["text"])

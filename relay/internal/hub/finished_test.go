@@ -34,6 +34,23 @@ func TestAServerTellsOfALongCommand(t *testing.T) {
 		t.Fatal("not passed on")
 	}
 
+	// Short commands and a flood of long ones aren't passed on, and the server stays connected.
+	require.NoError(t, server.Send(ctxT(t), &agentproto.CommandFinished{Command: "short", Seconds: 299}))
+	for range 30 {
+		require.NoError(t, server.Send(ctxT(t), &agentproto.CommandFinished{Command: "many", Seconds: 600}))
+	}
+	var many int
+	for quiet := false; !quiet; {
+		select {
+		case one := <-got:
+			require.Equal(t, "many", one.m.Command)
+			many++
+		case <-time.After(500 * time.Millisecond):
+			quiet = true
+		}
+	}
+	assert.Equal(t, 9, many, "10 at once, with the first")
+
 	mac := e.dial() // tells its owner itself, so it isn't asked
 	assert.False(t, mac.Welcome.TellsFinished)
 	require.NoError(t, mac.Send(ctxT(t), &agentproto.CommandFinished{Command: "make", Seconds: 600}))

@@ -738,6 +738,7 @@ type conn struct {
 	receivedFeature   bool   // the agent confirms each call it gets (FR-022d)
 
 	frames *rate.Limiter // frames the Mac may send (FR-091)
+	told   *rate.Limiter // long commands its owner is told of (FR-1037)
 
 	// Apps with access (FR-190): whether the agent announced the feature, and under clientsMu
 	// the last list sent, so lists go out in order and an unchanged one isn't sent again.
@@ -770,6 +771,7 @@ func (h *Hub) newConn(ws *websocket.Conn, d store.Device) *conn {
 	return &conn{
 		hub: h, ws: ws, device: d, done: make(chan struct{}), pending: map[string]*pendingCall{}, late: map[string]*lateCall{},
 		frames: rate.NewLimiter(rate.Every(h.cfg.FrameInterval), h.cfg.FrameBurst),
+		told:   rate.NewLimiter(rate.Every(time.Minute), 10),
 	}
 }
 
@@ -1049,6 +1051,11 @@ func (c *conn) handle(ctx context.Context, msg agentproto.Message, d Delivery) b
 		if c.device.Kind != store.KindLinux || c.hub.cfg.CommandFinished == nil { // a Mac tells its owner itself
 			c.closeWith(ErrDisconnected, agentproto.CloseProtocolViolation, "command_finished from a machine that wasn't asked for it")
 			return false
+		}
+		// A server that tells of short commands, or of very many, fills no Mac's screen.
+		if m.Seconds < int(agentproto.LongCommand.Seconds()) || !c.told.Allow() {
+			c.hub.cfg.Logger.Warn("a long command's end wasn't passed on: too short or too many", "device", c.device.ID)
+			return true
 		}
 		go c.hub.cfg.CommandFinished(context.WithoutCancel(ctx), c.device, m) // sending to a slow Mac holds up nothing here
 	case *agentproto.AuditRequest:

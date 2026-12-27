@@ -143,7 +143,8 @@ and pairing a second Mac replaces the first (spec 001 FR-053).
   one whose call arrived just before (security review, 2026-10-31). [verified]
 - **FR-1037** When a command that ran for 5 minutes or longer ends by itself on a server, the Owner's Macs that are online
   shall show the notification of spec 004 FR-340, with the server's name. The relay shall pass on the command's first line (at
-  most 200 characters), its time and its exit status, and neither store nor log them; a Mac that is away isn't told later
+  most 200 characters), its time and its exit status, and neither store nor log them, and
+  not more than 10 at once and one a minute from a server; a Mac that is away isn't told later
   (maintainer 2026-12-27: "both 2"). [verified]
 
 ### Linux server: Files

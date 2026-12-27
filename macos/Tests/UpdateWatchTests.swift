@@ -87,6 +87,48 @@ struct UpdateWatchTests {
                 == .leave("there is no update to watch"))
     }
 
+    @Test func anUpdateThatWasntInstalledLeavesTheAppRunning() {
+        var judge = UpdateJudge(toBuild: new, now: 0)
+        let end = run(&judge, from: 0, until: 900) {
+            Look(installed: old, stage: .installing, running: $0 < 10, relayAnswers: true)
+        }
+        #expect(end.step == .startOld)
+        #expect(end.at < 180)
+    }
+
+    @Test func nothingIsJudgedWhileTheOwnerIsLoggedOut() {
+        var judge = UpdateJudge(toBuild: new, now: 0)
+        let out = run(&judge, from: 0, until: 3600) {
+            Look(installed: new, stage: .installing, running: $0 < 20, relayAnswers: true, atScreen: $0 < 20)
+        }
+        #expect(out.step == .wait)
+        // Logged in again: the login item gets its time to start.
+        #expect(
+            judge.next(Look(installed: new, stage: .installing, running: false, relayAnswers: true), now: 3605) == .wait
+        )
+    }
+
+    @Test func anUpdateHasOneWatcherAndTouchesOnlyItsOwn() throws {
+        let root = try temporary()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = UpdateFolder(url: root.appending(path: "Update"))
+        for build in [old, new] {
+            try FileManager.default.createDirectory(at: folder.own(build), withIntermediateDirectories: true)
+        }
+        let first = try #require(folder.lock(new))
+        #expect(folder.lock(new) == nil)
+        #expect(folder.lock(old) != nil)
+        folder.removeCopy(old)
+        #expect(FileManager.default.fileExists(atPath: folder.own(new).path))
+        try first.close()
+        #expect(folder.lock(new) != nil)
+    }
+
+    @Test func aRelayThatOnlyShowsPagesDoesntAnswer() async throws {
+        #expect(await UpdateWatcher.answers(nil) == false)
+        #expect(await UpdateWatcher.answers(URL(string: "http://127.0.0.1:9")) == false)
+    }
+
     private func temporary() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appending(path: "UpdateWatch-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -108,13 +150,13 @@ struct UpdateWatchTests {
         #expect(folder.read() == nil)
         #expect(!folder.refuses(build: new))
         try folder.write(UpdateRecord(from: "0.8.1", to: "0.8.2", toBuild: new, app: "/x"))
-        folder.confirm(build: old)
+        try folder.confirm(build: old)
         #expect(folder.read()?.stage == .installing)
-        folder.confirm(build: new)
+        try folder.confirm(build: new)
         #expect(folder.read()?.stage == .good)
         try folder.write(
             UpdateRecord(from: "0.8.1", to: "0.8.2", toBuild: new, app: "/x", stage: .undone, reason: "why"))
-        folder.confirm(build: new)
+        try folder.confirm(build: new)
         #expect(folder.refuses(build: new))
         #expect(!folder.refuses(build: new + 1))
         #expect(folder.takeUndone()?.reason == "why")

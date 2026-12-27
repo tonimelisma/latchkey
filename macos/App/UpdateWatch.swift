@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import SystemConfiguration
 
 /// Going back after a bad update (spec 001 FR-072e, FR-072f; ADR 0267). A version that crashes at its
 /// start can't undo itself and macOS starts no app again, so the version before it does: just before an
@@ -32,8 +33,11 @@ struct UpdateRecord: Codable, Equatable, Sendable {
 struct UpdateFolder: Sendable {
     var url = AppIdentity.current.supportDirectory.appending(path: "Update", directoryHint: .isDirectory)
     var recordFile: URL { url.appending(path: "update.json") }
-    /// Not named `.app`, so macOS doesn't take it for a second Latchkey to open links with.
-    var copy: URL { url.appending(path: "Latchkey.previous", directoryHint: .isDirectory) }
+    /// What belongs to the update to `build`: a watcher touches nothing of another update's.
+    func own(_ build: Int) -> URL { url.appending(path: String(build), directoryHint: .isDirectory) }
+    /// The version before that update. Not named `.app`, so macOS doesn't take it for a second Latchkey to
+    /// open links with.
+    func copy(_ build: Int) -> URL { own(build).appending(path: "Latchkey.previous", directoryHint: .isDirectory) }
 
     func read() -> UpdateRecord? {
         guard let data = try? Data(contentsOf: recordFile) else { return nil }
@@ -47,13 +51,19 @@ struct UpdateFolder: Sendable {
         try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: recordFile.path)
     }
 
-    func removeCopy() { try? FileManager.default.removeItem(at: copy) }
+    func removeCopy(_ build: Int) { try? FileManager.default.removeItem(at: own(build)) }
+
+    /// The update to `build` is still to be judged.
+    func watches(_ build: Int) -> UpdateRecord? {
+        guard let record = read(), record.stage == .installing, record.toBuild == build else { return nil }
+        return record
+    }
 
     /// The running version `build` works (or was quit): the update stays.
-    func confirm(build: Int) {
-        guard var record = read(), record.stage == .installing, record.toBuild == build else { return }
+    func confirm(build: Int) throws {
+        guard var record = watches(build) else { return }
         record.stage = .good
-        try? write(record)
+        try write(record)
     }
 
     /// Whether `build` is a version that was undone on this Mac.
@@ -72,10 +82,30 @@ struct UpdateFolder: Sendable {
 
     /// Keeps a copy of the running app and starts it as the watcher.
     func arm(app: URL, from: String, to: String, toBuild: Int, relay: URL?) throws {
-        removeCopy()
+        let manager = FileManager.default
+        // What earlier updates left; a watcher still running for one sees the new record and ends.
+        try? manager.removeItem(at: url)
+        try manager.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try manager.createDirectory(at: own(toBuild), withIntermediateDirectories: true)
+        try manager.copyItem(at: app, to: copy(toBuild))  // a clone on APFS: no time, no space
         try write(UpdateRecord(from: from, to: to, toBuild: toBuild, app: app.path, relay: relay))
-        try FileManager.default.copyItem(at: app, to: copy)  // a clone on APFS: no time, no space
-        try UpdateWatcher.start(copy.appending(path: "Contents/MacOS/\(UpdateWatcher.program)"), folder: url)
+        try startWatcher(toBuild)
+    }
+
+    /// Starts the kept copy as the watcher; one that is already watching stays the only one.
+    func startWatcher(_ build: Int) throws {
+        try UpdateWatcher.start(copy(build).appending(path: "Contents/MacOS/\(UpdateWatcher.program)"), folder: url)
+    }
+
+    /// Held by the one watcher of the update for as long as it runs; nil when there is one.
+    func lock(_ build: Int) -> FileHandle? {
+        let fd = open(own(build).appending(path: "lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { return nil }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+            close(fd)
+            return nil
+        }
+        return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
     }
 }
 
@@ -84,6 +114,8 @@ struct UpdateJudge {
     enum Step: Equatable {
         case wait
         case start
+        /// The old version is started again and the watch ends: the update wasn't installed.
+        case startOld
         case undo(String)
         case leave(String)
     }
@@ -92,15 +124,20 @@ struct UpdateJudge {
     struct Look {
         /// The build number of the app where it is installed; nil when none is there.
         var installed: Int?
+        /// Where this update stands; nil when it is no longer the one being installed.
         var stage: UpdateRecord.Stage?
         var running: Bool
-        /// The relay answers this Mac.
+        /// The relay takes this Mac's connections.
         var relayAnswers: Bool
+        /// The Owner is logged in and at the front: only then can an app be started.
+        var atScreen = true
     }
 
     static let install: TimeInterval = 10 * 60
     static let connect: TimeInterval = 3 * 60
     static let settle: TimeInterval = 20
+    /// How long Sparkle may take between ending the old version and starting the new one.
+    static let replace: TimeInterval = 2 * 60
     static let starts = 3
     static let most: TimeInterval = 24 * 60 * 60
 
@@ -110,6 +147,7 @@ struct UpdateJudge {
     private var lastStart: TimeInterval = 0
     private var started = 0
     private var gone: TimeInterval?
+    private var ended: TimeInterval?
     private var answering: TimeInterval?
 
     init(toBuild: Int, now: TimeInterval) {
@@ -125,8 +163,15 @@ struct UpdateJudge {
         case .undone, nil: return .leave("there is no update to watch")
         }
         if now - began > Self.most { return .leave("the relay wasn't reached for a day") }
+        guard look.atScreen else {  // logged out: nothing runs, and nothing can be started
+            (answering, gone, ended, lastStart) = (nil, nil, nil, now)
+            return .wait
+        }
         guard look.installed == toBuild else {
             if replaced == nil {
+                // Sparkle gave up after it had ended the app: without this, nothing would run.
+                ended = look.running ? nil : ended ?? now
+                if let ended, now - ended > Self.replace { return .startOld }
                 return now - began > Self.install ? .leave("the update wasn't installed") : .wait
             }
             // Moved to the Trash, or another version was installed: the Owner's doing.
@@ -180,29 +225,46 @@ enum UpdateWatcher {
         posix_spawnattr_setflags(
             &attributes,
             Int16(POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF))
+        var files: posix_spawn_file_actions_t?
+        posix_spawn_file_actions_init(&files)
+        defer { posix_spawn_file_actions_destroy(&files) }
+        // Closed, 0 to 2 would be taken by the first files opened, and stray output written into them.
+        for fd in Int32(0)...2 { posix_spawn_file_actions_addopen(&files, fd, "/dev/null", O_RDWR, 0) }
         var arguments: [UnsafeMutablePointer<CChar>?] =
             [program.path, argument, folder.path].map { strdup($0) } + [nil]
         defer { arguments.forEach { free($0) } }
         var pid: pid_t = 0
-        let failed = posix_spawn(&pid, program.path, nil, &attributes, &arguments, environ)
+        let failed = posix_spawn(&pid, program.path, &files, &attributes, &arguments, environ)
         guard failed == 0 else { throw POSIXError(POSIXErrorCode(rawValue: failed) ?? .EIO) }
     }
 
     /// The watcher process, until the new version works or this one is back.
     static func run(_ folder: UpdateFolder) async {
-        guard let record = folder.read(), record.stage == .installing else { return }
+        guard let record = folder.read(), record.stage == .installing, let lock = folder.lock(record.toBuild) else {
+            return
+        }
+        defer { try? lock.close() }
         let app = URL(filePath: record.app, directoryHint: .isDirectory)
         var judge = UpdateJudge(toBuild: record.toBuild, now: ProcessInfo.processInfo.systemUptime)
-        while true {
+        var answered = false
+        for round in 0... {
+            if round % 4 == 0 { answered = await answers(record.relay) }  // every 20 seconds
+            // The rest is read after that wait, so the verdict is about now.
+            let now = folder.read()
             let look = UpdateJudge.Look(
-                installed: build(of: app), stage: folder.read()?.stage, running: !processes(of: app).isEmpty,
-                relayAnswers: await answers(record.relay))
+                installed: build(of: app), stage: now?.toBuild == record.toBuild ? now?.stage : nil,
+                running: !processes(of: app).isEmpty, relayAnswers: answered, atScreen: atScreen())
             switch judge.next(look, now: ProcessInfo.processInfo.systemUptime) {
             case .wait: break
             case .start: await open(app)
+            case .startOld:
+                Diagnostics.lifecycle.error("The update wasn't installed and nothing runs: starting the app again")
+                await open(app)
+                folder.removeCopy(record.toBuild)
+                return
             case .leave(let why):
                 Diagnostics.lifecycle.notice("Update watch ends: \(why, privacy: .public)")
-                folder.removeCopy()
+                folder.removeCopy(record.toBuild)
                 return
             case .undo(let why):
                 await undo(record, why, app: app, folder: folder)
@@ -217,14 +279,14 @@ enum UpdateWatcher {
         await stop(app)
         var record = record
         do {
-            try putBack(folder.copy, over: app, check: isLatchkey)
+            try putBack(folder.copy(record.toBuild), over: app, check: isLatchkey)
             (record.stage, record.reason) = (.undone, why)
         } catch {
             Diagnostics.lifecycle.error("Going back failed: \(error.localizedDescription, privacy: .public)")
             record.stage = .good  // nothing more to try; the next release is installed as usual
         }
         try? folder.write(record)
-        folder.removeCopy()
+        folder.removeCopy(record.toBuild)
         await open(app)
     }
 
@@ -288,12 +350,22 @@ enum UpdateWatcher {
         _ = try? await ProcessCommands.launch("/usr/bin/open", ["-g", app.path], timeout: .seconds(20))
     }
 
-    private static func answers(_ relay: URL?) async -> Bool {
+    /// The Owner's own login session is the one on the screen.
+    private static func atScreen() -> Bool {
+        var user: uid_t = 0
+        guard let name = SCDynamicStoreCopyConsoleUser(nil, &user, nil) as String? else { return false }
+        return name != "loginwindow" && user == getuid()
+    }
+
+    /// The relay takes a connection from this Mac, as far as its first message, which it sends before it asks who is
+    /// there. A plain page of the relay's would say too little: some networks let pages through and no WebSocket,
+    /// and there no version of Latchkey connects.
+    static func answers(_ relay: URL?) async -> Bool {
         guard let relay else { return false }
         let session = URLSession(configuration: .ephemeral)
-        defer { session.finishTasksAndInvalidate() }
-        let request = URLRequest(url: relay.appending(path: "healthz"), timeoutInterval: 10)
-        guard let (_, response) = try? await session.data(for: request) else { return false }
-        return (response as? HTTPURLResponse)?.statusCode == 200
+        defer { session.invalidateAndCancel() }
+        let socket = session.webSocketTask(with: RelayConnection.agentURL(relay: relay))
+        socket.resume()
+        return await Deadline.first(within: .seconds(10)) { (try? await socket.receive()) != nil } ?? false
     }
 }

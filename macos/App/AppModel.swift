@@ -433,10 +433,13 @@ final class AppModel {
         NSApp.terminate(nil)
     }
 
+    /// The quit under way isn't the Owner's: a logout, a restart, or a signal. It says nothing about an update.
+    @ObservationIgnored var endedByTheSystem = false
+
     /// Quit: tell the relay, restore sleep (FR-035).
     func shutdown() async {
         if uninstalling { return }
-        updateWorks()  // quit by the Owner: starting it again would be against their will
+        if !endedByTheSystem { updateWorks() }  // quit by the Owner: starting it again would be against their will
         await BrowserCapability.ownPages.saveSignIns()  // spec 013 FR-1356
         // Spec 005 FR-460: Claude's Safari tabs don't outlive Latchkey (2.5 s of the 6 s to quit).
         _ = await Deadline.first(within: .milliseconds(2500)) {
@@ -1297,6 +1300,7 @@ final class AppModel {
         finishRemovals(access.disconnected())
         event(.pairing, "Disconnect This Mac: forgetting the pairing")
         DeviceIdentity.delete()
+        updateWorks()  // no relay to connect to from here on, by the Owner's choice
         status = .notPaired
     }
 
@@ -1327,7 +1331,16 @@ final class AppModel {
 
     /// This version works: the one kept from before the update lets it be (FR-072e).
     private func updateWorks() {
-        if let build = UpdateGate.buildNumber(Self.version) { updateFolder?.confirm(build: build) }
+        guard let updateFolder, let build = UpdateGate.buildNumber(Self.version) else { return }
+        do {
+            try updateFolder.confirm(build: build)
+        } catch {
+            event(.app, "Couldn't record that this version works: \(error.localizedDescription)", error: true)
+            Task { [weak self] in  // unrecorded, it would be undone after 3 minutes
+                try? await Task.sleep(for: .seconds(20))
+                self?.updateWorks()
+            }
+        }
     }
 
     /// Tells the Owner of an update that was undone. A Mac without a pairing has no relay to connect to:
@@ -1341,9 +1354,19 @@ final class AppModel {
                 "Version \(undone.to) didn’t work on this Mac. The next version will be installed as usual.",
                 title: "Latchkey went back to version \(undone.from)")
         }
+        guard let updateFolder, let build = UpdateGate.buildNumber(Self.version),
+            let record = updateFolder.watches(build)
+        else { return }
+        do {
+            try updateFolder.startWatcher(build)  // a restart of the Mac ended it; a running one stays the only one
+        } catch {
+            event(.app, "Couldn't start the watch over this update: \(error.localizedDescription)", error: true)
+        }
+        // Only where there was no pairing before the update: a version that can't read the pairing is a bad one.
+        guard record.relay == nil else { return }
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(30))
-            if let self, self.connection == nil { self.updateWorks() }
+            self?.updateWorks()
         }
     }
 

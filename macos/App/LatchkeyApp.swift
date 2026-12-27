@@ -109,7 +109,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private func quitCleanlyOnSIGTERM() {
         signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
-        source.setEventHandler {
+        source.setEventHandler { [model] in
+            MainActor.assumeIsolated { model.endedByTheSystem = true }
             EventLog.shared.record(.app, "SIGTERM: quitting")
             // Not from inside this main-queue block: terminate's wait for the shutdown would run
             // nested in it, and the main queue (which the shutdown needs) would never run again.
@@ -124,6 +125,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: kAEQuitReason) != nil {
+            model.endedByTheSystem = true  // a logout, restart or shutdown
+        }
         // Names the calls running, which the shutdown records as cut off (FR-666).
         EventLog.shared.record(.app, model.inFlight.quitLine)
         // Quit within 6 s even if a step hangs (Constitution II); the helper restores sleep by
