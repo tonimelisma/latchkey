@@ -28,7 +28,7 @@ Undoing replaces the app in one step with the copy, after checking its signature
 leaves the build number in `update.json`; `shouldProceedWithUpdate` refuses that build.
 
 The copy lies where any program of the owner's can write, and a program started by the app gets the app's permissions: so the watcher is
-started stopped, macOS is asked whether that process is Latchkey, signed by the same team, and only then does it run.
+started with a launch requirement, by which macOS runs nothing but Latchkey signed by the same team.
 
 Each update has a folder and a lock of its own, so there is one watcher for it, and one left from an earlier update ends. The new version
 starts the watcher again after a restart of the Mac. A quit by the Owner counts as "it works"; one by a logout, a restart or a signal

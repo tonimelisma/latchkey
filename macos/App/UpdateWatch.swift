@@ -1,4 +1,5 @@
 import Foundation
+import LightweightCodeRequirements
 import Security
 import SystemConfiguration
 
@@ -211,53 +212,25 @@ enum UpdateWatcher {
         return UpdateFolder(url: URL(filePath: arguments[2], directoryHint: .isDirectory))
     }
 
-    /// Starts the kept copy in a session of its own, so that it stays when this app quits. It gets this app's
-    /// permissions, and any program of the Owner's can write to that folder: so nothing of it runs before
-    /// macOS has said that the process itself is Latchkey.
+    /// Starts the kept copy as a process of its own, which stays when this app quits. It gets this app's
+    /// permissions, and any program of the Owner's can write to that folder: so macOS itself is told to run it
+    /// only if it is Latchkey, signed by the same team. A check of ours, before or after the start, would leave a
+    /// moment to swap the file.
     static func start(_ program: URL, folder: URL) throws {
-        var attributes: posix_spawnattr_t?
-        posix_spawnattr_init(&attributes)
-        defer { posix_spawnattr_destroy(&attributes) }
-        var noSignals = sigset_t()
-        sigemptyset(&noSignals)
-        var allSignals = sigset_t()
-        sigfillset(&allSignals)
-        posix_spawnattr_setsigmask(&attributes, &noSignals)
-        posix_spawnattr_setsigdefault(&attributes, &allSignals)  // the app ignores SIGTERM; the watcher must not
-        posix_spawnattr_setflags(
-            &attributes,
-            Int16(
-                POSIX_SPAWN_START_SUSPENDED | POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK
-                    | POSIX_SPAWN_SETSIGDEF))
-        var files: posix_spawn_file_actions_t?
-        posix_spawn_file_actions_init(&files)
-        defer { posix_spawn_file_actions_destroy(&files) }
-        // Closed, 0 to 2 would be taken by the first files opened, and stray output written into them.
-        for fd in Int32(0)...2 { posix_spawn_file_actions_addopen(&files, fd, "/dev/null", O_RDWR, 0) }
-        var arguments: [UnsafeMutablePointer<CChar>?] =
-            [program.path, argument, folder.path].map { strdup($0) } + [nil]
-        defer { arguments.forEach { free($0) } }
-        var pid: pid_t = 0
-        let failed = posix_spawn(&pid, program.path, &files, &attributes, &arguments, environ)
-        guard failed == 0 else { throw POSIXError(POSIXErrorCode(rawValue: failed) ?? .EIO) }
-        guard isLatchkey(pid) else {
-            kill(pid, SIGKILL)
-            var status: Int32 = 0
-            waitpid(pid, &status, 0)
-            throw NotLatchkey()
+        guard let team = CodeSigning.ownTeamID() else { throw NotLatchkey() }
+        let watcher = Process()
+        watcher.executableURL = program
+        watcher.arguments = [argument, folder.path]
+        watcher.launchRequirement = try LaunchCodeRequirement.allOf {
+            ValidationCategory(CodeSigning.debugBuild ? .development : .developerID)
+            TeamIdentifier(team)
+            SigningIdentifier(AppIdentity.current.bundleID)
         }
-        kill(pid, SIGCONT)
-    }
-
-    private static func isLatchkey(_ pid: pid_t) -> Bool {
-        guard let text = CodeSigning.requirement(identifier: AppIdentity.current.bundleID) else { return false }
-        var code: SecCode?
-        var requirement: SecRequirement?
-        let who = [kSecGuestAttributePid: pid] as CFDictionary
-        guard SecCodeCopyGuestWithAttributes(nil, who, [], &code) == errSecSuccess, let code,
-            SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess
-        else { return false }
-        return SecCodeCheckValidity(code, [], requirement) == errSecSuccess
+        // Closed, 0 to 2 would be taken by the first files opened, and stray output written into them.
+        watcher.standardInput = FileHandle.nullDevice
+        watcher.standardOutput = FileHandle.nullDevice
+        watcher.standardError = FileHandle.nullDevice
+        try watcher.run()
     }
 
     /// The watcher process, until the new version works or this one is back.
