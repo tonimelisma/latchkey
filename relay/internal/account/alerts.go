@@ -89,13 +89,19 @@ func (s *Service) alert(ctx context.Context, userID string, a alertEmail) {
 }
 
 // alertSlot takes a sending slot, waiting up to alertSlotWait, and returns the channel to give
-// it back to, or nil when none came free. A reserve-covered email may take any slot.
+// it back to, or nil when none came free. A reserve-covered email takes a slot kept for them while
+// one is free (a select with both free picks either), else whichever comes free first.
 func (s *Service) alertSlot(ctx context.Context, reserved bool) chan struct{} {
 	ctx, cancel := context.WithTimeout(ctx, alertSlotWait)
 	defer cancel()
 	reservedSlots := s.alertReservedSlots
 	if !reserved {
 		reservedSlots = nil // a nil channel is never ready
+	}
+	select {
+	case reservedSlots <- struct{}{}:
+		return s.alertReservedSlots
+	default:
 	}
 	select {
 	case reservedSlots <- struct{}{}:
