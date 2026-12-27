@@ -123,6 +123,6 @@ b.onclick = l.onclick = () => say("clicked"); document.addEventListener("mouseup
 	assert.Contains(t, ok(t, run(t, b, "browser_act", tools.Args{"action": "click", "ref": ref(t, page, "Later"), "hold": 3})), "Sure?")
 	time.Sleep(2500 * time.Millisecond) // longer than letting go is tried for
 	said := ok(t, run(t, b, "browser_act", tools.Args{"action": "dialog", "confirm": true}))
-	assert.Contains(t, said, "down up down up")
+	assert.Regexp(t, `down (up )+down up`, said, "let go each time; a page may see two releases for one press")
 	assert.NotContains(t, said, "clicked")
 }

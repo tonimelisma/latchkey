@@ -104,7 +104,8 @@ func (p *webPage) setPressed(down bool) {
 
 // letGo lets go of a mouse button an earlier press left down, away from the element, so that it takes
 // no click for it, as on the Mac. While the page asks something it takes no mouse: the button then goes
-// once Claude has answered.
+// once Claude has answered. A release already on its way when the question came reaches the page then too: it may
+// see two, which does nothing, where none would leave the button down.
 func (p *webPage) letGo(ctx context.Context) {
 	p.mu.Lock()
 	now := p.pressed && p.dialog == nil

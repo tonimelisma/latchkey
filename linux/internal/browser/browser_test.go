@@ -40,9 +40,15 @@ func chrome(t *testing.T) string {
 	return ""
 }
 
+// software draws without the graphics card, as on a server. Chrome holds a mouse move back until the next picture is
+// drawn, and on a Mac whose card is busy (macOS going through its photos) that took up to 23 seconds.
+func software(more ...chromedp.ExecAllocatorOption) []chromedp.ExecAllocatorOption {
+	return append(more, chromedp.DisableGPU)
+}
+
 func start(t *testing.T, profile string) *Browser {
 	t.Helper()
-	b := New(Options{Exec: chrome(t), Profile: profile, Logger: slog.New(slog.NewTextHandler(testLog{t}, nil))})
+	b := New(Options{Exec: chrome(t), Profile: profile, Flags: software(), Logger: slog.New(slog.NewTextHandler(testLog{t}, nil))})
 	t.Cleanup(b.Close)
 	return b
 }

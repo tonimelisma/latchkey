@@ -236,14 +236,18 @@ struct CommandFinishedTests {
 
     @Test func onlyALongCommandThatEndedByItselfIsTold() async throws {
         let told = Locked<[CommandFinished]>([])
+        let quick = Locked<[CommandFinished]>([])
+        var usual = ShellSetup.testing()
+        usual.finished = { m in quick.mutate { $0.append(m) } }
+        _ = try await ShellJobs(setup: usual).run("true", folder: nil, wait: .seconds(10))
         var setup = ShellSetup.testing()
         setup.long = 1
         setup.finished = { m in told.mutate { $0.append(m) } }
         let jobs = ShellJobs(setup: setup)
-        _ = try await jobs.run("true", folder: nil, wait: .seconds(10))
         _ = try await jobs.run("sleep 1.5; exit 3", folder: nil, wait: .seconds(10))
         for _ in 0..<50 where told.value.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
         #expect(told.value.map(\.exit) == [3])
+        #expect(quick.value.isEmpty)
         _ = try await jobs.run("sleep 60", folder: nil, wait: .seconds(2))
         await jobs.stopAll()
         try await Task.sleep(for: .milliseconds(500))
