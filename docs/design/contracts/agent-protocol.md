@@ -129,7 +129,9 @@ values in this protocol are unpadded.
 ```json
 {"type": "welcome", "heartbeat_interval_s": 15, "server_time": "..."}
 ```
-or the relay closes with a code from the table below.
+or the relay closes with a code from the table below. To a Linux server a relay that knows `command_finished` adds
+`"tells_finished": true` (2026-12-27; fixture `valid/welcome-server.json`): servers and relays update on their own days, and an
+older relay would close the connection over the unknown message.
 
 Order of the relay's checks on `hello` (2026-10-25, FR-092): the frame must be JSON with `type`
 `hello` (else 4005); then only `device_id` and `signature` are read and verified (else 4001);
@@ -178,6 +180,7 @@ limits below.
 | `result` | A call finished, or the Owner stopped it by turning its capability off or down (then `is_error` with the reason, FR-066) | `id`, `content` (MCP content array), `structured_content` (optional), `is_error`, `file` (a `files_get`'s, "File transfers") |
 | `goodbye` | Before an intentional disconnect | `reason`, `state` |
 | `revoke_client` | The Owner removed one app's access in the Mac app (FR-191) | `id` (from the `clients` list) |
+| `command_finished` | A command that ran for 5 minutes or longer ended by itself (FR-1037); only from a Linux server whose `welcome` had `tells_finished` | `command` (its first line, at most 200 characters), `seconds`, `exit` |
 | `audit_request` | The app compares its log with the relay's audit (FR-634); only with the `audit` feature | `id`, `since`, `limit` |
 | `feedback_saved` | The app saved reports from a `feedback` message (FR-693); only with the `feedback` feature | `ids` |
 
@@ -193,7 +196,7 @@ limits below.
 |---|---|---|
 | `call` | The AI called a Mac tool | `id`, `tool`, `arguments`, `deadline_ms`, `client` (optional, added 2026-10-27, FR-637: the AI app's name as the relay records it in its audit, e.g. "Claude Code"; empty or missing when unknown), `origin` (optional, added 2026-12-10, FR-637b: what else the relay knows of where the call came from, each part left out when unknown: `caller`, the AI's own words, at most 200 characters; `chat`, 8 hex digits, the same for every call of one chat; `tool_use`, Claude Code's id of the call; `client_version`; `user_agent`; `meta_keys`, at most 16 names) |
 | `cancel` | Deadline passed or the AI cancelled | `id`, `reason` (`deadline` or `client_cancelled`) |
-| `notice` | Something the Owner must be told on the Mac | `kind`, `at`, `client` (optional) |
+| `notice` | Something the Owner must be told on the Mac | `kind`, `at`, `client` (optional), `machine` and `command` (for `command_finished`) |
 | `clients` | Right after `welcome`, and whenever the list changes; only to an agent that announced the `clients` feature (FR-190) | `clients` (full list, replaces the previous one) |
 | `audit` | The answer to an `audit_request` (FR-634) | `id`, `entries`, `next_since` |
 | `feedback` | Right after `welcome` and whenever the AI files a report, while reports wait; only to a Mac that announced the `feedback` feature (FR-692) | `reports` |
@@ -202,7 +205,9 @@ limits below.
 AI app was given access; `client` is its name with the host the relay checked, as on the
 consent page, e.g. "Claude (claude.ai)"; added 2026-10-23, host added 2026-10-24).
 Sent immediately if the device is online, otherwise right after `welcome` on its next connection;
-each `client_authorized` is sent once. The app shows a macOS notification.
+each `client_authorized` is sent once. `command_finished` (added 2026-12-27, FR-1037; fixture `valid/notice-command.json`): a
+long command ended on the server `machine`; `command` holds what the server's `command_finished` said. It goes only to
+Macs that are online, and nothing of it is kept. The app shows a macOS notification.
 
 `id` is an opaque string unique for all time (since 2026-10-27, FR-632: `call_` followed by 26
 characters of random base32, 128 bits); the relay stores it in its audit and the Mac in its
@@ -562,7 +567,7 @@ and `low_power_mode` false, `time_remaining_min` and `lid_closed` null, `thermal
 log has no chain of its own, so its checkpoints carry `agent_seq` 0 and `agent_hash` `""`; it
 records each saved checkpoint as an audit event with a `checkpoint` field and sends one only after
 a check where every call matched); `clients` and
-`notice` go only to Macs, and a `revoke_client` from a machine that isn't a Mac closes it with 4005.
+`notice` go only to Macs, and a `revoke_client` from a machine that isn't a Mac, or a `command_finished` from a Mac, closes it with 4005.
 Its `goodbye` reasons are `user_quit` (the service stopped), `system_shutdown`, and
 `user_disconnected` (uninstall).
 

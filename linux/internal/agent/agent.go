@@ -359,6 +359,8 @@ func (a *Agent) session(ctx context.Context, s config.Settings, key *devicekey.K
 
 	sessCtx, stop := context.WithCancel(ctx)
 	defer stop()
+	a.tellFinished(sessCtx, c, welcome)
+	defer a.Shell.OnLong(nil)
 	errs := make(chan error, 3)
 	audits := make(chan *agentproto.Audit, 4)
 	saved := make(chan *agentproto.AuditCheckpointSaved, 4)
@@ -631,6 +633,21 @@ func (a *Agent) heartbeat(ctx context.Context, c *conn, every time.Duration) err
 			}
 		}
 	}
+}
+
+// tellFinished has the relay told of long commands that end while this connection lasts, when it asked for
+// that: one that doesn't know the message would close the connection over it (FR-1037).
+func (a *Agent) tellFinished(ctx context.Context, c *conn, welcome *agentproto.Welcome) {
+	if !welcome.TellsFinished {
+		return
+	}
+	a.Shell.OnLong(func(m *agentproto.CommandFinished) {
+		if err := c.send(ctx, m); err != nil {
+			a.Logger.Warn("couldn't tell the relay that a long command ended", "err", err)
+			return
+		}
+		a.Logger.Info("told the relay that a long command ended", "seconds", m.Seconds)
+	})
 }
 
 // enableShell sets Shell's own switch from the settings.

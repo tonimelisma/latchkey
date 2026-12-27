@@ -768,6 +768,14 @@ So that a stolen account or a rogue connector shows up in the Owner's inbox at o
   the newest release. unverified: done by macos/scripts/release.sh after every merge that changed the app; the evidence is each published release, not a test (scripts/tests/appcast_test.sh checks that the feed lists only the newest release)
 - **FR-072d** Each release's build number shall grow with its release number, so an installed
   copy always sees a newer release as newer. [verified]
+- **FR-072e** When an update the app installed by itself (FR-072b) doesn't work on this Mac, the version before
+  it shall come back by itself, tell the Owner in one notification, and not install that release again; the next
+  release is installed as usual. An update doesn't work when the new version stops each of the 3 times it is started again,
+  or runs for 3 minutes without the relay taking its connection while the relay answers this Mac (maintainer 2026-12-27:
+  "Mac 1", as FR-1026 on a server). [verified]
+- **FR-072f** Without network, or while the relay answers nobody, a new version shall stay. An app the Owner quit, moved
+  to the Trash, replaced or uninstalled shall not be started or put back. Only a complete Latchkey
+  signed by the same team shall be put back, in one step. [verified]
 - **FR-669** While the app has no signed updates, it shall check once a day whether a newer
   release of the Mac app is published and, when one is, offer to download it from the menu and
   from Settings; installing stays the Owner's (decided 2026-11-09). The check sends no account,

@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -90,6 +92,8 @@ const (
 	// lists FeatureClients.
 	TypeClients      Type = "clients"
 	TypeRevokeClient Type = "revoke_client"
+	// Linux server → relay, only after a welcome with TellsFinished: a long command ended (FR-1037).
+	TypeCommandFinished Type = "command_finished"
 )
 
 // Types of the Mac's sign-ins for a Linux server's browser (docs/design/contracts/agent-protocol.md),
@@ -116,7 +120,7 @@ var AllTypes = []Type{
 	TypeChallenge, TypeHello, TypeWelcome, TypeState, TypeTools, TypeProgress,
 	TypeResult, TypeGoodbye, TypeCall, TypeCancel, TypeNotice, TypeClients, TypeRevokeClient,
 	TypeAuditRequest, TypeAudit, TypeFeedback, TypeFeedbackSaved, TypeAuditCheckpoint, TypeAuditCheckpointSaved,
-	TypeReceived, TypeLoginsWanted, TypeLogins,
+	TypeReceived, TypeLoginsWanted, TypeLogins, TypeCommandFinished,
 }
 
 // Message is any protocol message.
@@ -204,6 +208,8 @@ const (
 	NoticeAccountRecovered = "account_recovered"
 	// NoticeClientAuthorized: a Claude client was given access; Client names it.
 	NoticeClientAuthorized = "client_authorized"
+	// NoticeCommandFinished: a long command on a server ended; Machine and Command say which (FR-1037).
+	NoticeCommandFinished = "command_finished"
 )
 
 // Challenge is the relay's first message.
@@ -254,6 +260,8 @@ type Welcome struct {
 	// ReportsBlocked: this relay's operator added the block on forwarding problem reports (spec
 	// 014 FR-1415a).
 	ReportsBlocked bool `json:"reports_blocked,omitempty"`
+	// TellsFinished: this relay takes command_finished from a Linux server and tells the owner's Macs.
+	TellsFinished bool `json:"tells_finished,omitempty"`
 }
 
 // StateUpdate is the heartbeat and change report.
@@ -338,7 +346,40 @@ type Notice struct {
 	Kind   string    `json:"kind"`
 	At     time.Time `json:"at"`
 	Client string    `json:"client,omitempty"`
+	// For NoticeCommandFinished: the server's name, and what it said of the command.
+	Machine string           `json:"machine,omitempty"`
+	Command *CommandFinished `json:"command,omitempty"`
 }
+
+// LongCommand is how long a command must have run for its end to be told to the owner (FR-340).
+const LongCommand = 5 * time.Minute
+
+// maxCommandShown is how many characters of a command its end is told with.
+const maxCommandShown = 200
+
+// CommandFinished says that a long command ended by itself. The relay passes it on and keeps nothing of it.
+type CommandFinished struct {
+	Command string `json:"command"` // its first line, at most 200 characters
+	Seconds int    `json:"seconds"` // how long it ran
+	Exit    int    `json:"exit"`    // its exit status
+}
+
+// Finished is the message for a command that ran for d.
+func Finished(command string, d time.Duration, exit int) *CommandFinished {
+	line, more, _ := strings.Cut(strings.TrimSpace(command), "\n")
+	short := []rune(strings.ToValidUTF8(line, "?"))
+	if len(short) >= maxCommandShown {
+		short, more = short[:maxCommandShown-1], "cut"
+	}
+	line = string(short)
+	if more != "" {
+		line += "…"
+	}
+	return &CommandFinished{Command: line, Seconds: int(d.Seconds()), Exit: exit}
+}
+
+// MessageType implements Message.
+func (*CommandFinished) MessageType() Type { return TypeCommandFinished }
 
 // Client is one app with access: one approval the Owner gave that still has a live token.
 type Client struct {
@@ -402,6 +443,8 @@ func newMessage(t Type) Message {
 		return &Clients{}
 	case TypeRevokeClient:
 		return &RevokeClient{}
+	case TypeCommandFinished:
+		return &CommandFinished{}
 	case TypeAuditRequest:
 		return &AuditRequest{}
 	case TypeAudit:
@@ -487,6 +530,10 @@ func Decode(data []byte) (Message, error) {
 	case *RevokeClient:
 		if !clientID.MatchString(m.ID) {
 			return msg, fmt.Errorf("%w: invalid client id", ErrProtocolViolation)
+		}
+	case *CommandFinished:
+		if m.Command == "" || utf8.RuneCountInString(m.Command) > maxCommandShown || m.Seconds < 0 {
+			return msg, fmt.Errorf("%w: command_finished: malformed", ErrProtocolViolation)
 		}
 	case *AuditRequest:
 		return msg, validateAuditRequest(m)

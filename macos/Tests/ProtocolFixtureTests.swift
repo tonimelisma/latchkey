@@ -73,6 +73,7 @@ func jsonObject(_ data: Data) throws -> NSObject {
                 "challenge", "hello", "welcome", "state", "tools", "progress", "result", "goodbye", "call", "cancel",
                 "notice", "clients", "revoke_client", "audit_request", "audit", "feedback", "feedback_saved",
                 "audit_checkpoint", "audit_checkpoint_saved", "received", "logins_wanted", "logins",
+                "command_finished",
             ])
     }
 

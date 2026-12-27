@@ -72,6 +72,10 @@ Your AI (web, desktop, phone) ──HTTPS──▶  Latchkey relay  ◀──out
   reconnects on its own and never gives up while it's paired; only one copy of it runs at a time.
 - **You hear when a permission goes missing:** if one of Latchkey's macOS permissions or settings
   is turned off later, a notification says which one; click it to turn it back on.
+- **You hear when long work is done:** a command that ran for 5 minutes or longer, on this Mac or on one of your
+  Linux servers, ends with a notification on your Macs that are online. Your relay passes a server's on and keeps nothing of it.
+- **A bad update undoes itself:** Latchkey updates while idle and keeps the version before. When the new one keeps stopping or
+  can't connect although your relay answers, the version before comes back, says so, and waits for the next release.
 - **You can pause your AI in one click:** Pause Your AI’s Access in the menu stops everything that
   is running and answers every request with "paused" until you resume, even across restarts.
 - **Every answer carries the machine's state**: free disk space, free memory and load on a Mac and a Linux server

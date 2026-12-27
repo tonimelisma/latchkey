@@ -797,6 +797,17 @@ func (s *Service) onlineMacs(ctx context.Context, userID string) []store.Device 
 	return out
 }
 
+// CommandFinished tells the Owner's Macs that are online that a long command on their server d
+// ended (FR-1037). Nothing of it is stored or logged, so a Mac that is away isn't told later.
+func (s *Service) CommandFinished(ctx context.Context, d store.Device, m *agentproto.CommandFinished) {
+	n := &agentproto.Notice{Kind: agentproto.NoticeCommandFinished, At: s.now().Truncate(time.Second), Machine: d.Name, Command: m}
+	for _, mac := range s.onlineMacs(ctx, d.UserID) {
+		if err := s.cfg.Macs.SendNotice(ctx, mac.ID, n); err != nil {
+			s.cfg.Logger.Warn("command notice to Mac", "err", err)
+		}
+	}
+}
+
 // ClientAuthorized tells the Owner's Macs that a Claude client was given access: now if one is
 // online, otherwise on the next connection. It also emails the Owner (FR-697), naming the
 // client and the host the approval went back to as the consent page showed them.

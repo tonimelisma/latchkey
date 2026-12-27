@@ -1242,3 +1242,25 @@ func TestAccountPageAddToClaude(t *testing.T) {
 
 // The requirements this file's tests cite (docs/requirements/; script/process-check).
 // Validates: FR-082
+
+// Validates: FR-1037
+func TestALongCommandIsToldToTheMacsOnline(t *testing.T) {
+	e := setup(t)
+	e.browser().signUp()
+	u, _ := e.store.UserByEmail(context.Background(), owner)
+	add := func(name, kind string) store.Device {
+		d, err := e.store.CreateDevice(context.Background(), store.NewDevice{UserID: u.ID, Name: name, Kind: kind, PublicKey: []byte(name)}, e.clock.now())
+		require.NoError(t, err)
+		return d
+	}
+	mac, server := add("Mac", store.KindMac), add("homeserver", store.KindLinux)
+	add("Away", store.KindMac)
+	e.macs.mu.Lock()
+	e.macs.online = map[string]bool{mac.ID: true, server.ID: true}
+	e.macs.mu.Unlock()
+	e.service(t).CommandFinished(context.Background(), server, &agentproto.CommandFinished{Command: "make", Seconds: 600, Exit: 2})
+	require.Len(t, e.macs.notices, 1)
+	assert.Equal(t, agentproto.NoticeCommandFinished, e.macs.notices[0].Kind)
+	assert.Equal(t, "homeserver", e.macs.notices[0].Machine)
+	assert.Equal(t, 2, e.macs.notices[0].Command.Exit)
+}

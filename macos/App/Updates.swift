@@ -39,6 +39,9 @@ final class Updates {
         }
     }
 
+    /// The relay the version after an update must connect to (FR-072e).
+    func watchRelay(_ relay: @escaping @MainActor () -> URL?) { gate.relay = relay }
+
     /// Sparkle's own check is available (a build with an update key).
     var available: Bool { controller != nil }
 
@@ -90,7 +93,9 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
     private let marks: URL
     /// The calls in memory: how many run and when one last started or ended.
     var calls: (@MainActor () -> (running: Int, lastChange: Date)?)?
+    var relay: (@MainActor () -> URL?)?
     private var install: (() -> Void)?
+    private var update: (version: String, build: Int?) = ("", nil)
     private var watching: Task<Void, Never>?
 
     init(marks: URL) { self.marks = marks }
@@ -101,9 +106,29 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
         immediateInstallationBlock: @escaping () -> Void
     ) -> Bool {
         let version = item.displayVersionString
+        let build = Int(item.versionString)
         nonisolated(unsafe) let block = immediateInstallationBlock  // used on the main thread only
-        MainActor.assumeIsolated { hold(block, version: version) }
+        MainActor.assumeIsolated {
+            update = (version, build)
+            hold(block, version: version)
+        }
         return true
+    }
+
+    /// A version that was undone on this Mac isn't installed again; the next one is (FR-072e).
+    nonisolated func updater(
+        _ updater: SPUUpdater, shouldProceedWithUpdate updateItem: SUAppcastItem, updateCheck: SPUUpdateCheck
+    ) throws {
+        if let build = Int(updateItem.versionString), UpdateFolder().refuses(build: build) {
+            throw Undone(version: updateItem.displayVersionString)
+        }
+    }
+
+    struct Undone: LocalizedError {
+        let version: String
+        var errorDescription: String? {
+            "Latchkey \(version) didn’t work on this Mac, so Latchkey went back to the version before it. The next version will be installed."
+        }
     }
 
     private func hold(_ block: @escaping () -> Void, version: String) {
@@ -130,13 +155,29 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
         guard idleNow() else {
             if let block = install {
                 install = nil
-                hold(block, version: "the downloaded update")
+                hold(block, version: update.version)
             }
             return
         }
         let block = install
         install = nil
+        keepThisVersion()
         block?()
+    }
+
+    /// Keeps this version, which watches the new one and comes back when that doesn't work (FR-072e).
+    private func keepThisVersion() {
+        guard let build = update.build else { return }
+        do {
+            try UpdateFolder().arm(
+                app: Bundle.main.bundleURL, from: AppModel.version, to: update.version, toBuild: build, relay: relay?())
+            EventLog.shared.record(
+                .app, "Kept Latchkey \(AppModel.version) to come back if \(update.version) doesn't work")
+        } catch {
+            // The update may be what repairs this, so it is installed all the same.
+            EventLog.shared.record(
+                .app, "Couldn't keep this version before the update: \(error.localizedDescription)", error: true)
+        }
     }
 
     /// Idle by both the marks on disk and the calls in memory (marks exist only while the

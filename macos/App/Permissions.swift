@@ -134,12 +134,12 @@ enum Notifier {
         [result.isError ? nil : result.activity, result.alsoDone].compactMap { $0 }
     }
 
-    static func post(_ body: String) {
+    static func post(_ body: String, title: String = "Your AI") {
         Task {
             // Asked in setup, never here: a question during use waits on an unattended Mac.
             let center = UNUserNotificationCenter.current()
             let content = UNMutableNotificationContent()
-            content.title = "Your AI"
+            content.title = title
             content.body = body
             try? await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
         }

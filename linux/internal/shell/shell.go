@@ -24,6 +24,7 @@ import (
 
 	"github.com/tonimelisma/latchkey/linux/internal/config"
 	"github.com/tonimelisma/latchkey/linux/internal/tools"
+	"github.com/tonimelisma/latchkey/relay/agentproto"
 )
 
 // Limits (as the Mac's, spec 004).
@@ -39,6 +40,9 @@ const (
 
 // Shell runs commands.
 type Shell struct {
+	// Long is how long a command must run for its end to be told; set before any command runs.
+	Long time.Duration
+
 	paths  config.Paths
 	groups *Groups // nil: leftovers can't be stopped reliably
 	warn   string  // said in every Shell answer when groups is nil (FR-330's rule)
@@ -49,8 +53,9 @@ type Shell struct {
 	mu       sync.Mutex
 	jobs     map[string]*job
 	quit     chan struct{}
-	disabled string // why commands are refused (Shell off or paused); "" while they may start
-	starting int    // commands past the limit check and not yet in jobs: they count toward it
+	disabled string                            // why commands are refused (Shell off or paused); "" while they may start
+	onLong   func(*agentproto.CommandFinished) // told of long commands that ended by themselves
+	starting int                               // commands past the limit check and not yet in jobs: they count toward it
 }
 
 // SetEnabled lets commands start, or refuses them from now on with the reason, under the same
@@ -64,6 +69,14 @@ func (s *Shell) SetEnabled(on bool, why string) {
 	} else {
 		s.disabled = why
 	}
+}
+
+// OnLong has tell called when a command that ran long ends by itself (FR-1037), instead of the function
+// given before; nil: nobody is told.
+func (s *Shell) OnLong(tell func(*agentproto.CommandFinished)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.onLong = tell
 }
 
 type job struct {
@@ -85,7 +98,7 @@ type job struct {
 // New prepares Shell: the sudo wrapper, and the control groups (whose absence is said in every
 // answer). It removes what an earlier run left (FR-324's rule).
 func New(p config.Paths) *Shell {
-	s := &Shell{paths: p, jobs: map[string]*job{}, now: time.Now, quit: make(chan struct{})}
+	s := &Shell{paths: p, jobs: map[string]*job{}, now: time.Now, Long: agentproto.LongCommand, quit: make(chan struct{})}
 	s.bash = firstExisting("/bin/bash", "/usr/bin/bash", "/bin/sh")
 	s.sudo = firstExisting("/usr/bin/sudo", "/bin/sudo", "/usr/local/bin/sudo")
 	if err := s.writeSudoWrapper(); err != nil {
@@ -359,7 +372,14 @@ func (s *Shell) follow(j *job) {
 	s.mu.Lock()
 	j.exit, j.finished = exit, s.now()
 	j.leaseUntil = j.finished.Add(j.keep)
+	ran, tell := j.finished.Sub(j.started), s.onLong
+	if ran < s.Long || j.stopped != "" { // the AI or the owner stopped it, and knows
+		tell = nil
+	}
 	s.mu.Unlock()
+	if tell != nil {
+		go tell(agentproto.Finished(j.command, ran, exit))
+	}
 	if j.keep == 0 {
 		s.cleanup(j)
 	}

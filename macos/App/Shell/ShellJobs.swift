@@ -77,6 +77,8 @@ actor ShellJobs {
         /// Actor-isolated state (only touched by ShellJobs).
         var leaseEnd: Date?
         var sweep: Task<Void, Never>?
+        /// Latchkey ended it: the AI stopped it, Shell was turned off, or Latchkey quit.
+        var stopped = false
         var swept = false
         var left: String?
         /// Whether the answer said the leftovers are kept, and what was removed in the end.
@@ -342,6 +344,7 @@ actor ShellJobs {
     /// snapshot taken before missed it under load, 2026-10-29).
     @discardableResult
     private func end(_ job: Job) async -> Ended {
+        if !job.isFinished { job.stopped = true }  // its end is no news (FR-340)
         // Know the job's shell before anything is signalled: ending `script` first would orphan a
         // shell still starting, which then waits forever on its closed terminal (a test left one
         // on 2026-10-27).
@@ -400,13 +403,24 @@ actor ShellJobs {
     /// The command has exited: with no lease, its leftovers go at once (FR-313); otherwise the
     /// lease starts (FR-314).
     private func commandEnded(_ id: String) async {
-        guard let job = jobs[id], !job.swept else { return }
+        guard let job = jobs[id] else { return }
+        tellIfLong(job)
+        guard !job.swept else { return }
         track()
         if job.keepMinutes == 0 {
             await sweep(job)
         } else if job.leaseEnd == nil {
             renew(job)
         }
+    }
+
+    /// Tells the Owner that a long command ended, unless the AI or the Owner stopped it (FR-340).
+    private func tellIfLong(_ job: Job) {
+        guard !job.stopped, let ended = job.ended else { return }
+        let ran = ended.timeIntervalSince(job.started)
+        guard ran >= setup.long else { return }
+        setup.finished(
+            CommandFinished(command: job.command, seconds: Int(ran), exit: Int(job.process.terminationStatus)))
     }
 
     /// Checking a finished job with a lease starts its time again, never past 24 hours after
@@ -817,6 +831,9 @@ struct ShellSetup: Sendable {
     var remove: @Sendable (URL) -> Void
     /// Records a Left Behind entry; `true` also notifies the Owner (FR-325).
     var report: @Sendable (String, Bool) -> Void
+    /// Tells the Owner that a command which ran `long` ended (FR-340).
+    var finished: @Sendable (CommandFinished) -> Void = { _ in }
+    var long: TimeInterval = CommandFinished.long
     /// Where macOS writes crash reports, and the process they name as responsible (FR-332).
     var crashReports: URL = StoppedPrograms.folder
     var responsible: pid_t = getpid()
@@ -837,6 +854,10 @@ struct ShellSetup: Sendable {
         report: { text, notify in
             EventLog.shared.record(.leftovers, text, systemLog: false)
             if notify { Notifier.post(text) }
+        },
+        finished: {
+            let told = $0.told(machine: nil)
+            Notifier.post(told.body, title: told.title)
         })
 
     /// A test's own setup: a home and scratch folder of its own; removal deletes; reports go

@@ -75,6 +75,8 @@ type Config struct {
 	// RevokeClient removes one app's access if it belongs to the user, and reports whether it
 	// removed anything (FR-191).
 	RevokeClient func(ctx context.Context, userID, id string) bool
+	// CommandFinished tells the owner's Macs that a long command on the server d ended.
+	CommandFinished func(ctx context.Context, d store.Device, m *agentproto.CommandFinished)
 }
 
 // Hub is an http.Handler for /agent/v1.
@@ -560,6 +562,7 @@ func (h *Hub) start(ctx context.Context, c *conn, hello *agentproto.Hello, st *s
 	}
 	welcome := &agentproto.Welcome{
 		HeartbeatIntervalS: int(h.cfg.HeartbeatInterval / time.Second), ReportsBlocked: h.cfg.ReportsBlocked,
+		TellsFinished: h.cfg.CommandFinished != nil && c.device.Kind == store.KindLinux,
 	}
 	if hello.Name != "" { // the machine's own name for itself (spec 010 FR-1002)
 		name, err := h.store.RenameDevice(ctx, c.device.ID, store.CleanDeviceName(hello.Name, c.device.Name))
@@ -1042,6 +1045,12 @@ func (c *conn) handle(ctx context.Context, msg agentproto.Message, d Delivery) b
 			return false
 		}
 		c.revokeClient(ctx, m)
+	case *agentproto.CommandFinished:
+		if c.device.Kind != store.KindLinux || c.hub.cfg.CommandFinished == nil { // a Mac tells its owner itself
+			c.closeWith(ErrDisconnected, agentproto.CloseProtocolViolation, "command_finished from a machine that wasn't asked for it")
+			return false
+		}
+		go c.hub.cfg.CommandFinished(context.WithoutCancel(ctx), c.device, m) // sending to a slow Mac holds up nothing here
 	case *agentproto.AuditRequest:
 		if !c.auditFeature {
 			c.closeWith(ErrDisconnected, agentproto.CloseProtocolViolation, "audit_request without the audit feature")

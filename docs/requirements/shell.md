@@ -142,6 +142,9 @@ time; writes go only where they are meant to; and what is left is on one list.
   refused at once with how to declare it (decided 2026-11-21: "Test step outside fence"; found
   2026-11-21: an app LaunchServices opens for a fenced program gets none of Xcode's test
   settings, so no app's unit tests could run through Shell). [verified]
+- **FR-340** When a command that ran for 5 minutes or longer ends by itself, a notification shall say so, with the first
+  line of the command, how long it ran, and its exit status when it isn't 0. One the AI stopped, or that ended because
+  Shell was turned off or Latchkey quit, shall get none (maintainer 2026-12-27: "both 2"). [verified]
 - A scratch shell in a throwaway Linux container was considered and left out (decided
   2026-10-27).
 

@@ -1,0 +1,6 @@
+{
+  "type": "command_finished",
+  "command": "make -j4 world…",
+  "seconds": 754,
+  "exit": 0
+}

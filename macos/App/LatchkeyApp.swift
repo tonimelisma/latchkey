@@ -7,6 +7,12 @@ enum Main {
     static func main() {
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
             TestHost.main()
+        } else if let folder = UpdateWatcher.folder(CommandLine.arguments) {  // the version before an update (FR-072e)
+            Task.detached {
+                await UpdateWatcher.run(folder)
+                exit(0)
+            }
+            dispatchMain()
         } else {
             LatchkeyApp.main()
         }
