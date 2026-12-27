@@ -266,7 +266,7 @@ func (b *Browser) typeSaved(ctx context.Context, p *webPage, all []agentproto.Lo
 	}
 	// The mouse first, as a person does; the script then takes the focus itself.
 	if spot.Shown {
-		if err := p.press(ctx, spot); err != nil {
+		if err := p.press(ctx, spot, 0); err != nil {
 			return "", err
 		}
 	}
@@ -304,7 +304,7 @@ func (b *Browser) typeSaved(ctx context.Context, p *webPage, all []agentproto.Lo
 	if ask.press == "" {
 		return said + ".", nil
 	}
-	_, err = p.click(ctx, ask.press)
+	_, err = p.click(ctx, ask.press, 0)
 	if errors.Is(err, errGone) {
 		// Some pages go on by themselves once the last character is in.
 		return said + "; " + ask.press + " was no longer on the page then, so nothing was pressed.", nil

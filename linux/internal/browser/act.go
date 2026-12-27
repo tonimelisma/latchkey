@@ -71,18 +71,31 @@ func (p *webPage) mouse(ctx context.Context, kind input.DispatchMouseEventType, 
 	return chromedp.Do(c, chromedp.MouseEvent(kind, x, y, opts...))
 }
 
-func (p *webPage) press(ctx context.Context, s spot) error {
+// press clicks the spot, keeping the button down for hold.
+func (p *webPage) press(ctx context.Context, s spot, hold time.Duration) error {
 	if err := p.mouse(ctx, chromedp.MouseMoved, s.X, s.Y); err != nil {
 		return err
 	}
 	if err := p.mouse(ctx, chromedp.MousePressed, s.X, s.Y, chromedp.ButtonLeft, chromedp.ClickCount(1)); err != nil {
 		return err
 	}
+	if hold > 0 {
+		select {
+		case <-time.After(hold):
+		case <-ctx.Done():
+			// Cut short: let go away from the button, so the page isn't left with it pressed and takes no
+			// click for it, as on the Mac.
+			free, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+			defer cancel()
+			_ = p.mouse(free, chromedp.MouseReleased, -10, -10, chromedp.ButtonLeft, chromedp.ClickCount(1))
+			return ctx.Err()
+		}
+	}
 	return p.mouse(ctx, chromedp.MouseReleased, s.X, s.Y, chromedp.ButtonLeft, chromedp.ClickCount(1))
 }
 
 // click presses the element's middle, as a mouse does: on whatever is drawn there.
-func (p *webPage) click(ctx context.Context, ref string) (string, error) {
+func (p *webPage) click(ctx context.Context, ref string, hold time.Duration) (string, error) {
 	_, _, s, err := p.at(ctx, ref)
 	if err != nil {
 		return "", err
@@ -90,8 +103,11 @@ func (p *webPage) click(ctx context.Context, ref string) (string, error) {
 	if !s.Shown {
 		return "", fmt.Errorf("%s (%s) isn't shown on the page, so there is nothing to click", ref, s.what())
 	}
-	if err := p.press(ctx, s); err != nil {
+	if err := p.press(ctx, s, hold); err != nil {
 		return "", err
+	}
+	if hold > 0 {
+		return fmt.Sprintf("Held %s for %d s.", ref, int(hold.Seconds())) + over(s, ref), nil
 	}
 	return "Clicked " + ref + "." + over(s, ref), nil
 }
@@ -155,7 +171,7 @@ var errKeyboard = errors.New("the page gave the keyboard to something else, so n
 // fill replaces what a field holds.
 func (p *webPage) fill(ctx context.Context, f *frame, inner string, s spot, text string) error {
 	if s.Shown && s.Over == "" {
-		if err := p.press(ctx, s); err != nil {
+		if err := p.press(ctx, s, 0); err != nil {
 			return err
 		}
 	}

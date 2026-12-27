@@ -265,3 +265,6 @@ saying so. New decisions get the next number.
 | [0261](0261-the-owner-limits-which-ai-services-can-connect.md) | maintainer 2026-12-26 | The owner limits which AI services can connect, by address; any can by default |
 | [0262](0262-the-relay-leaves-out-a-tool-that-breaks-a-rule.md) | maintainer 2026-12-26 | The relay leaves out a tool that breaks a rule, and keeps the machine |
 | [0263](0263-a-check-refuses-what-is-private-about-the-developers-mac.md) | maintainer 2026-12-27 | A check refuses what is private about the developer's Mac |
+| [0264](0264-a-scanned-pdf-is-drawn-by-pdfium-in-a-process-of-its-own.md) | maintainer 2026-12-27 | A server draws a scanned PDF with PDFium in WebAssembly, in a process of its own |
+| [0265](0265-the-ai-runs-scripts-in-the-linux-browsers-pages.md) | maintainer 2026-12-27 | The AI runs scripts in the Linux browser's pages, as on the Mac |
+| [0266](0266-every-answer-says-how-much-room-a-machine-has.md) | maintainer 2026-12-27 | Every answer gives the machine's free disk, free memory and load |

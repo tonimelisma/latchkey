@@ -214,11 +214,16 @@ func (b *Browser) stop() {
 	}
 }
 
-// within is a page's context that also ends when ctx does.
+// within is a page's context that also ends when ctx does, and says when that is.
 func within(page, ctx context.Context) (context.Context, context.CancelFunc) {
 	c, cancel := context.WithCancel(page)
 	stop := context.AfterFunc(ctx, cancel)
-	return c, func() { stop(); cancel() }
+	end := func() { stop(); cancel() }
+	if at, limited := ctx.Deadline(); limited {
+		timed, over := context.WithDeadline(c, at)
+		return timed, func() { over(); end() }
+	}
+	return c, end
 }
 
 const nameLetters = "abcdefghjkmnpqrstuvwxyz23456789"

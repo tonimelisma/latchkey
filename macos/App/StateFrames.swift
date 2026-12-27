@@ -20,6 +20,7 @@ struct StateFrames {
         guard let last else { return .send }
         var same = state
         same.observedAt = last.state.observedAt  // when it was read is not a change
+        same.health = last.state.health  // always changing: it goes with the heartbeat (FR-065b)
         if same == last.state { return .skip }
         guard let at = last.at else { return .send }
         let wait = Self.minInterval - (now - at)

@@ -585,6 +585,7 @@ final class AppModel {
         s.lidClosed = PowerReader.lidClosed()
         s.screenLocked = SystemScreen().isLocked()  // FR-671
         s.shareReports = shareReports  // spec 014 FR-1403
+        s.health = HealthReader.read()  // FR-065b
         return s
     }
 

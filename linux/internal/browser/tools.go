@@ -17,7 +17,7 @@ const (
 	answerWithin = 26 * time.Second
 )
 
-var actions = []string{"click", "type", "select", "key", "hover", "scroll", "dialog", "close"}
+var actions = []string{"click", "type", "select", "key", "hover", "scroll", "script", "dialog", "close"}
 
 // actionsNow adds what Files allows on this server.
 func (b *Browser) actionsNow() []string {
@@ -44,6 +44,14 @@ func aboutFiles(actions []string) string {
 			"a file that the page offers during your action is saved there too, up to 500 MB. "
 	}
 	return said
+}
+
+// scriptFrom says where a script comes from: a file too, when Files gives pages files.
+func scriptFrom(actions []string) string {
+	if slices.Contains(actions, "upload") {
+		return "code, or code_path: a file on the server"
+	}
+	return "code"
 }
 
 var directions = []string{"down", "up", "left", "right", "top", "bottom"}
@@ -88,17 +96,20 @@ func (b *Browser) pageTools() []tools.Tool {
 		{
 			Def: tools.Make(tools.Spec{
 				Name: "browser_act", Title: "Act on the Page",
-				Description: "Acts on one of your pages, then answers with the page. action: click (ref: a link or button), type (ref: a field, text; submit presses Enter afterwards), " +
+				Description: "Acts on one of your pages, then answers with the page. action: click (ref: a link or button; hold keeps the mouse button pressed that many seconds), type (ref: a field, text; submit presses Enter afterwards), " +
 					"select (ref: a list, options: the texts to choose, several in a list that takes several), key (keys: like \"Enter\", \"Tab Tab\", \"Escape\", \"ArrowDown\", \"ctrl+a\", pressed in ref or the focused field), " +
 					"hover (ref), scroll (direction: down, up, left, right, top, bottom; amount in pixels; ref to scroll inside an element), " +
+					"script (runs JavaScript in the page, once, and gives its last value; await works, also where the page forbids eval; " + scriptFrom(actions) + "), " +
 					"dialog (answers the dialog the page waits on: confirm true for OK or false for Cancel, prompt_text for a prompt), close (closes the page). " +
 					"Clicks and keys are a real mouse's and keyboard's: a click scrolls the element into view and presses at its middle, landing on whatever is drawn there (the answer says when that isn't the element); " +
 					"type clicks the field, selects what it holds and types over it. An alert is dismissed and told; confirm and prompt_text answer a dialog the action brings up in advance (also up to 5 seconds later); " +
-					"otherwise a confirm or prompt waits for your answer (Cancel after 5 minutes). " + aboutFiles(actions) + "Scripts can't be run in this browser.",
+					"otherwise a confirm or prompt waits for your answer (Cancel after 5 minutes). " + strings.TrimSpace(aboutFiles(actions)),
 				Input: map[string]any{
 					"action":      tools.Enum(actions, "What to do"),
 					"page":        tools.String("The page, by the name browser_look gave, like p4k2"),
 					"ref":         tools.String("The element's reference from browser_look, like e12 (or f1e3 in a frame)"),
+					"hold":        tools.Integer("For click: seconds to keep the button pressed, 1 to 15 (default: a plain click)"),
+					"code":        tools.String("For script: a JavaScript expression or statements"),
 					"text":        tools.String("For type: the text, or the option to choose"),
 					"submit":      tools.Bool("For type: press Enter afterwards"),
 					"confirm":     tools.Bool("OK (true) or Cancel (false) to a confirm dialog: for dialog, or in advance for this action"),
@@ -116,6 +127,7 @@ func (b *Browser) pageTools() []tools.Tool {
 	input := list[1].Def.InputSchema.(map[string]any)["properties"].(map[string]any)
 	if slices.Contains(actions, "upload") {
 		input["paths"] = map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "For upload: the files' paths on the server"}
+		input["code_path"] = tools.String("For script: a JavaScript file on the server, instead of code")
 	}
 	if slices.Contains(actions, "download") {
 		input["url"] = tools.String("For download: an address to save instead of a link")
@@ -207,7 +219,10 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 	amount, err11 := args.Int("amount", 0, 0, 1_000_000)
 	paths, err12 := args.Strings("paths")
 	from, err13 := args.String("url")
-	if err := errors.Join(err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12, err13); err != nil {
+	hold, err14 := args.Int("hold", 0, 1, 15)
+	code, err15 := args.String("code")
+	codePath, err16 := args.String("code_path")
+	if err := errors.Join(err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12, err13, err14, err15, err16); err != nil {
 		return tools.Failf("%v.", err)
 	}
 	if actions := b.actionsNow(); !slices.Contains(actions, action) {
@@ -223,6 +238,14 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 		var err error
 		if from, err = address(from); err != nil {
 			return tools.Failf("%v.", err)
+		}
+	}
+	if hold > 0 && action != "click" {
+		return tools.Failf("hold is for click.")
+	}
+	if action == "script" {
+		if code, err1 = b.scriptOf(code, codePath); err1 != nil {
+			return tools.Failf("%v. Nothing was run.", err1)
 		}
 	}
 	if ref == "" && slices.Contains([]string{"click", "type", "select", "hover", "upload"}, action) {
@@ -257,7 +280,9 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 		}
 		return b.show(ctx, p, said, 0, false)
 	case "click":
-		step = func(ctx context.Context) (string, error) { return p.click(ctx, ref) }
+		step = func(ctx context.Context) (string, error) { return p.click(ctx, ref, time.Duration(hold)*time.Second) }
+	case "script":
+		step = func(ctx context.Context) (string, error) { return p.script(ctx, code) }
 	case "hover":
 		step = func(ctx context.Context) (string, error) { return p.hover(ctx, ref) }
 	case "type":

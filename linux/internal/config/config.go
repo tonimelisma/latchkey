@@ -110,6 +110,7 @@ type Paths struct {
 	Logins     string // Data/logins: the folder of the owner's sign-ins, while the browser is on
 	Jobs       string // Cache/jobs: each command's scratch folder
 	Bin        string // Cache/bin: the sudo wrapper, first on every command's PATH
+	Drawer     string // Cache/pdfium: the compiled PDF reader
 	Command    string // ~/.local/bin/latchkey: a link to the program, for the Owner's shell
 }
 
@@ -153,13 +154,14 @@ func PathsFor(home, xdgConfig, xdgData, xdgCache string) Paths {
 	p.Logins = filepath.Join(p.Data, "logins")
 	p.Jobs = filepath.Join(p.Cache, "jobs")
 	p.Bin = filepath.Join(p.Cache, "bin")
+	p.Drawer = filepath.Join(p.Cache, "pdfium")
 	p.Command = filepath.Join(home, ".local", "bin", "latchkey")
 	return p
 }
 
 // Own are Latchkey's own files and folders: readable by Files, never changed by it (FR-1043).
 func (p Paths) Own() []string {
-	return []string{p.Config, p.Data, p.Program, p.Bin, p.Service}
+	return []string{p.Config, p.Data, p.Program, p.Bin, p.Drawer, p.Service}
 }
 
 // Secrets are what Files doesn't read either: the owner's sign-ins and the browser's sessions (FR-1730).

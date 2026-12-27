@@ -147,6 +147,14 @@ and pairing a second Mac replaces the first (spec 001 FR-053).
 - **FR-1040** While Files is Read only or Read & write, the AI shall search files by name and
   content, list a folder, see a file's details, and read a file: text, the text of PDFs and
   documents, and images as images (as spec 003 FR-211). [verified]
+- **FR-1040a** Reading an RTF file or a web page (HTML) shall give its text: without formatting codes,
+  tags, scripts, styles or comments, and without loading anything it names (maintainer 2026-12-27). [verified]
+- **FR-1040b** A PDF without text that can be read, such as a scan, shall be shown as a picture of one page,
+  with its number and how many there are; `offset` picks the page, from 0, as on the Mac (spec 003 FR-211;
+  maintainer 2026-12-27). [verified]
+- **FR-1040c** A search shall look inside PDFs and documents (.docx, .odt, RTF) of up to 20 MB too, after every
+  name and plain text, the newest first while its 20 seconds last, and say how many it didn't get to
+  (maintainer 2026-12-27). [verified]
 - **FR-1041** While Files is Read & write, the AI shall create and change text files, edit a
   passage, create folders, and move, rename, copy, and delete files and folders (as spec 003
   FR-202, FR-204). [verified]

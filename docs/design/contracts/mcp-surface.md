@@ -281,12 +281,12 @@ block, built by the relay from the state it holds: the answering machine's line 
 account has other machines, a second line naming them (decided 2026-10-31):
 
 ```
-Sam's MacBook Pro (Mac): online · 64% battery, on battery power · keep-awake on · locked
+Sam's MacBook Pro (Mac): online · 64% battery, on battery power · keep-awake on · locked · disk 212 GB free of 494 GB · memory 5.1 GB free of 16 GB · load 2.1 on 8 CPUs
 Other machines: homeserver (Linux, online)
 ```
 
 ```
-homeserver (Linux): online · up 12 days
+homeserver (Linux): online · up 12 days · disk 12 GB free of 100 GB · memory 1.2 GB free of 8 GB · load 0.4 on 4 CPUs
 Other machines: Sam's MacBook Pro (Mac, offline, last seen 3 hours ago)
 ```
 
@@ -302,6 +302,8 @@ other non-text block the line break is always added. The machine's own blocks ar
 - Mac screen, after keep-awake, when the Mac reports it (FR-671): "locked" or "unlocked".
 - Mac warnings appended: "battery low: the Mac goes to sleep at 15%" (on battery at 25% or less),
   "the Mac is too hot and may go to sleep" (thermal serious or critical).
+- Health (FR-065b), last in the line, on every machine: disk in units of 1,000, memory in units of 1,024. With several
+  file systems each is named: "disk / 40 MB free of 20 GB, /var 1.1 TB free of 2 TB". What isn't known is left out.
 - Linux uptime: "up 12 days" (two days or more), "up 5 hours" (two hours or more), "up 20 minutes".
 
 When the machine cannot answer, the result is the explanation below instead, which carries the

@@ -47,6 +47,8 @@ struct AgentState: Codable, Equatable, Sendable {
     /// The Owner's choice to share problem reports with Latchkey's developer (spec 014 FR-1400,
     /// FR-1403).
     var shareReports: Bool? = nil
+    /// The Mac's room and load (spec 001 FR-065b); left out when not known.
+    var health: Health? = nil
     var observedAt: Date
 
     enum CodingKeys: String, CodingKey {
@@ -55,7 +57,7 @@ struct AgentState: Codable, Equatable, Sendable {
         case lowPowerMode = "low_power_mode", lidClosed = "lid_closed", timeZone = "time_zone"
         case keepAwake = "keep_awake", uptimeS = "uptime_s", screenLocked = "screen_locked"
         case hasBattery = "has_battery"
-        case shareReports = "share_reports", observedAt = "observed_at"
+        case shareReports = "share_reports", health, observedAt = "observed_at"
     }
 
     func encode(to encoder: Encoder) throws {
@@ -73,7 +75,32 @@ struct AgentState: Codable, Equatable, Sendable {
         try c.encodeIfPresent(screenLocked, forKey: .screenLocked)
         try c.encodeIfPresent(hasBattery, forKey: .hasBattery)  // FR-065a: only "false" is ever sent
         try c.encodeIfPresent(shareReports, forKey: .shareReports)
+        try c.encodeIfPresent(health, forKey: .health)
         try c.encode(observedAt, forKey: .observedAt)
+    }
+}
+
+/// How much room a machine has and how busy it is (spec 001 FR-065b).
+struct Health: Codable, Equatable, Sendable {
+    struct Disk: Codable, Equatable, Sendable {
+        var path: String
+        var freeBytes: Int64
+        var totalBytes: Int64
+
+        enum CodingKeys: String, CodingKey {
+            case path, freeBytes = "free_bytes", totalBytes = "total_bytes"
+        }
+    }
+
+    var disks: [Disk]? = nil
+    var memoryFreeBytes: Int64? = nil
+    var memoryTotalBytes: Int64? = nil
+    /// The last minute's load average.
+    var load: Double? = nil
+    var cpus: Int? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case disks, memoryFreeBytes = "memory_free_bytes", memoryTotalBytes = "memory_total_bytes", load, cpus
     }
 }
 

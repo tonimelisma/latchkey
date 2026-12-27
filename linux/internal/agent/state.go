@@ -24,6 +24,7 @@ func state() agentproto.State {
 	if tz := timeZone(); tz != "" {
 		s.TimeZone = &tz
 	}
+	s.Health = serverHealth.now()
 	return s
 }
 

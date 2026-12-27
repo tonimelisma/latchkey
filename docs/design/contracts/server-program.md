@@ -63,6 +63,7 @@ endpoints' per-address limit.
 | `~/.local/bin/latchkey` | link to the program | link |
 | `~/.config/latchkey/settings.json` | settings (below) | 600 |
 | `~/.local/share/latchkey/device.key` | P-256 key, PKCS#8 DER; refused if others can read it | 600 |
+| `~/.cache/latchkey/pdfium/` | the compiled PDF reader (about 21 MB, made when the first scan is read; may be deleted) | 700 |
 | `~/.local/share/latchkey/logins/` | the owner's sign-ins (`list.json`, 600), not encrypted, only while the browser is on (spec 017) | 700 |
 | `~/.local/share/latchkey/browser/` | Chromium's profile, its session cookies, and `latchkey-pairing`, the device ID they belong to (spec 017) | 700 |
 | `~/.local/share/latchkey/activity/` | activity log, one file a day (spec 001 `contracts/trace-files.md`, "Linux server") | 700 |
@@ -144,9 +145,9 @@ program folders and its own `~/.local/bin` link.
 
 Shell: `shell_run` (`command`, `folder`, `wait` 1–30, `keep_minutes` 0–1440, `job`, `input`,
 `enter`, `stop`) and `shell_check` (`job`, `wait` 0–30), deadline 45 s. Files: `files_find`
-(`query`, `path`, `hidden`, `limit` 1–200), `files_read` (`path`, `offset`), deadline 30 s;
+(`query`, `path`, `hidden`, `limit` 1–200), `files_read` (`path`, `offset`; for a PDF without text `offset` is the page, from 0), deadline 30 s;
 `files_change` (`action`: `write`, `append`, `edit`, `create_folder`, `move`, `copy`, `delete`;
-`path`, `text`, `find`, `to`, `overwrite`). Results are text or one image block, never
+`path`, `text`, `find`, `to`, `overwrite`). Results are text or one image block (a PDF's page with a line of text before it), never
 structured content. Every answer ends with `Commands: <id> running, <id> kept until HH:MM` while
 any are, and Shell answers say when cgroups are unusable.
 

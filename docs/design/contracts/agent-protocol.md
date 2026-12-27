@@ -549,6 +549,11 @@ announces the `feedback` feature, and the relay sends no reports to a Mac.
 The Mac reads it as it is for every state it sends, the heartbeat's too, and sends a state at
 once when macOS says the screen was locked or unlocked.
 
+Every machine's state may have `health` (2026-12-27, FR-065b; fixtures `valid/state-health.json`,
+`valid/state-linux.json`): `disks` (a list of `path`, `free_bytes`, `total_bytes`), `memory_free_bytes`,
+`memory_total_bytes`, `load` (the last minute's average) and `cpus`, each left out when unknown. It always
+changes, so a change of it alone sends no `state`; it goes with the heartbeat's.
+
 A Linux server's state adds `uptime_s` (seconds, optional) and sends the Mac-only fields with
 fixed values the relay ignores for it: `battery_percent` 0, `power_source` "unknown", `charging`
 and `low_power_mode` false, `time_remaining_min` and `lid_closed` null, `thermal_state` "nominal",

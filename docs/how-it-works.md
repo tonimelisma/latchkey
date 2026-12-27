@@ -74,7 +74,8 @@ Your AI (web, desktop, phone) ──HTTPS──▶  Latchkey relay  ◀──out
   is turned off later, a notification says which one; click it to turn it back on.
 - **You can pause your AI in one click:** Pause Your AI’s Access in the menu stops everything that
   is running and answers every request with "paused" until you resume, even across restarts.
-- **Every answer carries the Mac's state** (battery, or "no battery" on a Mac without one, power,
+- **Every answer carries the machine's state**: free disk space, free memory and load on a Mac and a Linux server
+  alike, a server's time since its start, and the Mac's own (battery, or "no battery" on a Mac without one, power,
   keep-awake), so your AI can warn you before the Mac sleeps.
 - **Keep-awake:** while connected, the app keeps the Mac awake, lid closed included, and lets it
   sleep when the battery reaches 15% or it gets too hot.
@@ -179,16 +180,17 @@ server gets your passwords (below). For a new server, add `--browser` to the ins
 code does both. `latchkey browser off` stops the browser and deletes your passwords there. It is a switch: turned on
 again, by you or by your AI's Shell, the browser needs no new code. To take the approval back, remove the server on your relay's page.
 
-Your AI can open and read pages there, click, type, choose from lists, answer a page's questions
-and look at a picture of the page. The browser saves and sends no files, and runs no
-scripts of your AI's in pages. Some sites (Reddit and Etsy on 2026-12-25) refuse a browser like this one. It can
+Your AI can open and read pages there, click (also press and hold), type, choose from lists, answer a page's questions,
+run scripts in its pages and look at a picture of the page. It saves files to that server's Downloads folder and gives
+pages files, as far as `latchkey files` allows. Some sites (Reddit and Etsy on 2026-12-25) refuse a browser like this one. It can
 open whatever that server reaches: a router's page too, and services on the server itself.
 
 It can sign in with your passwords while your Mac is off. If Latchkey on your Mac holds your sign-ins
 (its menu: Export Passwords to Latchkey…), it sends all of them to this server as soon as both are
 online, and again after each export; you do nothing for another server. Removing them on the Mac
 removes them here; turning Sign-in off there, or uninstalling the app, does not. Your AI's browser tools show
-it sites and user names, never a password. The sessions it opens are its own, not your Mac's or Safari's.
+it sites and user names, and hides a password it typed from every answer. A script your AI runs in a page could still read
+what was typed there, as on your Mac. The sessions it opens are its own, not your Mac's or Safari's.
 
 The passwords pass through your relay, which keeps none of them, and are stored unencrypted in your
 home folder on the server, with the browser's open sessions. Files never opens them, but **whatever runs as you

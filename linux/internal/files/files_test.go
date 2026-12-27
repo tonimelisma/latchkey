@@ -20,6 +20,7 @@ import (
 
 	"github.com/tonimelisma/latchkey/linux/internal/config"
 	"github.com/tonimelisma/latchkey/linux/internal/files"
+	"github.com/tonimelisma/latchkey/linux/internal/pdfpage"
 	"github.com/tonimelisma/latchkey/linux/internal/tools"
 )
 
@@ -28,6 +29,14 @@ type env struct {
 	home   string
 	paths  config.Paths
 	byName map[string]tools.Tool
+}
+
+// TestMain lets the test program draw a PDF's page, as the installed program does when Files starts it.
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == pdfpage.Command {
+		os.Exit(pdfpage.Main(os.Args[2:]))
+	}
+	os.Exit(m.Run())
 }
 
 func setup(t *testing.T, level string) *env {
@@ -170,6 +179,11 @@ func minimalPDF(text string) []byte {
 		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(stream), stream),
 		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
 	}
+	return pdfOf(objs)
+}
+
+// pdfOf is a PDF file of these objects, the first its catalog.
+func pdfOf(objs []string) []byte {
 	var b bytes.Buffer
 	b.WriteString("%PDF-1.4\n")
 	offsets := make([]int, len(objs))
@@ -184,6 +198,118 @@ func minimalPDF(text string) []byte {
 	}
 	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objs)+1, xref)
 	return b.Bytes()
+}
+
+// zipped is a document's zip file with one part.
+func zipped(t *testing.T, part, xml string) string {
+	t.Helper()
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	w, err := z.Create(part)
+	require.NoError(t, err)
+	_, err = w.Write([]byte(xml))
+	require.NoError(t, err)
+	require.NoError(t, z.Close())
+	return buf.String()
+}
+
+// Validates: FR-1040a
+func TestReadRTFAndHTML(t *testing.T) {
+	e := setup(t, config.FilesRead)
+	e.write("letter.rtf", `{\rtf1\ansi\ansicpg1252\uc1{\fonttbl{\f0 Helvetica;}}{\colortbl;\red0\green0\blue0;}{\*\generator Hidden 1.0;}`+
+		`{\info{\title Hidden title}}\pard\f0\b Caf\'e9\b0  menu\par\n`+"\n"+`Price: 5\u8364? \{net\}\tab ok\line {\i last} line\par}`)
+	text, isErr := e.call("files_read", tools.Args{"path": "letter.rtf"})
+	require.False(t, isErr, text)
+	assert.True(t, strings.HasSuffix(text, "Café menu\nPrice: 5€ {net}\tok\nlast line"), "%q", text)
+	assert.NotContains(t, text, "Hidden")
+	assert.NotContains(t, text, "Helvetica")
+
+	e.write("russian.rtf", `{\rtf1\ansi\ansicpg1251 \'cf\'f0\'e8\'e2\'e5\'f2}`)
+	text, _ = e.call("files_read", tools.Args{"path": "russian.rtf"})
+	assert.True(t, strings.HasSuffix(text, "Привет"), "%q", text)
+
+	e.write("page.html", `<!doctype html><html><head><title>Rent</title><style>p{color:red}</style><script>var hidden=1</script></head>`+
+		`<body><!-- a comment --><h1>Your   rent</h1><p>is <b>due</b> on&nbsp;the 1st &amp; late</p><table><tr><td>May</td><td>900</td></tr></table><pre>a
+  b</pre></body></html>`)
+	text, isErr = e.call("files_read", tools.Args{"path": "page.html"})
+	require.False(t, isErr, text)
+	assert.True(t, strings.HasSuffix(text, "Rent\nYour rent\nis due on the 1st & late\nMay\t900\na\n  b"), "%q", text)
+
+	for _, broken := range []string{`{\rtf1 {{{`, `{\rtf1 \'`, `{\rtf1 \'zz\u99999999999 \bin99999999 x`, `{\rtf1 }}}} text`} {
+		e.write("broken.rtf", broken)
+		e.call("files_read", tools.Args{"path": "broken.rtf"}) // answers, whatever is in it
+	}
+}
+
+// Validates: FR-1040b
+func TestAScannedPDFIsShownAsAPicture(t *testing.T) {
+	e := setup(t, config.FilesRead)
+	e.write("scan.pdf", string(scannedPDF(3)))
+	r := e.byName["files_read"].Run(context.Background(), tools.Args{"path": "scan.pdf"})
+	require.False(t, r.IsError, "%v", r.Content[0]["text"])
+	require.Len(t, r.Content, 2)
+	assert.Contains(t, r.Content[0]["text"], "page 1 of 3")
+	assert.Contains(t, r.Content[0]["text"], "offset 1")
+	data, err := base64.StdEncoding.DecodeString(r.Content[1]["data"].(string))
+	require.NoError(t, err)
+	img, _, err := image.Decode(bytes.NewReader(data))
+	require.NoError(t, err)
+	b := img.Bounds()
+	assert.LessOrEqual(t, max(b.Dx(), b.Dy()), 1568)
+	assert.Greater(t, b.Dy(), b.Dx(), "the page keeps its shape")
+	dark, _, _, _ := img.At(b.Dx()/2, b.Dy()/2).RGBA()
+	light, _, _, _ := img.At(b.Dx()/20, b.Dy()/20).RGBA()
+	assert.Less(t, dark, uint32(0x4000), "the drawn square")
+	assert.Greater(t, light, uint32(0xC000), "the paper")
+
+	text, isErr := e.call("files_read", tools.Args{"path": "scan.pdf", "offset": 2})
+	require.False(t, isErr, text)
+	assert.Contains(t, text, "page 3 of 3")
+	assert.NotContains(t, text, "offset")
+	text, isErr = e.call("files_read", tools.Args{"path": "scan.pdf", "offset": 3})
+	assert.True(t, isErr)
+	assert.Contains(t, text, "has 3 pages")
+
+	e.write("broken.pdf", "%PDF-1.4\nnothing more")
+	text, isErr = e.call("files_read", tools.Args{"path": "broken.pdf"})
+	assert.True(t, isErr)
+	assert.Contains(t, text, "can't be read")
+}
+
+// Validates: FR-1040c
+func TestSearchLooksInsideDocuments(t *testing.T) {
+	e := setup(t, config.FilesRead)
+	e.write("a.docx", zipped(t, "word/document.xml", `<w:document xmlns:w="x"><w:p><w:r><w:t>The Zanz</w:t></w:r><w:r><w:t>ibar lease</w:t></w:r></w:p></w:document>`))
+	e.write("b.odt", zipped(t, "content.xml", `<o:document xmlns:o="x"><o:p>Zanzibar</o:p></o:document>`))
+	e.write("c.pdf", string(minimalPDF("Flights to Zanzibar")))
+	e.write("d.rtf", `{\rtf1 Zanz{\b ibar}}`)
+	e.write("e.docx", "not a zip file")
+	e.write("f.pdf", "%PDF-1.4 broken")
+	text, isErr := e.call("files_find", tools.Args{"query": "zanzibar"})
+	require.False(t, isErr, text)
+	for _, name := range []string{"a.docx", "b.odt", "c.pdf", "d.rtf"} {
+		assert.Contains(t, text, name)
+	}
+	assert.NotContains(t, text, "e.docx")
+	assert.NotContains(t, text, "f.pdf")
+}
+
+// scannedPDF has pages without text: a dark square in the middle of the paper.
+func scannedPDF(pages int) []byte {
+	stream := "0 0 0 rg 206 296 200 200 re f"
+	kids := make([]string, pages)
+	for i := range kids {
+		kids[i] = fmt.Sprintf("%d 0 R", 4+i)
+	}
+	objs := []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", strings.Join(kids, " "), pages),
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(stream), stream),
+	}
+	for range pages {
+		objs = append(objs, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 3 0 R /Resources << >> >>")
+	}
+	return pdfOf(objs)
 }
 
 // Validates: FR-1040, SC-1006

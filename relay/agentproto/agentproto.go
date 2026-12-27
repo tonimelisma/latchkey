@@ -144,8 +144,26 @@ type State struct {
 	HasBattery *bool `json:"has_battery,omitempty"`
 	// ShareReports is the Owner's choice to send problem reports to Latchkey's developer (spec
 	// 014 FR-1400, FR-1403); left out by an app that doesn't offer it.
-	ShareReports *bool     `json:"share_reports,omitempty"`
-	ObservedAt   time.Time `json:"observed_at"`
+	ShareReports *bool `json:"share_reports,omitempty"`
+	// Health is the machine's room and load (FR-065b); left out when it couldn't be read.
+	Health     *Health   `json:"health,omitempty"`
+	ObservedAt time.Time `json:"observed_at"`
+}
+
+// Health is how much room a machine has and how busy it is (FR-065b). What isn't known is left out.
+type Health struct {
+	Disks            []Disk   `json:"disks,omitempty"`
+	MemoryFreeBytes  int64    `json:"memory_free_bytes,omitempty"` // what programs can still get
+	MemoryTotalBytes int64    `json:"memory_total_bytes,omitempty"`
+	Load             *float64 `json:"load,omitempty"` // the last minute's load average
+	CPUs             int      `json:"cpus,omitempty"`
+}
+
+// Disk is a file system's room.
+type Disk struct {
+	Path       string `json:"path"`
+	FreeBytes  int64  `json:"free_bytes"`
+	TotalBytes int64  `json:"total_bytes"`
 }
 
 // Values of State.PowerSource.

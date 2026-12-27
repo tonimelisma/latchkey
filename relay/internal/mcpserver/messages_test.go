@@ -222,6 +222,29 @@ func TestStatusLine(t *testing.T) {
 	assert.Equal(t, "homeserver (Linux): online", statusLine("homeserver", store.KindLinux, &agentproto.State{}))
 }
 
+// Validates: FR-065b
+func TestHealthInTheStateLine(t *testing.T) {
+	load := 0.42
+	h := &agentproto.Health{
+		Disks:           []agentproto.Disk{{Path: "/", FreeBytes: 12_300_000_000, TotalBytes: 100_000_000_000}},
+		MemoryFreeBytes: 1_288_490_189, MemoryTotalBytes: 8 << 30, Load: &load, CPUs: 4,
+	}
+	up := int64(5 * 3600)
+	want := " · disk 12 GB free of 100 GB · memory 1.2 GB free of 8 GB · load 0.4 on 4 CPUs"
+	assert.Equal(t, "homeserver (Linux): online · up 5 hours"+want, statusLine("homeserver", store.KindLinux, &agentproto.State{UptimeS: &up, Health: h}))
+	s := lastState(64, "battery")
+	s.Health = h
+	assert.Equal(t, "Air (Mac): online · 64% battery, on battery power · keep-awake on"+want, statusLine("Air", store.KindMac, s))
+
+	// Several file systems are named; a full one shows as it is.
+	h = &agentproto.Health{Disks: []agentproto.Disk{
+		{Path: "/", FreeBytes: 40_000_000, TotalBytes: 20_000_000_000}, {Path: "/var", FreeBytes: 0, TotalBytes: 2_000_000_000_000},
+	}}
+	assert.Equal(t, " · disk / 40 MB free of 20 GB, /var 0 MB free of 2 TB", healthPhrase(h))
+	assert.Empty(t, healthPhrase(&agentproto.Health{}), "what isn't known isn't said")
+	assert.Equal(t, "1 GB", amount(999_900_000, 1000))
+}
+
 func TestOthersLine(t *testing.T) {
 	ms := []machine{
 		{Device: mac("Sam's MacBook Pro"), Online: true},

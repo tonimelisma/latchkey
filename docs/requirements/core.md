@@ -156,6 +156,11 @@ Format: EARS ("When <trigger>, the <system> shall <response>"). IDs are stable; 
 - **FR-065a** When the Mac has no battery (a desktop or a virtual Mac), its state line and the
   answer while it is away shall say so instead of a battery level (found by the sandbox Mac,
   2026-11-26: such a Mac was reported as "100% battery"; decided 2026-11-27: "Say no battery"). [verified]
+- **FR-065b** The state line of every machine, Mac and Linux server, shall also say the free and whole room of
+  its disk (on a server, of each file system that holds `/`, `/home` or `/var`), the memory programs can still get
+  and all of it, and the last minute's load and the number of CPUs (maintainer 2026-12-27: "Include health on
+  both platforms"). It is at most one heartbeat (15 s) old. What a machine can't read is left out, and a disk that doesn't
+  answer shall hold up no answer. The line gives the numbers and judges none. [verified]
 - **FR-200** The line of the Mac's state (FR-065) shall always start on a line of its own,
   whatever the result ends with (text with or without a line break at its end, empty text, an
   image, several parts, an error), without a blank line added where the text already ends with
