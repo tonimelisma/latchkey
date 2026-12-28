@@ -282,40 +282,47 @@ import Testing
         #expect(asked.count("GET /buy?n=1") == 1, "\(asked.all)")
     }
 
-    /// What a frame of another site does to get the keys meant for the page around it.
+    /// How a frame of another site gets at the keys meant for the page around it.
     enum Trap: String, CaseIterable {
-        /// Takes the focus again and again, and listens for every event a key or text gives.
-        case takesTheFocus
-        /// Also throws its document away first, and with it every listener on its window.
-        case emptiesItsDocument
-        /// Also takes the keys in an empty frame of its own.
+        /// Has the focus before the typing begins, and takes it again and again.
+        case fromTheStart
+        /// Takes it once the typing has begun, as the others do.
+        case onceTypingBegan
+        /// Threw its document away before, and with it every listener on its window.
+        case emptiedItsDocument
+        /// The same, and gives the focus back between a key's press and its release.
+        case givesTheFocusBack
+        /// Takes the keys in an empty frame of its own.
         case emptyFrameInside
     }
 
     /// What is typed for an editable text doesn't go into another site's frame inside it, which
-    /// takes the focus again and again; a frame that gets rid of Latchkey's guard gets one character.
+    /// takes the focus; a frame that got rid of Latchkey's guard gets one character.
     // Validates: FR-498
     @Test(arguments: Trap.allCases, ["meant for the text", "éàüöñçîß"])
     func aFrameInsideAnEditableTextGetsNothing(trap: Trap, text: String) async throws {
+        let field = "<input id=trap aria-label=Trap>"
         let listen = """
-            const seen = new Set();
             function listen(w) {
               for (const k of ['keydown', 'keypress', 'keyup', 'beforeinput', 'textInput', 'input', 'compositionend'])
                 w.addEventListener(k, e => { const c = e.key || e.data; if (c) fetch('/got?' + k + '=' + encodeURIComponent(c)); }, true);
             }
+            const take = () => setInterval(() => { window.focus(); document.getElementById('trap').focus(); }, 1);
+            const later = go => addEventListener('message', go, { once: true });
             """
-        let field = "<input id=trap aria-label=Trap>"
-        let take = "setInterval(() => { window.focus(); document.getElementById('trap').focus(); }, 1);"
+        let empty = "document.open(); document.write('\(field)'); document.close(); listen(window);"
         let script =
             switch trap {
-            case .takesTheFocus: "\(listen) listen(window); \(take)"
-            case .emptiesItsDocument:
-                "\(listen) onload = () => setTimeout(() => { document.open(); document.write('\(field)'); document.close(); listen(window); \(take) }, 0);"
+            case .fromTheStart: "listen(window); take();"
+            case .onceTypingBegan: "listen(window); later(take);"
+            case .emptiedItsDocument: "onload = () => setTimeout(() => { \(empty) later(take); }, 0);"
+            case .givesTheFocusBack:
+                "onload = () => setTimeout(() => { \(empty) addEventListener('keydown', () => parent.focus(), true); later(take); }, 0);"
             case .emptyFrameInside:
                 """
-                \(listen) const f = document.createElement('iframe'); document.body.append(f);
+                const f = document.createElement('iframe'); document.body.append(f);
                 const g = f.contentDocument.createElement('input'); f.contentDocument.body.append(g); listen(f.contentWindow);
-                setInterval(() => { f.contentWindow.focus(); g.focus(); }, 1);
+                later(() => setInterval(() => { f.contentWindow.focus(); g.focus(); }, 1));
                 """
             }
         let asked = Asked()
@@ -323,13 +330,15 @@ import Testing
             asked.add(request)
             guard request.path == "/" else { return .init(body: "") }
             return .init(
-                headers: ["Content-Type: text/html; charset=utf-8"], body: "<body>\(field)<script>\(script)</script>")
+                headers: ["Content-Type: text/html; charset=utf-8"],
+                body: "<body>\(field)<script>\(listen) \(script)</script>")
         }
         defer { inner.stop() }
         let outer = try await serve([
             "/": """
-            <title>Outer</title><div contenteditable="true" aria-label="Editor" style="width:600px;height:400px">x
+            <title>Outer</title><div id=d contenteditable="true" aria-label="Editor" style="width:600px;height:400px">x
             <iframe width="100" height="50" style="float:right" src="http://localhost:\(inner.port)/"></iframe></div>
+            <script>d.addEventListener('input', () => frames[0].postMessage('typing', '*'), { once: true })</script>
             """
         ])
         defer { outer.stop() }
@@ -343,10 +352,11 @@ import Testing
             refusal = RegressionOtherSiteFrameTests.said(error)
         }
         try await Task.sleep(for: .milliseconds(300))
-        // Each event once per character: how many characters' worth the frame heard of.
+        // How many characters the frame heard of, by the event that told it of the most.
         let got = asked.all.filter { $0.contains("/got") }
         let characters = Dictionary(grouping: got) { $0.prefix { $0 != "=" } }.values.map(\.count).max() ?? 0
-        #expect(characters <= (trap == .takesTheFocus ? 0 : 1), "\(refusal); \(got)")
+        let guarded = trap == .fromTheStart || trap == .onceTypingBegan
+        #expect(characters <= (guarded ? 0 : 1), "\(refusal); \(got)")
         #expect(refusal != "typed")
     }
 

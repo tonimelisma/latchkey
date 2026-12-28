@@ -39,9 +39,9 @@ enum RealInput {
           function up(ev) { if (ev.isTrusted) send({ k: 'up' }); }
           window.addEventListener('pointerup', up, true);
           window.addEventListener('mouseup', up, true);
-          window.addEventListener('keydown', function (ev) { if (ev.isTrusted) last = ev; }, true);
+          window.addEventListener('keydown', function (ev) { if (ev.isTrusted) { last = ev; if (meant()) send({ k: 'down' }); } }, true);
           window.addEventListener('keyup', function (ev) { if (ev.isTrusted) send({ k: 'key', p: !!(last && last.defaultPrevented) }); }, true);
-          window.addEventListener('input', function (ev) { if (ev.isTrusted) send({ k: 'input' }); }, true);
+          window.addEventListener('input', function (ev) { if (ev.isTrusted && meant()) send({ k: 'input' }); }, true);
           // In a frame the page can't read (another site's, or inside one) no key does anything, unless
           // Latchkey typed for that very frame a moment ago (`allowKeys`): asked here, as the key
           // comes, because such a frame can take the focus at any moment (FR-498). Only the window's own
@@ -53,9 +53,11 @@ enum RealInput {
             try { for (var w = window; w !== w.parent; w = w.parent) if (!w.parent.document) return true; } catch (x) { return true; }
             return false;
           }
+          function meant() {
+            return !others() || (Object.prototype.hasOwnProperty.call(window, '__lkKeys') && performance.now() < window.__lkKeys);
+          }
           function stray(ev) {
-            if (!ev.isTrusted || !others()) return;
-            if (Object.prototype.hasOwnProperty.call(window, '__lkKeys') && performance.now() < window.__lkKeys) return;
+            if (!ev.isTrusted || meant()) return;
             ev.preventDefault();
             ev.stopImmediatePropagation();
             if (ev.type !== 'keyup') send({ k: 'stray' });
@@ -491,12 +493,15 @@ enum RealInput {
     }
 
     /// Presses and releases one key, then waits until the page has taken every key sent so far
-    /// (FR-485). With Command it goes as a key equivalent, as AppKit sends shortcuts.
+    /// (FR-485). With Command it goes as a key equivalent, as AppKit sends shortcuts. Answers
+    /// whether it was pressed where it was meant to be: the release alone doesn't say so, as the
+    /// focus can move in between.
     @discardableResult
     static func press(_ s: Stroke, in view: WKWebView) async -> Bool {
         guard let window = view.window else { return false }
         let signal = signals[ObjectIdentifier(view)]
         signal?.sentKeys += 1
+        let before = signal?.count("down") ?? 0
         // Where this key's character goes is told afresh: an older word never counts for it.
         signal?.clearTarget()
         if let down = key(.keyDown, s, window) {
@@ -508,7 +513,7 @@ enum RealInput {
         }
         try? await Task.sleep(for: .milliseconds(15))
         if let up = key(.keyUp, s, window) { view.keyUp(with: up) }
-        return await settle(view)
+        return await settle(view) && (signal?.count("down") ?? 0) > before
     }
 
     /// Waits until the page has taken every key sent to it in this action, at most `within`;
@@ -690,7 +695,7 @@ final class InputSignal {
     func received(_ body: Any, host: String) {
         guard let o = body as? [String: Any], let k = o["k"] as? String else { return }
         switch k {
-        case "up", "input":
+        case "up", "down", "input":
             counts[k, default: 0] += 1
         case "key":
             counts[k, default: 0] += 1
