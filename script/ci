@@ -54,7 +54,7 @@ PARTS = [
          ["make -C relay security", "make -C linux vuln"], ["."], 15, 1, daily=True),
     Part("relay", "the relay: build, lint, tests", ["make -C relay build lint test"],
          ["relay", "docs/design/contracts", "docs/design/data-model.md", "docs/self-hosting.md",
-          "docs/regression-coverage.md", "docs/requirements"], 20, 1),
+          "docs/regression-coverage.md", "docs/requirements", "fixtures"], 20, 1),
     Part("linux", "the Linux program: lint, tests", ["make -C linux lint test"], ["linux", "relay", "fixtures"], 15, 1),
     Part("debian", "every test of the Linux program, on Debian with systemd",
          ["script/with-docker make -C linux test-linux"], ["linux", "relay", "fixtures"], 20, 1),

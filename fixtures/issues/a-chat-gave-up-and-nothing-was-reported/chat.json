@@ -1,0 +1,5 @@
+[
+  { "minutes_later": 0, "tool": "battery_status", "outcome": "error" },
+  { "minutes_later": 0, "tool": "browser_act", "outcome": "nothing_changed" },
+  { "minutes_later": 6, "tool": "browser_look", "outcome": "fine" }
+]

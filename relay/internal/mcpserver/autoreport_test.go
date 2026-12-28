@@ -3,6 +3,7 @@ package mcpserver_test
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -66,13 +67,25 @@ func opened(t *testing.T, priv string, sealed []byte) reports.Report {
 func TestAChatInWhichSomethingWentWrongIsReportedOnceByItself(t *testing.T) {
 	e, _, intake, priv, later := autoEnv(t, true)
 	cs := e.client(stateful, nil)
-	failed := call(t, cs, "battery_status")
-	assert.Equal(t, agentproto.ReportWanted, failed.Meta[agentproto.ReportMetaKey])
-	said, _ := json.Marshal(failed.Content)
-	assert.NotContains(t, string(said), "feedback", "nothing asks the AI to report it")
-	call(t, cs, "browser_act")
-	later(6 * time.Minute)
-	assert.Empty(t, call(t, cs, "browser_look").Meta, "the chat goes on")
+	data, err := os.ReadFile("../../../fixtures/issues/a-chat-gave-up-and-nothing-was-reported/chat.json") // the issue is told beside it
+	require.NoError(t, err)
+	var chat []struct {
+		After   int64 `json:"minutes_later"`
+		Tool    string
+		Outcome string
+	}
+	require.NoError(t, json.Unmarshal(data, &chat))
+	for _, c := range chat {
+		later(time.Duration(c.After) * time.Minute)
+		answer := call(t, cs, c.Tool)
+		if c.Outcome == "fine" {
+			assert.Empty(t, answer.Meta, c.Tool)
+			continue
+		}
+		assert.Equal(t, agentproto.ReportWanted, answer.Meta[agentproto.ReportMetaKey], c.Tool)
+		said, _ := json.Marshal(answer.Content)
+		assert.NotContains(t, string(said), "feedback", "nothing asks the AI to report it")
+	}
 
 	e.ms.FileDueReports(ctx(t))
 	assert.Empty(t, e.waiting(t), "6 minutes on, and the chat went on just now")
@@ -161,8 +174,10 @@ func TestAReportHoldsTheClientsSideOfTheChat(t *testing.T) {
 	}
 	send("chat-a", "battery_status", map[string]any{}, nil)
 	send("chat-b", "browser_look", map[string]any{}, nil) // on the same connection
-	side := map[string]any{"model": "m-1", "messages": []any{map[string]any{"role": "user", "text": "Buy oats. Authorization: Bearer abcdefghijklmnopqrstuvwxyz"},
-		map[string]any{"tool": "other", "input": map[string]any{"password": "hunter2x"}}}}
+	side := map[string]any{"model": "m-1", "messages": []any{
+		map[string]any{"role": "user", "text": "Buy oats. Authorization: Bearer abcdefghijklmnopqrstuvwxyz"},
+		map[string]any{"tool": "other", "input": map[string]any{"password": "hunter2x"}},
+	}}
 	require.False(t, send("chat-a", "feedback", map[string]any{"summary": "The turn ended"}, side).IsError)
 	later(3 * time.Hour)
 	e.ms.FileDueReports(ctx(t))

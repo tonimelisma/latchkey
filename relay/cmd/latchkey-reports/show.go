@@ -52,7 +52,7 @@ func summarized(r reports.Report) any {
 	}
 	l.Report.Calls, l.Report.RelayLog, l.Report.Parts = nil, nil, nil
 	if n := len(r.Transcript); n > 0 {
-		l.Report.Transcript = json.RawMessage(fmt.Sprintf(`"%d bytes"`, n))
+		l.Transcript = json.RawMessage(fmt.Sprintf(`"%d bytes"`, n))
 	}
 	return l
 }
