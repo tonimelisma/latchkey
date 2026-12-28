@@ -32,13 +32,14 @@ func lines(t *testing.T, b *Browser, name string) (string, reportPage) {
 // signInSite is a sign-in page that refuses a name with a code in its answer, and keeps /slow waiting until the test ends.
 func signInSite(t *testing.T) *httptest.Server {
 	t.Helper()
+	page, refusal := issue(t, "sign-in-refused-or-still-waiting/page.html"), issue(t, "sign-in-refused-or-still-waiting/refusal.json")
 	over := make(chan struct{})
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/check":
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = fmt.Fprint(w, `{"errors":[{"errorKey":"_ERR_NO_SUCH_USER","message":"No account for sam@example.com","code":"483920"}]}`)
+			_, _ = fmt.Fprint(w, refusal)
 		case "/slow":
 			select {
 			case <-over:
@@ -49,9 +50,7 @@ func signInSite(t *testing.T) *httptest.Server {
 			_, _ = fmt.Fprint(w, "<title>Next</title><p>Next page")
 		default:
 			w.Header().Set("Content-Type", "text/html")
-			_, _ = fmt.Fprint(w, `<title>Sign in</title><form id=f method=post action="/next?token=abc"><input aria-label=Name name=who><button id=go>Go on</button></form>
-<button id=check onclick="fetch('/check?user=sam', {method: 'POST'})">Check</button><button id=slow onclick="fetch('/slow', {method: 'POST'})">Slow</button>
-<input type=password aria-label=Word id=pw><input id=away aria-label=Away onfocus="check.focus()">`)
+			_, _ = fmt.Fprint(w, page)
 		}
 	}))
 	t.Cleanup(func() { close(over); s.Close() })

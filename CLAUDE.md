@@ -78,6 +78,9 @@ signed Mac app with Sparkle updates, a signed Linux binary, and a signed relay c
   quote its red output in the PR. Every issue found (a problem report, a review, a test, a new
   eval failure) gets its test in the lowest layer that reproduces it (fast or integration;
   `docs/regression-coverage.md` gets its row).
+- Every issue's fixture (the page, the data) goes into `fixtures/issues/` with its tests, made up and anonymous (no
+  people, companies or sites), and a README of the issue, the ground truth, why we decided what we did, what must stay
+  true and what may change. Tests check only what must stay true.
 - The instrumentation flywheel, every increment:
   - Never guess a bug's cause. If the logs and metrics can't explain it, add the instrumentation
     first, so this occurrence or the next one is diagnosable, then fix.

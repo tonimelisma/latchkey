@@ -40,7 +40,7 @@ as_user() { # user, then the command
     -E GOFLAGS=-mod=mod -E PATH=/usr/local/go/bin:/usr/bin:/bin -E LATCHKEY_TEST_CGROUP=1 "$@"
 }
 docker exec "$name" mkdir /src
-COPYFILE_DISABLE=1 tar -C "$repo" -cf - linux relay | docker exec -i "$name" tar -C /src -xf -
+COPYFILE_DISABLE=1 tar -C "$repo" -cf - linux relay fixtures | docker exec -i "$name" tar -C /src -xf -
 docker exec "$name" sh -c 'for u in sam pw; do rm -rf /home/$u/src; cp -r /src /home/$u/src; chown -R $u:$u /home/$u/src; done'
 
 echo "• unit tests as sam, in a service with its own control group"
