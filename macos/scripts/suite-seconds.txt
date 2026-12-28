@@ -1,5 +1,7 @@
 246 SignInFillTests
+193 RegressionServerCasesTests
 97 RegressionOtherSiteFrameTests
+62 RegressionStolenKeysTests
 61 RegressionRealInputTests
 50 RegressionLoginsCTests
 46 BrowserSavedFilesTests
@@ -56,4 +58,3 @@
 1 RegressionBusyTabCTests
 1 SignInToolsTests
 1 SingleCopyTests
-30 RegressionServerCasesTests

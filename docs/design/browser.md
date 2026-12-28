@@ -149,6 +149,26 @@ Twice a second `LockedBrowser.holding` pauses the page's sound and checks that t
 the press is still there; a hold cut short lets go outside the page, so it is no click on what is there by then.
 At most 15, so the call still ends within its limit.
 
+Typing into the page (FR-498, [ADR 0272](../adr/0272-a-frame-refuses-keys-that-arent-for-it.md)): `RealInput.counter`,
+in every frame before the page's own scripts, cancels each key and text event in a frame the page can't read,
+unless `LockedBrowser.keys(for:)` just allowed that frame (until a time of day, taken back when the action
+ends), and tells `InputSignal.strayed`. `active(keys:)` lets one call at a time type in a page. `RealInput.type` sends a
+character only once the one before was told as taken where it was meant to go down.
+
+Closed shadow roots of the page and its site's frames (FR-466a, [ADR 0270](../adr/0270-the-macs-browser-reads-closed-shadow-roots.md)):
+`LockedBrowser.addClosedParts` reads them after the page's own reading, in the frames world, with
+`PageScripts.read(closedOnly:)`; `closedRefs` holds their references, and `world(for:)` runs a script on one there.
+
+A page that asks something while the button is down (FR-478b): `held` tells every page of the family
+(`RealInput.asks`), which ends the wait for the button's release, so the call answers with the question.
+
+## D19. A script without an end (FR-463c, 2026-12-27)
+
+`LockedBrowser.run` calls `stopScript` when its call is given up. A page that then doesn't answer within 3 seconds has
+its web process ended and `shownAddress` loaded, outside the call's steps, which take no action any more. Scripts of
+later calls wait for that (`stopping`); one that opens an address waits only for the script's end (`scriptEnded`). Decision record:
+[ADR 0271](../adr/0271-a-script-without-an-end-is-stopped-with-its-web-process.md).
+
 ## D20. One tab survey per action in a Safari tab (FR-492a, 2026-11-29)
 
 `SafariBrowser.javaScriptInTab` reuses the action's last survey of Safari's tabs (`surveyed`)

@@ -48,13 +48,15 @@ enum RealInput {
           // property counts: an element named like it is no permission. A frame can still get rid of
           // these listeners (`document.open()`); then its keys aren't told to Latchkey either, and
           // typing ends at the first one (`RealInput.type`). A key's release alone isn't told as
-          // stray: a Tab the page took moves the focus before it.
+          // stray: a Tab the page took moves the focus before it. `beforeinput` isn't among them: a
+          // frame's own `execCommand` gives a trusted one too, and is the frame's business; a person's
+          // text gives `textInput` first.
           function others() {
             try { for (var w = window; w !== w.parent; w = w.parent) if (!w.parent.document) return true; } catch (x) { return true; }
             return false;
           }
           function meant() {
-            return !others() || (Object.prototype.hasOwnProperty.call(window, '__lkKeys') && performance.now() < window.__lkKeys);
+            return !others() || (Object.prototype.hasOwnProperty.call(window, '__lkKeys') && Date.now() < window.__lkKeys);
           }
           function stray(ev) {
             if (!ev.isTrusted || meant()) return;
@@ -62,7 +64,7 @@ enum RealInput {
             ev.stopImmediatePropagation();
             if (ev.type !== 'keyup') send({ k: 'stray' });
           }
-          ['keydown', 'keypress', 'keyup', 'beforeinput', 'textInput', 'compositionstart', 'compositionupdate',
+          ['keydown', 'keypress', 'keyup', 'textInput', 'compositionstart', 'compositionupdate',
             'compositionend'].forEach(function (k) { window.addEventListener(k, stray, true); });
           function went(ev) {
             if (!ev.isTrusted) return;
@@ -81,9 +83,10 @@ enum RealInput {
     static let handlerName = "latchkeyInput"
 
     /// Run in a frame of another site right before Latchkey types or presses keys for it: its page takes
-    /// them for at most `for` (the longest such an action lasts), or until `refuseKeys`.
-    static func allowKeys(for time: Duration) -> String {
-        "window.__lkKeys = performance.now() + \(time.components.seconds * 1000); 'ok'"
+    /// them until then, or until `refuseKeys`. A time of day, not a span: a busy frame that runs this
+    /// late gets no more for it.
+    static func allowKeys(until time: Date) -> String {
+        "window.__lkKeys = \(Int(time.timeIntervalSince1970 * 1000)); 'ok'"
     }
     static let refuseKeys = "window.__lkKeys = 0; 'ok'"
 

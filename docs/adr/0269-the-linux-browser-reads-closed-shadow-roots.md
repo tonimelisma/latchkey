@@ -26,8 +26,8 @@ The maintainer decided that the AI can use the button; how Latchkey finds it was
 ## Consequences
 
 - Each read costs about 15 ms more on a page of 2,000 elements and 0.4 s on one of 50,000 (measured 2026-12-28).
-- Latchkey's own browser on the Mac sees closed roots in frames of other sites, through a setting of WebKit's
-  ([ADR 0211](0211-other-sites-frames-in-latchkeys-own-browser.md)). In the page itself and frames of its site, which it reads
-  with the page's own means, its code doesn't look into them (read 2026-12-28, not tried).
+- Latchkey's own browser on the Mac sees closed roots through a setting of WebKit's: in frames of other sites
+  ([ADR 0211](0211-other-sites-frames-in-latchkeys-own-browser.md)), and in the page itself and frames of its site
+  ([ADR 0270](0270-the-macs-browser-reads-closed-shadow-roots.md)).
 - A listed button can be pressed; whether a site accepts the press is another matter. The site of the reports refused two
   holds made at the button's place, and why isn't known.
