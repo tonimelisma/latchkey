@@ -357,6 +357,7 @@ enum LoginsCapability {
             return .text("Latchkey types \(login.site)'s sign-in only on \(login.site)'s own pages.", isError: true)
         }
         let who = login.user.isEmpty ? "" : " (\(login.user))"
+        let which = number.map { ", number \($0) (\"\(login.title.prefix(100))\")," } ?? ""
 
         // What to type.
         var value = ""
@@ -614,7 +615,7 @@ enum LoginsCapability {
         switch kind {
         case "user", "password":
             let what = kind == "user" ? "user name" : "password"
-            said = "Typed the saved \(what) for \(login.site)\(who) into \(field)\(pressed)."
+            said = "Typed the saved \(what) for \(login.site)\(who)\(which) into \(field)\(pressed)."
             activity = "Typed the saved \(what) for \(login.site)\(who)\(pressed)"
         default:
             let from =
@@ -623,7 +624,7 @@ enum LoginsCapability {
                 : !codeFrom.isEmpty
                     ? "the code from the owner's \(codeFrom == "email" ? "email" : "texts")"
                     : checkCode ? "the code you passed (a message for \(login.site) holds it)" : "the code you passed"
-            said = "Typed \(from) into \(field)\(boxes)\(pressed)." + cleaned
+            said = "Typed \(from)\(which) into \(field)\(boxes)\(pressed)." + cleaned
             if !fromPasswords, foundIn == nil {
                 said += " If it came by text or email, delete that text (messages_delete) or archive that email now."
             }

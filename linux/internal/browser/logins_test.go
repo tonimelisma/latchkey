@@ -461,6 +461,6 @@ func TestSignInsWithTheSameUserNameAreToldApart(t *testing.T) {
 	args["number"] = 3.0
 	assert.Contains(t, refused(t, run(t, b, "logins_fill", args)), "no number 3")
 	args["number"] = 2.0
-	ok(t, run(t, b, "logins_fill", args))
+	assert.Contains(t, ok(t, run(t, b, "logins_fill", args)), `(number 2: "Old shop")`)
 	assert.Equal(t, old.Password, s.forms()[0].Get("p"))
 }

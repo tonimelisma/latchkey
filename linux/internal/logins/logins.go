@@ -4,6 +4,7 @@
 package logins
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -82,6 +83,7 @@ func (s *Store) Replace(l *agentproto.Logins) (bool, error) {
 func (s *Store) Remove() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	clear(s.used)
 	return os.RemoveAll(s.dir)
 }
 
@@ -113,8 +115,9 @@ func (s *Store) UsedCode(l agentproto.Login, now time.Time) {
 	s.used[codeKey(l, now.Unix()/t.period)] = true
 }
 
+// codeKey holds the generator's secret only as a hash: the key outlives the list.
 func codeKey(l agentproto.Login, step int64) string {
-	return fmt.Sprintf("%s\n%s\n%s\n%d", l.Site, l.User, l.OTP, step)
+	return fmt.Sprintf("%s\n%s\n%x\n%d", l.Site, l.User, sha256.Sum256([]byte(l.OTP)), step)
 }
 
 // Site is the host of what someone wrote as a site, as sign-ins are saved: "https://www.a.com/x" is

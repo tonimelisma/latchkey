@@ -331,7 +331,11 @@ func (b *Browser) typeSaved(ctx context.Context, p *webPage, all []agentproto.Lo
 	if !usedAt.IsZero() {
 		b.opts.Logins.UsedCode(login, usedAt)
 	}
-	said := fmt.Sprintf("Typed %s for %s into %s", what, login.Site, ask.field)
+	said := fmt.Sprintf("Typed %s for %s", what, login.Site)
+	if ask.number > 0 {
+		said += fmt.Sprintf(" (number %d: %q)", ask.number, oneLine(login.Title, 100))
+	}
+	said += " into " + ask.field
 	if done.Boxes > 1 {
 		said += fmt.Sprintf(" (%d boxes)", done.Boxes)
 	}

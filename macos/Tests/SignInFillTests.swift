@@ -309,7 +309,7 @@ import Testing
         #expect(try await run(s, p, "String(window.seen || 0)") == "0", "nothing typed or pressed")
         args["number"] = .number(2)
         let second = await call(s, p, args)
-        #expect(!second.isError && second.plainText.contains("(Ann)"), "\(second.plainText)")
+        #expect(!second.isError && second.plainText.contains("(Ann), number 2 (\"Old shop\"),"), "\(second.plainText)")
     }
 
     /// FR-1328: a page's own scripts can't make it another site.
