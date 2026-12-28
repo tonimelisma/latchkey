@@ -133,6 +133,11 @@ func Enum(values []string, desc string) map[string]any {
 	return map[string]any{"type": "string", "enum": vs, "description": desc}
 }
 
+// List is a list-of-text property's schema.
+func List(desc string) map[string]any {
+	return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": desc}
+}
+
 // Args are a call's arguments.
 type Args map[string]any
 
@@ -201,6 +206,14 @@ func (a Args) Int(name string, def, lo, hi int) (int, error) {
 		return 0, fmt.Errorf("%s must be from %d to %d", name, lo, hi)
 	}
 	return int(f), nil
+}
+
+// Texts is a list-of-text argument that may also be one text.
+func (a Args) Texts(name string) ([]string, error) {
+	if s, isString := a[name].(string); isString {
+		return []string{s}, nil
+	}
+	return a.Strings(name)
 }
 
 // Strings is a list-of-text argument.

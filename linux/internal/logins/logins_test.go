@@ -1,6 +1,7 @@
 package logins
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -116,10 +117,13 @@ func TestCodes(t *testing.T) {
 	}
 	l, at := agentproto.Login{Site: "a.example", OTP: "otpauth://totp/x?secret=" + sha1Secret}, time.Unix(65, 0)
 	s.UsedCode(l, at)
+	assert.NotContains(t, fmt.Sprint(s.used), sha1Secret, "kept only as a hash")
 	code, next, err := s.Code(l, at)
 	require.NoError(t, err)
 	assert.Empty(t, code, "a code is typed once")
 	assert.Equal(t, 25*time.Second, next)
+	require.NoError(t, s.Remove())
+	assert.Empty(t, s.used, "nothing stays of removed sign-ins")
 	for _, bad := range []string{"", "otpauth://hotp/x?secret=" + sha1Secret, "otpauth://totp/x", "otpauth://totp/x?secret=1", "otpauth://totp/x?secret=" + sha1Secret + "&digits=99"} {
 		_, _, err := s.Code(agentproto.Login{OTP: bad}, at)
 		require.ErrorIs(t, err, ErrNoGenerator, bad)

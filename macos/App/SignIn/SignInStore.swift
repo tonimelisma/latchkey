@@ -28,7 +28,7 @@ final class SignInStore: @unchecked Sendable {
 
     init(vault: any PairingVault) { self.vault = vault }
 
-    private static func key(_ s: SavedSignIn) -> String { s.site + "\n" + s.user }
+    private static func key(_ s: SavedSignIn) -> String { s.site + "\n" + s.user + "\n" + (s.otp ?? "") }
 
     func load() -> Load {
         lock.withLock {

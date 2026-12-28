@@ -94,7 +94,7 @@ enum LoginsCapability {
                 case .unreadable: return .text(unreadable, isError: true)
                 case .some(let c):
                     guard !c.logins.isEmpty else { return .text(noneYet) }
-                    logins = c.logins
+                    logins = distinct(c.logins)
                     imported = c.imported
                 }
                 let wanted = args["site"]?.stringValue?.trimmingCharacters(in: .whitespaces).lowercased() ?? ""
@@ -103,7 +103,7 @@ enum LoginsCapability {
                     guard let key else { return true }
                     return l.site.contains(key) || key.hasSuffix("." + l.site) || key == l.site
                 }
-                .sorted { ($0.site, $0.user) < ($1.site, $1.user) }
+                .sorted { ($0.site, $0.user.lowercased()) < ($1.site, $1.user.lowercased()) }
                 let when = imported.formatted(date: .abbreviated, time: .shortened)
                 guard !shown.isEmpty else {
                     return .text(
@@ -122,8 +122,13 @@ enum LoginsCapability {
                         : "\(codes) with a verification code, marked below; the rest have none.\n")
                 var left = 0
                 for l in shown {
+                    let same = twins(of: l, in: logins)
+                    let number =
+                        same.count > 1
+                        ? " (number \(same.firstIndex(of: l)! + 1) of \(same.count) with this user name: \"\(l.title.prefix(100))\")"
+                        : ""
                     let line =
-                        "- \(l.site) — \(l.user.isEmpty ? "(no user name)" : l.user)"
+                        "- \(l.site) — \(l.user.isEmpty ? "(no user name)" : l.user)" + number
                         + (l.otp != nil ? " (has a verification code)" : "") + "\n"
                     if out.count + line.count > ResultLimit.characters - 100 {
                         left += 1
@@ -187,6 +192,8 @@ enum LoginsCapability {
                         "The button to press right after, like e21 for Sign On or Continue (needed with password and code)"
                     ),
                     "user": .stringParam("Which saved user name, when logins_find lists several for the site"),
+                    "number": .integerParam(
+                        "Which sign-in, when logins_find lists several with the same user name: the number it gives"),
                     "code": .stringParam(
                         "With fill code: a code you read in the owner's texts or email, or the owner gave (left out: the one "
                             + "from Passwords)"
@@ -291,7 +298,7 @@ enum LoginsCapability {
         switch store.load() {
         case .none: return .text(noneYet, isError: true)
         case .unreadable: return .text(unreadable, isError: true)
-        case .some(let c): logins = c.logins
+        case .some(let c): logins = distinct(c.logins)
         }
         // The page's address as the browser has it: a page's script can't make itself another site.
         let here0 = try await run(PageScripts.signInHere)
@@ -330,13 +337,27 @@ enum LoginsCapability {
         {
             return .text("\(host) has several saved sign-ins: \(users(chosen)). Call again with user.", isError: true)
         }
-        let login = chosen[0]
+        let same = twins(of: chosen[0], in: chosen)
+        let number = try args.integer("number", in: 1...1000)
+        if let number, number > same.count {
+            return .text(
+                "\(chosen[0].site) has \(same.count) saved sign-in\(same.count == 1 ? "" : "s") for \(users([chosen[0]])), so there is no number \(number).",
+                isError: true)
+        }
+        if number == nil, same.count > 1, kind != "user", givenCode.isEmpty, codeFrom.isEmpty {
+            let titles = same.enumerated().map { "\($0 + 1) (\"\($1.title.prefix(100))\")" }.joined(separator: ", ")
+            return .text(
+                "\(chosen[0].site) has \(same.count) different saved sign-ins for \(users([chosen[0]])): \(titles). Nothing was typed. Call again with number.",
+                isError: true)
+        }
+        let login = same[(number ?? 1) - 1]
         // FR-1321, FR-1328: only on the saved site, by the browser's own address, checked again in
         // the page just before typing.
         guard let fillHost = PageScripts.fillHost(login, address: address) else {
             return .text("Latchkey types \(login.site)'s sign-in only on \(login.site)'s own pages.", isError: true)
         }
         let who = login.user.isEmpty ? "" : " (\(login.user))"
+        let which = number.map { ", number \($0) (\"\(login.title.prefix(100))\")," } ?? ""
 
         // What to type.
         var value = ""
@@ -594,7 +615,7 @@ enum LoginsCapability {
         switch kind {
         case "user", "password":
             let what = kind == "user" ? "user name" : "password"
-            said = "Typed the saved \(what) for \(login.site)\(who) into \(field)\(pressed)."
+            said = "Typed the saved \(what) for \(login.site)\(who)\(which) into \(field)\(pressed)."
             activity = "Typed the saved \(what) for \(login.site)\(who)\(pressed)"
         default:
             let from =
@@ -603,7 +624,7 @@ enum LoginsCapability {
                 : !codeFrom.isEmpty
                     ? "the code from the owner's \(codeFrom == "email" ? "email" : "texts")"
                     : checkCode ? "the code you passed (a message for \(login.site) holds it)" : "the code you passed"
-            said = "Typed \(from) into \(field)\(boxes)\(pressed)." + cleaned
+            said = "Typed \(from)\(which) into \(field)\(boxes)\(pressed)." + cleaned
             if !fromPasswords, foundIn == nil {
                 said += " If it came by text or email, delete that text (messages_delete) or archive that email now."
             }
@@ -616,6 +637,23 @@ enum LoginsCapability {
         var r = await answer(said + unemptied, page)
         r.activity = activity
         return r
+    }
+
+    /// Leaves out a sign-in that is the same as an earlier one but for its title.
+    private static func distinct(_ logins: [SavedSignIn]) -> [SavedSignIn] {
+        var out: [SavedSignIn] = []
+        for l in logins
+        where !out.contains(where: { isTwin($0, l) && $0.password == l.password && $0.otp == l.otp }) { out.append(l) }
+        return out
+    }
+
+    private static func isTwin(_ a: SavedSignIn, _ b: SavedSignIn) -> Bool {
+        a.site == b.site && a.user.lowercased() == b.user.lowercased()
+    }
+
+    /// The sign-ins with the site and user name of one, itself included. Their order numbers them for Claude.
+    private static func twins(of l: SavedSignIn, in logins: [SavedSignIn]) -> [SavedSignIn] {
+        logins.filter { isTwin($0, l) }
     }
 
     private static func users(_ logins: [SavedSignIn]) -> String {

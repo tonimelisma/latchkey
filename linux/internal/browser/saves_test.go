@@ -165,12 +165,13 @@ func TestAPageDoesNotFillDownloadsByItself(t *testing.T) {
 	assert.Empty(t, saved(t, p))
 
 	ok(t, run(t, b, "browser_act", tools.Args{"action": "click", "ref": ref(t, a, "Burst")}))
-	// The page may start its last files after the answer: those are stopped, and removed, a moment later.
+	// The page may start its last files after the answer: those are stopped, and removed, a moment later. finish itself
+	// waits up to 6 s to hear whether a file may be kept, and on a busy computer it does.
 	assert.EventuallyWithT(t, func(c *assert.CollectT) {
 		list, err := os.ReadDir(p.Saving)
 		require.NoError(c, err)
 		assert.Empty(c, list)
-	}, 5*time.Second, 20*time.Millisecond)
+	}, 15*time.Second, 20*time.Millisecond)
 	assert.LessOrEqual(t, len(saved(t, p)), savesPerAction)
 }
 

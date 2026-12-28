@@ -50,12 +50,13 @@ func (b *Browser) loginTools() []tools.Tool {
 					"A code: the sign-in's own code generator is used when it has one; for a code the site texted or emailed, get it yourself and pass it as code. " +
 					"user: which user name, when there are several (logins_find lists them).",
 				Input: map[string]any{
-					"page":  tools.String("The page, by the name browser_look gave, like p4k2"),
-					"field": tools.String("The field to type into, by its reference from browser_look, like e18 (or f1e3 in a frame)"),
-					"fill":  tools.Enum([]string{"user", "password", "code"}, "What to type: the saved user name, password, or a code"),
-					"press": tools.String("The button to press right after, like e21 (needed with password and code)"),
-					"user":  tools.String("Which saved user name, when there are several"),
-					"code":  tools.String("For fill code: a code the site texted or emailed (else the one from the saved code generator)"),
+					"page":   tools.String("The page, by the name browser_look gave, like p4k2"),
+					"field":  tools.String("The field to type into, by its reference from browser_look, like e18 (or f1e3 in a frame)"),
+					"fill":   tools.Enum([]string{"user", "password", "code"}, "What to type: the saved user name, password, or a code"),
+					"press":  tools.String("The button to press right after, like e21 (needed with password and code)"),
+					"user":   tools.String("Which saved user name, when there are several"),
+					"number": tools.Integer("Which sign-in, when logins_find lists several with the same user name: the number it gives"),
+					"code":   tools.String("For fill code: a code the site texted or emailed (else the one from the saved code generator)"),
 				},
 				Required: []string{"field", "fill"}, OpenWorld: true, DeadlineMS: deadlineMS,
 			}),
@@ -78,8 +79,8 @@ func (b *Browser) findLogins(_ context.Context, args tools.Args) tools.Result {
 	}
 	key := logins.Site(wanted)
 	var shown []agentproto.Login
-	codes, sites := 0, map[string]bool{}
-	for _, l := range held.Logins {
+	codes, sites, all := 0, map[string]bool{}, distinct(held.Logins)
+	for _, l := range all {
 		if strings.TrimSpace(wanted) != "" && !strings.Contains(l.Site, key) && !strings.HasSuffix(key, "."+l.Site) {
 			continue
 		}
@@ -91,16 +92,19 @@ func (b *Browser) findLogins(_ context.Context, args tools.Args) tools.Result {
 	}
 	when := held.At.UTC().Format("2 Jan 2006 15:04 UTC")
 	if len(shown) == 0 {
-		return tools.Text(fmt.Sprintf("No saved sign-in for %s. There are %d for other sites (handed over on the Mac %s).", wanted, len(held.Logins), when))
+		return tools.Text(fmt.Sprintf("No saved sign-in for %s. There are %d for other sites (handed over on the Mac %s).", wanted, len(all), when))
 	}
-	slices.SortFunc(shown, func(a, b agentproto.Login) int {
-		return cmp.Or(strings.Compare(a.Site, b.Site), strings.Compare(a.User, b.User))
+	slices.SortStableFunc(shown, func(a, b agentproto.Login) int {
+		return cmp.Or(strings.Compare(a.Site, b.Site), strings.Compare(strings.ToLower(a.User), strings.ToLower(b.User)))
 	})
 	out := &strings.Builder{}
 	fmt.Fprintf(out, "Saved sign-ins (handed over on the Mac %s); type one into a page with logins_fill.\n%d for %d sites; %d with a verification code, marked below.\n", when, len(shown), len(sites), codes)
 	left := 0
 	for _, l := range shown {
 		line := "- " + l.Site + " — " + userName(l)
+		if same := twins(all, l); len(same) > 1 {
+			line += fmt.Sprintf(" (number %d of %d with this user name: %q)", slices.Index(same, l)+1, len(same), oneLine(l.Title, 100))
+		}
 		if l.OTP != "" {
 			line += " (has a verification code)"
 		}
@@ -123,6 +127,32 @@ func userName(l agentproto.Login) string {
 	return oneLine(l.User, 200)
 }
 
+// distinct leaves out a sign-in that is the same as an earlier one but for its title.
+func distinct(list []agentproto.Login) []agentproto.Login {
+	var out []agentproto.Login
+	seen := map[agentproto.Login]bool{}
+	for _, l := range list {
+		key := l
+		key.Title, key.User = "", strings.ToLower(l.User)
+		if !seen[key] {
+			seen[key] = true
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// twins are the sign-ins with the site and user name of l, itself included. Their order numbers them for Claude.
+func twins(list []agentproto.Login, l agentproto.Login) []agentproto.Login {
+	var out []agentproto.Login
+	for _, x := range list {
+		if x.Site == l.Site && strings.EqualFold(x.User, l.User) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
 func userNames(list []agentproto.Login) string {
 	var out []string
 	for _, l := range list {
@@ -132,7 +162,10 @@ func userNames(list []agentproto.Login) string {
 }
 
 // fillAsk is what Claude asked logins_fill for.
-type fillAsk struct{ field, kind, press, user, code string }
+type fillAsk struct {
+	field, kind, press, user, code string
+	number                         int // which of several with the same user name; 0: not said
+}
 
 var codeForm = regexp.MustCompile(`^[A-Za-z0-9-]{4,10}$`)
 
@@ -145,10 +178,11 @@ func (b *Browser) fillLogin(ctx context.Context, args tools.Args) tools.Result {
 	press, err4 := args.String("press")
 	user, err5 := args.String("user")
 	code, err6 := args.String("code")
-	if err := errors.Join(err1, err2, err3, err4, err5, err6); err != nil {
+	number, err7 := args.Int("number", 0, 1, 1000)
+	if err := errors.Join(err1, err2, err3, err4, err5, err6, err7); err != nil {
 		return tools.Failf("%v.", err)
 	}
-	ask := fillAsk{strings.TrimSpace(field), kind, strings.TrimSpace(press), strings.TrimSpace(user), strings.TrimSpace(code)}
+	ask := fillAsk{strings.TrimSpace(field), kind, strings.TrimSpace(press), strings.TrimSpace(user), strings.TrimSpace(code), number}
 	switch {
 	case ask.field == "":
 		return tools.Failf("Name the field to type into with field, like e18.")
@@ -297,7 +331,11 @@ func (b *Browser) typeSaved(ctx context.Context, p *webPage, all []agentproto.Lo
 	if !usedAt.IsZero() {
 		b.opts.Logins.UsedCode(login, usedAt)
 	}
-	said := fmt.Sprintf("Typed %s for %s into %s", what, login.Site, ask.field)
+	said := fmt.Sprintf("Typed %s for %s", what, login.Site)
+	if ask.number > 0 {
+		said += fmt.Sprintf(" (number %d: %q)", ask.number, oneLine(login.Title, 100))
+	}
+	said += " into " + ask.field
 	if done.Boxes > 1 {
 		said += fmt.Sprintf(" (%d boxes)", done.Boxes)
 	}
@@ -326,7 +364,7 @@ func choose(all []agentproto.Login, address string, ask fillAsk) (agentproto.Log
 		}
 	}
 	var fits []agentproto.Login
-	for _, l := range all {
+	for _, l := range distinct(all) {
 		if logins.Fills(l.Site, address) {
 			fits = append(fits, l)
 		}
@@ -355,6 +393,19 @@ func choose(all []agentproto.Login, address string, ask fillAsk) (agentproto.Log
 		if ask.code == "" && !strings.EqualFold(l.User, fits[0].User) {
 			return agentproto.Login{}, refuse("%s has several saved sign-ins: %s. Call again with user.", host, userNames(fits))
 		}
+	}
+	same := twins(fits, fits[0])
+	switch {
+	case ask.number > len(same):
+		return agentproto.Login{}, refuse("%s has %d saved sign-ins for %s, so there is no number %d.", fits[0].Site, len(same), userName(fits[0]), ask.number)
+	case ask.number > 0:
+		return same[ask.number-1], nil
+	case len(same) > 1 && ask.kind != "user" && ask.code == "":
+		var titles []string
+		for i, l := range same {
+			titles = append(titles, fmt.Sprintf("%d (%q)", i+1, oneLine(l.Title, 100)))
+		}
+		return agentproto.Login{}, refuse("%s has %d different saved sign-ins for %s: %s. Nothing was typed. Call again with number.", fits[0].Site, len(same), userName(fits[0]), strings.Join(titles, ", "))
 	}
 	return fits[0], nil
 }

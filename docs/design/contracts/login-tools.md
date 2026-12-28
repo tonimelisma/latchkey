@@ -15,7 +15,9 @@ every frame around it is on the site too; with none held it says they come from 
 - Answer: when the copies were taken in; the totals ("N sign-ins for M sites;" then "none has a
   verification code in Passwords." or "K with a verification code, marked below; the rest have
   none."; feedback report 2026-11-21); then one line per sign-in, `site — user name` plus "(has a
-  verification code)" when it has one. Never a password or code. With none:
+  verification code)" when it has one. Sign-ins with the same site and user name that differ in the password or
+  the code generator are numbered, each with its title: `(number 2 of 2 with this user name: "Old shop")`; one that
+  differs in nothing but the title is listed once (FR-1762, on both machines). Never a password or code. With none:
   "Latchkey holds no sign-ins yet. The Mac's owner can hand them over from Latchkey's menu →
   Export Passwords to Latchkey…".
 
@@ -28,7 +30,8 @@ decided 2026-11-22: "Fill-only tool". Latchkey types; the AI reads the page and 
 - Input: `page` (the AI's page, like "p4k2"), `field` (required: the field's reference from
   browser_look, like "e18"), `fill` (required: `user`, `password`, or `code`), `press` (the
   button's reference to press right after; required for `password` and `code`), `user` (which
-  saved user name, when there are several), `code` (a code the AI read in the owner's texts or
+  saved user name, when there are several), `number` (which of several sign-ins with the same user name, by
+  logins_find's number), `code` (a code the AI read in the owner's texts or
   email, or the owner gave, 4 to 10 letters or digits; with `fill` `code`).
 - What goes where (FR-1372): `password` only into an `input type=password` that isn't a
   one-character box; `user` only into a text, email, or phone input; `code` into a password input,
@@ -65,7 +68,8 @@ decided 2026-11-22: "Fill-only tool". Latchkey types; the AI reads the page and 
   then pressed <press>." Then the page as browser_look shows it (with
   password and code fields hidden). Never "signed in", "refused", or any judgement of the page.
 - Errors (isError, nothing pressed): no sign-in for the page's site (the sites it holds, at most
-  20); several user names (listed); not https; the Owner's tab; no page; the field missing; the
+  20); several user names (listed); several sign-ins with the same user name and no `number`, for a password or a code of
+  Latchkey's (listed with their numbers and titles); a `number` there isn't; not https; the Owner's tab; no page; the field missing; the
   wrong kind of field ("e12 isn't a password field: it is a text field"); the field didn't hold
   what was typed (a page that rewrites input); `press` missing for password or code.
 

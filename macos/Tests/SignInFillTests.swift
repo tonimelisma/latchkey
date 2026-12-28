@@ -282,6 +282,36 @@ import Testing
         #expect(http.isError && http.plainText.contains("only on https"))
     }
 
+    /// Two sign-ins with the same site and user name read the same, and the first was typed without a word.
+    // Validates: FR-1320, FR-1326
+    @Test func signInsWithTheSameUserNameAreToldApart() async throws {
+        let old = SavedSignIn(title: "Old shop", site: "a.test", user: "Ann", password: "another-word-22", otp: nil)
+        var again = Self.ann
+        again.title = "The same again"
+        let s = try setup([Self.ann, old, again])
+        defer { s.own.closeAll() }
+        let list = await LoginsCapability.find(store: s.store).handler(.object([:])).plainText
+        #expect(list.contains("2 sign-ins for 1 site"), "\(list)")
+        #expect(list.contains("ann (number 1 of 2 with this user name"), "\(list)")
+        #expect(list.contains("Ann (number 2 of 2 with this user name: \"Old shop\")"), "\(list)")
+        #expect(!list.contains(old.password))
+        let p = try await s.own.open(html: Self.onePage(), base: Self.base)
+        let user = await call(s, p, ["field": .string("e1"), "fill": .string("user")])
+        #expect(!user.isError, "it is the same in both: \(user.plainText)")
+        var args: [String: JSONValue] = [
+            "field": .string("e2"), "fill": .string("password"), "press": .string("e3"),
+        ]
+        let which = await call(s, p, args)
+        #expect(which.isError && which.plainText.contains("Call again with number"), "\(which.plainText)")
+        args["number"] = .number(3)
+        let none = await call(s, p, args)
+        #expect(none.isError && none.plainText.contains("no number 3"), "\(none.plainText)")
+        #expect(try await run(s, p, "String(window.seen || 0)") == "0", "nothing typed or pressed")
+        args["number"] = .number(2)
+        let second = await call(s, p, args)
+        #expect(!second.isError && second.plainText.contains("(Ann), number 2 (\"Old shop\"),"), "\(second.plainText)")
+    }
+
     /// FR-1328: a page's own scripts can't make it another site.
     // Validates: FR-1328
     @Test func aPageCantClaimAnotherSitesAddress() async throws {
