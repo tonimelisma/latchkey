@@ -135,7 +135,10 @@ import Testing
         b.name = "ptest"
         defer { b.discard() }
         _ = try await b.open(
-            html: #"<title>Outer</title><iframe width="400" height="200" src="http://localhost:\#(inner.port)/"></iframe>"#,
+            html: """
+                <title>Outer</title>
+                <iframe width="400" height="200" src="http://localhost:\(inner.port)/"></iframe>
+                """,
             base: URL(string: "http://127.0.0.1:\(inner.port)/")!)
         let page = try await readUntil("Now", b)
         let ref = try #require(page.elements.first { $0.label.contains("Now") }?.ref)
@@ -184,6 +187,99 @@ import Testing
                 ]))
         }
         #expect(after?.plainText.contains("Shop2") == true, "\(after?.plainText ?? "no answer within 15 s")")
+    }
+
+    /// Requests a server saw, as "METHOD path".
+    final class Asked: @unchecked Sendable {
+        private let lock = NSLock()
+        private var list: [String] = []
+        func add(_ r: RoutedServer.Request) { lock.withLock { list.append("\(r.method) \(r.path)") } }
+        func count(_ what: String) -> Int { lock.withLock { list.filter { $0 == what }.count } }
+        var all: [String] { lock.withLock { list } }
+    }
+
+    /// Runs `code` in `b` and gives the call up a second later, as the call's limit does; then the
+    /// page's own answer once it is usable again.
+    func giveUp(_ code: String, in b: LockedBrowser) async throws -> String? {
+        let call = Task { try await b.run(code) }
+        try await Task.sleep(for: .seconds(1))
+        call.cancel()
+        _ = await Deadline.first(within: .seconds(10)) { try? await call.value }
+        return await Deadline.first(within: .seconds(15)) { try? await b.run("document.title") }
+    }
+
+    /// Stopping a script loads the page again without sending the form that led to it again, and
+    /// without running the script again; nor is a form sent again in a window that shares the
+    /// page's web process, which ends with it.
+    // Validates: FR-463c
+    @Test(arguments: [false, true])
+    func stoppingAScriptSendsNoFormAndNoScriptAgain(inAWindow: Bool) async throws {
+        let asked = Asked()
+        let site = try await RoutedServer.start { r in
+            asked.add(r)
+            let html = ["Content-Type: text/html; charset=utf-8"]
+            switch r.path {
+            case "/":
+                return .init(headers: html, body: "<title>Shop</title><button onclick=\"open('/buy')\">New</button>")
+            case "/buy":
+                return .init(
+                    headers: html,
+                    body: "<title>Buy</title><form method=post action=/order><button>Order</button></form>")
+            case "/order": return .init(headers: html, body: "<title>\(r.method)</title>Thank you")
+            default: return .init()
+            }
+        }
+        defer { site.stop() }
+        let own = OwnPages(cookies: { [] }, isLocked: { false })
+        defer { own.closeAll() }
+        let b = try own.make()
+        let base = "http://127.0.0.1:\(site.port)"
+        var form = b
+        if inAWindow {
+            _ = try await b.open(base + "/")
+            _ = try await b.run("window.w = open('/buy'); 1")
+            let name = try #require(own.names.first { $0 != b.name })
+            form = try own.page(name)
+            _ = try await readUntil("Order", form)
+        } else {
+            _ = try await b.open(base + "/buy")
+        }
+        let page = try await form.read(offset: 0)
+        _ = try await form.click(try #require(page.elements.first { $0.label == "Order" }).ref)
+        #expect(asked.count("POST /order") == 1, "\(asked.all)")
+        let ran = "var x = new XMLHttpRequest(); x.open('GET', '/ran', false); x.send(); while (true) {}"
+        #expect(try await giveUp(ran, in: b) == (inAWindow ? "Shop" : "GET"), "\(asked.all)")
+        if inAWindow {
+            var title = ""
+            let until = ContinuousClock.now + .seconds(10)
+            while title != "GET", ContinuousClock.now < until {
+                title = (try? await form.read(offset: 0).title) ?? ""
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            #expect(title == "GET", "\(asked.all)")
+        }
+        #expect(asked.count("POST /order") == 1, "\(asked.all)")
+        #expect(asked.count("GET /ran") == 1, "\(asked.all)")
+    }
+
+    /// A script that sent the page elsewhere before it hung: the page it ran in is loaded again, not
+    /// the address under way, which would ask for that a second time.
+    // Validates: FR-463c
+    @Test func stoppingAScriptDoesNotAskAgainForWhereItSentThePage() async throws {
+        let asked = Asked()
+        let site = try await RoutedServer.start { r in
+            asked.add(r)
+            if r.path == "/buy?n=1" { Thread.sleep(forTimeInterval: 6) }
+            return .init(headers: ["Content-Type: text/html; charset=utf-8"], body: "<title>\(r.path)</title>")
+        }
+        defer { site.stop() }
+        let b = LockedBrowser(cookies: { [] })
+        defer { b.discard() }
+        _ = try await b.open("http://127.0.0.1:\(site.port)/list")
+        let title = try await giveUp(
+            "location.href = '/buy?n=1'; await new Promise(r => setTimeout(r, 400)); while (true) {}", in: b)
+        #expect(title == "/list", "\(asked.all)")
+        #expect(asked.count("GET /buy?n=1") == 1, "\(asked.all)")
     }
 
     /// What is typed for an editable text doesn't go into another site's frame inside it, which

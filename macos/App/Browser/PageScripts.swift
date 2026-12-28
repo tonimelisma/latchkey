@@ -469,9 +469,9 @@ enum PageScripts {
 
     /// The page's elements matching a selector, also inside its shadow roots, in the page's order:
     /// the open ones, and in a world that sees them (`OtherFrames.seeing`) the closed ones, never
-    /// the browser's own (a date field's parts). `closedOnly`: only what is inside a closed one
-     (a shop's sign-in fields are inside web components' shadow roots: never
-    /// listed, so Claude couldn't type into them). At most 200 shadow roots are looked into.
+    /// the browser's own (a date field's parts). `closedOnly`: only what is inside a closed one.
+    /// (A shop's sign-in fields are inside web components' shadow roots: never listed, so Claude
+    /// couldn't type into them.) At most 200 shadow roots are looked into.
     static let deep = """
         function __lkRoot(x) { var s = x.shadowRoot; return s && (s.mode === 'open' || s.mode === 'closed') ? s : null; }
         function __lkAll(sel, closedOnly) {
