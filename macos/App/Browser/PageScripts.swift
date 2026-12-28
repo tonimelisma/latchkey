@@ -357,6 +357,9 @@ enum PageScripts {
               if (a[0] === 'checked' && item.checked !== undefined) return;
               if (v === 'true' || v === 'mixed') states.push(a[1]); else if (v === 'false') states.push(a[2]);
             });
+            // FR-486b: off by itself or with the group of fields it is in; a page may draw that like any other.
+            if (e.matches(':disabled') || e.getAttribute('aria-disabled') === 'true') states.push('disabled');
+            else if (e.readOnly) states.push('read-only');
             if (states.length) item.state = states.join(', ');
             if (fileField && (st.display === 'none' || st.visibility === 'hidden' || r.width < 2 || r.height < 2)) item.label = (item.label ? item.label + ' ' : '') + '(hidden file field)';
             if (closedMenu) {
@@ -461,6 +464,22 @@ enum PageScripts {
         deep
             + "var e = __lkByRef(\(literal(ref))); if (!e) return 'missing';"
     }
+
+    /// Every text and field value the page and its same-site frames hold, but what a password field
+    /// shows as dots.
+    // nosemgrep: latchkey-page-script-literal -- splices in only the fixed `deep`.
+    static let written = """
+        (function () {
+          \(deep)
+          var out = [document.title, '\\n'];
+          __lkAll('*').forEach(function (x) {
+            for (var n = x.firstChild; n; n = n.nextSibling) if (n.nodeType === 3) out.push(n.data);
+            var v = x.tagName === 'INPUT' || x.tagName === 'TEXTAREA' ? x.value : '';
+            if (v && x.type !== 'password') out.push('\\n', v, '\\n');
+          });
+          return out.join('');
+        })()
+        """
 
     /// The page's elements matching a selector, also inside its shadow roots, in the page's order:
     /// the open ones, and in a world that sees them (`OtherFrames.seeing`) the closed ones, never
@@ -625,6 +644,7 @@ enum PageScripts {
         // nosemgrep: latchkey-page-script-literal -- besides literal() and find(), only a Bool.
         """
         (function (text, submit) { \(find(ref))
+          if (e.matches(':disabled') || e.readOnly) return 'off';
           if (e.focus) e.focus();
           if (e.tagName === 'SELECT') {
             var o = Array.prototype.find.call(e.options, function (o) { return o.text.trim() === text || o.value === text; });

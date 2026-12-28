@@ -303,6 +303,7 @@ extension PageScripts {
         (function (a) { \(inFrame ? frameTarget : target)
           function clean(s) { return String(s || '').replace(/\\s+/g, ' ').trim(); }
           function matches(o, want) { return clean(o.text || o.textContent) === clean(want) || o.value === want || clean(o.label) === clean(want); }
+          if (e.matches(':disabled')) return 'off';
           if (e.tagName === 'SELECT') {
             var picked = [], missing = [];
             a.options.forEach(function (want) {

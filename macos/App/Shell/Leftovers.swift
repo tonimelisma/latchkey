@@ -367,7 +367,9 @@ enum Fence {
                 lines.contains { $0.contains(needle.lowercased()) }
             }
         // A program starting a sandbox of its own inside the fence (FR-334), not a write.
-        func nested(_ line: String) -> Bool { line.contains("sandbox_apply") || line.contains("sandbox_init") }
+        func nested(_ line: String) -> Bool {
+            ["sandbox_apply", "sandbox_init", "sandbox initialization failed"].contains { line.contains($0) }
+        }
         let nestedSandbox = lines.contains { nested($0) && $0.contains("operation not permitted") }
         let write = lines.contains {
             $0.contains("operation not permitted") && !$0.contains("osascript") && !nested($0)
@@ -382,7 +384,7 @@ enum Fence {
 
     /// Added to an answer whose output shows a program starting a sandbox of its own (FR-334).
     static let nestedSandboxHint =
-        "[A program tried to start a sandbox of its own, which macOS doesn't allow inside Latchkey's fence. xcodebuild and swift already run with theirs turned off (call them by name, not by full path); for another program use its option to run without its own sandbox (Chrome: --no-sandbox). The fence still applies.]"
+        "[A program tried to start a sandbox of its own, which macOS doesn't allow inside Latchkey's fence. xcodebuild and swift already run with theirs turned off (call them by name, not by full path); for another program use its option to run without its own sandbox (Chrome: --no-sandbox); one that has none, such as qlmanage, can't run here (for a picture of a web page: browser_act download with screenshot). The fence still applies.]"
 
     /// Added to an answer whose output shows a refused write (FR-320).
     static let hint =

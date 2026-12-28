@@ -61,7 +61,7 @@ PARTS = [
     Part("e2e", "end to end through a private relay: reported, never required (spec 015 FR-1502)",
          ["script/with-docker make -C relay e2e BASE={base}"], ["linux", "relay"], 30, 1, required=False),
     Part("mac", "the Mac app: lint, build, tests", ["macos/scripts/ci.sh"],
-         ["macos", "docs/design/contracts/fixtures"], 45, 2, mac=True),
+         ["macos", "docs/design/contracts/fixtures", "fixtures"], 45, 2, mac=True),
 ]
 
 

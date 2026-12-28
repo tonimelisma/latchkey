@@ -23,6 +23,9 @@ final class HiddenSecrets: @unchecked Sendable {
         }
     }
 
+    /// Whether anything is hidden now.
+    var any: Bool { lock.withLock { typed.contains { $0.until >= Date() } } }
+
     func blanked(_ text: String, now: Date = Date()) -> String {
         let values = lock.withLock { typed.filter { $0.until >= now }.map(\.value) }
         // The longest first: blanking "abcd" in "abcdef" would leave "ef".

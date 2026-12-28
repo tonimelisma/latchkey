@@ -189,6 +189,9 @@ enum RealInput {
         var field: Bool?
         /// It holds something (a field's value, an editor's text).
         var filled: Bool?
+        /// The page has it switched off ("disabled", which never gets the focus) or takes no changes
+        /// of it ("read-only").
+        var off: String?
         /// A date or time field: typed into after `focus()`, not clicked (FR-484).
         var dateField: Bool?
         /// The inside of the window the element is in (its frame's, for one in a frame): how
@@ -211,6 +214,7 @@ enum RealInput {
           var tag = e.tagName.toLowerCase(), type = (e.getAttribute('type') || (tag === 'input' ? 'text' : '')).toLowerCase();
           var kind = tag + (tag === 'input' ? ':' + type : '');
           var out = { kind: kind };
+          if (e.matches(':disabled')) out.off = 'disabled'; else if (e.readOnly) out.off = 'read-only';
           if (tag === 'label' && e.control) { var ct = e.control; var ctt = (ct.getAttribute('type') || '').toLowerCase(); if ((ct.tagName === 'SELECT' && !ct.multiple && !(ct.size > 1)) || ctt === 'color' || ['date', 'datetime-local', 'month', 'week', 'time'].indexOf(ctt) >= 0) { out.refuse = 'picker'; return JSON.stringify(out); } }
           if (tag === 'select' && !e.multiple && !(e.size > 1)) { out.refuse = 'list'; return JSON.stringify(out); }
           if (tag === 'input' && type === 'color') { out.refuse = 'colour'; return JSON.stringify(out); }
@@ -302,7 +306,8 @@ enum RealInput {
             }
             break;
           }
-          if (!a || a === document.body || a === document.documentElement) return '';
+          // A frame's own body is nothing too, but an editor's body is typed in.
+          if (!a || ((a === a.ownerDocument.body || a === a.ownerDocument.documentElement) && !a.isContentEditable)) return '';
           if (a.tagName === 'SELECT' && !a.multiple && !(a.size > 1)) return 'select';
           var at = (a.getAttribute('type') || '').toLowerCase();
           if (a.tagName === 'INPUT' && (at === 'color' || ['date', 'datetime-local', 'month', 'week', 'time'].indexOf(at) >= 0)) return 'select';

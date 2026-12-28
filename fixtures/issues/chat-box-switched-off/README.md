@@ -18,10 +18,15 @@ report blamed the panel over the box.
 
 ## What we decided, and why
 
-On a server, typing into a field that is off is refused with that reason, and nothing is typed. The AI can then choose an
-answer first. A field that is on but covered gets the keyboard without a click, since a click lands on what covers it.
+- Typing into a field that is off is refused with that reason, and nothing is typed. The AI can then choose an answer
+  first. So are keys meant for a field that is off.
+- The list of a page's fields says which are off (`disabled`) or can't be changed (`read-only`), because the box looks
+  the same in a picture.
+- A field that is on but covered gets the keyboard without a click, since a click lands on what covers it.
+- If nothing on the page has the keyboard after that, nothing is typed. If something else took it, typing goes on there on
+  a Mac: some boxes open a bigger one to type in. A server refuses that too, as it did before.
 
-The Mac does neither yet, and its list of a page's fields doesn't say which are off. What it should do is still open.
+A server refused the typing from the start. The Mac did none of this until this issue.
 
 ## Must stay true
 
@@ -34,4 +39,5 @@ The wording, how a field that is off is marked in the list, and how the keyboard
 
 ## Tests
 
-`linux/internal/browser/issues_test.go`: `TestAChatBoxThatIsOffGetsNothingAndIsSaid`. None on the Mac yet.
+- Linux: `linux/internal/browser/issues_test.go`, `TestAChatBoxThatIsOffGetsNothingAndIsSaid`
+- Mac: `macos/Tests/IssueTests.swift`, `aChatBoxThatIsOffGetsNothingAndIsSaid`

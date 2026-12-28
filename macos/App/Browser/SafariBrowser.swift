@@ -159,6 +159,9 @@ actor SafariBrowser {
     /// What the page's dialogs said since the last answer, told to Claude with it (FR-432).
     private var dialogs: [String] = []
 
+    /// Whether the answer will tell of a dialog (FR-446c).
+    var hasNews: Bool { !dialogs.isEmpty }
+
     /// Takes the dialogs noted since the last call.
     func takeDialogs() -> [String] {
         defer { dialogs = [] }
@@ -598,6 +601,7 @@ actor SafariBrowser {
         switch parts.first ?? "" {
         case "ok": return parts.count > 1 ? parts[1] : ""
         case "missing": throw Failure.elementMissing(ref)
+        case "off": throw Failure.failed(LockedBrowser.turnedOff(ref))
         case "nooption": throw Failure.noOption(listed(parts.count > 1 ? parts[1] : "[]"))
         case "notfile": throw Failure.failed("\(ref) isn't a file field or a place that takes dropped files.")
         case "single": throw Failure.failed("\(ref) takes one file only.")
@@ -1304,6 +1308,7 @@ actor SafariBrowser {
         switch answer {
         case "ok": return
         case "missing": throw Failure.elementMissing(ref)
+        case "off": throw Failure.failed(LockedBrowser.turnedOff(ref))
         case "nooption": throw Failure.noOption(option)
         default: throw Failure.failed("The page answered: \(answer)")
         }

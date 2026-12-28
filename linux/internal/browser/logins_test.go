@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,6 +19,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/tonimelisma/latchkey/linux/internal/config"
+	"github.com/tonimelisma/latchkey/linux/internal/files"
 	"github.com/tonimelisma/latchkey/linux/internal/logins"
 	"github.com/tonimelisma/latchkey/linux/internal/tools"
 	"github.com/tonimelisma/latchkey/relay/agentproto"
@@ -291,6 +294,12 @@ func TestNoPictureAndNoPieceOfAPassword(t *testing.T) {
 	r := run(t, b, "browser_look", tools.Args{"screenshot": true})
 	assert.Contains(t, text(r), "shows a password or code")
 	assert.Len(t, r.Content, 1, "no picture")
+	b.opts.Files, b.opts.Downloads = files.New(config.PathsFor(t.TempDir(), "", "", "")), t.TempDir()
+	b.Allow(config.FilesWrite)
+	assert.Contains(t, refused(t, run(t, b, "browser_act", tools.Args{"action": "download", "screenshot": true})), "shows a password or code")
+	kept, err := os.ReadDir(b.opts.Downloads)
+	require.NoError(t, err)
+	assert.Empty(t, kept, "nor a file of one")
 	for offset := range 20 {
 		got := ok(t, run(t, b, "browser_look", tools.Args{"offset": offset}))
 		for i := range len(password) - 4 {

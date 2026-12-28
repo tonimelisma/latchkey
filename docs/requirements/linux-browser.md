@@ -98,6 +98,9 @@ on.
   the AI shall be told of a save that was stopped. [verified]
 - **FR-1743** The browser shall save files only while Files may write, and shall stop a running save when the
   owner turns that off. [verified]
+- **FR-1745** While Files may write, the AI shall be able to save the picture that a look at the page gives as a
+  file in Downloads, named after the page, never over another file, as on the Mac (FR-438a); a page that gives
+  no picture (FR-1725) gives no file either. [verified]
 - **FR-1744** When the AI gives a page a file, the browser shall take only files that Files may read; nothing is
   sent until the page sends it. [verified]
 
