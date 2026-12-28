@@ -115,6 +115,9 @@ func (f *frame) inside(ctx context.Context) (bool, error) {
 		if err != nil {
 			return false, err
 		}
+		if node.Node.FrameID != "" {
+			return false, nil // it shows a page that page.js can't read, whatever kind of element it is
+		}
 		i := slices.IndexFunc(node.Node.ShadowRoots, func(r *cdp.Node) bool { return r.ShadowRootType == cdp.ShadowRootTypeClosed })
 		if i < 0 {
 			return true, nil

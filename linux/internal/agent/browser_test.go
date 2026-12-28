@@ -198,6 +198,37 @@ func TestAPairingReplacedKeepsTheNewKey(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// While the old pairing is removed the new one waits, or the relay would call it "homeserver 2"; a removal that was
+// cut short doesn't keep it away.
+// Validates: FR-1709
+func TestANewPairingWaitsForTheOldOneToGo(t *testing.T) {
+	tried := make(chan struct{}, 100)
+	url := closingRelay(t, func() websocket.StatusCode {
+		tried <- struct{}{}
+		return websocket.StatusGoingAway
+	})
+	s := config.Settings{Relay: url, DeviceID: "dev_new", Shell: config.Off, Files: config.FilesOff, ConnectAfter: time.Now().Add(20 * time.Second)}
+	a := pairedAgent(t, s)
+	a.SettingsEvery = 10 * time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- a.Run(ctx) }()
+	select {
+	case <-tried:
+		t.Error("it connected while the old pairing was there")
+	case <-time.After(500 * time.Millisecond):
+	}
+	s.ConnectAfter = time.Now().Add(300 * time.Millisecond)
+	require.NoError(t, config.Save(a.Paths, s))
+	select {
+	case <-tried:
+	case <-time.After(3 * time.Second):
+		t.Error("it never connected")
+	}
+	cancel()
+	require.NoError(t, <-done)
+}
+
 // A server that pairs again, with another relay or account, holds nothing of the one before, whatever
 // arrived while it waited for the approval.
 // Validates: FR-1724

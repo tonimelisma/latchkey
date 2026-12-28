@@ -65,6 +65,15 @@ func (p *webPage) at(ctx context.Context, ref string) (*frame, string, spot, err
 	if err != nil {
 		return nil, "", s, err
 	}
+	if f.parent != nil { // the page can have made closed parts since it was read
+		out := []*frame{}
+		for up := f.parent; up != nil; up = up.parent {
+			out = append(out, up)
+		}
+		if err := openClosed(ctx, out); err != nil {
+			p.logger.Warn("closed parts around a frame not read", "err", err)
+		}
+	}
 	around, err := f.around(ctx, s.X, s.Y)
 	if err != nil {
 		return nil, "", s, err
@@ -72,7 +81,7 @@ func (p *webPage) at(ctx context.Context, ref string) (*frame, string, spot, err
 	if s.Over == "" {
 		s.Over = around.Over
 	}
-	s.Faint = around.Faint
+	s.Faint = around.Shows < 0.02
 	s.X, s.Y = s.X+x, s.Y+y
 	return f, inner, s, nil
 }

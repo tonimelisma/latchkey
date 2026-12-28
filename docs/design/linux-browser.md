@@ -26,7 +26,8 @@ says goodbye for the old pairing, which makes the relay remove it. Until the app
 what the owner changed meanwhile, such as a pause, stays. The service sees the new device ID within a second,
 in the middle of a long wait too, or when the relay ends the old connection, and connects again at once: the way the old
 pairing ended says nothing about the new one, so the new key stays. The name is free again when the
-old pairing is gone, and the new one takes it with its next hello.
+old pairing is gone, so the service holds the new one back until then (`connect_after` in `settings.json`, 20 s at most), or the
+relay would call the server "homeserver 2".
 
 The profile's folder names the pairing it belongs to (`latchkey-pairing`). Before each connection the service
 compares it: what another pairing left may be another account's, so Chromium ends, and the sign-ins and the
@@ -80,10 +81,12 @@ Chromium answers nothing about a page while a dialog waits, so each step ends wh
 
 Before each character the element's document must still have the keyboard: a page can take it back from
 a frame, and the rest would go into a field the AI didn't name. Before each key, the page's document or one it can read must
-have it. Chromium is asked each time for a closed part of the element that has it (`inside`), as the page can have made one since it was read.
+have it. Chromium is asked each time for a closed part of the element that has it (`inside`), as the page can have made one since it was read,
+and whether that element shows a page of its own: an object, an embed or an iframe by another name does too.
 
 page.js in a frame can't see what the pages around it draw over it, so `around` asks at the same place in each of them, through the
-prototypes' own getters: a form's fields hide the form's plain properties. The
+prototypes' own getters: a form's fields hide the form's plain properties. How
+see-through the frame is comes from what it is drawn in, slots included. The
 click is made all the same, and the answer says what got it.
 
 Chromium answers nothing about a page on its way to an address that hasn't answered. Its events still come, so the answer names

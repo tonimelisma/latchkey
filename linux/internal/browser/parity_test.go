@@ -324,3 +324,83 @@ func TestKeysGoIntoAClosedPartOfThePage(t *testing.T) {
 	b, page := opened(t, map[string]string{"/": `<title>t</title><div id=h></div><script>h.attachShadow({mode: "closed"}).innerHTML = "<input aria-label=Inside>"</script>`})
 	assert.Contains(t, ok(t, run(t, b, "browser_act", tools.Args{"action": "key", "ref": ref(t, page, "Inside"), "keys": "a b"})), "Inside (now: ab)")
 }
+
+// Another site's page shows in more than an iframe, and an iframe can be made under another name
+// (security review, 2026-12-28).
+// Validates: FR-1758
+func TestKeysStopBeforeAnyKindOfFrame(t *testing.T) {
+	t.Parallel()
+	inner := site(t, map[string]string{"/": `<input autofocus aria-label=Theirs><script>onkeydown = e => parent.postMessage(e.key, "*"); onmessage = () => document.querySelector("input").focus()</script>`})
+	for name, made := range map[string]string{
+		"object":          `f = document.createElement("object"); f.type = "text/html"; f.data = there`,
+		"embed":           `f = document.createElement("embed"); f.type = "text/html"; f.src = there`,
+		"prefixed iframe": `f = document.createElementNS("http://www.w3.org/1999/xhtml", "x:iframe"); f.src = there`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b, page := opened(t, map[string]string{"/": `<title>t</title><input id=q aria-label=Mine><p id=o>got:</p><script>const there = "` + elsewhere(inner) + `/"; let f; ` + made + `;
+f.width = f.height = 200; document.body.append(f); onmessage = e => o.textContent += e.data;
+q.onkeydown = e => { if (e.key === "b") { f.focus(); frames[0].focus() } }</script>`})
+			said := refused(t, run(t, b, "browser_act", tools.Args{"action": "key", "ref": ref(t, page, "Mine"), "keys": "a b c d"}))
+			assert.Contains(t, said, "after 2 of 4 keys")
+			assert.NotRegexp(t, `got:\w`, ok(t, run(t, b, "browser_look", tools.Args{})))
+		})
+	}
+}
+
+// Keys still go into a page of the site's own in an object.
+// Validates: FR-1758
+func TestKeysGoIntoTheSitesOwnObject(t *testing.T) {
+	t.Parallel()
+	b, page := opened(t, map[string]string{"/in": `<input id=i>`, "/": `<title>t</title><input id=q aria-label=Mine><p id=o></p><object id=f type="text/html" data="/in"></object><script>
+q.onkeydown = e => { if (e.key === "b") { const i = f.contentDocument.getElementById("i"); i.oninput = () => o.textContent = "own " + i.value; i.focus() } }</script>`})
+	assert.Contains(t, ok(t, run(t, b, "browser_act", tools.Args{"action": "key", "ref": ref(t, page, "Mine"), "keys": "a b c d"})), "own bcd")
+}
+
+// A frame is drawn where its slot is, which can be see-through though nothing around the frame in the document is
+// (security review, 2026-12-28).
+// Validates: FR-1756
+func TestAFrameInASeeThroughSlotIsSaid(t *testing.T) {
+	t.Parallel()
+	inner := site(t, map[string]string{"/": `<body style="margin:0"><button style="width:280px;height:50px">Confirm</button>`})
+	for name, c := range map[string]struct {
+		mode, style string
+		faint       bool
+	}{
+		"open": {"open", "opacity:0", true}, "closed": {"closed", "opacity:0.01", true},
+		"several together": {"closed", "opacity:0.1", true}, "plain": {"closed", "", false},
+		"a box that isn't drawn": {"open", "opacity:0;display:contents", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b, page := opened(t, map[string]string{"/": `<title>t</title><body style="margin:0"><div id=h><iframe src="` + elsewhere(inner) + `" style="border:0;width:300px;height:65px"></iframe></div><script>
+h.attachShadow({mode: "` + c.mode + `"}).innerHTML = '<div style="` + c.style + `"><div style="` + c.style + `"><slot></slot></div></div>'</script>`})
+			said, _, _ := strings.Cut(click(t, b, ref(t, page, "Confirm")), "\n")
+			assert.Equal(t, c.faint, strings.Contains(said, "see-through"), said)
+		})
+	}
+}
+
+// How see-through frames in frames are counts together, and so does a closed part made since the page was read
+// (security review, 2026-12-28).
+// Validates: FR-1756
+func TestSeeThroughIsCountedThroughEveryFrameAsItIsNow(t *testing.T) {
+	t.Parallel()
+	inner := site(t, map[string]string{"/": `<body style="margin:0"><button style="width:280px;height:50px">Confirm</button>`})
+	middle := site(t, map[string]string{"/": `<body style="margin:0"><iframe src="` + inner.URL + `" style="border:0;width:300px;height:65px;opacity:0.1"></iframe>`})
+	t.Run("frames in frames", func(t *testing.T) {
+		t.Parallel()
+		b, page := opened(t, map[string]string{"/": `<title>t</title><iframe src="` + elsewhere(middle) + `" style="border:0;width:400px;height:90px;opacity:0.1"></iframe>`})
+		assert.Contains(t, click(t, b, ref(t, page, "Confirm")), "see-through")
+	})
+	t.Run("a part made since", func(t *testing.T) {
+		t.Parallel()
+		b, paths := filing(t, config.FilesRead)
+		file := filepath.Join(paths.Home, "a.txt")
+		require.NoError(t, os.WriteFile(file, []byte("x"), 0o600))
+		page := ok(t, run(t, b, "browser_look", tools.Args{"url": site(t, map[string]string{"/": `<title>t</title><div id=h><iframe src="` + elsewhere(inner) + `" style="border:0;width:300px;height:65px"></iframe></div><script>
+setTimeout(() => h.attachShadow({mode: "closed"}).innerHTML = '<div style="opacity:0"><slot></slot></div>', 3000)</script>`}).URL}))
+		time.Sleep(3500 * time.Millisecond)
+		assert.Contains(t, ok(t, run(t, b, "browser_act", tools.Args{"action": "upload", "ref": ref(t, page, "Confirm"), "paths": []any{file}})), "see-through")
+	})
+}

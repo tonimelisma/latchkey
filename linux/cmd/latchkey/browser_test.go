@@ -149,6 +149,41 @@ func TestAPauseDuringTheApprovalStays(t *testing.T) {
 	assert.Equal(t, config.Off, saved.Shell)
 }
 
+// The service must not connect with the new pairing before the old one is gone.
+// Validates: FR-1709
+func TestTheServiceIsHeldWhileTheOldPairingIsRemoved(t *testing.T) {
+	p := config.PathsFor(t.TempDir(), "", "", "")
+	during := make(chan config.Settings, 1)
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /pair/device", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"device_code":"c","user_code":"BCDF-GHJK","verification_uri":"https://relay.example/link","interval":1,"expires_in":60}`))
+	})
+	mux.HandleFunc("POST /pair/device/token", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"device_id":"dev_new","name":"homeserver"}`))
+	})
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, _ *http.Request) { // the goodbye for the old one
+		s, err := config.Load(p)
+		assert.NoError(t, err)
+		during <- s
+		w.WriteHeader(http.StatusNotFound)
+	})
+	relay := httptest.NewServer(mux)
+	t.Cleanup(relay.Close)
+	key, err := devicekey.New()
+	require.NoError(t, err)
+	require.NoError(t, key.Save(p.Key))
+	s := config.Defaults()
+	s.Relay, s.DeviceID = relay.URL, "dev_1"
+	require.NoError(t, config.Save(p, s))
+	require.NoError(t, tryOn(p))
+	then := <-during
+	assert.Equal(t, "dev_new", then.DeviceID)
+	assert.Greater(t, time.Until(then.ConnectAfter), 10*time.Second)
+	after, err := config.Load(p)
+	require.NoError(t, err)
+	assert.Zero(t, after.ConnectAfter, "also when the old one couldn't be removed")
+}
+
 // Settings that can't be saved leave the pairing there was, with its own key.
 // Validates: FR-1709
 func TestAnApprovalThatCantBeSavedKeepsTheOldKey(t *testing.T) {
