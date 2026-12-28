@@ -18,6 +18,7 @@ import (
 
 	"github.com/tonimelisma/latchkey/linux/internal/config"
 	"github.com/tonimelisma/latchkey/linux/internal/tools"
+	"github.com/tonimelisma/latchkey/relay/agentproto"
 )
 
 // The Mac's browser tests that the server's browser had no counterpart of (2026-12-28): first those it failed.
@@ -44,8 +45,12 @@ func TestAClickThatChangesNothingSaysSo(t *testing.T) {
 	t.Parallel()
 	b, page := opened(t, map[string]string{"/": `<title>t</title><button>Dead</button><button onclick="o.textContent='done'">Live</button>
 <button aria-pressed=false onclick="this.setAttribute('aria-pressed','true')">Yes</button><p id=o></p>`})
-	assert.Contains(t, click(t, b, ref(t, page, "Dead")), unchanged)
-	assert.NotContains(t, click(t, b, ref(t, page, "Live")), unchanged)
+	dead := run(t, b, "browser_act", tools.Args{"action": "click", "ref": ref(t, page, "Dead")})
+	assert.Contains(t, ok(t, dead), unchanged)
+	assert.Equal(t, agentproto.TroubleNothingChanged, dead.Encode("call").Trouble, "counted for problem reports")
+	live := run(t, b, "browser_act", tools.Args{"action": "click", "ref": ref(t, page, "Live")})
+	assert.NotContains(t, ok(t, live), unchanged)
+	assert.Empty(t, live.Trouble)
 	assert.NotContains(t, click(t, b, ref(t, page, "Yes")), unchanged)
 }
 

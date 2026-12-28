@@ -237,8 +237,10 @@ struct CallResult: Codable, Sendable {
     var isError: Bool
     /// The file a `files_get` offers; nil in every other result.
     var file: OfferedFile? = nil
+    /// "nothing_changed": the page was the same after a click (FR-1470).
+    var trouble: String? = nil
     enum CodingKeys: String, CodingKey {
-        case id, content, structuredContent = "structured_content", isError = "is_error", file
+        case id, content, structuredContent = "structured_content", isError = "is_error", file, trouble
     }
 }
 

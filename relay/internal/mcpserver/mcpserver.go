@@ -568,6 +568,9 @@ func (s *Server) run(ctx context.Context, req *mcp.CallToolRequest, userID, tool
 	if refusal != "" {
 		s.audit(ctx, userID, "", callID, client, toolName, store.OutcomeError, start)
 		result := errorResult(refusal)
+		if s.sharing(ms) {
+			s.noteCall(ctx, userID, sessionOf(req), client, callID, toolName, store.OutcomeError, result, "", false)
+		}
 		s.trace(userID, start, callID, client, toolName, req, result, store.OutcomeError)
 		return ran{result: result}
 	}
@@ -638,9 +641,13 @@ func (s *Server) run(ctx context.Context, req *mcp.CallToolRequest, userID, tool
 			"device", d.ID, "call", callID, "tool", toolName, "ended", outcome)
 		outcome = store.OutcomeOffline
 	}
-	// FR-1406: while the Owner shares problem reports, an error reminds Claude of feedback.
-	if result.IsError && s.sharing(ms) {
-		result.Content = append(result.Content, &mcp.TextContent{Text: feedbackLine})
+	if s.sharing(ms) {
+		trouble := ""
+		if res != nil {
+			trouble = res.Trouble
+		}
+		s.noteCall(ctx, userID, session, client, callID, toolName, outcome, result, trouble,
+			errors.Is(err, hub.ErrRevoked) || (err != nil && ctx.Err() != nil))
 	}
 	s.auditFinish(ctx, row, userID, d.ID, callID, client, toolName, outcome, start)
 	s.traceLine(userID, start, req.Params.Arguments, session, result, trace.Line{
@@ -794,18 +801,26 @@ func sessionOf(req *mcp.CallToolRequest) string {
 	if req == nil {
 		return ""
 	}
+	named := func(key string) string {
+		if req.Params == nil {
+			return ""
+		}
+		v, _ := req.Params.Meta[key].(string)
+		if v == "" || len(v) > maxChatName {
+			return ""
+		}
+		sum := sha256.Sum256([]byte(v))
+		return namedChatPrefix + hex.EncodeToString(sum[:12])
+	}
+	if chat := named(agentproto.ChatMetaKey); chat != "" {
+		return chat // before the session: one connection can serve several chats
+	}
 	if req.Session != nil {
 		if id := req.Session.ID(); id != "" {
 			return id
 		}
 	}
-	if req.Params != nil {
-		if v, ok := req.Params.Meta[anthropicChatKey].(string); ok && v != "" && len(v) <= maxChatName {
-			sum := sha256.Sum256([]byte(v))
-			return namedChatPrefix + hex.EncodeToString(sum[:12])
-		}
-	}
-	return ""
+	return named(anthropicChatKey)
 }
 
 // anthropicChatKey is the `_meta` key Claude's apps put on a call of the protocol without sessions

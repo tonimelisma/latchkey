@@ -1,6 +1,6 @@
 # 0158. Asking Claude (FR-1401, FR-1405, FR-1406)
 
-- Status: accepted
+- Status: accepted; amended by [ADR 0276](0276-the-relay-files-problem-reports-by-itself.md) (no line in error answers any more)
 - Date: 2026-11-23
 - Alias: plan 014 D2, "D2. Asking Claude (FR-1401, FR-1405, FR-1406)"
 

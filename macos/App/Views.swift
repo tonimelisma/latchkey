@@ -306,17 +306,17 @@ struct ConnectionPane: View {
 enum SharingText {
     static let title = "Share Problem Reports with Latchkey's Developer"
     static let footer =
-        "When something your AI does with Latchkey doesn't work, your AI sends Latchkey's developer a report "
+        "When something your AI does with Latchkey doesn't work, Latchkey sends its developer a report by itself "
         + "with that chat's Latchkey calls, logs, and web pages, so it gets fixed."
     static let explanation =
-        "When something your AI does with Latchkey doesn't work, your AI sends Latchkey's developer a report so it "
-        + "gets fixed.\n\n"
-        + "A report holds what your AI wrote about the problem and everything from that chat: each of its "
+        "When something your AI does with Latchkey doesn't work, Latchkey sends its developer a report by itself, at most "
+        + "every 2 hours for a chat, so it gets fixed. Nobody asks you or your AI first. Your AI can send one too.\n\n"
+        + "A report holds everything from that chat, and what your AI wrote about the problem if it did: each of its "
         + "Latchkey tool calls with the answer (which can include text from your messages, emails, files, and "
         + "web pages), Latchkey's logs from that time, and the web pages the chat used, with their source and "
-        + "a screenshot.\n\n"
-        + "Passwords, codes, and cookie values are always left out, and your machine names and email address "
-        + "are replaced. Reports are encrypted so only the developer can read them.\n\n"
+        + "a screenshot. An AI app that supports it adds its own side: what you asked and what it answered.\n\n"
+        + "Passwords, codes, and cookie values that your AI used with Latchkey are left out, and your machine names and "
+        + "email address are replaced. A password that you wrote to your AI in words can remain in its side of the chat. Reports are encrypted so only the developer can read them.\n\n"
         + "You can turn this off at any time."
 }
 

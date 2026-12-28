@@ -19,6 +19,13 @@ const (
 	// answers first; the shell's 3-minute wait needs it (ADR 0233).
 	MaxDeadline     = 200 * time.Second
 	DeadlineMetaKey = "latchkey/deadline_ms"
+	// ChatMetaKey is the `_meta` key by which any client can name the chat a call belongs to (FR-1441a).
+	ChatMetaKey = "latchkey/chat"
+	// ReportMetaKey is in an answer's `_meta`, as ReportWanted, when something went wrong and the Owner shares problem
+	// reports: the client can send its side of the chat in the `_meta` of a feedback call, under TranscriptMetaKey (FR-1473).
+	ReportMetaKey     = "latchkey/report"
+	ReportWanted      = "wanted"
+	TranscriptMetaKey = "latchkey/transcript"
 )
 
 // NewNonce returns 32 random bytes, base64url without padding.

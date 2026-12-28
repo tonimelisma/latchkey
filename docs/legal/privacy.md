@@ -106,22 +106,28 @@ service, and the Latchkey app on your Mac or Linux server, are mentioned where t
 **Problem reports, only if you turn them on**
 
 Sharing problem reports with Latchkey's developer is off until you turn it on in the Latchkey
-app. While it is on, when your AI service finds that something it did through Latchkey didn't
-work, it writes a report. A report holds:
+app. While it is on, when something your AI service does through Latchkey fails, isn't answered in
+time, or has no effect, the relay writes a report of that chat by itself, once the chat is quiet or
+after 2 hours, and again if more goes wrong later, without asking you or your AI service first. Your AI service can also write one. Until then the
+relay notes which of the chat's calls it was: the tool, the time, the call's identifier, what went
+wrong, which AI app it was, and a code for the chat; for a day at most. A report holds:
 
-- what went wrong, in the AI's words, and which AI app it was;
+- what went wrong, in the relay's words or the AI's, and which AI app it was;
 - the Latchkey and operating system versions and the screen state (locked or not) of the
   machines involved, or of every machine online at the time when it names none;
-- the tool calls of that chat, with what your AI service sent and what it got back;
+- the tool calls of that chat, with what your AI service sent and what it got back; from an AI app
+  that doesn't tell the relay which chat a call is of, those of its last 2 hours;
 - the relay's own log lines about your account for that time, and each machine's Latchkey log
   and its own record of those calls;
 - a record of each web page the chat used in Latchkey's browser: the requests it made and what
   failed; on a Linux server also what got each click and key press, but not which characters were
-  typed; on a Mac also what the page showed.
+  typed; on a Mac also what the page showed;
+- from an AI app that sends it, its side of the chat: what you asked, and what it answered and did.
 
 Before a report leaves the relay, passwords and codes your AI service handled are blanked out,
 and your email address, your machines' names and the relay's address are replaced by labels such
-as "machine 1". The report carries no account, email address, machine name, or relay address. It
+as "machine 1". In what you or your AI service wrote in words, a password or code can only be
+recognized by its form, so one can remain there. The report carries no account, email address, machine name, or relay address. It
 is encrypted so that only Latchkey's developer, [DEVELOPER NAME], can read it; the relay itself
 can't. The relay keeps it, encrypted, only until the developer's service accepts it, at most 7
 days. The developer's service then keeps it, still encrypted, until the developer has dealt with
@@ -161,6 +167,7 @@ restarts.
 - Passwords (there are none), the private part of your passkeys, and your machines' private
   keys.
 - Your conversations with your AI service. Those are between you and the company that runs it.
+  The exception is an AI app that adds its side of a chat to a problem report you chose to share.
 
 ## What can be seen in transit
 

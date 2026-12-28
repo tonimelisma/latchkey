@@ -512,8 +512,10 @@ import WebKit
     @Test func turningSharingOnSaysWhatItMeans() {
         let t = SharingText.explanation
         for words in [
-            "your AI sends Latchkey's developer a report", "what your AI wrote about the problem",
-            "Passwords, codes, and cookie values are always left out", "only the developer can read them",
+            "Latchkey sends its developer a report by itself", "Nobody asks you or your AI first",
+            "what your AI wrote about the problem", "what you asked and what it answered",
+            "Passwords, codes, and cookie values that your AI used with Latchkey are left out", "can remain",
+            "only the developer can read them",
             "You can turn this off at any time",
         ] {
             #expect(t.contains(words), "\(words)")

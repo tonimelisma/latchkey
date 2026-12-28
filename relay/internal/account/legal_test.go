@@ -50,6 +50,7 @@ var storedData = map[string]string{
 	"audit_checkpoints":     "Each machine's last check of that log",
 	"events":                "A record of events on your account",
 	"report_outbox":         "Problem reports to Latchkey's developer",
+	"report_chats":          "Until then the relay notes which of the chat's calls it was",
 	"blocked_emails":        "A list of blocked email addresses",
 	"operator_log":          "A record of what the operator did",
 }
@@ -148,6 +149,8 @@ func TestPrivacyPolicyDescribesProblemReports(t *testing.T) {
 		"the relay's own log lines about your account",                                     // FR-1442
 		"each machine's Latchkey log and its own record of those calls",                    // FR-1444
 		"a record of each web page the chat used",                                          // FR-1446, FR-1447
+		"the relay writes a report of that chat by itself",                                 // FR-1470
+		"what you asked, and what it answered and did",                                     // FR-1473
 		"what got each click and key press, but not which characters were typed",           // FR-1446c
 		"passwords and codes your AI service handled are blanked out",                      // FR-1448
 		"replaced by labels", // FR-1449

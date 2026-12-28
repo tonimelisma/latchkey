@@ -292,7 +292,13 @@ type Result struct {
 	IsError           bool            `json:"is_error"`
 	// File is the file a files_get offers; nil in every other result.
 	File *File `json:"file,omitempty"`
+	// Trouble says that something seems wrong though the call succeeded, for problem reports (FR-1470);
+	// the AI reads it in the content. TroubleNothingChanged is the only one.
+	Trouble string `json:"trouble,omitempty"`
 }
+
+// TroubleNothingChanged: the page was the same after a click.
+const TroubleNothingChanged = "nothing_changed"
 
 // Goodbye precedes an intentional disconnect.
 type Goodbye struct {

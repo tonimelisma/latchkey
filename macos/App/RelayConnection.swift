@@ -471,7 +471,8 @@ actor RelayConnection {
                 // A refused file transfer is the exception: its code is for the relay alone.
                 id: id, content: result.content,
                 structuredContent: result.refusal.map { .object(["code": .string($0)]) },
-                isError: result.isError, file: result.file))
+                isError: result.isError, file: result.file,
+                trouble: result.nothingChanged ? "nothing_changed" : nil))
         try? await send(msg, on: t)
     }
 
