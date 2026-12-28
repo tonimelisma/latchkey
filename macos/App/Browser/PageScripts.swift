@@ -266,16 +266,19 @@ enum PageScripts {
     /// along, except for fields that hold a secret (FR-410): password fields, and fields the
     /// page marks (autocomplete) as a password, a one-time code, or a card number or security
     /// code. Those say only "(hidden)" when filled in; Claude can still type into them.
-    static func read(offset: Int) -> String {
-        // nosemgrep: latchkey-page-script-literal -- splices in only two Ints (offset, pageSize) and the fixed `deep`.
+    /// `closedOnly`: only what is in closed shadow roots, and no text, for a world that sees into
+    /// them (`OtherFrames.world`; FR-466a): the page's own world sees the rest, and only there do
+    /// the page's click handlers show.
+    static func read(offset: Int, closedOnly: Bool = false) -> String {
+        // nosemgrep: latchkey-page-script-literal -- splices in only two Ints (offset, pageSize), a Bool and the fixed `deep`.
         """
-        (function latchkeyRead(offset, max) {
+        (function latchkeyRead(offset, max, closedOnly) {
           \(deep)
           var root = document.documentElement;
           var next = parseInt(root.getAttribute('data-latchkey-next') || '1', 10);
           // A link with no address is a button by script (a bank's Sign Out).
           var sel = 'a[href], a:not([href]), button, input:not([type=hidden]), textarea, select, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=checkbox], [role=option], [contenteditable=true], [role=combobox], [role=listbox], [role=menu], [role=radio], [role=switch], [aria-haspopup]';
-          var nodes = __lkAll(sel), out = [], listedEls = [];
+          var nodes = __lkAll(sel, closedOnly), out = [], listedEls = [];
           // What an open menu or dialog shows goes first, so the 400-item cap never hides it
           // (a shop's opened "You" menu with its Sign out).
           var opened = [];
@@ -380,7 +383,7 @@ enum PageScripts {
           // control: drawn with the pointing-hand cursor where the element around it isn't, or
           // with a click handler of its own (a sign-in page's two role boxes). Not inside
           // a listed control, holding none; at most 100, from at most 3,000 elements looked at.
-          if (document.body && typeof Set === 'function') {
+          if (!closedOnly && document.body && typeof Set === 'function') {
             var mark = new Set(listedEls), all = document.body.getElementsByTagName('*'), looked = 0, extra = 0;
             var classState = /(^|[\\s_-])(selected|active|checked)($|[\\s_-])/i;
             for (var q = 0; q < all.length && looked < 3000 && extra < 100 && out.length < 400; q++) {
@@ -419,7 +422,7 @@ enum PageScripts {
             }
           }
           // Parts of the page that scroll on their own (FR-435), at most 20.
-          var boxes = document.body ? document.body.querySelectorAll('div, section, main, aside, nav, ul, ol, article, pre, table, tbody, form') : [];
+          var boxes = document.body && !closedOnly ? document.body.querySelectorAll('div, section, main, aside, nav, ul, ol, article, pre, table, tbody, form') : [];
           for (var j = 0, found = 0; j < boxes.length && found < 20 && out.length < 400; j++) {
             var b = boxes[j];
             if (b.scrollHeight <= b.clientHeight + 20 && b.scrollWidth <= b.clientWidth + 20) continue;
@@ -431,9 +434,9 @@ enum PageScripts {
             found++;
           }
           root.setAttribute('data-latchkey-next', String(next));
-          var text = ((document.body && document.body.innerText) || '') + __lkFrameText();
+          var text = closedOnly ? '' : ((document.body && document.body.innerText) || '') + __lkFrameText();
           return JSON.stringify({ title: document.title, url: location.href, total: text.length, offset: offset, text: text.slice(offset, offset + max), elements: out, unlisted: unlisted, hidden: document.hidden === true });
-        })(\(max(offset, 0)), \(pageSize))
+        })(\(max(offset, 0)), \(pageSize), \(closedOnly ? "true" : "false"))
         """
     }
 
@@ -464,28 +467,32 @@ enum PageScripts {
             + "var e = __lkFind('[data-latchkey=' + JSON.stringify(\(literal(ref))) + ']'); if (!e) return 'missing';"
     }
 
-    /// The page's elements matching a selector, also inside its open shadow roots, in the page's
-    /// order (a shop's sign-in fields are inside web components' shadow roots: never
-    /// listed, so Claude couldn't type into them). At most 200 shadow roots are looked into.
+    /// The page's elements matching a selector, also inside its shadow roots, in the page's order:
+    /// the open ones, and in a world that sees them (`OtherFrames.seeing`) the closed ones, never
+    /// the browser's own (a date field's parts). `closedOnly`: only what is inside a closed one.
+    /// (A shop's sign-in fields are inside web components' shadow roots: never listed, so Claude
+    /// couldn't type into them.) At most 200 shadow roots are looked into.
     static let deep = """
-        function __lkAll(sel) {
+        function __lkRoot(x) { var s = x.shadowRoot; return s && (s.mode === 'open' || s.mode === 'closed') ? s : null; }
+        function __lkAll(sel, closedOnly) {
           var out = [], roots = 0;
-          (function walk(root) {
+          (function walk(root, inClosed) {
             if (++roots > 200) return;
             var all = root.querySelectorAll('*');
             for (var j = 0; j < all.length; j++) {
               var x = all[j];
-              if (x.matches(sel)) out.push(x);
-              if (x.shadowRoot) walk(x.shadowRoot);
+              if ((inClosed || !closedOnly) && x.matches(sel)) out.push(x);
+              var s = __lkRoot(x);
+              if (s) walk(s, inClosed || s.mode === 'closed');
               // A frame of the same site, as its page shows it (a bank's sign-in form);
               // another site's frame can't be read and stays out.
               if (x.tagName === 'IFRAME' || x.tagName === 'FRAME') {
                 var d = null;
                 try { d = x.contentDocument; } catch (err) { d = null; }
-                if (d && d.documentElement) walk(d);
+                if (d && d.documentElement) walk(d, inClosed);
               }
             }
-          })(document);
+          })(document, false);
           return out;
         }
         function __lkFrameText() {

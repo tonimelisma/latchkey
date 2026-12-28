@@ -271,3 +271,6 @@ saying so. New decisions get the next number.
 | [0267](0267-the-version-before-watches-an-update-on-the-mac.md) | maintainer 2026-12-27 | The version before an update watches it, and comes back when it doesn't work |
 | [0268](0268-the-end-of-a-long-command-is-told-on-the-owners-macs.md) | maintainer 2026-12-27 | The end of a long command is told on the owner's Macs, a server's through the relay |
 | [0269](0269-the-linux-browser-reads-closed-shadow-roots.md) | maintainer 2026-12-28 | The Linux browser lists the controls in closed shadow roots |
+| [0270](0270-the-macs-browser-reads-closed-shadow-roots.md) | maintainer 2026-12-27 | The Mac's own browser lists the controls in closed shadow roots, by a second reading |
+| [0271](0271-a-script-without-an-end-is-stopped-with-its-web-process.md) | maintainer 2026-12-27 | A script without an end is stopped by ending its web process; the page's address is loaded anew |
+| [0272](0272-a-frame-refuses-keys-that-arent-for-it.md) | building 2026-12-27 | Another site's frame refuses the keys Latchkey didn't mean for it |

@@ -294,7 +294,7 @@ import WebKit
         #expect(try await b.run(PageRecord.secretField("e1")) == "yes")
         #expect(try await b.run(PageRecord.secretField("e2")) == "yes")
         #expect(try await b.run(PageRecord.secretField("e3")) == "no")
-        #expect(try await b.run(PageRecord.secretField("e9\"]")) == "no", "a reference is passed as data")
+        #expect(try await b.run(PageRecord.secretField("e9\"]")) == "missing", "a reference is passed as data")
         _ = try await b.type("e1", text: "pw-secret-77", submit: false)
         _ = try await b.type("e3", text: "plain search", submit: false)
         #expect(b.record.secrets == ["pw-secret-77"], "only what went into the password field")

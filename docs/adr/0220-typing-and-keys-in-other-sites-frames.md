@@ -1,6 +1,6 @@
 # 0220. Typing and keys in other sites' frames
 
-- Status: accepted
+- Status: accepted; typing into the page is amended by [ADR 0272](0272-a-frame-refuses-keys-that-arent-for-it.md)
 - Date: 2026-11-29
 
 ## Context and problem

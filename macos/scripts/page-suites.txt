@@ -39,6 +39,8 @@ RegressionRealInputTests
 RegressionReportsDec26Tests
 RegressionRichEditorCTests
 RegressionSafariScriptCTests
+RegressionServerCasesTests
+RegressionStolenKeysTests
 RegressionStoredSignInTests
 ReplacedPageTests
 ReportPartTests

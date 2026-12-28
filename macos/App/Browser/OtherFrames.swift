@@ -14,8 +14,10 @@ enum OtherFrames {
     /// Safari's own autofill world does (`_WKContentWorldConfiguration`, WebKit's; no public
     /// name). Without it (a WebKit that lacks it) the world is an ordinary one, and a frame or
     /// control in a closed shadow root isn't found.
-    static let world: WKContentWorld = {
-        let name = "latchkey-frames"
+    static let world = seeing("latchkey-frames")
+
+    /// A world of Latchkey's own that sees inside closed shadow roots, where WebKit can.
+    static func seeing(_ name: String) -> WKContentWorld {
         guard let config = NSClassFromString("_WKContentWorldConfiguration") as? NSObject.Type,
             config.instancesRespond(to: Selector(("setAllowAccessToClosedShadowRoots:"))),
             config.instancesRespond(to: Selector(("setName:"))),
@@ -28,7 +30,7 @@ enum OtherFrames {
         let selector = Selector(("_worldWithConfiguration:"))
         return unsafeBitCast(method_getImplementation(make), to: Make.self)(WKContentWorld.self, selector, c)
             .takeUnretainedValue()
-    }()
+    }
 
     /// Whether WebKit lets the world into closed shadow roots (for the report's drawing part).
     static var seesClosedShadowRoots: Bool {
@@ -438,7 +440,7 @@ enum OtherFrames {
           \(OtherFrames.activeElement)
           var a = active(document);
           for (var k = 0; k < 20 && a; k++) {
-            if (a.shadowRoot && active(a.shadowRoot)) { a = active(a.shadowRoot); continue; }
+            if (rootOf(a) && active(rootOf(a))) { a = active(rootOf(a)); continue; }
             if (a.tagName === 'IFRAME' || a.tagName === 'FRAME') {
               var d = null;
               try { d = a.contentDocument; } catch (z) { d = null; }
@@ -544,6 +546,8 @@ enum OtherFrames {
     /// (security review 2026-11-29).
     static let activeElement =
         "function active(r) { var D = Object.getOwnPropertyDescriptor(Document.prototype, 'activeElement'), R = Object.getOwnPropertyDescriptor(ShadowRoot.prototype, 'activeElement'); try { return D.get.call(r); } catch (x) { try { return R.get.call(r); } catch (y) { return null; } } }"
+        // An element's shadow root, never the browser's own (a date field keeps the focus in it).
+        + " function rootOf(e) { var s = e.shadowRoot; return s && (s.mode === 'open' || s.mode === 'closed') ? s : null; }"
 
     /// The answer for an action on a reference in another site's frame that Latchkey doesn't do
     /// there (FR-498).
