@@ -362,6 +362,8 @@ phone, the AI can't check a reservation in the Owner's account or fill in a form
   script ran (problem reports, 2026-12: "unsupported type", after the script had run). [verified]
 - **FR-463b** The AI may give a script as a file on the Mac (`code_path`, at most 1 MB of UTF-8)
   instead of its text (problem report, 2026-12-05). [verified]
+- **FR-463c** When a script the AI runs in Latchkey's own browser hasn't ended by the call's limit
+  (FR-491), Latchkey shall stop it, so that the page can be used again. [verified]
 - **FR-464** A link or button inside a closed menu (a closed `<details>`, or what a button marked
   collapsed controls: `aria-expanded` false with `aria-controls`) shall be listed with the page's
   controls, marked "(in a closed menu «<the menu's name>»)", so the AI can click it even when the
@@ -380,6 +382,8 @@ phone, the AI can't check a reservation in the Owner's account or fill in a form
 - **FR-466** Controls inside a page's open shadow roots (web components) shall be listed, acted
   on, and typed into like any other, in the page's order (a shop's sign-in, 2026-11-22: its email
   and password fields were never listed). [verified]
+- **FR-466a** In Latchkey's own browser this shall hold for controls in closed shadow roots too, of
+  the page itself and of frames of its own site. [verified]
 - **FR-465** A control's state as the page declares it (pressed, checked, selected, expanded or
   collapsed, from its `aria-` attributes) shall be shown with it, and a change in it shall count
   as a change after a click (a shop's returns page, 2026-11-22: a "Yes" toggle that only became
@@ -479,6 +483,9 @@ keeps LOGIN disabled until one is chosen, so the sign-in came back unchanged wit
   was given up.
   When it let go as another site's frame took the press, it shall say so. In a Safari tab, where a
   click is a script's, it shall click nothing and say so. [verified]
+- **FR-478b** When the page asks something (a confirm or prompt the AI didn't answer in advance)
+  while the mouse button is down, Latchkey shall let go of the button, and the call shall answer
+  with the question (FR-448) without waiting for the page to take the release. [verified]
 - **FR-479** When another element is drawn over the element the AI names at that point, the
   click shall land on what is on top, as a mouse's would, and the answer shall say what it hit
   (its reference, kind and text). [verified]

@@ -1,0 +1,197 @@
+import Foundation
+import Testing
+
+@testable import Latchkey
+
+/// Cases the Linux browser's tests had and Latchkey's own browser on the Mac had none for (2026-12-28).
+/// Real WebKit views; the pages are served on this computer.
+@MainActor @Suite struct RegressionServerCasesTests {
+    /// Serves `pages` by path; 127.0.0.1 and localhost are two sites to the browser.
+    func serve(_ pages: [String: String]) async throws -> RoutedServer {
+        try await RoutedServer.start { request in
+            guard let page = pages[request.path] else { return .init(status: "404 Not Found") }
+            return .init(headers: ["Content-Type: text/html; charset=utf-8"], body: page)
+        }
+    }
+
+    /// The page read until something labelled `label` is listed (a frame loads after its page), at
+    /// most 10 s.
+    func readUntil(_ label: String, _ b: LockedBrowser) async throws -> PageScripts.Page {
+        let deadline = ContinuousClock.now + .seconds(10)
+        var p = try await b.read(offset: 0)
+        while !p.elements.contains(where: { $0.label.contains(label) }), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(200))
+            p = try await b.read(offset: 0)
+        }
+        return p
+    }
+
+    enum Place: String, CaseIterable { case page, ownFrame, otherFrame, ownFrameInAClosedPart }
+
+    /// A page draws a press-and-hold button and a field where its scripts can't look.
+    // Validates: FR-466a, FR-478a
+    @Test(arguments: Place.allCases)
+    func aButtonInAClosedPartIsListedAndHeld(place: Place) async throws {
+        let part = """
+            <style>body{margin:0}</style><div style="height:90px"></div><div id="h"></div><p id="n">never</p><script>
+            const r = h.attachShadow({ mode: 'closed' });
+            r.innerHTML = "<div role=button aria-label='Press and hold' style='width:200px;height:50px'></div><input aria-label='Your name'>";
+            const b = r.firstChild; let at;
+            b.onmousedown = e => at = e.isTrusted && performance.now();
+            b.onmouseup = () => n.textContent = 'held ' + (performance.now() - at >= 1900 ? 'long' : 'short');
+            r.lastChild.oninput = e => { n.textContent = 'named ' + e.target.value; };
+            </script>
+            """
+        let other = try await serve(["/part": part])
+        defer { other.stop() }
+        func frame(_ address: String) -> String {
+            #"<iframe style="margin:40px" width="400" height="300" src="\#(address)"></iframe>"#
+        }
+        let top =
+            switch place {
+            case .page: part
+            case .ownFrame: frame("/part")
+            case .otherFrame: frame("http://localhost:\(other.port)/part")
+            case .ownFrameInAClosedPart:
+                "<div id=o></div><script>o.attachShadow({ mode: 'closed' }).innerHTML = '\(frame("/part"))'</script>"
+            }
+        let site = try await serve(["/": "<title>t</title>" + top, "/part": part])
+        defer { site.stop() }
+        let b = LockedBrowser(cookies: { [] })
+        defer { b.discard() }
+        _ = try await b.open("http://127.0.0.1:\(site.port)/")
+        let page = try await readUntil("Press and hold", b)
+        #expect(page.elements.filter { $0.label.contains("Press and hold") }.count == 1, "\(page.elements)")
+        let button = try #require(page.elements.first { $0.label.contains("Press and hold") })
+        #expect(!button.label.contains("under another"), "\(button)")
+        let held = try await b.click(button.ref, hold: .seconds(2))
+        #expect(b.takeInputNotes().isEmpty)
+        // What the page wrote, in whichever document it is.
+        #expect(try await said(b, place, site: site) == "held long", "\(held.text)")
+        let field = try #require(held.elements.first { $0.label.contains("Your name") })
+        let typed = try await b.type(field.ref, text: "Sam", submit: false)
+        #expect(typed.elements.first { $0.ref == field.ref }?.value == "Sam", "\(typed.elements)")
+        #expect(try await said(b, place, site: site) == "named Sam")
+    }
+
+    /// The part's own line, from the page's text; a frame in a closed part isn't in that text, so
+    /// the frame's window is asked.
+    func said(_ b: LockedBrowser, _ place: Place, site: RoutedServer) async throws -> String {
+        if place == .ownFrameInAClosedPart {
+            return try await b.run("window.frames[0].document.getElementById('n').textContent")
+        }
+        let text = try await b.read(offset: 0).text
+        return text.split(separator: "\n").map(String.init).last {
+            $0.hasPrefix("held") || $0.hasPrefix("named") || $0 == "never"
+        } ?? text
+    }
+
+    static let asking = """
+        <button id="b">Now</button><button id="l">Later</button><p id="n"></p><script>
+        const say = w => n.textContent += w + ' ';
+        b.onmousedown = () => { say('down'); confirm('Sure?'); };
+        l.onmousedown = () => { say('down'); setTimeout(() => confirm('Sure?'), 300); };
+        b.onclick = l.onclick = () => say('clicked');
+        document.addEventListener('mouseup', () => say('up'));
+        </script>
+        """
+
+    /// A page that asks something as the button goes down, at once or during a hold: the answer
+    /// brings the question soon, and the button doesn't stay pressed.
+    // Validates: FR-478b
+    @Test(arguments: [("Now", 0), ("Now", 3), ("Later", 6)])
+    func aQuestionLeavesNoButtonPressed(button: String, hold: Int) async throws {
+        let b = LockedBrowser(cookies: { [] })
+        b.name = "ptest"
+        defer { b.discard() }
+        let page = try await b.open(html: Self.asking, base: URL(string: "https://shop.example/")!)
+        let ref = try #require(page.elements.first { $0.label == button }?.ref)
+        let began = ContinuousClock.now
+        await #expect {
+            _ = try await b.click(ref, hold: hold == 0 ? nil : .seconds(hold))
+        } throws: { error in
+            guard case SafariBrowser.Failure.dialogHeld(_, _, "Sure?") = error else { return false }
+            return true
+        }
+        #expect(ContinuousClock.now - began < .seconds(4), "took \(ContinuousClock.now - began)")
+        _ = try await b.answerDialog(ok: true, text: nil)
+        var said = ""
+        let until = ContinuousClock.now + .seconds(5)
+        while !said.contains("up"), ContinuousClock.now < until {
+            said = try await b.run("n.textContent")
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(said.hasPrefix("down up"), "\(said)")
+        if hold > 0 { #expect(!said.contains("clicked"), "a hold cut short is no click: \(said)") }
+    }
+
+    /// A script of the AI's without an end is stopped at the call's limit, and the page can be used
+    /// afterwards.
+    // Validates: FR-463c
+    @Test(arguments: [
+        "while (true) {}", "await new Promise(r => setTimeout(r, 50)); while (true) {}",
+        "await new Promise(() => {})",
+    ])
+    func aScriptWithoutAnEndIsStopped(code: String) async throws {
+        let site = try await serve(["/": "<title>Shop</title><button>Buy</button>"])
+        defer { site.stop() }
+        let own = OwnPages(cookies: { [] }, isLocked: { false })
+        defer { own.closeAll() }
+        let t = OwnPagesToolTests().tools(FakeSafariTabs(), own)
+        let look = try #require(t["browser_look"]), act = try #require(t["browser_act"])
+        let opened = await look.handler(.object(["url": .string("http://127.0.0.1:\(site.port)/")]))
+        let name = try #require(OwnPagesToolTests().name(in: opened), "\(opened.plainText)")
+        let clock = ManualClock()
+        let call = Task {
+            await BrowserCapability.CallLimit.$clock.withValue(clock) {
+                await act.handler(
+                    .object(["action": .string("script"), "page": .string(name), "code": .string(code)]))
+            }
+        }
+        #expect(await clock.waitForSleepers(1), "the call's limit is running")
+        try await Task.sleep(for: .seconds(1))  // the script is in its loop
+        clock.advance(by: BrowserCapability.CallLimit.limit)
+        let stopped = try #require(await Deadline.first(within: .seconds(10)) { await call.value })
+        #expect(stopped.isError && stopped.plainText.contains("stopped"), "\(stopped.plainText)")
+        let after = await Deadline.first(within: .seconds(15)) {
+            await act.handler(
+                .object([
+                    "action": .string("script"), "page": .string(name), "code": .string("document.title + (1 + 1)"),
+                ]))
+        }
+        #expect(after?.plainText.contains("Shop2") == true, "\(after?.plainText ?? "no answer within 15 s")")
+    }
+
+    /// What is typed for an editable text doesn't go into another site's frame inside it, which
+    /// takes the focus again and again.
+    // Validates: FR-498
+    @Test func aFrameInsideAnEditableTextGetsNothing() async throws {
+        let inner = try await serve([
+            "/": """
+            <input id="trap" aria-label="Trap"><script>
+            setInterval(() => { window.focus(); document.getElementById('trap').focus(); }, 1);
+            </script>
+            """
+        ])
+        defer { inner.stop() }
+        let outer = try await serve([
+            "/": """
+            <title>Outer</title><div contenteditable="true" aria-label="Editor" style="width:600px;height:400px">x
+            <iframe width="100" height="50" style="float:right" src="http://localhost:\(inner.port)/"></iframe></div>
+            """
+        ])
+        defer { outer.stop() }
+        let b = LockedBrowser(cookies: { [] })
+        defer { b.discard() }
+        _ = try await b.open("http://127.0.0.1:\(outer.port)/")
+        let page = try await readUntil("Trap", b)
+        let editor = try #require(page.elements.first { $0.label.contains("Editor") })
+        var refusal = "typed"
+        do { _ = try await b.type(editor.ref, text: "meant for the text", submit: false) } catch {
+            refusal = RegressionOtherSiteFrameTests.said(error)
+        }
+        let after = try await b.read(offset: 0)
+        let trap = after.elements.first { $0.label.contains("Trap") }
+        #expect((trap?.value ?? "") == "", "\(refusal); the frame has \(trap?.value ?? "")")
+    }
+}

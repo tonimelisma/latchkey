@@ -56,3 +56,4 @@
 1 RegressionBusyTabCTests
 1 SignInToolsTests
 1 SingleCopyTests
+30 RegressionServerCasesTests
