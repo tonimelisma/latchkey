@@ -467,7 +467,7 @@ func (b *Browser) show(ctx context.Context, p *webPage, said, was string, offset
 	case going != "":
 		lines = append(lines, fmt.Sprintf("The page is on its way to %s, which hasn't answered yet, so there is nothing to read. Look again in a moment.", clip(going, 2_000)))
 	case v.secret:
-		lines = append(lines, noPicture+" Read it as text (browser_look without screenshot).")
+		lines = append(lines, noPicture+". Read it as text (browser_look without screenshot).")
 	case v.unemptied:
 		lines = append(lines, "Latchkey couldn't empty the field it typed into; the next call to this page tries again.")
 	case v.still:

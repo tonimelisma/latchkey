@@ -461,7 +461,7 @@ func (b *Browser) keepPicture(ctx context.Context, p *webPage) (string, error) {
 	case err != nil:
 		return "", err
 	case secret:
-		return "", errors.New("nothing was saved. " + noPicture)
+		return "", errors.New("nothing was saved: t" + noPicture[1:])
 	}
 	var title string
 	if err := p.main().call(ctx, &title, "title"); err != nil {

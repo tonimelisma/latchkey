@@ -467,6 +467,7 @@ enum PageScripts {
 
     /// Every text and field value the page and its same-site frames hold, but what a password field
     /// shows as dots.
+    // nosemgrep: latchkey-page-script-literal -- splices in only the fixed `deep`.
     static let written = """
         (function () {
           \(deep)

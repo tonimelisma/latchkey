@@ -304,7 +304,7 @@ func (f *frame) written(ctx context.Context) (string, error) {
 	return out.String(), nil
 }
 
-const noPicture = "There is no picture: the page shows a password or code that Latchkey typed, or has parts Latchkey couldn't check for one."
+const noPicture = "There is no picture: the page shows a password or code that Latchkey typed, or has parts Latchkey couldn't check for one"
 
 // picture is the page as it looks now; none when it shows a secret, since a picture can't be blanked.
 // Asked before and after: the page can change meanwhile.

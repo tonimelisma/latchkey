@@ -9,6 +9,7 @@
 43 RegressionLoadingCTests
 40 LockedBrowserTests
 40 ReportPartTests
+35 IssueTests
 32 RegressionLoginsBTests
 30 LeftoversTests
 29 RegressionBrowserDTests
