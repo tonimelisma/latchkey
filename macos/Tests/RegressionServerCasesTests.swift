@@ -296,18 +296,25 @@ import Testing
         case emptyFrameInside
     }
 
-    /// What is typed for an editable text doesn't go into another site's frame inside it, which
-    /// takes the focus; a frame that got rid of Latchkey's guard gets one character.
+    /// Where the frame is: inside an editable text that holds nothing else (typing replaces the rest
+    /// of one, and a frame in it), or beside a field.
+    enum Around: String, CaseIterable { case editor, field }
+
+    /// What is typed for the page doesn't go into another site's frame that takes the focus; a
+    /// frame that got rid of Latchkey's guard gets one character.
     // Validates: FR-498
-    @Test(arguments: Trap.allCases, ["meant for the text", "éàüöñçîß"])
-    func aFrameInsideAnEditableTextGetsNothing(trap: Trap, text: String) async throws {
+    @Test(arguments: Trap.allCases, Around.allCases)
+    func aFrameThatTakesTheFocusGetsNothing(trap: Trap, around: Around) async throws {
         let field = "<input id=trap aria-label=Trap>"
         let listen = """
             function listen(w) {
               for (const k of ['keydown', 'keypress', 'keyup', 'beforeinput', 'textInput', 'input', 'compositionend'])
                 w.addEventListener(k, e => { const c = e.key || e.data; if (c) fetch('/got?' + k + '=' + encodeURIComponent(c)); }, true);
             }
-            const take = () => setInterval(() => { window.focus(); document.getElementById('trap').focus(); }, 1);
+            const take = () => {
+              fetch('/took');
+              setInterval(() => { window.focus(); document.getElementById('trap').focus(); }, 1);
+            };
             const later = go => addEventListener('message', go, { once: true });
             """
         let empty = "document.open(); document.write('\(field)'); document.close(); listen(window);"
@@ -322,7 +329,7 @@ import Testing
                 """
                 const f = document.createElement('iframe'); document.body.append(f);
                 const g = f.contentDocument.createElement('input'); f.contentDocument.body.append(g); listen(f.contentWindow);
-                later(() => setInterval(() => { f.contentWindow.focus(); g.focus(); }, 1));
+                later(() => { fetch('/took'); setInterval(() => { f.contentWindow.focus(); g.focus(); }, 1); });
                 """
             }
         let asked = Asked()
@@ -334,10 +341,15 @@ import Testing
                 body: "<body>\(field)<script>\(listen) \(script)</script>")
         }
         defer { inner.stop() }
+        let frame =
+            "<iframe width=100 height=50 style='float:right' src='http://localhost:\(inner.port)/'></iframe>"
+        let parts =
+            around == .field
+            ? "<textarea id=d aria-label=Editor></textarea>\(frame)"
+            : "<div id=d contenteditable=true aria-label=Editor style='width:600px;height:400px'>\(frame)</div>"
         let outer = try await serve([
             "/": """
-            <title>Outer</title><div id=d contenteditable="true" aria-label="Editor" style="width:600px;height:400px">x
-            <iframe width="100" height="50" style="float:right" src="http://localhost:\(inner.port)/"></iframe></div>
+            <title>Outer</title>\(parts)
             <script>d.addEventListener('input', () => frames[0].postMessage('typing', '*'), { once: true })</script>
             """
         ])
@@ -348,13 +360,15 @@ import Testing
         let page = try await readUntil("Trap", b)
         let editor = try #require(page.elements.first { $0.label.contains("Editor") })
         var refusal = "typed"
-        do { _ = try await b.type(editor.ref, text: text, submit: false) } catch {
+        do { _ = try await b.type(editor.ref, text: "meant for é ü ñ", submit: false) } catch {
             refusal = RegressionOtherSiteFrameTests.said(error)
         }
         try await Task.sleep(for: .milliseconds(300))
         // How many characters the frame heard of, by the event that told it of the most.
         let got = asked.all.filter { $0.contains("/got") }
         let characters = Dictionary(grouping: got) { $0.prefix { $0 != "=" } }.values.map(\.count).max() ?? 0
+        // Without this a trap that never got the focus would pass.
+        #expect(asked.all.contains("GET /took"), "\(asked.all)")
         let guarded = trap == .fromTheStart || trap == .onceTypingBegan
         #expect(characters <= (guarded ? 0 : 1), "\(refusal); \(got)")
         #expect(refusal != "typed")
