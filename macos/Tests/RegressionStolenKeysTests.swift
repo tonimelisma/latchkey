@@ -196,6 +196,30 @@ import Testing
         #expect(asked.count("GET /other") == 1, "\(asked.all)")
     }
 
+    /// A script that waited for a stop runs in the page loaded again, never in one another call opened
+    /// meanwhile.
+    // Validates: FR-463c, FR-445b
+    @Test(arguments: [false, true])
+    func aScriptThatWaitedRunsOnlyInItsOwnPage(opened: Bool) async throws {
+        let asked = Cases.Asked()
+        let site = try await slow(asked)
+        defer { site.stop() }
+        let b = LockedBrowser(cookies: { [] })
+        defer { b.discard() }
+        _ = try await b.open("http://127.0.0.1:\(site.port)/list")
+        try await stuck("while (true) {}", in: b)
+        let waited = Task { try await b.run("fetch('/ran'); document.title") }
+        try await Task.sleep(for: .milliseconds(200))
+        if opened { _ = try await b.open("http://127.0.0.1:\(site.port)/other") }
+        let ended = try #require(await Deadline.first(within: .seconds(20)) { await waited.result })
+        if opened {
+            #expect(throws: SafariBrowser.Failure.replaced(acted: false)) { try ended.get() }
+            #expect(asked.count("GET /ran") == 0, "\(asked.all)")
+        } else {
+            #expect(try ended.get() == "/list")
+        }
+    }
+
     /// A page of another site the script went to, which came while the script was being stopped, is
     /// left as it is.
     // Validates: FR-463c

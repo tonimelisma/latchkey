@@ -1459,10 +1459,15 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         text: @escaping @MainActor @Sendable (Any?) -> String
     ) async throws -> String {
         if let stopping {
+            let before = loads
             await stopping.value
             // Given up or closed during that wait: nothing more runs, and no new view is made.
             try Task.checkCancellation()
             guard web != nil else { throw closedItself ? goneFailure : SafariBrowser.Failure.noWindow }
+            // Only in the page it was for, as it was or loaded again: not in one another call opens.
+            guard leaving == 0, loads == before || loads == loadedAgain else {
+                throw SafariBrowser.Failure.replaced(acted: false)
+            }
         }
         if let holding { throw holding }
         if closedItself, web == nil { throw goneFailure }
@@ -2204,6 +2209,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     private var leaving = 0
     /// The script was ended, and its page's address is on its way (`endScript`).
     private var loadingAgain = false
+    /// The load by which it came back.
+    private var loadedAgain = 0
 
     /// Before a call's own load: waits until a script being stopped is ended, so that the load isn't
     /// ended with it; a page only being loaded again is replaced at once.
@@ -2238,7 +2245,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         defer { loadingAgain = false }
         do {
             guard let address else { throw SafariBrowser.Failure.failed("The page has no address.") }
-            try await navigate { $0.load(URLRequest(url: address)) }
+            loadedAgain = try await navigate { $0.load(URLRequest(url: address)) }
             inputNote(
                 "\(stopped) and loaded the page's address again: what was typed or changed in the page is gone, and its references are new."
             )
