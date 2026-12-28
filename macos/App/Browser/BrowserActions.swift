@@ -201,12 +201,25 @@ extension BrowserCapability {
                     "browser_download", title: "Save a File",
                     description:
                         "Saves the file a link points to, an address, or the page itself (a PDF the tab shows) into the Mac's Downloads folder.",
-                    input: ["ref": .stringParam("A link"), "url": .stringParam("An address")], readOnly: false,
+                    input: [
+                        "ref": .stringParam("A link"), "url": .stringParam("An address"),
+                        "screenshot": .boolParam("A picture of the page instead"),
+                    ], readOnly: false,
                     destructive: true, openWorld: true, deadlineMS: 30_000),
                 handler: { args in
                     await run {
                         let ref = args["ref"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
                         var url = args["url"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+                        if args["screenshot"] == .bool(true) {
+                            guard ref == nil, url == nil else {
+                                throw ArgumentError(
+                                    message:
+                                        "screenshot saves a picture of the page as it looks now: give it without ref or url."
+                                )
+                            }
+                            let kept = try await keepPicture(browser, own)
+                            return await told(kept, try await route(browser, own), browser)
+                        }
                         if let u = url, !u.lowercased().hasPrefix("blob:"), !u.lowercased().hasPrefix("data:") {
                             url = try SafariBrowser.normalize(u)
                         }

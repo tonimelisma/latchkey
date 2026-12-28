@@ -264,66 +264,118 @@ enum BrowserCapability {
                         "Shows the page you work in as an image: captured from the screen when it can be, else drawn by Latchkey from the page as it is (locked, display off, lid closed).",
                     readOnly: true, openWorld: true, deadlineMS: 20_000),
                 handler: { _ in
-                    await run {
-                        // Claude's own page: Latchkey's own browser draws it, no screen needed.
-                        if let l = try await route(browser, own) {
-                            if let load = Asked.opened?.load { try await l.check(load) }
-                            let image = try await CallSteps.step("screenshot") { try await l.screenshot() }
-                            if let load = Asked.opened?.load { try await l.check(load) }
-                            var r = ToolResult.image(image.data, mimeType: image.mimeType)
-                            // FR-443
-                            r.appendText(
-                                ownBrowser(await l.name, signedIn: await l.signedInFromSafari, own: await l.ownSite))
-                            return r
-                        }
-                        // Of the address the same call opened, or of none (FR-445b).
-                        let s = here(browser)
-                        let load = Asked.opened?.load
-                        if let load { try await s.check(load) }
-                        func picture(_ taken: ToolResult) async throws -> ToolResult {
-                            if let load { try await s.check(load) }
-                            return taken
-                        }
-                        // FR-439: when the screen can't be captured (locked, display asleep, lid
-                        // closed, no permission), Latchkey draws the page from what it holds now.
-                        if !CGPreflightScreenCaptureAccess() {
-                            return try await picture(
-                                drawn(
-                                    browser,
-                                    why:
-                                        "Latchkey may not capture the screen (the Mac's owner can allow it in System Settings → Privacy & Security → Screen & System Audio Recording)"
-                                ))
-                        }
-                        if let problem = await ScreenCheck.problem(SystemScreen()) {
-                            return try await picture(
-                                drawn(browser, why: String(problem.prefix { $0 != "," && $0 != "." })))
-                        }
-                        // FR-423: Claude's tab comes to the front of the Owner's window for the
-                        // picture only while the Owner can't see that window; otherwise the
-                        // picture is drawn from the tab's page (2026-11-04: before, the same
-                        // address loaded fresh, which lost what Claude had typed or opened).
-                        let plan = try await here(browser).pictureSwitch()
-                        if plan.needed, !plan.address.isEmpty,
-                            ScreenCapture.windowVisible(app: "Safari", title: plan.shownTitle)
-                        {
-                            return try await picture(
-                                drawn(
-                                    browser,
-                                    why:
-                                        "The Mac's owner can see the Safari window, so the tab wasn't brought to the front"
-                                ))
-                        }
-                        let image = try await here(browser).showing { title in
-                            try await CallSteps.step("screenshot") {
-                                try await ScreenCapture.window(app: Permissions.safariApp, title: title)
-                            }
-                        }
-                        var r = ToolResult.image(image.data, mimeType: image.mimeType)
-                        if let tab = await here(browser).working() { r.appendText(named(tab)) }
-                        return try await picture(r)
-                    }
+                    await run { try await pictured(browser, own) }
                 }),
         ]
+    }
+
+    /// The page Claude works in as a picture.
+    static func pictured(_ browser: SafariBrowser, _ own: OwnPages) async throws -> ToolResult {
+        // Claude's own page: Latchkey's own browser draws it, no screen needed.
+        if let l = try await route(browser, own) {
+            if let load = Asked.opened?.load { try await l.check(load) }
+            let image = try await CallSteps.step("screenshot") { try await l.screenshot() }
+            if let load = Asked.opened?.load { try await l.check(load) }
+            var r = ToolResult.image(image.data, mimeType: image.mimeType)
+            // FR-443
+            r.appendText(
+                ownBrowser(await l.name, signedIn: await l.signedInFromSafari, own: await l.ownSite))
+            return r
+        }
+        // Of the address the same call opened, or of none (FR-445b).
+        let s = here(browser)
+        let load = Asked.opened?.load
+        if let load { try await s.check(load) }
+        func picture(_ taken: ToolResult) async throws -> ToolResult {
+            if let load { try await s.check(load) }
+            return taken
+        }
+        // FR-439: when the screen can't be captured (locked, display asleep, lid
+        // closed, no permission), Latchkey draws the page from what it holds now.
+        if !CGPreflightScreenCaptureAccess() {
+            return try await picture(
+                drawn(
+                    browser,
+                    why:
+                        "Latchkey may not capture the screen (the Mac's owner can allow it in System Settings → Privacy & Security → Screen & System Audio Recording)"
+                ))
+        }
+        if let problem = await ScreenCheck.problem(SystemScreen()) {
+            return try await picture(
+                drawn(browser, why: String(problem.prefix { $0 != "," && $0 != "." })))
+        }
+        // FR-423: Claude's tab comes to the front of the Owner's window for the
+        // picture only while the Owner can't see that window; otherwise the
+        // picture is drawn from the tab's page (2026-11-04: before, the same
+        // address loaded fresh, which lost what Claude had typed or opened).
+        let plan = try await here(browser).pictureSwitch()
+        if plan.needed, !plan.address.isEmpty,
+            ScreenCapture.windowVisible(app: "Safari", title: plan.shownTitle)
+        {
+            return try await picture(
+                drawn(
+                    browser,
+                    why:
+                        "The Mac's owner can see the Safari window, so the tab wasn't brought to the front"
+                ))
+        }
+        let image = try await here(browser).showing { title in
+            try await CallSteps.step("screenshot") {
+                try await ScreenCapture.window(app: Permissions.safariApp, title: title)
+            }
+        }
+        var r = ToolResult.image(image.data, mimeType: image.mimeType)
+        if let tab = await here(browser).working() { r.appendText(named(tab)) }
+        return try await picture(r)
+    }
+
+    /// FR-438a: the same picture as a file in Downloads, named after the page.
+    static func keepPicture(
+        _ browser: SafariBrowser, _ own: OwnPages, folder: URL = BrowserDownloads.downloads
+    ) async throws -> ToolResult {
+        let l = try await route(browser, own)
+        // A file outlives the hiding of what Latchkey typed (FR-1372), so a page that shows it, or
+        // can't say whether it does, gives none.
+        func unshown() async throws {
+            guard own.secrets.any else { return }
+            let all = if let l { await l.written() } else { try? await here(browser).run(PageScripts.written) }
+            guard let all, own.secrets.blanked(all) == all else {
+                throw Failure.failed(
+                    "Nothing was saved: the page shows a password or code that Latchkey typed, or couldn't be checked for one."
+                )
+            }
+        }
+        try await unshown()
+        let seen = try await pictured(browser, own)
+        try await unshown()
+        guard case .array(let parts) = seen.content, case .object(let picture)? = parts.first,
+            let data = picture["data"]?.stringValue.flatMap({ Data(base64Encoded: $0) })
+        else { throw Failure.failed("The page couldn't be drawn; nothing was saved.") }
+        let title: String
+        let address: String
+        if let l {
+            (_, title, address) = await l.tabs().tabs.first ?? (0, "", "")
+        } else {
+            title = (try? await here(browser).read(offset: 0))?.title ?? ""
+            address = await here(browser).workingAddress() ?? ""
+        }
+        let name = own.secrets.blanked(title) == title ? BrowserDownloads.clean(String(title.prefix(80))) : ""
+        // The Owner may have turned Browser down or paused meanwhile, which only cancels the call.
+        try Task.checkCancellation()
+        let file = try await CallSteps.step("saving the picture", acts: true) {
+            try BrowserDownloads.save(
+                data,
+                name: (name.isEmpty ? "page" : name)
+                    + (picture["mimeType"] == .string("image/png") ? ".png" : ".jpg"),
+                from: address, in: folder)
+        }
+        // Latchkey's own browser's note comes with every answer anyway.
+        let notes = l == nil ? parts.dropFirst().compactMap { $0["text"]?.stringValue }.joined() : ""
+        var r = ToolResult.text(
+            "Saved a picture of the page as it looks now, \(BrowserDownloads.size(data.count)), to \(file.path) (named after the page's title, the website's words). files_read reads it."
+                + notes)
+        r.activity = "Saved a picture of a page to Downloads"
+        return r
     }
 
     /// A picture Latchkey draws of the page Claude works in, from a copy of the page as it is now
@@ -431,8 +483,10 @@ enum BrowserCapability {
                             before = try? await here(browser).current()
                             p = try await here(browser).click(ref, answer: a, load: load)
                         }
+                        // FR-446c: a click that brought a window, a dialog or a file did something.
+                        let news = l == nil ? await here(browser).hasNews : await l?.hasNews == true
                         let note =
-                            before.map { PageScripts.unchanged($0, p) } == true
+                            !news && before.map { PageScripts.unchanged($0, p) } == true
                             ? PageScripts.unchangedNote(after: p, inSafari: l == nil) : ""
                         var r = await told(
                             page(p, l == nil ? await here(browser).working() : nil, note: note), l, browser)

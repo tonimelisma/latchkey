@@ -143,6 +143,8 @@
         if (a[0] === 'checked' && item.checked !== undefined) return;
         if (v === 'true' || v === 'mixed') states.push(a[1]); else if (v === 'false') states.push(a[2]);
       });
+      if (off(e) || e.getAttribute('aria-disabled') === 'true') states.push('disabled');
+      else if (e.readOnly) states.push('read-only');
       if (states.length) item.state = states.join(', ');
       if (fileField && (st.display === 'none' || st.visibility === 'hidden' || r.width < 2 || r.height < 2)) item.label = (item.label ? item.label + ' ' : '') + '(hidden file field)';
       if (closedMenu) {
@@ -229,11 +231,14 @@
     return document.readyState + '|' + w.__lkChanges + '|' + ((document.body && document.body.innerText) || '').length;
   }
 
+  // Switched off by the page, by itself or with the group of fields it is in.
+  function off(e) { return !!(e.matches && e.matches(':disabled')); }
+
   function describe(e) {
     var tag = e.tagName.toLowerCase(), type = tag === 'input' ? (e.type || 'text').toLowerCase() : '';
     return {
       found: true, tag: tag, type: type, editable: !!e.isContentEditable,
-      disabled: !!e.disabled || !!e.readOnly,
+      disabled: off(e) || !!e.readOnly,
       autocomplete: (e.getAttribute('autocomplete') || '').toLowerCase(),
       length: 'value' in e && typeof e.value === 'string' ? e.value.length : 0
     };
@@ -414,6 +419,7 @@
     var e = byRef(ref);
     if (!e) return { error: 'missing' };
     if (e.tagName !== 'SELECT') return { error: 'not a list' };
+    if (off(e)) return { error: 'off' };
     var tidy = function (s) { return String(s).replace(/\s+/g, ' ').trim().toLowerCase(); };
     var options = Array.prototype.slice.call(e.options), picked = [];
     if (wanted.length > 1 && !e.multiple) return { error: 'one only' };
@@ -569,5 +575,5 @@
   // The element itself, for Chromium's own functions.
   if (op === 'element') return byRef(args[0]);
   if (op === 'focused') return focused();
-  return JSON.stringify({ joined: joined, read: read, changes: changes, locate: locate, focus: focus, focusAll: focusAll, holds: holds, keyboard: keyboard, watch: watch, pressing: pressing, standing: standing, setValue: setValue, choose: choose, scroll: scroll, fillSaved: fillSaved, emptySaved: emptySaved, sends: sends, source: source, saveOwn: saveOwn }[op].apply(null, args));
+  return JSON.stringify({ joined: joined, read: read, changes: changes, locate: locate, focus: focus, focusAll: focusAll, holds: holds, keyboard: keyboard, watch: watch, pressing: pressing, standing: standing, setValue: setValue, choose: choose, scroll: scroll, fillSaved: fillSaved, emptySaved: emptySaved, sends: sends, source: source, saveOwn: saveOwn, title: function () { return document.title; } }[op].apply(null, args));
 })

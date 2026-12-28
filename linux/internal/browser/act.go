@@ -230,7 +230,7 @@ func (p *webPage) typeText(ctx context.Context, ref, text string, submit bool) (
 		return "", err
 	}
 	switch {
-	case s.Tag == "select":
+	case s.Tag == "select": // choose refuses one that is off
 		return p.choose(ctx, ref, []string{text})
 	case s.Tag == "input" && pressed[s.Type], s.Tag != "input" && s.Tag != "textarea" && !s.Editable:
 		return "", fmt.Errorf("%s isn't a field to type in (it is a %s)", ref, s.what())
@@ -358,6 +358,8 @@ func (p *webPage) choose(ctx context.Context, ref string, options []string) (str
 		return "", fmt.Errorf("%s is gone from the page. Read the page again for current references", ref)
 	case "not a list":
 		return "", fmt.Errorf("%s isn't a list of the browser's own. Click it, then click the option", ref)
+	case "off":
+		return "", fmt.Errorf("%s can't be changed now: the page has it turned off", ref)
 	case "one only":
 		return "", fmt.Errorf("%s takes one option, not %d", ref, len(options))
 	}

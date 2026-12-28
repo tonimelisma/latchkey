@@ -450,6 +450,50 @@ func (p *webPage) download(ctx context.Context, ref, address string) (string, er
 	return "", p.saveAddress(ctx, address)
 }
 
+// keepPicture saves what a look with screenshot shows as a file in Downloads.
+func (b *Browser) keepPicture(ctx context.Context, p *webPage) (string, error) {
+	// Whatever stopped an earlier call, a password it typed is gone before the page is drawn.
+	if p.emptyTyped(ctx) != nil {
+		return "", errors.New("nothing was saved: Latchkey couldn't empty the field it typed into; the next call to this page tries again")
+	}
+	jpeg, secret, err := p.picture(ctx, &b.hidden)
+	switch {
+	case err != nil:
+		return "", err
+	case secret:
+		return "", errors.New("nothing was saved. " + noPicture)
+	}
+	var title string
+	if err := p.main().call(ctx, &title, "title"); err != nil {
+		return "", err
+	}
+	secret = b.hidden.in(title) // it may have changed since the page was checked
+	if title = oneLine(title, 80); title == "" || secret {
+		title = "page"
+	}
+	b.mu.Lock()
+	keeps := b.keeps() // the owner may have turned it off meanwhile
+	b.mu.Unlock()
+	if !keeps {
+		return "", errors.New("nothing was saved: the server's owner lets you change no files")
+	}
+	part, err := os.CreateTemp(b.opts.Saving, "picture-")
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = os.Remove(part.Name()) }()
+	_, err = part.Write(jpeg)
+	if err := errors.Join(err, part.Close()); err != nil {
+		return "", err
+	}
+	path, err := files.SaveNew(part.Name(), b.opts.Downloads, title+".jpg")
+	if err != nil {
+		return "", fmt.Errorf("the picture wasn't saved: %w", err)
+	}
+	b.opts.Logger.Info("a page's picture", "saved", true, "bytes", len(jpeg))
+	return fmt.Sprintf("Saved a picture of the page as it looks now, %s, to %s (named after the page's title, the website's words). files_read reads it.", megabytes(int64(len(jpeg))), path), nil
+}
+
 // saveAddress goes to the address as the page would, and has Chromium take what comes for a file
 // whatever the server calls it, so it comes with the browser's sign-ins and the page stays.
 func (p *webPage) saveAddress(ctx context.Context, address string) error {

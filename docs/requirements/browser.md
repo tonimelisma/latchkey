@@ -203,6 +203,12 @@ phone, the AI can't check a reservation in the Owner's account or fill in a form
   the saved file's path, and the file shall be marked as downloaded from the web, as Safari
   marks its downloads. In Latchkey's own browser this includes a file the page itself made
   (blob:), also where the site's own policy keeps its scripts from fetching it. [verified]
+- **FR-438a** While Browser is Read & write, the AI shall be able to save the picture that a look at
+  the page gives (FR-509) as a file in the Mac's Downloads folder, named after the page and never
+  over another file; the answer shall give the file's path. A page that shows a password or code
+  Latchkey typed, or can't be checked for one, gives no file, and its title never brings one into
+  the name. Looking alone leaves no file (problem report 2026-12-28; fixture
+  `picture-of-a-page-not-kept`). [verified]
 - **FR-439** When a picture of the page can't be captured from the screen (the Mac locked, the
   display asleep, the lid closed, no screen permission) or the Owner can see the Safari window,
   Latchkey shall draw the picture itself from the page as it is in its tab (what fields hold,
@@ -272,6 +278,10 @@ phone, the AI can't check a reservation in the Owner's account or fill in a form
   sign-in (FR-421b), a dialog that waits for the AI, and the pause of sound (FR-489). (Problem
   report, 2026-12-05: the window's address replaced the AI's page, whose state was lost; ADR
   0241.) [verified]
+- **FR-446c** When a click changed nothing on its page but brought something the answer tells of (a new
+  window, a dialog, a file to save), the answer shall not say that the page may not have taken the
+  click, and it shall not count as trouble in a problem report (problem report 2026-12-28; the
+  issue's fixture is `new-window-called-no-change`). [verified]
 - **FR-447** The AI shall work in one of the Owner's tabs only in a call that names that tab; a
   call that names no tab shall work in the AI's own page. (2026-11-15, follows from FR-445: one
   chat's tab no longer becomes another chat's. Amends FR-425's "the AI shall keep working in
@@ -499,6 +509,13 @@ keeps LOGIN disabled until one is chosen, so the sign-in came back unchanged wit
   A character no key of a US keyboard types (é, an emoji) arrives as text from the Character
   Viewer does (beforeinput and input, without a key). A new line is Enter, a tab Tab; submit
   presses Enter. A list (`select`) takes the option as before (FR-484). [verified]
+- **FR-480a** When the page has the field switched off or lets nobody change it, typing (and
+  choosing in a list) shall be refused with that reason before any key; so shall pressing keys in
+  a control that is switched off (problem report 2026-12-28: the text and Enter went to the page
+  itself; fixture `chat-box-switched-off`). [verified]
+- **FR-480b** A field with something drawn over it shall get the keyboard without a click, and the
+  answer shall say what covers it. When nothing on the page has the keyboard afterwards, or another
+  field kept it, nothing shall be typed or pressed, and the answer shall say so. [verified]
 - **FR-481** Pressing keys (FR-433) in a page of Latchkey's own browser shall send real key
   events to the element with the focus, after a click on the field the AI names, or, for a
   button or link the AI names, after moving the focus to it as Tab would; the browser does what
@@ -546,6 +563,9 @@ keeps LOGIN disabled until one is chosen, so the sign-in came back unchanged wit
   a listed control and holds none, as kind "clickable" with its visible text, and its state where it
   shows: the page's declared states (FR-465) and "selected", "active" or "checked" when its class
   names say so (a site's ONE and TWO, 2026-11-25). [verified]
+- **FR-486b** The list shall say of a control that it is disabled, by itself, with its group of fields
+  or in the page's words (`aria-disabled`), and of a field that it is read-only. The server's
+  browser shall list them the same. [verified]
 - **FR-487** In the Owner's Safari tabs (FR-424 to FR-431), actions shall stay page scripts
   (real events there would reach a window the Owner may be using, Constitution IV), but typing
   shall give each character keydown, keypress, beforeinput, input and keyup in a keyboard's

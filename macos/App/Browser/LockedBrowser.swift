@@ -456,6 +456,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(safari) Safari/605.1.15"
     }()
 
+    /// Whether the answer will tell of something the page did: a dialog, a window, a saved file (FR-446c).
+    var hasNews: Bool { !dialogs.isEmpty || !savedNotes.isEmpty || savesRefused > 0 || !saving.isEmpty }
+
     /// Takes the dialogs noted since the last call.
     func takeDialogs() -> [String] {
         defer {
@@ -1885,9 +1888,14 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// The focus into a control of another site's frame as a person puts it there (a
     /// field: the real click of FR-497, with all its checks; anything else: as Tab gives it),
     /// then checked as `frameFocusLost` does. `nothing` starts the refusal ("Nothing was typed").
-    private func focusFrameElement(_ ref: String, _ w: WKWebView, nothing: String) async throws -> FrameTarget {
+    private func focusFrameElement(_ ref: String, _ w: WKWebView, typing: Bool = false, nothing: String)
+        async throws -> FrameTarget
+    {
         let probe = try await frameSpot(ref, typing: true)
         let target: FrameTarget
+        if probe.at.off == "disabled" || (typing && probe.at.off != nil) {
+            throw SafariBrowser.Failure.failed(Self.turnedOff(ref))
+        }
         if probe.at.field == true {
             target = try await clickFrameElement(ref, w, typing: true)
         } else {
@@ -2033,6 +2041,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             record.typedSecret(text)
         }
         let at = try await spot(ref)
+        // FR-480a: known before any key, so none goes to the page instead.
+        if at.off != nil { throw SafariBrowser.Failure.failed(Self.turnedOff(ref)) }
         if at.kind == "select" || at.refuse == "colour" || at.dateField == true {
             // FR-484: a list takes the option as its menu's choice gives it, a colour or date
             // field the value as its panel or calendar gives it (input, change).
@@ -2116,7 +2126,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         record.typedSecret(text)
         let until = ContinuousClock.now + .seconds(20)
         try await active(keys: true) {
-            let t = try await self.focusFrameElement(ref, w, nothing: "Nothing was typed")
+            let t = try await self.focusFrameElement(ref, w, typing: true, nothing: "Nothing was typed")
             try await self.keys(for: t.frame) {
                 if t.at.filled == true {
                     try touch()
@@ -2180,6 +2190,12 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             guard w.url != before else { throw SafariBrowser.Failure.failed("There's no page to go back to.") }
         }
         return try await page(offset: 0, load: load, acted: true)
+    }
+
+    /// What the page holds in writing (`PageScripts.written`), asked in Latchkey's own world, where
+    /// the page can't change the answer; nil when it doesn't say.
+    func written() async -> String? {
+        try? await bounded(PageScripts.written, world: RealInput.world)
     }
 
     func run(_ code: String, answer: DialogAnswer = DialogAnswer()) async throws -> String {
@@ -3142,6 +3158,11 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         }
     }
 
+    /// FR-480a: a field that takes no typing now, in the server's words.
+    nonisolated static func turnedOff(_ ref: String) -> String {
+        "\(ref) can't be changed now: the page has it turned off. Nothing was done. The page may want something else first, such as an answer to choose."
+    }
+
     static func notShown(_ ref: String, _ at: RealInput.Spot) -> String {
         at.kind == "input:file"
             ? "\(ref) is a file field the page doesn't show: give it files with upload."
@@ -3217,11 +3238,40 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// The focus into a field as a person puts it there: a click; a date or time field (whose
     /// calendar needs the screen) and a button or link get it as Tab gives it.
     private func focusField(_ ref: String, _ at: RealInput.Spot, _ w: WKWebView) async throws {
-        if at.field == true, at.refuse == nil {
-            try await mouseClick(ref, w, spot: at)
-        } else {
+        if at.off == "disabled" { throw SafariBrowser.Failure.failed(Self.turnedOff(ref)) }
+        func tab() async throws {
             try touch()
             try check(try await bounded(RealInput.focus(ref), world: RealInput.world), ref: ref)
+        }
+        // A list or picker drawn over the field ("picker") is something over it like any other.
+        guard at.field == true, at.refuse == nil || (at.refuse == "picker" && at.covered != nil) else {
+            return try await tab()
+        }
+        // FR-480b: a click would land on what covers the field, and leave the keys without one.
+        if let c = at.covered {
+            if at.hidden == true { throw SafariBrowser.Failure.failed(Self.notShown(ref, at)) }
+            let had = await RealInput.evaluate(w, RealInput.focused) ?? ""
+            try await tab()
+            // Another field that had the keyboard and still has it: the text would go there.
+            let has = await RealInput.evaluate(w, RealInput.focused) ?? ""
+            if has == had, !has.hasSuffix(" \(ref)"), has.hasPrefix("input") || has.hasPrefix("textarea") {
+                throw SafariBrowser.Failure.failed(
+                    "\(ref) didn't take the keyboard: another field kept it. Nothing was typed or pressed. Read the page with browser_look."
+                )
+            }
+            inputNote("\(ref) has something drawn over it (\(c)), so it got the keyboard without a click.")
+        } else {
+            try await mouseClick(ref, w, spot: at)
+        }
+        // Nothing has it: the page may have switched the field off meanwhile. Something else having it
+        // is the page's own doing (a box that opens a bigger one to type in), and typing goes on there.
+        // No answer in time (nil) isn't one.
+        guard await RealInput.evaluate(w, RealInput.focused) == "" else { return }
+        try await tab()
+        if await RealInput.evaluate(w, RealInput.focused) == "" {
+            throw SafariBrowser.Failure.failed(
+                "\(ref) didn't take the keyboard, and nothing else on the page has it, so nothing was typed or pressed. Read the page with browser_look."
+            )
         }
     }
 
@@ -3423,6 +3473,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         switch answer {
         case "ok": return
         case "missing": throw SafariBrowser.Failure.elementMissing(ref)
+        case "off": throw SafariBrowser.Failure.failed(Self.turnedOff(ref))
         case "nooption": throw SafariBrowser.Failure.noOption(option)
         default: throw SafariBrowser.Failure.failed("The page answered: \(answer)")
         }

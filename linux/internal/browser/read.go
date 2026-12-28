@@ -304,6 +304,23 @@ func (f *frame) written(ctx context.Context) (string, error) {
 	return out.String(), nil
 }
 
+const noPicture = "There is no picture: the page shows a password or code that Latchkey typed, or has parts Latchkey couldn't check for one."
+
+// picture is the page as it looks now; none when it shows a secret, since a picture can't be blanked.
+// Asked before and after: the page can change meanwhile.
+func (p *webPage) picture(ctx context.Context, h *hidden) (jpeg []byte, secret bool, err error) {
+	if secret, err = p.shows(ctx, h); err != nil || secret {
+		return nil, secret, err
+	}
+	if jpeg, err = p.screenshot(ctx); err != nil {
+		return nil, false, err
+	}
+	if secret, err = p.shows(ctx, h); err != nil || secret {
+		return nil, secret, err
+	}
+	return jpeg, false, nil
+}
+
 func (p *webPage) screenshot(ctx context.Context) ([]byte, error) {
 	c, cancel := within(p.ctx, ctx)
 	defer cancel()

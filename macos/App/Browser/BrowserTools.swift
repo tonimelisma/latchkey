@@ -194,7 +194,8 @@ extension BrowserCapability {
         amount in pixels; ref to scroll inside an element), upload (ref: a file field or drop \
         place, paths: files on the Mac), download (ref: a link, or url, or neither for the page \
         itself, e.g. a PDF: saved to the Mac's Downloads folder, and the answer names the path \
-        for files_read), script (code: JavaScript run in the page, or code_path: a file of it on the Mac; its result is returned, or the error the page gave; await works, and it runs also where the page forbids eval), \
+        for files_read; with screenshot, a picture of the page as it looks now is saved there \
+        instead, to keep or attach), script (code: JavaScript run in the page, or code_path: a file of it on the Mac; its result is returned, or the error the page gave; await works, and it runs also where the page forbids eval), \
         dialog (answers the dialog your page waits on: confirm true for OK or false for \
         Cancel, prompt_text for a prompt), close (closes the page or the owner's tab). In your own \
         pages, click, type, key and hover are a real mouse's and keyboard's, inside Latchkey's \
@@ -246,10 +247,16 @@ extension BrowserCapability {
                         "amount": .integerParam("For scroll: pixels (default most of what shows)"),
                         "paths": listParam("For upload: the files' paths on the Mac"),
                         "url": .stringParam("For download: an address to save instead of a link"),
+                        "screenshot": .boolParam("For download: save a picture of the page as it looks now"),
                     ], required: ["action"], readOnly: false, destructive: true, openWorld: true, deadlineMS: 30_000),
                 handler: { args in
                     let action = args["action"]?.stringValue
                     guard actions.contains(action ?? "") else { return .unknown("action", action, allowed: actions) }
+                    guard args["screenshot"] != .bool(true) || action == "download" else {
+                        return .text(
+                            "screenshot is for download, where it saves a picture of the page. To see one, use browser_look with screenshot.",
+                            isError: true)
+                    }
                     // FR-491: answered within the call's limit, saying whether the action may have run.
                     let answer = await bounded(CallKind(tool: "browser_act", action: action)) {
                         await asked(args, ops, browser: browser, own: own) {

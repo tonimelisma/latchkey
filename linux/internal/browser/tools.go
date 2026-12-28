@@ -42,6 +42,7 @@ func aboutFiles(actions []string) string {
 	}
 	if slices.Contains(actions, "download") {
 		said += "download saves a file in the server's Downloads folder (ref: a link; or url; or neither for what the page itself shows, like a PDF), and the answer names it for files_read; " +
+			"with screenshot, a picture of the page as it looks now is saved instead, to keep or attach; " +
 			"a file that the page offers during your action is saved there too, up to 500 MB. "
 	}
 	return said
@@ -132,6 +133,7 @@ func (b *Browser) pageTools() []tools.Tool {
 	}
 	if slices.Contains(actions, "download") {
 		input["url"] = tools.String("For download: an address to save instead of a link")
+		input["screenshot"] = tools.Bool("For download: save a picture of the page as it looks now")
 	}
 	return list
 }
@@ -225,7 +227,8 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 	hold, err14 := args.Int("hold", 0, 1, 15)
 	code, err15 := args.String("code")
 	codePath, err16 := args.String("code_path")
-	if err := errors.Join(err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12, err13, err14, err15, err16); err != nil {
+	picture, err17 := args.Bool("screenshot", false)
+	if err := errors.Join(err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12, err13, err14, err15, err16, err17); err != nil {
 		return tools.Failf("%v.", err)
 	}
 	if actions := b.actionsNow(); !slices.Contains(actions, action) {
@@ -242,6 +245,9 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 		if from, err = address(from); err != nil {
 			return tools.Failf("%v.", err)
 		}
+	}
+	if picture && (action != "download" || ref != "" || from != "") {
+		return tools.Failf("screenshot is for download, without ref or url: it saves a picture of the page as it looks now. To see one, use browser_look with screenshot.")
 	}
 	if hold > 0 && action != "click" {
 		return tools.Failf("hold is for click.")
@@ -339,6 +345,9 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 		step = func(ctx context.Context) (string, error) { return p.upload(ctx, ref, paths) }
 	case "download":
 		step = func(ctx context.Context) (string, error) { return p.download(ctx, ref, from) }
+		if picture {
+			step = func(ctx context.Context) (string, error) { return b.keepPicture(ctx, p) }
+		}
 	}
 	p.record.acts()
 	ended := p.acting()
@@ -400,18 +409,7 @@ func (b *Browser) show(ctx context.Context, p *webPage, said, was string, offset
 			// Whatever stopped an earlier call, a password it typed is gone before the page is read.
 			v.unemptied = p.emptyTyped(ctx) != nil
 			if shot {
-				// A picture can't be blanked. Asked before and after: the page can change meanwhile.
-				for i := range 2 {
-					if v.secret, err = p.shows(ctx, &b.hidden); err != nil || v.secret {
-						v.picture = nil
-						return err
-					}
-					if i == 0 {
-						if v.picture, err = p.screenshot(ctx); err != nil {
-							return err
-						}
-					}
-				}
+				v.picture, v.secret, err = p.picture(ctx, &b.hidden)
 			} else {
 				v.body, err = p.read(ctx, offset)
 			}
@@ -469,7 +467,7 @@ func (b *Browser) show(ctx context.Context, p *webPage, said, was string, offset
 	case going != "":
 		lines = append(lines, fmt.Sprintf("The page is on its way to %s, which hasn't answered yet, so there is nothing to read. Look again in a moment.", clip(going, 2_000)))
 	case v.secret:
-		lines = append(lines, "There is no picture: the page shows a password or code that Latchkey typed, or has parts Latchkey couldn't check for one. Read it as text (browser_look without screenshot).")
+		lines = append(lines, noPicture+" Read it as text (browser_look without screenshot).")
 	case v.unemptied:
 		lines = append(lines, "Latchkey couldn't empty the field it typed into; the next call to this page tries again.")
 	case v.still:

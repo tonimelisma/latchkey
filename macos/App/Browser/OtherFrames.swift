@@ -278,6 +278,9 @@ enum OtherFrames {
               if (a[0] === 'checked' && item.checked !== undefined) return;
               if (v === 'true' || v === 'mixed') states.push(a[1]); else if (v === 'false') states.push(a[2]);
             });
+            // FR-486b: off by itself or with the group of fields it is in; a page may draw that like any other.
+            if (e.matches(':disabled') || e.getAttribute('aria-disabled') === 'true') states.push('disabled');
+            else if (e.readOnly) states.push('read-only');
             if (states.length) item.state = states.join(', ');
             out.push(item);
           }

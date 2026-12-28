@@ -134,7 +134,8 @@ time; writes go only where they are meant to; and what is left is on one list.
   could build through Shell, locked or unlocked, because those tools start sandboxes of their
   own, which macOS refuses inside another). [verified]
 - **FR-334** When a command's output shows a program starting a sandbox of its own, the answer
-  shall say so and how to run that program without it, not that a write was refused. [verified]
+  shall say so and how to run that program without it, or that it can't run there, not that a write was
+  refused. [verified]
 - **FR-335** When a command that declared `open` runs an Xcode project's tests (`xcodebuild test`
   or `test-without-building`, also from `make` or a script), the build shall stay inside the
   fence and only the test step shall run outside it, through Latchkey's own test launcher, which
