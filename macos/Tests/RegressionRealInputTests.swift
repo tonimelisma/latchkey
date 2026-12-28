@@ -13,7 +13,7 @@ import Testing
 /// `keydown` and no `keyup`, clicks were `isTrusted: false`, `document.hasFocus()` false.
 /// Spec 005 FR-478 to FR-487, spec 013 FR-1377. Real WebKit views, pages given as text; no site
 /// on the network is reached.
-@MainActor @Suite struct RegressionRealInputTests {
+@MainActor @Suite(.serialized) struct RegressionRealInputTests {
     static let base = URL(string: "https://portal.test/login")!
     static let member = SavedSignIn(
         title: "Portal", site: "portal.test", user: "ann@x.test", password: "pw-P!\"<9>", otp: nil)
@@ -257,7 +257,7 @@ import Testing
         defer { b.discard() }
         let page = """
             <label data-latchkey="e1" for="s">Size</label><select id="s"><option>S</option><option>M</option></select>
-            <button data-latchkey="e2" onclick="navigator.clipboard.writeText('taken').then(function () { document.title = 'copied'; }, function () { document.title = 'refused'; }); document.execCommand('copy');">Copy</button>
+            <button data-latchkey="e2" onclick="if (navigator.clipboard) navigator.clipboard.writeText('taken').then(function () { document.title = 'copied'; }, function () { document.title = 'refused'; }); else document.title = 'refused'; document.execCommand('copy');">Copy</button>
             """
         _ = try await b.open(html: page, base: Self.base)
         for name in ["cmd+q", "cmd+,", "cmd+h", "cmd+w"] {
@@ -276,8 +276,14 @@ import Testing
         }
         let clipboard = NSPasteboard.general.changeCount
         _ = try await b.click("e2")
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(try await b.run("document.title") == "refused")
+        var title = ""
+        let deadline = ContinuousClock.now + .seconds(5)
+        while ContinuousClock.now < deadline {
+            title = try await b.run("document.title")
+            if title == "refused" || title == "copied" { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(title == "refused", "\(title)")
         #expect(NSPasteboard.general.changeCount == clipboard, "the owner's clipboard is as it was")
     }
 

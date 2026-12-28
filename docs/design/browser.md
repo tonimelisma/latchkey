@@ -182,9 +182,9 @@ owner's tab took 8.8 s in the sandbox Mac, and 5.5 s after. Decision record:
 
 Latchkey's own offscreen browser keeps element references in a `WKContentWorld` of its own
 (`latchkey-ui`), as map entries from reference to element and back. It does not write
-`data-latchkey` attributes or counters into the page, does not replace `navigator.clipboard` or
-`document.execCommand` (WebKit's private clipboard preferences deny access through the API's
-native functions), and keeps its MutationObserver state out of the page's `window`. Real
+`data-latchkey` attributes or counters into the page, keeps its clipboard policy in the page world (`RealInput.noClipboard`), and keeps its MutationObserver state
+out of the page's `window`. Its own Secure cookies are kept encrypted with a Keychain-held key
+(ADR 0273); Safari-copied cookies and other site storage are never persisted. Real
 Safari keeps its existing attribute-based page scripts. The shared page scripts use the private
 maps when the main frame is marked private (`window.__latchkeyPrivate`) and the old attributes
 otherwise.
