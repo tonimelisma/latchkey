@@ -10,7 +10,11 @@ name=latchkey-linux-test-$$
 image=latchkey-linux-test
 
 docker build -q -t "$image" "$here" >/dev/null
-docker run -d --name "$name" --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
+# Where the computer has cgroup v1 too (a cloud session's), v2 is in a folder of its own. Docker's own
+# machine is asked, not this computer: on a Mac they are two.
+groups=/sys/fs/cgroup
+if [ "$(docker info --format '{{.CgroupVersion}}')" = 1 ]; then groups=/sys/fs/cgroup/unified; fi
+docker run -d --name "$name" --privileged --cgroupns=host -v "$groups:/sys/fs/cgroup:rw" \
   --tmpfs /tmp:exec "$image" >/dev/null
 trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT INT TERM
 
