@@ -38,7 +38,7 @@ codes and account numbers in plain text; and other users' reports never reached 
 3. Given I turn it off, then nothing more is sent, and reports not yet delivered are dropped.
 
 ### US2 (P1): The AI reports what didn't work, without my secrets
-1. Given sharing is on and a tool fails, then the answer reminds the AI to file a report.
+1. Given sharing is on and a tool fails, then the relay files a report by itself (FR-1470).
 2. Given the AI files a report, then it describes what failed without my passwords, codes, or
    full numbers: my own AI decides what goes in, as it decides everything else it does.
 3. Given my Mac is offline, then filing still works.
@@ -62,19 +62,18 @@ codes and account numbers in plain text; and other users' reports never reached 
 - **FR-1401** While sharing is Off, the AI shall not see the `feedback` tool, nor any
   instruction or answer line about it (Constitution III). [verified]
 - **FR-1402** When the Owner turns sharing on, the app shall say, before it takes effect, what a
-  report holds, that the AI writes it and is told to leave secrets out, that only the developer
+  report holds, that Latchkey sends it by itself without asking the Owner or the AI first (FR-1470), that secrets are left out, that only the developer
   can read it, and that it can be turned off at any time. [verified]
 - **FR-1403** The setting shall belong to the account on its relay (the relay answers
   `feedback`); the Mac app sets it. Turning it off shall drop the account's reports not yet
   delivered. [verified]
 
 ### Asking the AI to report
-- **FR-1405** While sharing is on, the `feedback` tool's description shall ask the AI to file a
-  report whenever anything done with Latchkey didn't fully work: an error, no response, a wrong or
-  unclear answer, a workaround, or giving up. (The relay's general instructions to the AI are
+- **FR-1405** (amended 2026-12-28 by FR-1470) While sharing is on, the `feedback` tool's description shall say that reporting is
+  optional, as what failed is reported by itself, and that the AI can add what the calls don't show: a wrong or
+  unclear answer, a workaround, or why it gave up. (The relay's general instructions to the AI are
   fixed for a whole session, so they no longer mention reports at all; FR-1401.) [verified]
-- **FR-1406** While sharing is on, every tool answer that is an error shall end with one short
-  line naming `feedback`. [verified]
+- **FR-1406** (changed 2026-12-28 by FR-1470) No tool answer shall ask the AI to file a report. [verified]
 
 ### Filing
 - **FR-1410** The relay shall answer `feedback` itself (summary, details, and the machines the
@@ -165,7 +164,8 @@ plainly"; "Always record, memory only"; "5 MB, screenshots included"; "Hidden wo
 - **FR-1441a** When a call carries no connector session but names its chat in
   `_meta["com.anthropic/session"]` (undocumented; seen on most of claude.ai's calls and some of
   Claude Code's), that chat shall be its session for FR-1441, kept only as a hash, and the
-  report shall say its chat was the one the AI's app named (ADR 0206). [verified]
+  report shall say its chat was the one the AI's app named (ADR 0206). Any client can name its chat in `_meta["latchkey/chat"]`,
+  which counts before the connector session: one connection can serve several chats (2026-12-28). [verified]
 - **FR-1441b** When the calls name no chat and `feedback` lists the pages its chat used, the
   report shall leave out each call that worked only in other pages, and say which pages narrowed
   it and how many calls were left out (ADR 0206). [verified]
@@ -323,6 +323,24 @@ nothing said where that time went.
   long each step of building it took (reading the trace, the relay's log, the machines' parts,
   leaving out for size, scrubbing, fitting, sealing, queuing) and what each step handled (lines,
   bytes, calls, what was left out) (`TestMeasureFeedbackOnABusyDay` prints it). [verified]
+
+### Reports without the AI (2026-12-28)
+
+Why: an agent failed to sign in to a shop and gave up; whether a report came, and what it said, was up to the AI, and the same
+chat sent one for each error. The maintainer: "couldn't the feedback tool be deterministic, and automatically submit all the data".
+
+- **FR-1470** While sharing is on, the relay shall file a report by itself for each chat in which a call of a machine's tool was
+  answered with an error, wasn't answered in time, or was a click after which nothing on the page changed (the machine says so in its result). A machine that is
+  offline doesn't count, nor does a call that a person stopped. It shall file it once the chat has made no call for 10 minutes, or 2 hours after what went wrong
+  first, at most one for a chat in 2 hours, for at most 50 chats of an account at a time, with all that FR-1440 to FR-1449 name, a summary and details of the relay's own (each call's time, tool,
+  and what went wrong), and marked as automatic. It counts toward the account's reports in an hour. What waits shall survive a restart of the relay, and
+  be dropped when sharing is turned off. [verified]
+- **FR-1471** A report the AI or its app files shall stand for the one the relay would have filed for that chat until then. [verified]
+- **FR-1472** A report shall hold an id of its chat, a hash, so that two reports of one chat are seen to be; none for an app
+  that names no chat and has no session. [verified]
+- **FR-1473** The answer to a call that went wrong (FR-1470) shall carry `_meta["latchkey/report"]: "wanted"` while sharing is on. A client can then send its own side of the
+  chat (what the person asked, what the AI answered and did, the model) in `_meta["latchkey/transcript"]` of a `feedback` call: JSON of at most 300,000 bytes in
+  a form of its own. The report shall hold it, blanked and labelled like the rest, or say that it was too long. [verified]
 
 ## Success criteria
 

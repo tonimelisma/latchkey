@@ -51,6 +51,9 @@ func summarized(r reports.Report) any {
 		l.Parts = parts
 	}
 	l.Report.Calls, l.Report.RelayLog, l.Report.Parts = nil, nil, nil
+	if n := len(r.Transcript); n > 0 {
+		l.Report.Transcript = json.RawMessage(fmt.Sprintf(`"%d bytes"`, n))
+	}
 	return l
 }
 
@@ -176,6 +179,11 @@ func writeReport(plain []byte, dir string) error {
 			c.Result = raw
 		}
 		if err := write(base+".json", pretty(c)); err != nil {
+			return err
+		}
+	}
+	if len(r.Transcript) > 0 {
+		if err := write("transcript.json", pretty(r.Transcript)); err != nil {
 			return err
 		}
 	}

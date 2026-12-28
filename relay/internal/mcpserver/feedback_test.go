@@ -196,26 +196,6 @@ func TestTheOperatorsBlockOffersNoTool(t *testing.T) {
 	assert.NotContains(t, toolNames(t, cs), "feedback")
 }
 
-// FR-1406: while the Owner shares problem reports, an error answer ends with a reminder of the
-// feedback tool; without sharing it doesn't (TestMacErrorResultPassesThrough).
-// Validates: FR-1406
-func TestAnErrorRemindsClaudeOfFeedbackWhileSharing(t *testing.T) {
-	e, _, _ := sharingEnv(t, false)
-	e.pair()
-	share := true
-	e.agent.State.ShareReports = &share
-	e.agent.Handler = func(_ context.Context, call *agentproto.Call) *agentproto.Result {
-		return &agentproto.Result{ID: call.ID, IsError: true, Content: []byte(`[{"type":"text","text":"No battery found."}]`)}
-	}
-	e.connectMac()
-	cs := e.client(stateful, nil)
-	res := call(t, cs, "battery_status")
-	require.True(t, res.IsError)
-	last, _ := res.Content[len(res.Content)-1].(*mcp.TextContent)
-	require.NotNil(t, last)
-	assert.Contains(t, last.Text, "feedback tool")
-}
-
 // FR-1403 (security review 2026-11-23): the sender checks the Owner's choice again before each
 // send; a report queued while sharing was on never leaves once it is off, even if the drop at
 // the change was missed.
@@ -313,7 +293,7 @@ func TestFeedbackToolSaysWhenToFileOne(t *testing.T) {
 		return tool != nil
 	}, 5*time.Second, 20*time.Millisecond, "sharing: the tool is listed")
 	for _, when := range []string{
-		"didn't fully work", "gave an error", "didn't respond", "wrong, unclear", "workaround", "gave up",
+		"didn't fully work", "Optional", "wrong, unclear", "workaround", "gave up",
 	} {
 		assert.Contains(t, tool.Description, when)
 	}
@@ -352,7 +332,7 @@ func TestTheFeedbackToolSaysWhenToReportAndWhatToLeaveOut(t *testing.T) {
 	}, 5*time.Second, 20*time.Millisecond)
 	for req, words := range map[string][]string{
 		"FR-1405 when to report": {
-			"didn't fully work", "gave an error", "didn't respond", "wrong, unclear", "workaround", "gave up",
+			"didn't fully work", "Optional", "is reported by itself, once for the chat", "wrong, unclear", "workaround", "gave up",
 		},
 		"FR-1410a the machines": {"machines: every machine the problem involved", "name each one whenever a machine was involved"},
 		"FR-1411 what stays out": {

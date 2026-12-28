@@ -26,6 +26,8 @@ type Result struct {
 	File *agentproto.File
 	// Refusal is why a transfer the relay asked for was refused (agentproto.TransferRefusal).
 	Refusal string
+	// Trouble says that something seems wrong though the call succeeded (agentproto.Result.Trouble).
+	Trouble string
 }
 
 // Text answers with text.
@@ -50,7 +52,7 @@ func (r Result) Encode(callID string) *agentproto.Result {
 		content, _ = json.Marshal([]Content{{"type": "text", "text": "The result couldn't be encoded: " + err.Error()}})
 		r.IsError = true
 	}
-	res := &agentproto.Result{ID: callID, Content: content, IsError: r.IsError, File: r.File}
+	res := &agentproto.Result{ID: callID, Content: content, IsError: r.IsError, File: r.File, Trouble: r.Trouble}
 	if r.Refusal != "" {
 		res.StructuredContent, _ = json.Marshal(agentproto.TransferRefusal{Code: r.Refusal})
 	}

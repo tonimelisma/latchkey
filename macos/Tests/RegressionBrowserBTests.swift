@@ -34,6 +34,7 @@ import Testing
             .object(["action": .string("click"), "ref": .string(inert.ref), "page": .string(name)]))
         #expect(!r.isError, "\(r.plainText)")
         #expect(r.plainText.contains("Nothing on the page changed after the click"), "\(r.plainText)")
+        #expect(r.nothingChanged, "counted for problem reports (FR-1470)")
         #expect(r.plainText.contains("Try key Enter or Space"), "names what to try next: \(r.plainText)")
 
         let ok = await t["browser_act"]!.handler(
@@ -41,6 +42,7 @@ import Testing
         #expect(!ok.isError, "\(ok.plainText)")
         #expect(ok.plainText.contains("done"), "\(ok.plainText)")
         #expect(!ok.plainText.contains("Nothing on the page changed"), "\(ok.plainText)")
+        #expect(!ok.nothingChanged)
     }
 
     /// A problem report (2026-12-03, app 0.8.290, Mac unlocked): three clicks on an account in

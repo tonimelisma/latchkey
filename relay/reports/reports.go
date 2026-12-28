@@ -68,10 +68,16 @@ type Report struct {
 	RelayLog []string `json:"relay_log,omitempty"`
 	Parts    []Part   `json:"parts,omitempty"`
 	LeftOut  []string `json:"left_out,omitempty"`
+	// Automatic: the relay filed it by itself, and no AI wrote the summary and details (FR-1470).
+	Automatic bool `json:"automatic,omitempty"`
+	// Transcript is the AI app's own account of the chat, in its own form (FR-1473).
+	Transcript json.RawMessage `json:"transcript,omitempty"`
 }
 
 // Chat says which calls a report holds (FR-1441).
 type Chat struct {
+	// ID is a hash that two reports of one chat share (FR-1472); empty for an app that gives no chat.
+	ID       string    `json:"id,omitempty"`
 	Sessions int       `json:"sessions"`
 	From     time.Time `json:"from"`
 	To       time.Time `json:"to"`

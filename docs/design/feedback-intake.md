@@ -47,6 +47,11 @@ secrets found where a match can start, one read of the trace, size before scrubb
 bounded at the part deadline plus 10 s, late answers and each answer's size and transfer time in
 the trace, one log line per report with each phase's time.
 
+## D9. Reports without the AI (FR-1470 to FR-1473; 2026-12-28)
+
+Decision record: [ADR 0276](../adr/0276-the-relay-files-problem-reports-by-itself.md). The relay notes trouble as a call ends (`noteCall`), in `report_chats`,
+and files what is due each minute, in the loop that sends reports (`relay/internal/mcpserver/autoreport.go`).
+
 ## Constitution check
 
 - I (no inbound to the Mac): unchanged; the Mac takes no part in delivery.
@@ -58,7 +63,7 @@ the trace, one log line per report with each phase's time.
 - VI (store the minimum): no readable report anywhere but the developer's session; the relay
   holds sealed bytes for at most 7 days; page records (a closed page's for 30 minutes,
   [ADR 0204](../adr/0204-a-closed-page-stays-in-reports-for-30-minutes-and-a-sites-cookie-changes-in-a-row-are-one-line.md))
-  and the relay's log ring are memory only.
+  and the relay's log ring are memory only. `report_chats` holds only tools' names, call ids, times, the app's name and the chat's session.
 - VII (test-first): D6, written first.
 - VIII (simplicity): one new small program; the standard library's HPKE.
 - IX (open): no new dependencies.

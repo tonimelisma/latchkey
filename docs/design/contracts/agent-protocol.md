@@ -177,7 +177,7 @@ limits below.
 | `tools` | Enabled capabilities changed | `tools` (full list, replaces the previous one) |
 | `received` | The agent has a `call` and its log will show it whatever happens next: sent before the call runs; only with the `received` feature (FR-022d) | `id` (the call's) |
 | `progress` | Optional, during a long call | `id`, `progress`, `total` (optional), `message` (optional) |
-| `result` | A call finished, or the Owner stopped it by turning its capability off or down (then `is_error` with the reason, FR-066) | `id`, `content` (MCP content array), `structured_content` (optional), `is_error`, `file` (a `files_get`'s, "File transfers") |
+| `result` | A call finished, or the Owner stopped it by turning its capability off or down (then `is_error` with the reason, FR-066) | `id`, `content` (MCP content array), `structured_content` (optional), `is_error`, `file` (a `files_get`'s, "File transfers"), `trouble` (optional: `nothing_changed`, a click after which the page was the same; the relay counts it for problem reports, spec 014 FR-1470, and never passes it on) |
 | `goodbye` | Before an intentional disconnect | `reason`, `state` |
 | `revoke_client` | The Owner removed one app's access in the Mac app (FR-191) | `id` (from the `clients` list) |
 | `command_finished` | A command that ran for 5 minutes or longer ended by itself (FR-1037); only from a Linux server whose `welcome` had `tells_finished` | `command` (its first line, at most 200 characters), `seconds`, `exit` |

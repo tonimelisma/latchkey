@@ -39,9 +39,6 @@ const MaxReportsPerHour = 20
 // MaxReportAge is how long a report waits for the intake before it is dropped (FR-1414).
 const MaxReportAge = 7 * 24 * time.Hour
 
-// feedbackLine ends every error answer while the Owner shares problem reports (FR-1406).
-const feedbackLine = "If this kept you from what the user needed, report it with the feedback tool."
-
 // feedbackTool is the relay's own tool for problem reports (spec 001 FR-690, spec 014): offered
 // only while the Owner shares them (FR-1401). What goes in a report is Claude's judgment; the
 // relay changes nothing (FR-1411).
@@ -49,9 +46,9 @@ var feedbackTool = &mcp.Tool{
 	Name:  agentproto.RelayToolFeedback,
 	Title: "Report a Problem with Latchkey",
 	Description: "Sends Latchkey's developer a report about anything done with Latchkey that didn't fully work, so it gets fixed; " +
-		"the owner chose to share these. File one, before you answer the user, whenever a Latchkey tool gave an error, " +
-		"a page or app didn't respond, an answer was wrong, unclear, or missing something, you needed a workaround or " +
-		"several tries, or you gave up; one report per problem, even when you found a way around it. " +
+		"the owner chose to share these. Optional: a call that failed, didn't answer in time, or clicked without effect is reported by " +
+		"itself, once for the chat. File one when you can add what the calls don't show: an answer that was wrong, unclear, or missing something, " +
+		"a workaround you needed, or why you gave up. " +
 		"The report carries this chat's Latchkey tool calls with their arguments and answers, Latchkey's logs on the relay " +
 		"and the machines involved, and the pages the chat used (each page's address, source, requests, errors, and whether " +
 		"it was drawing), with passwords, codes, and cookie values left out; so don't copy them into details. " +
@@ -152,6 +149,10 @@ func (s *Server) fileFeedback(userID string) mcp.ToolHandler {
 				text("details", agentproto.MaxFeedbackDetails), truncate(client, agentproto.MaxFeedbackName), start)
 			id := agentproto.NewFeedbackID()
 			r.ID = id
+			var tooLong string
+			if r.Transcript, tooLong = transcriptOf(req); tooLong != "" {
+				r.LeftOut = append(r.LeftOut, tooLong)
+			}
 			// The report is built apart from the call, which answers within its deadline whatever
 			// is slow (FR-1457, Constitution II); a report that takes longer is queued when it is
 			// built. The build outlives the request, so it doesn't take the request's cancellation.
@@ -165,7 +166,13 @@ func (s *Server) fileFeedback(userID string) mcp.ToolHandler {
 						built <- fmt.Errorf("building the report failed: %v", p)
 					}
 				}()
-				built <- s.queueReport(context.WithoutCancel(ctx), userID, session, client, claimed, ms, named, r, start)
+				// The report stands for the one the relay would file by itself (FR-1471).
+				waits, _ := s.store.ReportChat(context.WithoutCancel(ctx), userID, session, client)
+				err := s.queueReport(context.WithoutCancel(ctx), userID, session, client, claimed, ms, named, r, start)
+				if err == nil {
+					err = s.store.ChatReported(context.WithoutCancel(ctx), waits, s.opts.Now())
+				}
+				built <- err
 			}()
 			timer := time.NewTimer(s.reportDeadline())
 			defer timer.Stop()
@@ -292,13 +299,14 @@ func (s *Server) kickReports() {
 	}
 }
 
-// SendReports delivers queued reports to the intake until ctx ends: each with a fresh proof of
+// SendReports files the reports that are due by themselves (FR-1470) and delivers queued reports to the intake until ctx ends: each with a fresh proof of
 // work, retried with backoff, deleted once accepted or refused for good, and dropped after
 // MaxReportAge (FR-1414).
 func (s *Server) SendReports(ctx context.Context) {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	for {
+		s.fileDueReports(ctx)
 		s.sendDueReports(ctx)
 		select {
 		case <-ctx.Done():

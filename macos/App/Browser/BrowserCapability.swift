@@ -436,6 +436,7 @@ enum BrowserCapability {
                             ? PageScripts.unchangedNote(after: p, inSafari: l == nil) : ""
                         var r = await told(
                             page(p, l == nil ? await here(browser).working() : nil, note: note), l, browser)
+                        r.nothingChanged = !note.isEmpty
                         r.activity =
                             (hold.map { "Held \(ref) for \($0) s" } ?? "Clicked \(ref)") + " on \(host(p.url))"
                         return r

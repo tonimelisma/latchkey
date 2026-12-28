@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tonimelisma/latchkey/linux/internal/tools"
+	"github.com/tonimelisma/latchkey/relay/agentproto"
 )
 
 const (
@@ -456,7 +457,7 @@ func (b *Browser) show(ctx context.Context, p *webPage, said, was string, offset
 	if !nothing || err != nil { // then only the page's own site: something always waits for an ad or a counter
 		waits = sameSite(waits, p.address())
 	}
-	waiting := p.record.stillWaiting(waits)
+	waiting, trouble := p.record.stillWaiting(waits), ""
 	switch {
 	case asked && d != nil:
 		lines = append(lines, fmt.Sprintf("Page %s asks (%s): %q. It waits for your answer: browser_act, page %s, action dialog, with confirm or prompt_text.", asker.name, d.kind, oneLine(d.message, 500), asker.name))
@@ -476,6 +477,7 @@ func (b *Browser) show(ctx context.Context, p *webPage, said, was string, offset
 	case nothing && waiting != "":
 		lines = append(lines, "Nothing on the page changed after the click so far.")
 	case nothing:
+		trouble = agentproto.TroubleNothingChanged
 		lines = append(lines, "Nothing on the page changed after the click: the page may not have taken it. Try key Enter or Space in it, or a script that sends the events the page listens for, before giving up.")
 	}
 	if waiting != "" && !asked && alive && going == "" {
@@ -485,10 +487,13 @@ func (b *Browser) show(ctx context.Context, p *webPage, said, was string, offset
 	if v.picture != nil {
 		r := tools.Image(v.picture, "image/jpeg")
 		r.Content = append([]tools.Content{{"type": "text", "text": strings.TrimSpace(head + "\nPage " + p.name + ", as it looks now.")}}, r.Content...)
+		r.Trouble = trouble
 		return r
 	}
 	if head != "" && v.body != "" {
 		head += "\n\n"
 	}
-	return tools.Text(head + v.body)
+	r := tools.Text(head + v.body)
+	r.Trouble = trouble
+	return r
 }

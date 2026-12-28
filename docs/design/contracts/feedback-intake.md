@@ -81,9 +81,12 @@ Format 3 (2026-11-25, FR-1440 to FR-1451) adds, after `reporter`:
 ```
 
 `chat.how` says how the chat's calls were found: `session` (the connector session), `named: …`
-(the chat the AI's app named in `_meta["com.anthropic/session"]`, FR-1441a), or `app: …` (the
+(the chat the AI's app named in `_meta["latchkey/chat"]` or `_meta["com.anthropic/session"]`, FR-1441a), or `app: …` (the
 same app's calls of the last 2 hours), followed by `; narrowed to the pages the AI named (…)`
 when `feedback`'s `pages` argument left out other chats' pages (FR-1441b; 2026-11-29).
+
+Since 2026-12-28: `automatic: true` when the relay filed the report by itself (FR-1470; then `summary` and `details` are the relay's),
+`chat.id`, the same in each report of one chat (FR-1472), and `transcript`, the AI app's side of the chat in the app's own form (FR-1473).
 
 `machines[i]` gains `"label": "machine 1"`, the name every other part of the report uses for it.
 A call `left_out` "size" has no `result`. `answer_bytes` and `transfer_ms` (2026-11-29,
@@ -93,7 +96,14 @@ listed twice under one `call_id`: as the AI saw it (`outcome` `timeout`), and wi
 that came later (`outcome` `late`, `late_ms`: how long after the deadline; FR-1458). The relay's
 log holds each of the account's events once, as `<time> EVENT <kind> (<machine label>): <detail>`
 (FR-1442). The small version (FR-1451) is format 3 without
-`calls`, `relay_log` and `parts`, and with `left_out` saying why.
+`calls`, `relay_log`, `parts` and `transcript`, and with `left_out` saying why.
+
+## AI app → relay: its side of the chat (FR-1473)
+
+In the `_meta` of `tools/call`: `latchkey/chat`, any text of at most 512 bytes that names the chat, on every call. An answer with
+`"latchkey/report": "wanted"` in its `_meta` says that a report of the chat will be filed. The app can file it itself when the AI is done, with a call of
+`feedback` (`summary`, `details`) that has `latchkey/transcript` in its `_meta`: any JSON, at most 300,000 bytes. Without that call the relay
+files the report without the app's side.
 
 ## Relay → machine: its part of a report (FR-1443 to FR-1445)
 

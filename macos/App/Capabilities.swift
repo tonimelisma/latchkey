@@ -16,6 +16,8 @@ struct ToolResult: Sendable, Equatable {
     var file: OfferedFile?
     /// Why a file transfer was refused, for the relay (`FileTransfer`): "changed" or "mismatch".
     var refusal: String?
+    /// The page was the same after a click: the relay's own problem reports count it (FR-1470).
+    var nothingChanged = false
 
     /// Adds a line of text at the end of the answer, on a line of its own (Claude's apps join
     /// text parts without a break).

@@ -77,9 +77,12 @@ func (s *Store) ReportRetry(ctx context.Context, id string, next time.Time) erro
 	return err
 }
 
-// DropUserReports removes the account's waiting reports: the Owner turned sharing off
+// DropUserReports removes the account's waiting reports, and what it would report by itself: the Owner turned sharing off
 // (FR-1403).
 func (s *Store) DropUserReports(ctx context.Context, userID string) (int64, error) {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM report_chats WHERE user_id = ?`, userID); err != nil {
+		return 0, err
+	}
 	res, err := s.db.ExecContext(ctx, `DELETE FROM report_outbox WHERE user_id = ?`, userID)
 	if err != nil {
 		return 0, err

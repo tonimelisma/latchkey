@@ -177,7 +177,7 @@ type head struct {
 func (s *Server) chatOf(userID, session, client string, claimed []string, now time.Time) chat {
 	c := chat{from: now, to: now, how: "session"}
 	if strings.HasPrefix(session, namedChatPrefix) {
-		c.how = "named: the chat the AI app named in its calls (" + anthropicChatKey + "), and earlier chats that used its pages"
+		c.how = "named: the chat the AI app named in its calls, and earlier chats that used its pages"
 	}
 	if s.opts.Traces == nil {
 		return c
@@ -483,7 +483,7 @@ func (s *Server) fullReport(ctx context.Context, userID, session, client string,
 		}
 		return "another machine"
 	}
-	r.Chat = &reports.Chat{Sessions: c.sessions, From: c.from.UTC(), To: now.UTC(), How: c.how}
+	r.Chat = &reports.Chat{ID: chatID(session), Sessions: c.sessions, From: c.from.UTC(), To: now.UTC(), How: c.how}
 	for _, l := range c.calls {
 		r.Calls = append(r.Calls, reports.Call{
 			Time: l.Time, Tool: l.Tool, Machine: label(l.Machine), CallID: l.CallID, Arguments: withoutCaller(l.Arguments),
@@ -523,6 +523,7 @@ func (s *Server) fullReport(ctx context.Context, userID, session, client string,
 
 	cmdSecrets, cmdCalls := blankSecretCommands(r.Calls)
 	secrets := append(secretsIn(r.Calls), cmdSecrets...)
+	secrets = append(secrets, secretsIn([]reports.Call{{Arguments: r.Transcript}})...) // by its keys, as a call's arguments
 	names := map[string]string{}
 	for _, m := range ms {
 		names[m.Device.Name] = label(m.Device.Name)
@@ -1040,13 +1041,13 @@ func smallVersion(t map[string]any) ([]byte, error) {
 	small := map[string]any{}
 	for k, v := range t {
 		switch k {
-		case "calls", "relay_log", "parts":
+		case "calls", "relay_log", "parts", "transcript":
 		default:
 			small[k] = v
 		}
 	}
 	small["left_out"] = append(withoutSizeNotes(asList(t["left_out"])),
-		"the chat's calls, the logs and the machines' parts: the intake took only small reports")
+		"the chat's calls, the logs, the machines' parts and the AI app's side: the intake took only small reports")
 	b, err := json.Marshal(small)
 	if err == nil && len(b) > reports.OldMaxSealed-sizeMargin {
 		small["details"] = truncate(fmt.Sprint(small["details"]), 8000)

@@ -1043,9 +1043,7 @@ investigate". Every issue found this way also becomes a regression case (CLAUDE.
 
 - **FR-690** (amended 2026-11-23 by spec 014 FR-1401: only while the Owner shares problem reports.) While any machine is paired, the relay shall offer the AI a tool of its own,
   `feedback`, which takes a short summary and the details of what was tried (tools, arguments,
-  answers) and, optionally, the machine it was about. Its description shall ask the AI to file
-  one whenever anything done with Latchkey didn't fully work: a tool error, a page that didn't
-  respond, an answer that was wrong or unclear, a workaround that was needed, or giving up. [verified]
+  answers) and, optionally, the machine it was about. When to file one: FR-1405. [verified]
 - **FR-694** No one shall be notified of a report (decided 2026-11-16: "No notification"); reports
   are read when someone investigates. [verified]
 - **FR-695** (amended 2026-11-23 by spec 014 FR-1405: the `feedback` tool's description says it
