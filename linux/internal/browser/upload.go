@@ -11,7 +11,6 @@ import (
 
 	"github.com/chromedp/cdproto/dom"
 	"github.com/chromedp/cdproto/input"
-	cdppage "github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/chromedp"
 )
@@ -55,24 +54,39 @@ func (p *webPage) upload(ctx context.Context, ref string, paths []string) (strin
 func (f *frame) attach(ctx context.Context, inner string, paths []string) error {
 	c, cancel := within(f.session, ctx)
 	defer cancel()
-	world, err := chromedp.Call(c, cdppage.CreateIsolatedWorld, cdppage.CreateIsolatedWorldParams{FrameID: f.id, WorldName: "latchkey"})
+	world, err := f.world(c)
 	if err != nil {
 		return err
 	}
-	args, err := json.Marshal([]string{inner})
+	field, err := f.object(c, world, "element", inner)
 	if err != nil {
 		return err
 	}
-	res, err := chromedp.Call(c, runtime.Evaluate, runtime.EvaluateParams{
-		Expression: strings.TrimSpace(pageScript) + "(" + strconv.Quote("element") + ", " + string(args) + ")",
-		ContextID:  world.ExecutionContextID, Silent: ptr(true),
-	})
-	if err != nil {
-		return err
-	}
-	if res.ExceptionDetails != nil || res.Result == nil || res.Result.ObjectID == "" {
+	if field == "" {
 		return errors.New("the field " + errGone.Error())
 	}
-	_, err = chromedp.Call(c, dom.SetFileInputFiles, dom.SetFileInputFilesParams{Files: paths, ObjectID: res.Result.ObjectID})
+	_, err = chromedp.Call(c, dom.SetFileInputFiles, dom.SetFileInputFilesParams{Files: paths, ObjectID: field})
 	return err
+}
+
+// object is Chromium's handle on the element page.js answers with; empty when there is none.
+func (f *frame) object(c context.Context, world runtime.ExecutionContextID, op string, args ...string) (runtime.RemoteObjectID, error) {
+	params, err := json.Marshal(append([]string{}, args...))
+	if err != nil {
+		return "", err
+	}
+	res, err := chromedp.Call(c, runtime.Evaluate, runtime.EvaluateParams{
+		Expression: strings.TrimSpace(pageScript) + "(" + strconv.Quote(op) + ", " + string(params) + ")",
+		ContextID:  world, Silent: ptr(true),
+	})
+	if err != nil {
+		return "", err
+	}
+	if res.ExceptionDetails != nil {
+		return "", fmt.Errorf("Latchkey's page script failed (%s): %s", op, oneLine(res.ExceptionDetails.Text, 300)) //nolint:staticcheck // a name
+	}
+	if res.Result == nil {
+		return "", nil
+	}
+	return res.Result.ObjectID, nil
 }

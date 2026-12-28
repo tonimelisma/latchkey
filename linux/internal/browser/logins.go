@@ -188,15 +188,15 @@ func (b *Browser) fillLogin(ctx context.Context, args tools.Args) tools.Result {
 	var no refusal
 	switch {
 	case errors.Is(err, errAsked):
-		return b.show(ctx, p, "The page asked something while Latchkey typed the "+kind+" or pressed the button, which stopped there.", 0, false)
+		return b.show(ctx, p, "The page asked something while Latchkey typed the "+kind+" or pressed the button, which stopped there.", "", 0, false)
 	case errors.As(err, &no):
-		r := b.show(ctx, p, string(no), 0, false)
+		r := b.show(ctx, p, string(no), "", 0, false)
 		r.IsError = true
 		return r
 	case err != nil:
 		return b.problem(p, err)
 	}
-	return b.show(ctx, p, <-said, 0, false)
+	return b.show(ctx, p, <-said, "", 0, false)
 }
 
 // refusal is why nothing was typed or pressed, shown with the page as it is.
@@ -266,7 +266,7 @@ func (b *Browser) typeSaved(ctx context.Context, p *webPage, all []agentproto.Lo
 	}
 	// The mouse first, as a person does; the script then takes the focus itself.
 	if spot.Shown {
-		if err := p.press(ctx, spot, 0); err != nil {
+		if err := p.press(ctx, spot, 0, nil); err != nil {
 			return "", err
 		}
 	}

@@ -26,7 +26,8 @@ says goodbye for the old pairing, which makes the relay remove it. Until the app
 what the owner changed meanwhile, such as a pause, stays. The service sees the new device ID within a second,
 in the middle of a long wait too, or when the relay ends the old connection, and connects again at once: the way the old
 pairing ended says nothing about the new one, so the new key stays. The name is free again when the
-old pairing is gone, and the new one takes it with its next hello.
+old pairing is gone, so the service holds the new one back until then (`connect_after` in `settings.json`, 20 s at most), or the
+relay would call the server "homeserver 2".
 
 The profile's folder names the pairing it belongs to (`latchkey-pairing`). Before each connection the service
 compares it: what another pairing left may be another account's, so Chromium ends, and the sign-ins and the
@@ -56,12 +57,18 @@ Its four tools have the Mac's names, so the relay offers one tool for both kinds
 `page.js` runs in a JavaScript world of Latchkey's own (`Page.createIsolatedWorld`), which shares the
 page's document and none of its functions. Its reading part is the Mac's
 (`macos/App/Browser/PageScripts.swift`); a fix to one goes into the other. References (`e12`) are
-attributes on the elements, so they last until the element goes.
+attributes on the elements, so they last until the element goes. A frame's number is its document's, so a reference ends with that.
 
 A frame of another site runs in a process of its own (a target of its own to Chromium); a frame of
 another host of the same site runs in the page's process but can't be read from it either. Both are
 read on their own and listed as `f1e3`. `joined` in `page.js` asks each frame whether the document
 around it can read it, so nothing is listed twice.
+
+A page can draw controls in a closed shadow root, which no script can look into, also not from a world of its
+own. Chromium lists them (`DOM.getDocument`), so before each read `closed.go` hands page.js every closed root, at
+most 200 a page, and page.js keeps them by the element each is on
+([ADR 0269](../adr/0269-the-linux-browser-reads-closed-shadow-roots.md)). This part is the server's alone. When it
+fails, the page is read without them and the log says so.
 
 ## How a page is used
 
@@ -73,7 +80,21 @@ up. After an action the page is read once it has loaded and stayed the same for 
 Chromium answers nothing about a page while a dialog waits, so each step ends when one opens.
 
 Before each character the element's document must still have the keyboard: a page can take it back from
-a frame, and the rest would go into a field the AI didn't name.
+a frame, and the rest would go into a field the AI didn't name. Before each key, the page's document or one it can read must
+have it. Chromium is asked each time for a closed part of the element that has it (`inside`), as the page can have made one since it was read,
+and whether that element shows a page of its own: an object, an embed or an iframe by another name does too.
+
+page.js in a frame can't see what the pages around it draw over it, so `around` asks at the same place in each of them, through the
+prototypes' own getters: a form's fields hide the form's plain properties. How
+see-through the frame is comes from what it is drawn in, slots included. The
+click is made all the same, and the answer says what got it.
+
+Chromium answers nothing about a page on its way to an address that hasn't answered. Its events still come, so the answer names
+the address instead of waiting for the page.
+
+A window's question stops the page that opened it too, as both often run in one process. So a page's windows are taken over before the page is
+read, and the question names the window's page. A window that asks in the same step of the script that opened it can't be taken
+over in time: that call runs out its time.
 
 ## Saving and uploading files
 

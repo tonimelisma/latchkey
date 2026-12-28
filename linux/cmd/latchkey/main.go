@@ -294,6 +294,9 @@ func pair(ctx context.Context, p config.Paths, edit func(*config.Settings) error
 	if !withBrowser {
 		s.Browser = config.Off // turned on meanwhile, it was approved for the old pairing
 	}
+	if paired {
+		s.ConnectAfter = time.Now().Add(agent.UnpairTime)
+	}
 	if err := key.Save(p.Key); err != nil {
 		return s, err
 	}
@@ -310,7 +313,11 @@ func pair(ctx context.Context, p config.Paths, edit func(*config.Settings) error
 	if err := agent.Unpair(ctx, old, oldKey, version); err != nil {
 		fmt.Printf("Approved, but this server's earlier pairing couldn't be removed (%v): remove it on the relay's account page.\n", err)
 	}
-	return s, nil
+	// The service may connect now. What the Owner changed meanwhile stays; unsaved, the time ends by itself.
+	return edited(p, func(now *config.Settings) error {
+		now.ConnectAfter = time.Time{}
+		return config.Save(p, *now)
+	})
 }
 
 func filesWord(level string) string {

@@ -200,7 +200,7 @@ func (b *Browser) look(ctx context.Context, args tools.Args) tools.Result {
 	if err != nil && !errors.Is(err, errAsked) {
 		return b.problem(p, err)
 	}
-	return b.show(ctx, p, "", offset, shot)
+	return b.show(ctx, p, "", "", offset, shot)
 }
 
 func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
@@ -265,6 +265,7 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 	decided := args.Has("confirm") || args.Has("prompt_text")
 	reply := answer{ok: ok, text: prompt}
 
+	before := "" // the page as it was, to say when a click changed nothing
 	var step func(ctx context.Context) (string, error)
 	switch action {
 	case "close":
@@ -278,9 +279,17 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 		if err != nil {
 			return b.problem(p, err)
 		}
-		return b.show(ctx, p, said, 0, false)
+		return b.show(ctx, p, said, "", 0, false)
 	case "click":
-		step = func(ctx context.Context) (string, error) { return p.click(ctx, ref, time.Duration(hold)*time.Second) }
+		step = func(ctx context.Context) (string, error) {
+			was, err := p.read(ctx, 0)
+			if err != nil {
+				return "", err
+			}
+			said, err := p.click(ctx, ref, time.Duration(hold)*time.Second)
+			before = was
+			return said, err
+		}
 	case "script":
 		step = func(ctx context.Context) (string, error) { return p.script(ctx, code) }
 	case "hover":
@@ -304,12 +313,11 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 			return tools.Failf("%v.", err)
 		}
 		step = func(ctx context.Context) (string, error) {
-			if ref != "" {
-				if err := p.focus(ctx, ref); err != nil {
-					return "", err
-				}
+			f, err := p.focus(ctx, ref)
+			if err != nil {
+				return "", err
 			}
-			return "Pressed " + oneLine(keys, 200) + ".", p.keys(ctx, presses)
+			return "Pressed " + oneLine(keys, 200) + ".", p.keys(ctx, f, presses)
 		}
 	case "scroll":
 		if !slices.Contains(directions, direction) {
@@ -347,16 +355,16 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 	})
 	ended() // also when the step never ran, because the page was already asking something
 	if errors.Is(err, errAsked) {
-		return b.show(ctx, p, "The page asked something during "+action+", which stopped there.", 0, false)
+		return b.show(ctx, p, "The page asked something during "+action+", which stopped there.", "", 0, false)
 	}
 	if err != nil {
 		return b.problem(p, err)
 	}
-	return b.show(ctx, p, <-said, 0, false)
+	return b.show(ctx, p, <-said, before, 0, false)
 }
 
-// show answers with what was done, the page's dialogs, and the page as it is now.
-func (b *Browser) show(ctx context.Context, p *webPage, said string, offset int, shot bool) tools.Result {
+// show answers with what was done, the page's dialogs, and the page as it is now; was is the page before a click.
+func (b *Browser) show(ctx context.Context, p *webPage, said, was string, offset int, shot bool) tools.Result {
 	type view struct {
 		body    string
 		picture []byte
@@ -365,6 +373,7 @@ func (b *Browser) show(ctx context.Context, p *webPage, said string, offset int,
 		unemptied bool
 		secret    bool // the page shows what was typed for Claude, so there is no picture
 	}
+	early, over := b.adopt(ctx, p) // a window that asks something at once stops this page too
 	still := make(chan bool, 1)
 	err := p.do(ctx, func(ctx context.Context) error {
 		s, err := p.settle(ctx)
@@ -373,7 +382,13 @@ func (b *Browser) show(ctx context.Context, p *webPage, said string, offset int,
 	})
 	saves := p.savesNow(ctx, err == nil) // a page that asks something is answered first
 	seen := make(chan view, 1)           // a step ended by a dialog may still be finishing
+	going := ""
 	if err == nil {
+		going = p.onItsWay()
+	}
+	if going != "" {
+		seen <- view{} // Chromium answers nothing about a page on its way to an address that hasn't answered
+	} else if err == nil {
 		err = p.do(ctx, func(ctx context.Context) error {
 			var v view
 			var err error
@@ -410,6 +425,7 @@ func (b *Browser) show(ctx context.Context, p *webPage, said string, offset int,
 	if !asked {
 		opened, refused = b.adopt(ctx, p)
 	}
+	opened, refused = append(early, opened...), refused+over
 	b.mu.Lock()
 	root, alive := b.root, b.pages[p.name] == p
 	b.mu.Unlock()
@@ -419,8 +435,9 @@ func (b *Browser) show(ctx context.Context, p *webPage, said string, offset int,
 	p.mu.Lock()
 	lines := p.told
 	p.told = nil
-	d := p.dialog
 	p.mu.Unlock()
+	asker, d := p.asking()
+	quiet := len(lines)+len(saves)+len(opened)+refused == 0
 	lines = append(lines, saves...)
 	if said != "" {
 		lines = append([]string{said}, lines...)
@@ -433,18 +450,22 @@ func (b *Browser) show(ctx context.Context, p *webPage, said string, offset int,
 	}
 	switch {
 	case asked && d != nil:
-		lines = append(lines, fmt.Sprintf("Page %s asks (%s): %q. It waits for your answer: browser_act, action dialog, with confirm or prompt_text.", p.name, d.kind, oneLine(d.message, 500)))
+		lines = append(lines, fmt.Sprintf("Page %s asks (%s): %q. It waits for your answer: browser_act, page %s, action dialog, with confirm or prompt_text.", asker.name, d.kind, oneLine(d.message, 500), asker.name))
 	case !alive:
 		lines = append(lines, "Page "+p.name+" closed itself.")
 	case err != nil:
 		r := b.problem(p, err)
 		return tools.Failf("%s", strings.TrimSpace(strings.Join(lines, "\n")+"\n"+r.Content[0]["text"].(string)))
+	case going != "":
+		lines = append(lines, fmt.Sprintf("The page is on its way to %s, which hasn't answered yet, so there is nothing to read. Look again in a moment.", clip(going, 2_000)))
 	case v.secret:
 		lines = append(lines, "There is no picture: the page shows a password or code that Latchkey typed, or has parts Latchkey couldn't check for one. Read it as text (browser_look without screenshot).")
 	case v.unemptied:
 		lines = append(lines, "Latchkey couldn't empty the field it typed into; the next call to this page tries again.")
 	case v.still:
 		lines = append(lines, "The page was still loading or changing when this was read.")
+	case was != "" && quiet && v.body == was:
+		lines = append(lines, "Nothing on the page changed after the click: the page may not have taken it. Try key Enter or Space in it, or a script that sends the events the page listens for, before giving up.")
 	}
 	head := strings.Join(lines, "\n")
 	if v.picture != nil {

@@ -10,7 +10,11 @@ name=latchkey-linux-test-$$
 image=latchkey-linux-test
 
 docker build -q -t "$image" "$here" >/dev/null
-docker run -d --name "$name" --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
+# Where the computer has cgroup v1 too (a cloud session's), v2 is in a folder of its own. Docker's own
+# machine is asked, not this computer: on a Mac they are two.
+groups=/sys/fs/cgroup
+if [ "$(docker info --format '{{.CgroupVersion}}')" = 1 ]; then groups=/sys/fs/cgroup/unified; fi
+docker run -d --name "$name" --privileged --cgroupns=host -v "$groups:/sys/fs/cgroup:rw" \
   --tmpfs /tmp:exec "$image" >/dev/null
 trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT INT TERM
 
@@ -20,6 +24,12 @@ until docker exec "$name" systemctl is-system-running 2>/dev/null | grep -Eq 'ru
   [ "$i" -lt 60 ] || { echo "systemd didn't start in the container" >&2; exit 1; }
   sleep 1
 done
+
+# Where the web is reached through a proxy with a certificate of its own (a cloud session), Go in the
+# container must trust what this computer trusts.
+if [ -n "${SSL_CERT_FILE:-}" ]; then
+  docker exec -i "$name" tee /etc/ssl/certs/ca-certificates.crt <"$SSL_CERT_FILE" >/dev/null
+fi
 
 # Each user tests a copy of the source, with its own Go caches. It is sent in, not mounted: Colima's
 # machine sees only the home folder, and script/release tests a checkout outside it.

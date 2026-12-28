@@ -3,10 +3,14 @@
 // answer. Called with an operation's name and its arguments; answers JSON.
 //
 // read and the __lk functions are the Mac app's (macos/App/Browser/PageScripts.swift), so both
-// machines list a page the same way: a fix to one goes into the other.
+// machines list a page the same way: a fix to one goes into the other. Closed shadow roots are the server's alone.
 (function (op, args) {
   // A cut is marked, so that Latchkey finds a piece of a hidden password beside it (hidden.go).
   function cut(t, most) { return t.length > most ? t.slice(0, most) + '\u2026' : t; }
+
+  // The closed shadow roots of the page, by the element each is on: a script can't look for them, so
+  // Latchkey hands them over before it reads (closed.go).
+  function closed() { return window.__lkClosed || (window.__lkClosed = new WeakMap()); }
 
   function __lkAll(sel) {
     var out = [], roots = 0;
@@ -16,7 +20,8 @@
       for (var j = 0; j < all.length; j++) {
         var x = all[j];
         if (x.matches(sel)) out.push(x);
-        if (x.shadowRoot) walk(x.shadowRoot);
+        var part = x.shadowRoot || closed().get(x);
+        if (part) walk(part);
         // A frame of the same site, as its page shows it (a bank's sign-in form);
         // another site's frame can't be read and stays out.
         if (x.tagName === 'IFRAME' || x.tagName === 'FRAME') {
@@ -45,6 +50,8 @@
   // the element.
   function read(offset, max) {
     var root = document.documentElement;
+    // A page that writes itself anew has none for a moment.
+    if (!root) return { title: document.title, url: location.href, total: 0, offset: 0, text: '', elements: [], unlisted: 0 };
     var next = parseInt(root.getAttribute('data-latchkey-next') || '1', 10);
     // A link with no address is a button by script (a bank's Sign Out).
     var sel = 'a[href], a:not([href]), button, input:not([type=hidden]), textarea, select, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=checkbox], [role=option], [contenteditable=true], [role=combobox], [role=listbox], [role=menu], [role=radio], [role=switch], [aria-haspopup]';
@@ -296,6 +303,43 @@
     return holds(ref);
   }
 
+  // The document's own property, whatever the page calls its things: a form named activeElement hides the plain one.
+  function own(proto, name, of) { return Object.getOwnPropertyDescriptor(proto, name).get.call(of); }
+
+  // The innermost element that has the keyboard, as far as page.js can see: a closed shadow root that Latchkey
+  // hasn't handed over isn't looked into, nor another site's frame: inside (closed.go) asks Chromium about both. null
+  // when the keyboard isn't in this document or one it can read.
+  function focused() {
+    if (!Document.prototype.hasFocus.call(document)) return null;
+    for (var e = own(Document.prototype, 'activeElement', document); e;) {
+      var name = own(Element.prototype, 'localName', e), next, d = null;
+      if (name === 'iframe' || name === 'frame' || name === 'object') {
+        try { d = e.contentDocument; } catch (err) { d = null; }
+      }
+      if (d) {
+        next = own(Document.prototype, 'activeElement', d) || own(Document.prototype, 'documentElement', d);
+      } else {
+        var part = own(Element.prototype, 'shadowRoot', e) || closed().get(e);
+        next = part && own(ShadowRoot.prototype, 'activeElement', part);
+      }
+      if (!next) return e;
+      e = next;
+    }
+    return document.documentElement;
+  }
+
+  // Notes the document an element is in as it is pressed; standing says whether it is still there. Its
+  // window is asked for by the prototype's own getter: a form named defaultView hides the plain one.
+  function pressing(ref) {
+    var e = byRef(ref), d = e && e.ownerDocument;
+    window.__lkPress = d && { d: d, w: Object.getOwnPropertyDescriptor(Document.prototype, 'defaultView').get.call(d) };
+    return !!d;
+  }
+  function standing() {
+    var p = window.__lkPress;
+    try { return !!p && !p.w.closed && p.w.document === p.d; } catch (err) { return false; }
+  }
+
   function changed(e) {
     var W = e.ownerDocument.defaultView;
     e.dispatchEvent(new W.Event('input', { bubbles: true, composed: true }));
@@ -472,5 +516,6 @@
 
   // The element itself, for Chromium's own functions.
   if (op === 'element') return byRef(args[0]);
-  return JSON.stringify({ joined: joined, read: read, changes: changes, locate: locate, focus: focus, focusAll: focusAll, holds: holds, setValue: setValue, choose: choose, scroll: scroll, fillSaved: fillSaved, emptySaved: emptySaved, sends: sends, source: source, saveOwn: saveOwn }[op].apply(null, args));
+  if (op === 'focused') return focused();
+  return JSON.stringify({ joined: joined, read: read, changes: changes, locate: locate, focus: focus, focusAll: focusAll, holds: holds, pressing: pressing, standing: standing, setValue: setValue, choose: choose, scroll: scroll, fillSaved: fillSaved, emptySaved: emptySaved, sends: sends, source: source, saveOwn: saveOwn }[op].apply(null, args));
 })

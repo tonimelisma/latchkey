@@ -85,6 +85,9 @@ func (p *webPage) read(ctx context.Context, offset int) (string, error) {
 	parts := []content{}
 	hosts := []string{}
 	frames, _ := p.allFrames(ctx)
+	if err := openClosed(ctx, frames); err != nil {
+		p.logger.Warn("closed parts of a page not read", "err", err)
+	}
 	for _, f := range frames {
 		var c content
 		at := 0

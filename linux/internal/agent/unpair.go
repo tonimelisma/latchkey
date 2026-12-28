@@ -14,6 +14,9 @@ import (
 	"github.com/tonimelisma/latchkey/relay/agentproto"
 )
 
+// UnpairTime is the most Unpair takes.
+const UnpairTime = 20 * time.Second
+
 // Unpair connects once and says goodbye with user_disconnected, which makes the relay remove this
 // server from the account (agent-protocol.md; FR-1027). The service's own connection, if any, is
 // replaced and then closed as revoked.
@@ -22,7 +25,7 @@ func Unpair(ctx context.Context, s config.Settings, key *devicekey.Key, version 
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, UnpairTime)
 	defer cancel()
 	ws, _, err := websocket.Dial(ctx, target, &websocket.DialOptions{Subprotocols: []string{agentproto.Subprotocol}}) //nolint:bodyclose // the websocket package closes the handshake response itself
 	if err != nil {

@@ -23,6 +23,7 @@ type spot struct {
 	Length       int     `json:"length"`
 	Shown        bool    `json:"shown"`
 	Over         string  `json:"over"`
+	Faint        bool    `json:"-"` // in a frame drawn see-through
 	X            float64 `json:"x"`
 	Y            float64 `json:"y"`
 }
@@ -61,8 +62,28 @@ func (p *webPage) at(ctx context.Context, ref string) (*frame, string, spot, err
 		return nil, "", s, fmt.Errorf("%s %w", ref, errGone)
 	}
 	x, y, err := f.offset(ctx) // again: showing the element may have scrolled the page around the frame
+	if err != nil {
+		return nil, "", s, err
+	}
+	if f.parent != nil { // the page can have made closed parts since it was read
+		out := []*frame{}
+		for up := f.parent; up != nil; up = up.parent {
+			out = append(out, up)
+		}
+		if err := openClosed(ctx, out); err != nil {
+			p.logger.Warn("closed parts around a frame not read", "err", err)
+		}
+	}
+	around, err := f.around(ctx, s.X, s.Y)
+	if err != nil {
+		return nil, "", s, err
+	}
+	if s.Over == "" {
+		s.Over = around.Over
+	}
+	s.Faint = around.Shows < 0.02
 	s.X, s.Y = s.X+x, s.Y+y
-	return f, inner, s, err
+	return f, inner, s, nil
 }
 
 func (p *webPage) mouse(ctx context.Context, kind input.DispatchMouseEventType, x, y float64, opts ...chromedp.MouseOption) error {
@@ -71,19 +92,19 @@ func (p *webPage) mouse(ctx context.Context, kind input.DispatchMouseEventType, 
 	return chromedp.Do(c, chromedp.MouseEvent(kind, x, y, opts...))
 }
 
-// press clicks the spot, keeping the button down for hold. Whatever cuts it short, the button is let go.
-func (p *webPage) press(ctx context.Context, s spot, hold time.Duration) error {
+// errLeft ends a hold: what took the press is gone.
+var errLeft = errors.New("the document that took the press is gone")
+
+// press clicks the spot, keeping the button down for hold while standing says that the document that took
+// the press is still there. Whatever cuts it short, the button is let go.
+func (p *webPage) press(ctx context.Context, s spot, hold time.Duration, standing func(ctx context.Context) bool) error {
 	if err := p.mouse(ctx, chromedp.MouseMoved, s.X, s.Y); err != nil {
 		return err
 	}
 	p.setPressed(true) // before the page knows: one that answers a press with a question ends this call
 	err := p.mouse(ctx, chromedp.MousePressed, s.X, s.Y, chromedp.ButtonLeft, chromedp.ClickCount(1))
 	if err == nil && hold > 0 {
-		select {
-		case <-time.After(hold):
-		case <-ctx.Done():
-			err = ctx.Err()
-		}
+		err = held(ctx, hold, standing)
 	}
 	if err == nil {
 		err = p.mouse(ctx, chromedp.MouseReleased, s.X, s.Y, chromedp.ButtonLeft, chromedp.ClickCount(1))
@@ -94,6 +115,34 @@ func (p *webPage) press(ctx context.Context, s spot, hold time.Duration) error {
 	}
 	p.setPressed(false)
 	return nil
+}
+
+// held waits out a hold, looking twice a second and at its end whether it still makes sense.
+func held(ctx context.Context, hold time.Duration, standing func(ctx context.Context) bool) error {
+	for end := time.Now().Add(hold); ; {
+		left := time.Until(end)
+		select {
+		case <-time.After(min(left, 500*time.Millisecond)):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		if !standing(ctx) {
+			return errLeft
+		}
+		if time.Until(end) <= 0 {
+			return nil
+		}
+	}
+}
+
+// standing reports whether the document noted by page.js's pressing is still in the frame. A page too busy to
+// answer counts as there.
+func (f *frame) standing(ctx context.Context) bool {
+	c, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancel()
+	var there bool
+	err := f.call(c, &there, "standing")
+	return there || errors.Is(err, context.DeadlineExceeded)
 }
 
 func (p *webPage) setPressed(down bool) {
@@ -122,14 +171,23 @@ func (p *webPage) letGo(ctx context.Context) {
 
 // click presses the element's middle, as a mouse does: on whatever is drawn there.
 func (p *webPage) click(ctx context.Context, ref string, hold time.Duration) (string, error) {
-	_, _, s, err := p.at(ctx, ref)
+	f, inner, s, err := p.at(ctx, ref)
 	if err != nil {
 		return "", err
 	}
 	if !s.Shown {
 		return "", fmt.Errorf("%s (%s) isn't shown on the page, so there is nothing to click", ref, s.what())
 	}
-	if err := p.press(ctx, s, hold); err != nil {
+	if hold > 0 {
+		var noted bool
+		if err := f.call(ctx, &noted, "pressing", inner); err != nil {
+			return "", err
+		}
+	}
+	began := time.Now()
+	if err := p.press(ctx, s, hold, f.standing); errors.Is(err, errLeft) {
+		return fmt.Sprintf("Pressed %s, and let go after %.1f s of %d, away from it: the page it was on went to another.", ref, time.Since(began).Seconds(), int(hold.Seconds())) + over(s, ref), nil
+	} else if err != nil {
 		return "", err
 	}
 	if hold > 0 {
@@ -139,10 +197,14 @@ func (p *webPage) click(ctx context.Context, ref string, hold time.Duration) (st
 }
 
 func over(s spot, ref string) string {
-	if s.Over == "" {
-		return ""
+	said := ""
+	if s.Over != "" {
+		said = fmt.Sprintf(" Something else was drawn over %s and got the click: %q.", ref, s.Over)
 	}
-	return fmt.Sprintf(" Something else was drawn over %s and got the click: %q.", ref, s.Over)
+	if s.Faint {
+		said += fmt.Sprintf(" The frame %s is in is see-through, so a person doesn't see it.", ref)
+	}
+	return said
 }
 
 func (p *webPage) hover(ctx context.Context, ref string) (string, error) {
@@ -183,8 +245,8 @@ func (p *webPage) typeText(ctx context.Context, ref, text string, submit bool) (
 	}
 	said := "Typed into " + ref + "."
 	if submit {
-		if err := p.keys(ctx, []keyPress{{key: kb.Enter}}); err != nil {
-			return "", err
+		if err := p.keys(ctx, f, []keyPress{{key: kb.Enter}}); err != nil {
+			return "", fmt.Errorf("the text was typed into %s, but Enter wasn't pressed: %w", ref, err)
 		}
 		said += " Pressed Enter."
 	}
@@ -197,7 +259,7 @@ var errKeyboard = errors.New("the page gave the keyboard to something else, so n
 // fill replaces what a field holds.
 func (p *webPage) fill(ctx context.Context, f *frame, inner string, s spot, text string) error {
 	if s.Shown && s.Over == "" {
-		if err := p.press(ctx, s, 0); err != nil {
+		if err := p.press(ctx, s, 0, nil); err != nil {
 			return err
 		}
 	}
@@ -205,7 +267,7 @@ func (p *webPage) fill(ctx context.Context, f *frame, inner string, s spot, text
 		return err
 	}
 	if text == "" {
-		return p.keys(ctx, []keyPress{{key: kb.Delete}})
+		return p.keys(ctx, f, []keyPress{{key: kb.Delete}})
 	}
 	return p.write(ctx, f, inner, text)
 }
@@ -367,10 +429,21 @@ func parseKeys(s string) ([]keyPress, error) {
 	return out, nil
 }
 
-func (p *webPage) keys(ctx context.Context, keys []keyPress) error {
+// keys presses them one after the other, where the keyboard is. f is the frame they are meant for: once the page
+// has moved the keyboard into another site's frame the rest isn't pressed. nil: wherever it is.
+func (p *webPage) keys(ctx context.Context, f *frame, keys []keyPress) error {
 	c, cancel := within(p.ctx, ctx)
 	defer cancel()
-	for _, k := range keys {
+	for i, k := range keys {
+		if f != nil {
+			inside, err := f.inside(ctx)
+			if err != nil {
+				return fmt.Errorf("%d of %d keys were pressed, then: %w", i, len(keys), err)
+			}
+			if !inside {
+				return fmt.Errorf("the page gave the keyboard to something else after %d of %d keys, so the rest weren't pressed", i, len(keys))
+			}
+		}
 		if err := chromedp.Do(c, chromedp.KeyEvent(k.key, chromedp.KeyModifiers(k.mods...))); err != nil {
 			return err
 		}
@@ -378,19 +451,26 @@ func (p *webPage) keys(ctx context.Context, keys []keyPress) error {
 	return nil
 }
 
-// focus puts the keyboard in an element for the key action.
-func (p *webPage) focus(ctx context.Context, ref string) error {
+// focus puts the keyboard in an element for the key action, and gives the frame the keys are for. Without an
+// element they are for the page, unless the keyboard is in another site's frame already.
+func (p *webPage) focus(ctx context.Context, ref string) (*frame, error) {
+	if ref == "" {
+		if inside, err := p.main().inside(ctx); err != nil || !inside {
+			return nil, err
+		}
+		return p.main(), nil
+	}
 	f, inner, _, err := p.at(ctx, ref)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := f.takeKeyboard(ctx, "focus", inner); err != nil {
 		if errors.Is(err, errKeyboard) {
-			return fmt.Errorf("%s doesn't take the keyboard, so no key was pressed", ref)
+			return nil, fmt.Errorf("%s doesn't take the keyboard, so no key was pressed", ref)
 		}
-		return err
+		return nil, err
 	}
-	return nil
+	return f, nil
 }
 
 // answerDialog gives Claude's answer to the dialog that waits.

@@ -270,3 +270,4 @@ saying so. New decisions get the next number.
 | [0266](0266-every-answer-says-how-much-room-a-machine-has.md) | maintainer 2026-12-27 | Every answer gives the machine's free disk, free memory and load |
 | [0267](0267-the-version-before-watches-an-update-on-the-mac.md) | maintainer 2026-12-27 | The version before an update watches it, and comes back when it doesn't work |
 | [0268](0268-the-end-of-a-long-command-is-told-on-the-owners-macs.md) | maintainer 2026-12-27 | The end of a long command is told on the owner's Macs, a server's through the relay |
+| [0269](0269-the-linux-browser-reads-closed-shadow-roots.md) | maintainer 2026-12-28 | The Linux browser lists the controls in closed shadow roots |

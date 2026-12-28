@@ -107,6 +107,13 @@ func (a *Agent) Run(ctx context.Context) error {
 			}
 			continue
 		}
+		// Longer than a removal takes is a clock that was changed, not a removal.
+		if left := time.Until(s.ConnectAfter); left > 0 && left <= UnpairTime+time.Second {
+			if !sleep(ctx, min(a.SettingsEvery, left)) {
+				break
+			}
+			continue
+		}
 		if err := a.prepareBrowser(s); err != nil {
 			a.Logger.Error("not connecting: what an earlier pairing or the browser left can't be removed", "err", err)
 			a.once("connection", true, "Not connecting: "+err.Error(), "Not connecting: the browser's files can't be replaced")

@@ -283,9 +283,13 @@ func (c *linuxCheck) startServer(hostname string, options ...string) error {
 	}
 	name := fmt.Sprintf("latchkey-e2e-%s-%d", hostname, os.Getpid())
 	c.container = name
+	groups, err := cgroups(c.ctx)
+	if err != nil {
+		return err
+	}
 	args := append([]string{
 		"run", "-d", "--name", name, "--hostname", hostname, "--privileged", "--cgroupns=host",
-		"-v", "/sys/fs/cgroup:/sys/fs/cgroup:rw", "--tmpfs", "/tmp:exec", "--add-host", "host.docker.internal:host-gateway",
+		"-v", groups + ":/sys/fs/cgroup:rw", "--tmpfs", "/tmp:exec", "--add-host", "host.docker.internal:host-gateway",
 	}, options...)
 	if c.keep {
 		c.defer_(func() { fmt.Println("container left running:", name) })
@@ -296,6 +300,19 @@ func (c *linuxCheck) startServer(hostname string, options ...string) error {
 		return err
 	}
 	return c.waitSystemd()
+}
+
+// cgroups is where the computer Docker runs on has cgroup v2: in a folder of its own where v1 is there too, as in a
+// cloud session. linux/test/run-tests.sh does the same.
+func cgroups(ctx context.Context) (string, error) {
+	version, err := docker(ctx, "info", "--format", "{{.CgroupVersion}}")
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(version) == "1" {
+		return "/sys/fs/cgroup/unified", nil
+	}
+	return "/sys/fs/cgroup", nil
 }
 
 // install runs install.sh as the owner does, with more of latchkey install's options.
