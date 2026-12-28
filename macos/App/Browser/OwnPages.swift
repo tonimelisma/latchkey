@@ -60,6 +60,9 @@ final class OwnPages {
     private var copiedWhileLocked = false
     /// Latchkey's own sign-ins (spec 013 FR-1350 to FR-1354); nil: none (tests that don't ask).
     let sessions: OwnSessions?
+    /// Own-browser cookies kept across restarts, encrypted; nil in tests that don't ask.
+    private let cookieVault: BrowserCookieVault?
+    private var cookiesRestored = false
     /// Whether the kept sign-ins are in the store (FR-1353). Only then does the store say what is
     /// kept: one without them would read as every site having signed Latchkey out.
     private enum Filled {
@@ -81,10 +84,12 @@ final class OwnPages {
         isLocked: @escaping @MainActor () -> Bool = { SystemScreen().isLocked() },
         fileAge: @escaping @Sendable () -> TimeInterval? = SafariCookies.fileAge,
         record: @escaping @Sendable (String) -> Void = { EventLog.shared.record(.browser, $0) },
-        sessions: OwnSessions? = nil, keptFor: TimeInterval = OwnPages.keptFor
+        sessions: OwnSessions? = nil, keptFor: TimeInterval = OwnPages.keptFor,
+        cookieVault: BrowserCookieVault? = BrowserCookieVault.shared
     ) {
         self.keptForTime = keptFor
         self.sessions = sessions
+        self.cookieVault = cookieVault
         self.cookies = cookies
         self.fileAge = fileAge
         self.record = record
@@ -131,12 +136,16 @@ final class OwnPages {
             let s = WKWebsiteDataStore.nonPersistent()
             store = s
             let sessions = sessions
+            let cookieVault = cookieVault
             // FR-1353: what the sites set for Latchkey's own sign-ins is kept as it changes, and
             // what was kept goes into the new store before its first page.
             watch = CookieWatch(
                 store: s.httpCookieStore, record: record,
                 whole: { [weak self] in self?.whole() ?? false },
-                changed: { await sessions?.keep($0, copied: $1) })
+                changed: { all, copied in
+                    await sessions?.keep(all, copied: copied)
+                    await cookieVault?.keep(all, copied: copied, at: Date())
+                })
         }
         // FR-456: Safari's cookies only while the Mac is locked (a copy that renews a rotating
         // sign-in signs Safari out; the maintainer accepts that while locked).
@@ -164,7 +173,13 @@ final class OwnPages {
     /// FR-1353: Latchkey's kept sign-ins go into the store once, before its first page loads, after
     /// a view uses it (WebKit loses cookies set into a store no view uses yet).
     private func restore() async {
-        guard let sessions, let store else { return }
+        guard let store else { return }
+        if !cookiesRestored, let cookieVault {
+            cookiesRestored = true
+            let cookies = await cookieVault.cookies()
+            if !cookies.isEmpty { await LockedBrowser.set(cookies, into: store.httpCookieStore) }
+        }
+        guard let sessions else { return }
         switch filled {
         case .yes: return
         case .going(let task): return await task.value
@@ -477,6 +492,7 @@ final class OwnPages {
         if let store { LockedBrowser.forgetCopied(in: store.httpCookieStore) }
         store = nil
         filled = .no
+        cookiesRestored = false
         used = false
     }
 

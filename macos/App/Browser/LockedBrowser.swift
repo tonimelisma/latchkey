@@ -386,11 +386,13 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
 
     /// A setting of WebKit's without a public name. Called directly: key-value coding has no such
     /// key and throws (2026-11-22, a hang in the tests). One this macOS lacks is left alone.
-    private static func set(_ object: NSObject, _ name: String, _ value: Bool) {
+    @discardableResult
+    private static func set(_ object: NSObject, _ name: String, _ value: Bool) -> Bool {
         let selector = Selector((name))
-        guard let method = class_getInstanceMethod(Swift.type(of: object), selector) else { return }
+        guard let method = class_getInstanceMethod(Swift.type(of: object), selector) else { return false }
         typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
         unsafeBitCast(method_getImplementation(method), to: Setter.self)(object, selector, value)
+        return true
     }
 
     /// A window for the view that never comes on screen: far off every screen, see-through,
