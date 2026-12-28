@@ -26,6 +26,7 @@ The maintainer decided that the AI can use the button; how Latchkey finds it was
 ## Consequences
 
 - Each read costs about 15 ms more on a page of 2,000 elements and 0.4 s on one of 50,000 (measured 2026-12-28).
-- The Mac's browser doesn't list them.
+- The server's browser sees closed roots as Latchkey's own browser on the Mac does, through a setting of WebKit's
+  ([ADR 0211](0211-other-sites-frames-in-latchkeys-own-browser.md)).
 - A listed button can be pressed; whether a site accepts the press is another matter. The site of the reports refused two
   holds made at the button's place, and why isn't known.
