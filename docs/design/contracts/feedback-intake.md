@@ -148,7 +148,13 @@ the step may carry out the AI's action) and `outcome` (absent when it ended norm
 `timed out` or `cancelled`). The relay keeps the part as the machine gave it.
 
 A machine that can't give a part answers an error result with the reason; the relay lists it
-with that note. Fields a machine doesn't have are left out (a Linux server has no `pages`).
+with that note. Fields a machine doesn't have are left out.
+
+A Linux server's page (FR-1446c) has `name`, `where` (always `own`), `address`, `title`, `closed` (when it closed, if it did),
+`record` and `record_dropped`, and no `source`, `cookies`, `storage`, `drawing` or `screenshot`. Its record's kinds are `load` (type `page` or
+`frame`), `commit`, `request`, `blocked`, `error` and `ended`, and of its own: `click`, `key`, `submit`, `invalid` (a field kept the form from being sent),
+`keyboard` (got or lost) and `waiting` (what had no answer when Latchkey answered). A refused request's `text` ends in
+`error codes: errorKey=_ERR_NO_SUCH_USER` when its answer named any. A page's `secrets`, on either machine, are blanked by the relay and taken out.
 
 ## Developer → intake (FR-1423)
 

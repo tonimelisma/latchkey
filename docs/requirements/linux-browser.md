@@ -139,6 +139,10 @@ on.
   the code generator, with each one's title, and list one that differs in nothing else once. `logins_fill` shall type the
   password or code of the one whose number the AI gives, say which it typed, and ask for the number when it gives none. The Mac's
   tools shall do the same. [verified]
+- **FR-1763** When an action's requests to the site, or a page's own documents, have no answer yet as the browser answers the AI, it shall name
+  up to three of them with how long each has waited, and tell the AI to look again; it shall not say then that the page may
+  not have taken the click. [verified]
+- **FR-1764** When an element doesn't take the keyboard, the browser shall say what has it. [verified]
 
 ## Success criteria
 

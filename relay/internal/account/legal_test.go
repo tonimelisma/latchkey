@@ -148,6 +148,7 @@ func TestPrivacyPolicyDescribesProblemReports(t *testing.T) {
 		"the relay's own log lines about your account",                                     // FR-1442
 		"each machine's Latchkey log and its own record of those calls",                    // FR-1444
 		"a record of each web page the chat used",                                          // FR-1446, FR-1447
+		"what got each click and key press, but not which characters were typed",           // FR-1446c
 		"passwords and codes your AI service handled are blanked out",                      // FR-1448
 		"replaced by labels", // FR-1449
 		"at most 7 days",     // FR-1414

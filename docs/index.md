@@ -53,6 +53,7 @@ users: [README](../README.md).
   - [server-program](design/contracts/server-program.md)
   - [trace-files](design/contracts/trace-files.md)
   - [Agent protocol fixtures](design/contracts/fixtures/README.md), read by the Go and Swift tests
+- [Issues, as fixtures](../fixtures/issues/README.md): each issue's page or data, what it was and why we decided what we did.
 - [Decisions](adr/README.md): one ADR per decision; ADR 0001 is the constitution. The rows of the
   retired dated decision log are ADRs 0182 to 0200, one per area, each row with its alias `DL-NNN`.
 - [Lessons](lessons.md): rules learned the hard way, and problems still open.

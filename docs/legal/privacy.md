@@ -115,8 +115,9 @@ work, it writes a report. A report holds:
 - the tool calls of that chat, with what your AI service sent and what it got back;
 - the relay's own log lines about your account for that time, and each machine's Latchkey log
   and its own record of those calls;
-- on a Mac, a record of each web page the chat used in Latchkey's browser, including what the
-  page showed.
+- a record of each web page the chat used in Latchkey's browser: the requests it made and what
+  failed; on a Linux server also what got each click and key press, but not which characters were
+  typed; on a Mac also what the page showed.
 
 Before a report leaves the relay, passwords and codes your AI service handled are blanked out,
 and your email address, your machines' names and the relay's address are replaced by labels such

@@ -188,6 +188,7 @@ func (b *Browser) look(ctx context.Context, args tools.Args) tools.Result {
 	err = nil
 	switch {
 	case to != "":
+		p.record.acts()
 		p.opening()
 		err = p.do(ctx, func(ctx context.Context) error { return p.goTo(ctx, to) })
 		if err != nil && fresh && !errors.Is(err, errAsked) {
@@ -195,6 +196,7 @@ func (b *Browser) look(ctx context.Context, args tools.Args) tools.Result {
 			return b.problem(nil, err)
 		}
 	case back:
+		p.record.acts()
 		err = p.do(ctx, p.back)
 	}
 	if err != nil && !errors.Is(err, errAsked) {
@@ -337,6 +339,7 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 	case "download":
 		step = func(ctx context.Context) (string, error) { return p.download(ctx, ref, from) }
 	}
+	p.record.acts()
 	ended := p.acting()
 	if decided {
 		p.inAdvance(&reply)
@@ -448,6 +451,12 @@ func (b *Browser) show(ctx context.Context, p *webPage, said, was string, offset
 	if refused > 0 {
 		lines = append(lines, fmt.Sprintf("The page opened another, which was closed: %d pages are open, the most at once.", maxPages))
 	}
+	waits := p.record.unanswered()
+	nothing := was != "" && quiet && v.body == was
+	if !nothing || err != nil { // then only the page's own site: something always waits for an ad or a counter
+		waits = sameSite(waits, p.address())
+	}
+	waiting := p.record.stillWaiting(waits)
 	switch {
 	case asked && d != nil:
 		lines = append(lines, fmt.Sprintf("Page %s asks (%s): %q. It waits for your answer: browser_act, page %s, action dialog, with confirm or prompt_text.", asker.name, d.kind, oneLine(d.message, 500), asker.name))
@@ -464,8 +473,13 @@ func (b *Browser) show(ctx context.Context, p *webPage, said, was string, offset
 		lines = append(lines, "Latchkey couldn't empty the field it typed into; the next call to this page tries again.")
 	case v.still:
 		lines = append(lines, "The page was still loading or changing when this was read.")
-	case was != "" && quiet && v.body == was:
+	case nothing && waiting != "":
+		lines = append(lines, "Nothing on the page changed after the click so far.")
+	case nothing:
 		lines = append(lines, "Nothing on the page changed after the click: the page may not have taken it. Try key Enter or Space in it, or a script that sends the events the page listens for, before giving up.")
+	}
+	if waiting != "" && !asked && alive && going == "" {
+		lines = append(lines, waiting+" Look again in a moment.")
 	}
 	head := strings.Join(lines, "\n")
 	if v.picture != nil {

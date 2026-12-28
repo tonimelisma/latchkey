@@ -36,7 +36,7 @@ func TestWhereACallCameFrom(t *testing.T) {
 	assert.Contains(t, got[0], `"origin":{"caller":"Claude Duet: tidy the server","chat":"3f9a51c2","tool_use":"toolu_01AbC"}`)
 	assert.NotContains(t, got[2], "origin", "left out when there is none")
 
-	entries, err := f.Between(at.Add(-time.Minute), at.Add(time.Minute), func(*activity.Entry) bool { return true })
+	entries, err := f.Between(at.Add(-time.Minute), at.Add(time.Minute), func(_, _ string) bool { return true })
 	require.NoError(t, err)
 	require.Len(t, entries, 3)
 	assert.Equal(t, origin, entries[0].Origin)

@@ -442,10 +442,10 @@ func TestAPasswordInWhatCoversAFrameIsHidden(t *testing.T) {
 func TestSignInsWithTheSameUserNameAreToldApart(t *testing.T) {
 	t.Parallel()
 	s := newSecure(t, map[string]string{"example.com/": form})
-	old, same := sam, sam
-	old.Title, old.Password = "Old shop", "another-word-22"
-	same.Title = "The same again"
-	b := signedIn(t, sam, old, same)
+	var saved []agentproto.Login
+	require.NoError(t, json.Unmarshal([]byte(issue(t, "sign-ins-that-read-the-same/sign-ins.json")), &saved))
+	old := saved[1]
+	b := signedIn(t, saved...)
 
 	list := ok(t, run(t, b, "logins_find", tools.Args{}))
 	assert.Contains(t, list, "2 for 1 sites", "the same sign-in twice is one")

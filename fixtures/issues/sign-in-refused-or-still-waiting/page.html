@@ -1,0 +1,7 @@
+<!doctype html>
+<title>Sign in</title>
+<form id="f" method="post" action="/next?token=abc"><input aria-label="Name" name="who"><button id="go">Go on</button></form>
+<button id="check" onclick="fetch('/check?user=sam', {method: 'POST'})">Check</button>
+<button id="slow" onclick="fetch('/slow', {method: 'POST'})">Slow</button>
+<input type="password" aria-label="Word" id="pw">
+<input id="away" aria-label="Away" onfocus="check.focus()">

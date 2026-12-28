@@ -1,0 +1,5 @@
+[
+  { "title": "Example", "site": "example.com", "user": "sam@example.com", "password": "pretend-word-11" },
+  { "title": "Old shop", "site": "example.com", "user": "sam@example.com", "password": "another-word-22" },
+  { "title": "The same again", "site": "example.com", "user": "sam@example.com", "password": "pretend-word-11" }
+]

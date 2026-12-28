@@ -319,19 +319,27 @@ func decodeHead(b []byte) (head, bool) {
 // scan calls fn with each line of the file that isn't blank, without its line break, and where
 // it begins.
 func scan(path string, fn func(b []byte, off int64)) error {
+	return scanFrom(path, 0, func(b []byte, off int64) bool { fn(b, off); return true })
+}
+
+// scanFrom is scan from the line that begins at start on, until fn returns false.
+func scanFrom(path string, start int64, fn func(b []byte, off int64) bool) error {
 	file, err := os.Open(path) //nolint:gosec // the program's own log, in its data folder
 	if err != nil {
 		return err
 	}
 	defer func() { _ = file.Close() }()
+	if _, err := file.Seek(start, io.SeekStart); err != nil {
+		return err
+	}
 	r := bufio.NewReaderSize(file, 64<<10)
-	var off int64
+	off := start
 	for {
 		b, err := r.ReadBytes('\n')
-		start := off
+		begins := off
 		off += int64(len(b))
-		if t := bytes.TrimSpace(b); len(t) > 0 {
-			fn(bytes.TrimRight(b, "\r\n"), start)
+		if t := bytes.TrimSpace(b); len(t) > 0 && !fn(bytes.TrimRight(b, "\r\n"), begins) {
+			return nil
 		}
 		if err == io.EOF {
 			return nil
@@ -594,24 +602,32 @@ func FromLogStart(relay []RelayEntry, start time.Time, log []Entry) []RelayEntry
 	return out
 }
 
-// Between returns the entries from from to to that keep accepts, oldest first, reading only the
-// daily files of those days (spec 014 FR-1444: a problem report's part).
-func (f Files) Between(from, to time.Time, keep func(*Entry) bool) ([]Entry, error) {
+// late is how much later than its time a line may be written: a call's line has the time it began and is written when it
+// ends (agentproto.MaxDeadline at most).
+const late = 10 * time.Minute
+
+// Between returns the entries from from to to whose kind and call id want accepts, oldest first (spec 014 FR-1444: a
+// problem report's part). A day's file can hold hundreds of megabytes of answers and the relay waits seconds, so it
+// reads only the part of each file that the time can be in, and of a line it doesn't want only the beginning.
+func (f Files) Between(from, to time.Time, want func(kind, callID string) bool) ([]Entry, error) {
 	days, _, err := f.days(from.UTC().Format(dayLayout), to.UTC().Format(dayLayout))
 	if err != nil {
 		return nil, err
 	}
 	var out []Entry
 	for _, d := range days {
-		err := scan(f.dayPath(d), func(b []byte, _ int64) {
-			h, ok := decodeHead(b)
-			if !ok || h.At.Before(from) || h.At.After(to) {
-				return
+		start, err := seek(f.dayPath(d), from.Add(-late))
+		if err != nil {
+			return nil, err
+		}
+		err = scanFrom(f.dayPath(d), start, func(b []byte, _ int64) bool {
+			h, ok := quickHead(b)
+			if ok && !h.At.Before(from) && !h.At.After(to) && want(h.Kind, h.CallID) {
+				if e, ok := decode(b); ok {
+					out = append(out, e)
+				}
 			}
-			e, ok := decode(b)
-			if ok && keep(&e) {
-				out = append(out, e)
-			}
+			return !ok || !h.At.After(to.Add(late))
 		})
 		if err != nil {
 			return nil, err
@@ -619,6 +635,95 @@ func (f Files) Between(from, to time.Time, keep func(*Entry) bool) ([]Entry, err
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].At.Before(out[j].At) })
 	return out, nil
+}
+
+// seek finds where in a day's file to begin reading: every line before it is of a time before at+late. Lines stand in
+// the order they were written, so those of an earlier time than at were nearly all written before those of a later one.
+func seek(path string, at time.Time) (int64, error) {
+	file, err := os.Open(path) //nolint:gosec // the program's own log, in its data folder
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
+	if err != nil {
+		return 0, err
+	}
+	begin, end := int64(0), info.Size() // begin is always a line's beginning
+	for end-begin > 1<<20 {
+		middle := begin + (end-begin)/2
+		if _, err := file.Seek(middle, io.SeekStart); err != nil {
+			return 0, err
+		}
+		r := bufio.NewReaderSize(file, 64<<10)
+		next, earlier := middle, false
+		for { // the first line after the middle that can be read decides
+			n, err := skipLine(r)
+			if next += n; err != nil && !errors.Is(err, io.EOF) {
+				return 0, err
+			}
+			b, err := r.Peek(1 << 10)
+			if err != nil && !errors.Is(err, io.EOF) {
+				return 0, err
+			}
+			if next >= end || len(b) == 0 {
+				break
+			}
+			if h, ok := quickHead(b); ok {
+				earlier = h.At.Before(at)
+				break
+			}
+		}
+		if earlier {
+			begin = next
+		} else {
+			end = middle
+		}
+	}
+	return begin, nil
+}
+
+// skipLine reads to the end of a line and says how long that was.
+func skipLine(r *bufio.Reader) (int64, error) {
+	n := int64(0)
+	for {
+		b, err := r.ReadSlice('\n')
+		n += int64(len(b))
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			return n, err
+		}
+	}
+}
+
+// quickHead is decodeHead reading only a line's beginning, where version 1 has all of it.
+func quickHead(b []byte) (head, bool) {
+	var h head
+	d := json.NewDecoder(bytes.NewReader(b))
+	if t, err := d.Token(); err != nil || t != json.Delim('{') {
+		return h, false
+	}
+	for {
+		key, err := d.Token()
+		if err != nil {
+			return h, false
+		}
+		var into any
+		switch key {
+		case "v":
+			into = &h.V
+		case "at":
+			into = &h.At
+		case "kind":
+			into = &h.Kind
+		case "call_id":
+			into = &h.CallID
+		default:
+			return h, h.V != nil && *h.V == Version && !h.At.IsZero()
+		}
+		if d.Decode(into) != nil {
+			return h, false
+		}
+	}
 }
 
 // Shown reports whether Claude may see the entry through latchkey_log (FR-1053).

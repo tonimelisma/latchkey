@@ -1,0 +1,12 @@
+<!doctype html>
+<title>Sign in</title>
+<input aria-label="Name" onkeydown="o.textContent = 'got ' + event.key">
+<button onclick="ask()">Go</button>
+<p id="o"></p>
+<script>
+  // The site asks for a passkey, as many sign-in pages do as soon as the name field is used.
+  function ask() {
+    navigator.credentials.get({ publicKey: { challenge: new Uint8Array(16), timeout: 60000 } }).catch(() => {});
+    o.textContent = 'asked';
+  }
+</script>

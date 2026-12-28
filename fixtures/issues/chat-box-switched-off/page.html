@@ -1,0 +1,29 @@
+<!doctype html>
+<title>Help chat</title>
+<style>
+  body { margin: 0; font: 16px sans-serif }
+  #log { height: 200px; overflow: auto }
+  #write { position: relative; width: 420px }
+  #panel { position: absolute; inset: 0 }
+</style>
+<div id="log"><p>This is the assistant. What is it about?</p></div>
+<div id="replies"><button onclick="chosen(this)">Something is broken</button><button onclick="chosen(this)">Something else</button></div>
+<form id="write" onsubmit="return false">
+  <textarea id="box" rows="1" maxlength="700" aria-label="Send a message" enterkeyhint="send" disabled></textarea>
+  <div id="panel">Choose an answer above</div>
+</form>
+<p id="stray"></p>
+<script>
+  // While the chat offers answers to choose, its message box is off and a panel lies over it.
+  // With ?panel in the address the panel stays when the box comes on.
+  function say(words) { var p = document.createElement('p'); p.textContent = words; log.append(p) }
+  function chosen(b) {
+    say('You: ' + b.textContent);
+    replies.remove();
+    box.disabled = false;
+    if (location.search !== '?panel') panel.remove();
+  }
+  box.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); say('You: ' + box.value); box.value = '' } };
+  // Keys that reach the page but no field.
+  document.body.addEventListener('keydown', function (e) { if (e.target === document.body) stray.textContent = 'Stray keys arrived' });
+</script>

@@ -213,6 +213,7 @@ func (b *Browser) fillLogin(ctx context.Context, args tools.Args) tools.Result {
 	defer p.emptyLater()
 	p.inAdvance(nil)
 	defer p.advanceEnds()
+	p.record.acts()
 	said := make(chan string, 1)
 	err = p.do(ctx, func(ctx context.Context) error {
 		s, err := b.typeSaved(ctx, p, held.Logins, ask)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -39,6 +40,9 @@ func (s spot) what() string {
 // plainFields are the kinds of input a keyboard fills with text; the others (a date, a colour) are
 // set, as a person sets them with a picker.
 var plainFields = map[string]bool{"text": true, "search": true, "email": true, "password": true, "tel": true, "url": true, "number": true}
+
+// secretField is the autocomplete of a field for a password, a code or a card's number.
+var secretField = regexp.MustCompile(`(?i)(^|\s)(current-password|new-password|one-time-code|cc-number|cc-csc)(\s|$)`)
 
 var pressed = map[string]bool{"button": true, "submit": true, "reset": true, "image": true, "checkbox": true, "radio": true, "file": true, "hidden": true}
 
@@ -83,6 +87,7 @@ func (p *webPage) at(ctx context.Context, ref string) (*frame, string, spot, err
 	}
 	s.Faint = around.Shows < 0.02
 	s.X, s.Y = s.X+x, s.Y+y
+	p.watch(ctx, f, inner)
 	return f, inner, s, nil
 }
 
@@ -240,6 +245,9 @@ func (p *webPage) typeText(ctx context.Context, ref, text string, submit bool) (
 	case s.Tag == "input" && strings.ContainsAny(text, "\r\n"):
 		return "", fmt.Errorf("%s takes one line, and the text has line breaks, so nothing was typed", ref)
 	}
+	if s.Type == "password" || secretField.MatchString(s.Autocomplete) {
+		p.record.typedSecret(text)
+	}
 	if err := p.fill(ctx, f, inner, s, text); err != nil {
 		return "", err
 	}
@@ -253,8 +261,12 @@ func (p *webPage) typeText(ctx context.Context, ref, text string, submit bool) (
 	return said, nil
 }
 
-// errKeyboard: typing would go somewhere else.
-var errKeyboard = errors.New("the page gave the keyboard to something else, so nothing was typed")
+// errKeyboard: typing would go somewhere else. It says where.
+type errKeyboard string
+
+func (e errKeyboard) Error() string {
+	return "the page gave the keyboard to something else, so nothing was typed: " + string(e)
+}
 
 // fill replaces what a field holds.
 func (p *webPage) fill(ctx context.Context, f *frame, inner string, s spot, text string) error {
@@ -289,7 +301,11 @@ func (f *frame) takeKeyboard(ctx context.Context, op, inner string) error {
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
-	return errKeyboard
+	var has string
+	if err := f.call(ctx, &has, "keyboard"); err != nil {
+		return err
+	}
+	return errKeyboard(oneLine(has, 300))
 }
 
 // write types into the element that has the keyboard, and stops when the page moves the keyboard
@@ -454,6 +470,7 @@ func (p *webPage) keys(ctx context.Context, f *frame, keys []keyPress) error {
 // element they are for the page, unless the keyboard is in another site's frame already.
 func (p *webPage) focus(ctx context.Context, ref string) (*frame, error) {
 	if ref == "" {
+		p.watch(ctx, p.main(), "")
 		if inside, err := p.main().inside(ctx); err != nil || !inside {
 			return nil, err
 		}
@@ -464,8 +481,9 @@ func (p *webPage) focus(ctx context.Context, ref string) (*frame, error) {
 		return nil, err
 	}
 	if err := f.takeKeyboard(ctx, "focus", inner); err != nil {
-		if errors.Is(err, errKeyboard) {
-			return nil, fmt.Errorf("%s doesn't take the keyboard, so no key was pressed", ref)
+		var elsewhere errKeyboard
+		if errors.As(err, &elsewhere) {
+			return nil, fmt.Errorf("%s doesn't take the keyboard, so no key was pressed: %s", ref, string(elsewhere))
 		}
 		return nil, err
 	}

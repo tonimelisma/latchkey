@@ -187,8 +187,8 @@ plainly"; "Always record, memory only"; "5 MB, screenshots included"; "Hidden wo
   such, and the report shall be filed without its part. [verified]
 - **FR-1444** A machine's part shall hold: Latchkey's log on that machine for the time span
   (only the lines Latchkey's log tool would show, FR-662), its own trace of the chat's calls (the
-  answer as it sent it, also when the relay had stopped waiting), and, on a Mac, a record of each
-  page of the chat's (FR-1446, FR-1447). The machine shall
+  answer as it sent it, also when the relay had stopped waiting), and a record of each
+  page of the chat's (on a Mac FR-1446 and FR-1447, on a Linux server FR-1446c). The machine shall
   make its part within the relay's 10 seconds however long the chat: the oldest calls' answers
   are left out first, and how long the part took is logged. [verified]
 - **FR-1445** The relay shall never offer the request for a machine's part as a tool to the AI,
@@ -217,7 +217,16 @@ plainly"; "Always record, memory only"; "5 MB, screenshots included"; "Hidden wo
   promise, blocked content, the page's web process ending) shall be kept apart from the rest, the last
   200 of them, so a busy page's ordinary requests don't push them out. (The same report: a busy page's older events had made room
   for newer ones.) [verified]
-- **FR-1447** At the report, each page of the chat's shall be described as it is, and a page
+- **FR-1446c** A server's browser shall keep the same record, with the same limits (FR-1446, FR-1446a, FR-1446b), in memory
+  only, and a report shall hold it with the page's address (query values left out) and title. Besides page loads,
+  requests, and blocked content, it shall hold: each click and key press that arrived, and which element got it; whether a form
+  was sent, or why not; the page or an element getting the keyboard and the page losing it; and the requests that were still without an
+  answer when Latchkey answered the AI. A key that types a character shall not be named, and no field's value kept. Of a refused
+  request's JSON answer it shall hold only the short names and numbers under keys such as `code` and `error`. What the AI typed
+  into a password or code field shall be blanked in the report. A page can't tell that it is recorded; so a script's own
+  uncaught errors are left out, which Chromium tells only in a way a page can notice. (Problem reports, 2026-12-28: a sign-in failed on a server, and no report could say whether a click
+  or key had arrived, a form was sent, or the site had answered.) [verified]
+- **FR-1447** At the report, on a Mac, each page of the chat's shall be described as it is, and a page
   of Latchkey's own browser closed in the last 30 minutes (FR-1446) as it was when it closed,
   saying when it closed: its address
   and title, its page source (the DOM, with every field's value and every hidden field's value
@@ -275,7 +284,7 @@ plainly"; "Always record, memory only"; "5 MB, screenshots included"; "Hidden wo
 - **FR-1454a** The privacy policy the relay serves shall describe a shared report as it is: what
   went wrong, the machines' versions and screen state, the chat's tool calls with what the AI
   sent and got back, the relay's log lines about the account, each machine's log and its record
-  of the calls, and on a Mac each page's record; that passwords and codes are blanked and names
+  of the calls, and each page's record; that passwords and codes are blanked and names
   replaced by labels; that the relay keeps it at most 7 days (FR-1414) and the intake until the
   developer has dealt with it (FR-1424); and that the relay keeps its last 500 log lines per
   account for at most 24 hours, in memory only (FR-1442) (decided 2026-11-30).
