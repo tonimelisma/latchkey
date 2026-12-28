@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -298,10 +299,36 @@ func TestAPagesNamesDontHideThatAFrameIsSeeThrough(t *testing.T) {
 func TestKeysStopBeforeAFrameInANewClosedPart(t *testing.T) {
 	t.Parallel()
 	inner := site(t, map[string]string{"/": `<input autofocus aria-label=Theirs><script>onkeydown = e => parent.postMessage(e.key, "*")</script>`})
-	b, page := opened(t, map[string]string{"/": `<title>t</title><input id=q aria-label=Mine><div id=h></div><p id=o>got:</p><script>let f;
+	var read atomic.Bool
+	loaded := make(chan struct{})
+	var once sync.Once
+	outer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/":
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = io.WriteString(w, `<title>t</title><input id=q aria-label=Mine><div id=h></div><p id=o>got:</p><script>let f;
 onmessage = e => o.textContent += e.data;
-q.onfocus = () => { if (f) return; const r = h.attachShadow({mode: "closed"}); r.innerHTML = "<iframe src='` + elsewhere(inner) + `'></iframe>"; f = r.firstChild };
-q.onkeydown = e => { if (e.key === "b") f.contentWindow.focus() }</script>`})
+const ask = setInterval(async () => { if (f || !(await fetch("/read")).ok || f) return; clearInterval(ask);
+const r = h.attachShadow({mode: "closed"}); r.innerHTML = "<iframe src='`+elsewhere(inner)+`'></iframe>"; f = r.firstChild; f.onload = () => fetch("/loaded") }, 200);
+q.onkeydown = e => { if (e.key === "b") f.contentWindow.focus() }</script>`)
+		case "/read":
+			if !read.Load() {
+				w.WriteHeader(http.StatusNotFound) // not yet
+			}
+		case "/loaded":
+			once.Do(func() { close(loaded) })
+		}
+	}))
+	t.Cleanup(outer.Close)
+	b := start(t, t.TempDir())
+	page := ok(t, run(t, b, "browser_look", tools.Args{"url": outer.URL}))
+	read.Store(true)
+	// Until the frame has loaded, its empty document is the page's own, and keys may go on into that.
+	select {
+	case <-loaded:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the frame didn't load")
+	}
 	said := refused(t, run(t, b, "browser_act", tools.Args{"action": "key", "ref": ref(t, page, "Mine"), "keys": "a b c d"}))
 	assert.Contains(t, said, "keyboard")
 	assert.NotRegexp(t, `got:\w`, ok(t, run(t, b, "browser_look", tools.Args{})))
