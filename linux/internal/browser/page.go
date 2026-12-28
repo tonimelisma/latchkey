@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -40,7 +41,11 @@ type webPage struct {
 	used    time.Time
 	title   string
 	url     string
-	loading bool // the page's own document is on its way
+	loading bool   // the page's own document is on its way
+	going   string // the address the page is on its way to, until it answers
+
+	windows []*webPage // the tabs it opened
+	opener  *webPage
 
 	dialog  *dialog   // waiting for Claude
 	advance *answer   // Claude's answer to a dialog that hasn't come yet
@@ -56,7 +61,7 @@ type webPage struct {
 
 	typedIn []*frame // frames that may still hold a password or code Latchkey typed
 
-	numbers map[cdp.FrameID]int // a frame's number in references like f1e3
+	numbers map[string]int // the number of a frame's document in references like f1e3
 	frames  map[target.ID]context.Context
 }
 
@@ -101,6 +106,13 @@ func (p *webPage) event(ev any) {
 		p.setLoading(e.FrameID, true)
 	case *cdppage.EventFrameStoppedLoading:
 		p.setLoading(e.FrameID, false)
+		p.setGoing(e.FrameID, "")
+	case *cdppage.EventFrameStartedNavigating:
+		if e.NavigationType != cdppage.FrameStartedNavigatingNavigationTypeSameDocument && e.NavigationType != cdppage.FrameStartedNavigatingNavigationTypeHistorySameDocument {
+			p.setGoing(e.FrameID, e.URL)
+		}
+	case *cdppage.EventFrameNavigated:
+		p.setGoing(e.Frame.ID, "")
 	case *cdppage.EventJavascriptDialogOpening:
 		p.asked(e)
 	case *cdppage.EventJavascriptDialogClosed:
@@ -116,6 +128,21 @@ func (p *webPage) setLoading(frame cdp.FrameID, on bool) {
 	if p.id == "" || string(frame) == string(p.id) { // a page's own frame has the tab's ID
 		p.loading = on
 	}
+}
+
+func (p *webPage) setGoing(frame cdp.FrameID, to string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if string(frame) == string(p.id) {
+		p.going = to
+	}
+}
+
+// onItsWay is the address the page went on to and that hasn't answered yet.
+func (p *webPage) onItsWay() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.going
 }
 
 func (p *webPage) asked(e *cdppage.EventJavascriptDialogOpening) {
@@ -137,9 +164,11 @@ func (p *webPage) asked(e *cdppage.EventJavascriptDialogOpening) {
 	default:
 		d := &dialog{kind: e.Type, message: e.Message}
 		p.dialog = d
-		select {
-		case p.asks <- struct{}{}:
-		default:
+		for q := p; q != nil; q = q.opener { // a window's question stops the page that opened it
+			select {
+			case q.asks <- struct{}{}:
+			default:
+			}
 		}
 		time.AfterFunc(dialogWait, func() {
 			p.mu.Lock()
@@ -171,9 +200,28 @@ func (p *webPage) reply(a answer) {
 
 // waiting is the dialog that waits for Claude, if any.
 func (p *webPage) waiting() *dialog {
+	_, d := p.asking()
+	return d
+}
+
+// asking is the dialog that keeps the page from answering, and whose it is: its own, or that of a window it opened,
+// which often runs in the same process.
+func (p *webPage) asking() (*webPage, *dialog) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.dialog
+	d, windows := p.dialog, slices.Clone(p.windows)
+	p.mu.Unlock()
+	if d != nil {
+		return p, d
+	}
+	for _, w := range windows {
+		if w.ctx.Err() != nil {
+			continue
+		}
+		if q, d := w.asking(); d != nil {
+			return q, d
+		}
+	}
+	return p, nil
 }
 
 // errAsked ends a step because the page now waits for Claude's answer to a dialog. Until then
@@ -299,7 +347,7 @@ func (p *webPage) allFrames(ctx context.Context) (frames []*frame, complete bool
 				complete = false
 				continue
 			}
-			f := &frame{session: s, id: id, host: hostOf(i.URL), number: p.number(id), parent: parent, embeds: i.ParentFrameID}
+			f := &frame{session: s, id: id, host: hostOf(i.URL), number: p.number(id, ""), parent: parent, embeds: i.ParentFrameID}
 			out = append(out, f)
 			complete = p.walk(ctx, f, sessions, &out) && complete
 			added = true
@@ -311,13 +359,15 @@ func (p *webPage) allFrames(ctx context.Context) (frames []*frame, complete bool
 // maxFrames is the most frames looked into: pages with ads can have hundreds.
 const maxFrames = 25
 
-func (p *webPage) number(id cdp.FrameID) int {
+// number tells the documents of the page's frames apart, so a reference ends with the document it was given in.
+func (p *webPage) number(id cdp.FrameID, loader cdp.LoaderID) int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.numbers[id] == 0 {
-		p.numbers[id] = len(p.numbers) + 1
+	key := string(id) + " " + string(loader)
+	if p.numbers[key] == 0 {
+		p.numbers[key] = len(p.numbers) + 1
 	}
-	return p.numbers[id]
+	return p.numbers[key]
 }
 
 // walk notes every frame that runs in root's target, and adds those its parent can't read. It reports
@@ -329,6 +379,9 @@ func (p *webPage) walk(ctx context.Context, root *frame, sessions map[cdp.FrameI
 	tree, err := chromedp.Call(c, cdppage.GetFrameTree, cdp.Empty{})
 	if err != nil || tree.FrameTree == nil {
 		return false
+	}
+	if root.parent != nil && tree.FrameTree.Frame != nil {
+		root.number = p.number(root.id, tree.FrameTree.Frame.LoaderID)
 	}
 	all := true
 	var visit func(t *cdppage.FrameTree)
@@ -344,7 +397,7 @@ func (p *webPage) walk(ctx context.Context, root *frame, sessions map[cdp.FrameI
 			err := f.call(ctx, &joined, "joined")
 			all = all && err == nil
 			if err == nil && !joined {
-				f.number = p.number(f.id)
+				f.number = p.number(f.id, child.Frame.LoaderID)
 				*out = append(*out, f)
 			}
 			visit(child)
@@ -406,7 +459,81 @@ func (f *frame) offset(ctx context.Context) (x, y float64, err error) {
 	return box.Model.Content[0] + px, box.Model.Content[1] + py, err
 }
 
-var refForm = regexp.MustCompile(`^(?:f([0-9]{1,4}))?(e[0-9]{1,9})$`)
+// surroundings is what the pages around a frame draw at a point of it.
+type surroundings struct {
+	Over  string  `json:"over"`  // something over the frame, which gets the click
+	Faint bool    `json:"faint"` // the frame is see-through
+	X     float64 `json:"x"`     // the point in the view of the frame around it
+	Y     float64 `json:"y"`
+}
+
+// aroundFrame runs on the element that shows a frame, and goes up to the document Latchkey reads.
+const aroundFrame = `function (x, y) {
+  var over = '', faint = false;
+  for (var f = this; f;) {
+    var r = f.getBoundingClientRect();
+    x += r.left + f.clientLeft;
+    y += r.top + f.clientTop;
+    for (var e = f; e && !over;) {
+      var root = e.getRootNode(), o = root.elementFromPoint && root.elementFromPoint(x, y);
+      if (o && o !== e && !e.contains(o)) over = (o.tagName.toLowerCase() + ' ' + (o.innerText || o.getAttribute('aria-label') || '')).replace(/\s+/g, ' ').trim().slice(0, 80);
+      e = root.host;
+    }
+    for (var n = f; n && !faint; n = n.parentNode || n.host) if (n.nodeType === 1 && +getComputedStyle(n).opacity < 0.02) faint = true;
+    var w = f.ownerDocument.defaultView;
+    f = w && w !== window ? w.frameElement : null;
+  }
+  return { over: over, faint: faint, x: x, y: y };
+}`
+
+// around looks at a point of the frame from the outside: page.js in it can't see what is drawn over the frame.
+func (f *frame) around(ctx context.Context, x, y float64) (surroundings, error) {
+	var s surroundings
+	if f.parent == nil {
+		return s, nil
+	}
+	c, cancel := within(f.parent.session, ctx)
+	defer cancel()
+	owner, err := chromedp.Call(c, dom.GetFrameOwner, dom.GetFrameOwnerParams{FrameID: f.id})
+	if err != nil {
+		return s, err
+	}
+	world, err := f.parent.world(c)
+	if err != nil {
+		return s, err
+	}
+	node, err := chromedp.Call(c, dom.ResolveNode, dom.ResolveNodeParams{BackendNodeID: owner.BackendNodeID, ExecutionContextID: world})
+	if err != nil {
+		return s, err
+	}
+	defer func() {
+		_, _ = chromedp.Call(c, runtime.ReleaseObject, runtime.ReleaseObjectParams{ObjectID: node.Object.ObjectID})
+	}()
+	args := []*runtime.CallArgument{}
+	for _, n := range []float64{x, y} {
+		args = append(args, &runtime.CallArgument{Value: []byte(strconv.FormatFloat(n, 'f', -1, 64))})
+	}
+	res, err := chromedp.Call(c, runtime.CallFunctionOn, runtime.CallFunctionOnParams{
+		FunctionDeclaration: aroundFrame, ObjectID: node.Object.ObjectID, Arguments: args, ReturnByValue: ptr(true), Silent: ptr(true),
+	})
+	if err != nil {
+		return s, err
+	}
+	if res.ExceptionDetails != nil {
+		return s, fmt.Errorf("Latchkey's page script failed (around): %s", oneLine(res.ExceptionDetails.Text, 300)) //nolint:staticcheck // a name
+	}
+	if err := json.Unmarshal([]byte(res.Result.Value), &s); err != nil {
+		return s, err
+	}
+	up, err := f.parent.around(ctx, s.X, s.Y)
+	if s.Over == "" {
+		s.Over = up.Over
+	}
+	s.Faint = s.Faint || up.Faint
+	return s, err
+}
+
+var refForm = regexp.MustCompile(`^(?:f([0-9]{1,6}))?(e[0-9]{1,9})$`)
 
 // find gives the frame a reference names, and the reference within it.
 func (p *webPage) find(ctx context.Context, ref string) (*frame, string, error) {

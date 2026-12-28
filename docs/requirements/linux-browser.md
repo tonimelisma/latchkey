@@ -117,6 +117,19 @@ on.
   browser shall list it with a reference like the page's others, also in a frame, and the AI's actions shall work on
   it. [verified]
 
+### What the Mac's tests showed (2026-12-28)
+
+- **FR-1755** When a click changes nothing that the AI is shown of the page, the answer shall say so and what to try
+  next, as on the Mac (spec 005). [verified]
+- **FR-1756** When something of the pages around a frame is drawn over the place clicked in it, or the frame is
+  see-through, the answer shall say so. [verified]
+- **FR-1757** While the AI holds the mouse button, the browser shall let it go, away from the element, once the
+  document that took the press is gone, and say so. [verified]
+- **FR-1758** Once a page moves the keyboard into another site's frame, the browser shall press no more of the keys the
+  AI meant for the page, and say how many it pressed; the Enter after a typed text too. [verified]
+- **FR-1759** When a page is on its way to an address that doesn't answer, the answer shall come within the time a page gets to
+  settle, and name the address. [verified]
+
 ## Success criteria
 
 - **SC-1701** Through the relay, the AI signs in with a form in another site's frame, and after a

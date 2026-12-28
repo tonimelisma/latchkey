@@ -18,7 +18,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 
@@ -269,12 +268,12 @@ func (b *Browser) open(ctx context.Context) (*webPage, error) {
 	if oldest != nil {
 		b.drop(oldest)
 	}
-	return b.attach(ctx, root, "")
+	return b.attach(ctx, root, "", nil)
 }
 
 // attach makes a page of a tab: a new one, or one a page opened.
-func (b *Browser) attach(ctx, root context.Context, id target.ID) (*webPage, error) {
-	p := &webPage{logger: b.opts.Logger, turn: make(chan struct{}, 1), asks: make(chan struct{}, 1), used: time.Now(), numbers: map[cdp.FrameID]int{}, frames: map[target.ID]context.Context{}}
+func (b *Browser) attach(ctx, root context.Context, id target.ID, opener *webPage) (*webPage, error) {
+	p := &webPage{opener: opener, logger: b.opts.Logger, turn: make(chan struct{}, 1), asks: make(chan struct{}, 1), used: time.Now(), numbers: map[string]int{}, frames: map[target.ID]context.Context{}}
 	opts := []chromedp.ContextOption{chromedp.WithListener(p.event), chromedp.WithRuntimeDisabled()}
 	if id != "" {
 		opts = append(opts, chromedp.WithTargetID(id))
@@ -352,7 +351,10 @@ func (b *Browser) adopt(ctx context.Context, p *webPage) (opened []*webPage, ref
 			_, _ = chromedp.CallBrowser(c, target.CloseTarget, target.CloseTargetParams{TargetID: i.TargetID})
 			continue
 		}
-		if q, err := b.attach(ctx, root, i.TargetID); err == nil {
+		if q, err := b.attach(ctx, root, i.TargetID, p); err == nil {
+			p.mu.Lock()
+			p.windows = append(p.windows, q)
+			p.mu.Unlock()
 			opened = append(opened, q)
 			count++
 		}

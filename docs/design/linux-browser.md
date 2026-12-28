@@ -56,7 +56,7 @@ Its four tools have the Mac's names, so the relay offers one tool for both kinds
 `page.js` runs in a JavaScript world of Latchkey's own (`Page.createIsolatedWorld`), which shares the
 page's document and none of its functions. Its reading part is the Mac's
 (`macos/App/Browser/PageScripts.swift`); a fix to one goes into the other. References (`e12`) are
-attributes on the elements, so they last until the element goes.
+attributes on the elements, so they last until the element goes. A frame's number is its document's, so a reference ends with that.
 
 A frame of another site runs in a process of its own (a target of its own to Chromium); a frame of
 another host of the same site runs in the page's process but can't be read from it either. Both are
@@ -79,7 +79,18 @@ up. After an action the page is read once it has loaded and stayed the same for 
 Chromium answers nothing about a page while a dialog waits, so each step ends when one opens.
 
 Before each character the element's document must still have the keyboard: a page can take it back from
-a frame, and the rest would go into a field the AI didn't name.
+a frame, and the rest would go into a field the AI didn't name. Before each key, the page's document or one it can read must
+have it.
+
+page.js in a frame can't see what the pages around it draw over it, so `around` asks at the same place in each of them. The
+click is made all the same, and the answer says what got it.
+
+Chromium answers nothing about a page on its way to an address that hasn't answered. Its events still come, so the answer names
+the address instead of waiting for the page.
+
+A window's question stops the page that opened it too, as both often run in one process. So a page's windows are taken over before the page is
+read, and the question names the window's page. A window that asks in the same step of the script that opened it can't be taken
+over in time: that call runs out its time.
 
 ## Saving and uploading files
 

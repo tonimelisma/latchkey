@@ -50,6 +50,8 @@
   // the element.
   function read(offset, max) {
     var root = document.documentElement;
+    // A page that writes itself anew has none for a moment.
+    if (!root) return { title: document.title, url: location.href, total: 0, offset: 0, text: '', elements: [], unlisted: 0 };
     var next = parseInt(root.getAttribute('data-latchkey-next') || '1', 10);
     // A link with no address is a button by script (a bank's Sign Out).
     var sel = 'a[href], a:not([href]), button, input:not([type=hidden]), textarea, select, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=checkbox], [role=option], [contenteditable=true], [role=combobox], [role=listbox], [role=menu], [role=radio], [role=switch], [aria-haspopup]';
@@ -301,6 +303,35 @@
     return holds(ref);
   }
 
+  // Whether the keyboard is in this document or one it can read, not in another site's frame in it.
+  function inside() {
+    if (!document.hasFocus()) return false;
+    for (var e = document.activeElement; e;) {
+      if (e.tagName === 'IFRAME' || e.tagName === 'FRAME') {
+        var d = null;
+        try { d = e.contentDocument; } catch (err) { d = null; }
+        if (!d) return false;
+        e = d.activeElement;
+        continue;
+      }
+      var part = e.shadowRoot || closed().get(e);
+      e = part && part.activeElement;
+    }
+    return true;
+  }
+
+  // Notes the document an element is in as it is pressed; standing says whether it is still there. Its
+  // window is asked for by the prototype's own getter: a form named defaultView hides the plain one.
+  function pressing(ref) {
+    var e = byRef(ref), d = e && e.ownerDocument;
+    window.__lkPress = d && { d: d, w: Object.getOwnPropertyDescriptor(Document.prototype, 'defaultView').get.call(d) };
+    return !!d;
+  }
+  function standing() {
+    var p = window.__lkPress;
+    try { return !!p && !p.w.closed && p.w.document === p.d; } catch (err) { return false; }
+  }
+
   function changed(e) {
     var W = e.ownerDocument.defaultView;
     e.dispatchEvent(new W.Event('input', { bubbles: true, composed: true }));
@@ -477,5 +508,5 @@
 
   // The element itself, for Chromium's own functions.
   if (op === 'element') return byRef(args[0]);
-  return JSON.stringify({ joined: joined, read: read, changes: changes, locate: locate, focus: focus, focusAll: focusAll, holds: holds, setValue: setValue, choose: choose, scroll: scroll, fillSaved: fillSaved, emptySaved: emptySaved, sends: sends, source: source, saveOwn: saveOwn }[op].apply(null, args));
+  return JSON.stringify({ joined: joined, read: read, changes: changes, locate: locate, focus: focus, focusAll: focusAll, holds: holds, inside: inside, pressing: pressing, standing: standing, setValue: setValue, choose: choose, scroll: scroll, fillSaved: fillSaved, emptySaved: emptySaved, sends: sends, source: source, saveOwn: saveOwn }[op].apply(null, args));
 })
