@@ -161,4 +161,42 @@ import Testing
         #expect(said.nestedSandbox && !said.write)
         #expect(Fence.refusals(in: "touch: /etc/x: Operation not permitted\n").write)
     }
+
+    // Validates: FR-1371a
+    @Test func aPasswordStaysUntilThePageHasReadIt() async throws {
+        let login = SavedSignIn(title: "", site: "a.test", user: "ann", password: "pretend-12", otp: nil)
+        let store = SignInStore(vault: MemoryVault())
+        try store.replace(with: [login], at: .now)
+        let own = OwnPages(cookies: { [] }, isLocked: { false }, record: { _ in })
+        defer { own.closeAll() }
+        let html = try Self.file("password-read-after-the-press/page.html")
+        func fill(_ address: String, _ tool: ToolEntry) async throws -> (page: String, said: String) {
+            let page = try await own.open(html: html, base: try #require(URL(string: address)))
+            let r = await tool.handler(
+                .object([
+                    "page": .string(page), "field": .string("e2"), "fill": .string("password"), "press": .string("e3"),
+                ]))
+            #expect(!r.isError, "\(r.plainText)")
+            return (page, r.plainText)
+        }
+        let read = try await fill("https://a.test/", LoginsCapability.fill(store: store, own: own))
+        #expect(read.said.contains("the password had 10 characters"), "\(read.said)")
+
+        let never = try await fill(
+            "https://a.test/?never", LoginsCapability.fill(store: store, own: own, patience: .seconds(2)))
+        #expect(never.said.contains("still turned off"), "\(never.said)")
+        let page = try own.page(never.page)
+        #expect(try await page.run("password.value") == "", "emptied all the same")
+
+        // Nothing else acts in the page while the password waits in it.
+        let wait = Task { await page.letRead("e3", atMost: .seconds(30)) }
+        #expect(await wait.value == false, "an empty field isn't waited for")
+        _ = try await page.signInScript(
+            "document.getElementById('password').value = 'x'; window.__latchkeyFilled.push(document.getElementById('password')); 'ok\\t{}'",
+            navigates: false)
+        let longer = Task { await page.letRead("e3", atMost: .seconds(3)) }
+        try await Task.sleep(for: .milliseconds(500))
+        await #expect(throws: SafariBrowser.Failure.self) { try await page.signInScript("'ok\\t{}'", navigates: false) }
+        #expect(await longer.value, "still off at the end")
+    }
 }

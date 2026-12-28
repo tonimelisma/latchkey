@@ -1,0 +1,21 @@
+<title>Sign in</title>
+<form id="form">
+  <label>User name <input id="user" data-latchkey="e1" autocomplete="username"></label>
+  <label>Password <input id="password" data-latchkey="e2" type="password" autocomplete="current-password"></label>
+  <button id="go" data-latchkey="e3">Sign in</button>
+</form>
+<p id="said"></p>
+<script>
+  // The button is off while the page works. Only then is the password read and sent.
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    go.disabled = true;
+    if (location.search === '?never') return;
+    setTimeout(() => {
+      const length = password.value.length;
+      go.disabled = false;
+      if (length) form.remove();
+      said.textContent = length ? 'Welcome, the password had ' + length + ' characters' : 'Unknown error. Please try again.';
+    }, 5000);
+  });
+</script>

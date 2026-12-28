@@ -170,7 +170,8 @@ to: they may be another account's. A list over the protocol's 4 MiB is not sent,
 - **Typing** is one script in Latchkey's world. Before each character it checks the site, the kind of
   the field and that the field has the focus, so nothing a page does can put a character elsewhere.
   Keys sent with the mouse's channel would go wherever the page had moved the keyboard.
-- **Emptying** happens before the page is read for the answer. When a dialog or the time limit comes
+- **Emptying** happens before the page is read for the answer, and waits while the page keeps the pressed
+  button turned off ([ADR 0277](../adr/0277-what-was-typed-stays-while-the-page-works.md)). When a dialog or the time limit comes
   first, the next call empties it before it reads. A page that is left is emptied as it goes, since
   Chromium may keep it for Back.
 - **Hiding**: what was typed is blanked out of every answer (a password as long as the program runs, a code for 10

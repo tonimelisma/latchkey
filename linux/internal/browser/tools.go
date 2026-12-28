@@ -361,6 +361,10 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 	said := make(chan string, 1)
 	err = p.do(ctx, func(ctx context.Context) error {
 		p.letGo(ctx)
+		// A password an earlier call couldn't empty is gone before anything runs in the page.
+		if err := p.emptyTyped(ctx); err != nil {
+			return fmt.Errorf("nothing was done: the page still holds what Latchkey typed, and it couldn't be emptied: %w", err)
+		}
 		s, err := step(ctx)
 		ended()
 		said <- s
@@ -390,6 +394,14 @@ func (b *Browser) show(ctx context.Context, p *webPage, said, was string, offset
 	still := make(chan bool, 1)
 	err := p.do(ctx, func(ctx context.Context) error {
 		s, err := p.settle(ctx)
+		if err == nil && p.letRead(ctx) {
+			// The rest of the call's time is for emptying the field and reading the page.
+			short, cancel := context.WithTimeout(ctx, time.Second)
+			defer cancel()
+			if s, err = p.settle(short); ctx.Err() == nil && short.Err() != nil {
+				s, err = true, nil
+			}
+		}
 		still <- s
 		return err
 	})

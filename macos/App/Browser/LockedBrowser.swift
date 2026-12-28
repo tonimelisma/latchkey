@@ -1351,7 +1351,37 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// How many documents this page has shown, also those it went to by itself.
     private var commits = 0
 
+    /// FR-1371a: a password or code waits in the page for the page to read it.
+    private var lettingRead = false
+
+    /// Waits while the page keeps the button `press` turned off and still holds what logins_fill
+    /// typed, at most `limit`: true when it does even then. It only looks, so nothing the page does
+    /// meanwhile counts as Claude's action, and no other call acts in the page.
+    func letRead(_ press: String, atMost limit: Duration) async -> Bool {
+        lettingRead = true
+        defer { lettingRead = false }
+        return await PageScripts.waitWhile(limit) { [weak self] in await self?.unread(press) ?? false }
+    }
+
+    private func unread(_ press: String) async -> Bool {
+        let off: String?
+        if OtherFrames.frameNumber(press) != nil {
+            guard let f = try? await otherFrame(press) else { return false }
+            off = try? await inFrame(OtherFrames.turnedOff(press), f)
+        } else {
+            off = try? await script(PageScripts.turnedOff(press), world: Self.signInWorld)
+        }
+        guard off == "yes" else { return false }
+        if (try? await script(PageScripts.holdsTyped, world: Self.signInWorld)) == "yes" { return true }
+        guard !signInFrames.isEmpty, let w = web, let frames = await OtherFrames.tree(of: w) else { return false }
+        for f in frames.dropFirst() where signInFrames[f.id] == f.info.securityOrigin.host.lowercased() {
+            if (try? await inFrame(PageScripts.holdsTyped, f.info, world: Self.signInWorld)) == "yes" { return true }
+        }
+        return false
+    }
+
     private func notHeld() throws {
+        guard !lettingRead else { throw SafariBrowser.Failure.failed(SafariBrowser.signingIn) }
         guard buttonHeld else { return }
         throw SafariBrowser.Failure.failed(
             "Nothing was done: another call is holding the mouse button pressed in this page. Wait for its answer first."

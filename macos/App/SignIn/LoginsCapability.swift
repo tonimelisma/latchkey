@@ -176,7 +176,7 @@ enum LoginsCapability {
     /// `finder`, `cleanup` and `events`: the shared ones unless a test gives its own.
     static func fill(
         store: SignInStore, own: OwnPages, finder: CodeFinder? = nil, cleanup: PendingCleanup? = nil,
-        events: EventLog = .shared
+        events: EventLog = .shared, patience: Duration = .seconds(15)
     ) -> ToolEntry {
         ToolEntry(
             tool: .make(
@@ -215,7 +215,8 @@ enum LoginsCapability {
                         let (f, c) = await MainActor.run {
                             (finder ?? CodeFinder.shared, cleanup ?? PendingCleanup.shared)
                         }
-                        return try await fill(args, store: store, own: own, finder: f, cleanup: c, events: events)
+                        return try await fill(
+                            args, store: store, own: own, finder: f, cleanup: c, events: events, patience: patience)
                     })
             })
     }
@@ -233,7 +234,7 @@ enum LoginsCapability {
 
     private static func fill(
         _ args: JSONValue, store: SignInStore, own: OwnPages, finder: CodeFinder, cleanup: PendingCleanup,
-        events: EventLog
+        events: EventLog, patience: Duration
     ) async throws -> ToolResult {
         func arg(_ k: String) -> String { args[k]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
         let name = arg("page").isEmpty ? nil : arg("page")
@@ -576,12 +577,28 @@ enum LoginsCapability {
                     cleared ?? page, isError: true)
             }
         }
-        var unemptied = ""
+        var after = ""
         if kind != "user" {
+            // FR-1371a: a page may do something else first, its button turned off meanwhile, and
+            // read the field only then (fixtures/issues/password-read-after-the-press). The emptying
+            // and the answer still fit in the call's 30 s (Constitution II), and so does deleting
+            // the message a code came in.
+            let latest: Duration = foundIn == nil ? .seconds(18) : .seconds(8)
+            let limit = min(patience, max(.zero, latest - (CallSteps.current?.elapsed ?? .zero)))
+            let began = ContinuousClock.now
+            let still =
+                switch target {
+                case .own(let l): await l.letRead(press, atMost: limit)
+                case .safari(_, let s): await s.letRead(press, atMost: limit)
+                }
+            if still {
+                after =
+                    " \(press) was still turned off \((ContinuousClock.now - began).components.seconds) s later, as while a page works, and what Latchkey typed was emptied then: a page that reads it only after that finds nothing."
+            }
             if let cleared = await clear() {
                 page = cleared
             } else {
-                unemptied = " Latchkey couldn't empty the field afterwards: read the page with browser_look."
+                after += " Latchkey couldn't empty the field afterwards: read the page with browser_look."
             }
         }
 
@@ -634,7 +651,7 @@ enum LoginsCapability {
         // macOS's own log.
         let browser = if case .own = target { "Latchkey's own browser" } else { "a Safari tab of your AI's" }
         events.record(.browser, "Sign-in on \(host) in \(browser): \(activity)", systemLog: false)
-        var r = await answer(said + unemptied, page)
+        var r = await answer(said + after, page)
         r.activity = activity
         return r
     }

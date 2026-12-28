@@ -360,9 +360,29 @@ actor SafariBrowser {
         }
     }
 
+    /// FR-1371a: a password or code waits in the page for the page to read it.
+    private var lettingRead = false
+    nonisolated static let signingIn =
+        "Nothing was done: another call is signing in on this page. Wait for its answer first."
+
+    /// As `LockedBrowser.letRead`, in Claude's tab.
+    func letRead(_ press: String, atMost limit: Duration) async -> Bool {
+        lettingRead = true
+        defer { lettingRead = false }
+        return await PageScripts.waitWhile(limit) { [weak self] in
+            for code in [PageScripts.turnedOff(press), PageScripts.holdsTyped] {
+                guard let said = try? await self?.javaScript(code, step: "sign-in check"), said == "yes" else {
+                    return false
+                }
+            }
+            return true
+        }
+    }
+
     /// A call on the page of `load` (now's when nil) in this tab: it goes no further once another
     /// call loaded its own address in the tab, and answers that instead (FR-445b).
     private func turn<T>(_ load: Int?, _ work: () async throws -> T) async throws -> T {
+        guard !lettingRead else { throw Failure.failed(Self.signingIn) }
         let turn = PageTurn(load: load ?? loads)
         do {
             let r = try await PageTurn.$current.withValue(turn) { try await work() }

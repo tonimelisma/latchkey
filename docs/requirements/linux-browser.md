@@ -75,7 +75,8 @@ on.
   server removed from the account shall delete its list, one that was offline then at its next
   connection. One that is paired again shall start without the list and without signed-in sites. [verified]
 - **FR-1725** `logins_find` shall list sites and user names, never a password or code. What
-  `logins_fill` types shall be emptied after the press, and hidden from the AI wherever a page shows
+  `logins_fill` types shall be emptied after the press, once the page has had time to read it
+  ([FR-1371a](sign-in.md)), and hidden from the AI wherever a page shows
   it, however the page writes it; a page that shows it shall give no screenshot. [verified]
 - **FR-1726** A password shall be typed only into a password field, in a page and frames that are all
   https pages of the site it was saved for, and never sent to a plain http address. [verified]

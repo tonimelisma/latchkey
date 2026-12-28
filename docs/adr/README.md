@@ -279,3 +279,4 @@ saying so. New decisions get the next number.
 | [0274](0274-servers-check-every-5-minutes-and-wait-for-commands.md) | maintainer 2026-12-28 | A Linux server checks for a release every 5 minutes, and waits for running commands before it restarts |
 | [0275](0275-a-servers-page-record-comes-from-events-and-an-isolated-world.md) | building 2026-12-28 | A server's page record: network events, listeners in Latchkey's own world, and only the codes of a refusal |
 | [0276](0276-the-relay-files-problem-reports-by-itself.md) | maintainer 2026-12-28 | The relay files one problem report for a chat in which something went wrong, once it is quiet; the AI's own is optional |
+| [0277](0277-what-was-typed-stays-while-the-page-works.md) | building 2026-12-28 | A typed password or code stays while the page keeps the pressed button turned off, 15 seconds at most |

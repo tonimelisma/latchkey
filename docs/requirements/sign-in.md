@@ -207,6 +207,11 @@ interface another app can read (`docs/research/2026-11-20-sign-in.md`), so the o
   where and the page as it is. It never judges whether the sign-in worked, never presses a
   button the AI didn't name, and never types anything the AI didn't ask for. A user name may be
   typed without a button. [verified]
+- **FR-1371a** While the page keeps the button Latchkey pressed turned off and the field still holds
+  the password or code, the emptying shall wait, at most 15 seconds and within the call's time: a page
+  may do something else first and read the field only then. When the button is still off at the end, the
+  field is emptied all the same and the answer says so. The same on a server (FR-1725). (problem report
+  2026-12-28; [ADR 0277](../adr/0277-what-was-typed-stays-while-the-page-works.md).) [verified]
 - **FR-1372** A saved password shall be typed only into a password field that isn't a box for
   one character; a user name only into a text, email, or phone field; a code into a text or
   number field, or, when the field the AI names is a box for one character, across it and the

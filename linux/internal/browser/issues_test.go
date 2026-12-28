@@ -1,12 +1,14 @@
 package browser
 
 import (
+	"fmt"
 	"image"
 	_ "image/jpeg"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -89,4 +91,25 @@ func TestAPictureOfAPageCanBeKept(t *testing.T) {
 	b.Allow(config.FilesRead)
 	refused(t, run(t, b, "browser_act", keep))
 	assert.Len(t, saved(t, p), 2, "only where files may be changed")
+}
+
+// Validates: FR-1725
+func TestAPasswordStaysUntilThePageHasReadIt(t *testing.T) {
+	t.Parallel()
+	page := issue(t, "password-read-after-the-press/page.html")
+	s := newSecure(t, map[string]string{"example.com/": page})
+	b := signedIn(t, sam)
+	fill := func(address string) (name, said string) {
+		shown := ok(t, run(t, b, "browser_look", tools.Args{"url": address}))
+		name = pageName(t, shown)
+		return name, ok(t, run(t, b, "logins_fill", tools.Args{"page": name, "field": ref(t, shown, "Password"), "fill": "password", "press": ref(t, shown, "Sign in")}))
+	}
+	_, said := fill(s.at("example.com"))
+	assert.Contains(t, said, fmt.Sprintf("the password had %d characters", len(pretend)))
+
+	b.limit = 9 * time.Second
+	name, said := fill(s.at("example.com") + "?never")
+	assert.Contains(t, said, "still turned off", "why the password is gone although the page may not have read it")
+	assert.NotContains(t, said, "(hidden)", "it is emptied all the same")
+	assert.NotContains(t, ok(t, run(t, b, "browser_look", tools.Args{"page": name})), "(hidden)")
 }

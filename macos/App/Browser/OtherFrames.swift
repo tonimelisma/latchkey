@@ -472,6 +472,12 @@ enum OtherFrames {
     static let hasPageFocus =
         "(function () { try { return Document.prototype.hasFocus.call(document) ? 'yes' : 'no'; } catch (x) { return 'no'; } })()"
 
+    /// "yes" while the frame's page has the control turned off.
+    static func turnedOff(_ ref: String) -> String {
+        // nosemgrep: latchkey-page-script-literal -- element() quotes the reference itself.
+        "(function () { \(element(ref)) return e && (e.matches(':disabled') || e.getAttribute('aria-disabled') === 'true') ? 'yes' : 'no'; })()"
+    }
+
     /// "ok" while the element is in the frame's page, else "missing".
     static func exists(_ ref: String) -> String {
         "(function () { \(element(ref)) return e ? 'ok' : 'missing'; })()"
