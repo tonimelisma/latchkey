@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/chromedp/cdproto/target"
+	"github.com/chromedp/cdproto/webauthn"
 	"github.com/chromedp/chromedp"
 
 	"github.com/tonimelisma/latchkey/linux/internal/files"
@@ -304,6 +305,13 @@ func (b *Browser) attach(ctx, root context.Context, id target.ID, opener *webPag
 		return nil, ctx.Err()
 	}
 	p.id = chromedp.FromContext(p.ctx).Target.TargetID
+	// A site that asks for a passkey gets Chromium's window for it, which nobody sees and which keeps the keyboard.
+	// With passkeys emulated and no authenticator there is no window, and the site's request ends at its own time limit.
+	c, cancel := within(p.ctx, ctx)
+	defer cancel()
+	if _, err := chromedp.Call(c, webauthn.Enable, webauthn.EnableParams{}); err != nil {
+		b.opts.Logger.Warn("a page's passkey requests may take its keyboard", "err", err)
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	p.name = b.newName()

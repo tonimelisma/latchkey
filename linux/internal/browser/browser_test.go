@@ -358,12 +358,12 @@ func TestACrashIsRecoveredFrom(t *testing.T) {
 }
 
 func TestKeysAreRead(t *testing.T) {
-	keys, err := parseKeys("Tab Tab cmd+a + Enter")
+	keys, err := parseKeys([]string{"Tab Tab cmd+a", "+", "Enter"})
 	require.NoError(t, err)
 	require.Len(t, keys, 5)
 	assert.Len(t, keys[2].mods, 1)
 	for _, bad := range []string{"", "Foo", "hyper+a", "cmd+"} {
-		_, err := parseKeys(bad)
+		_, err := parseKeys([]string{bad})
 		assert.Error(t, err, bad)
 	}
 }

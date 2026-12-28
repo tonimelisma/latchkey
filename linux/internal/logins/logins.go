@@ -114,7 +114,7 @@ func (s *Store) UsedCode(l agentproto.Login, now time.Time) {
 }
 
 func codeKey(l agentproto.Login, step int64) string {
-	return fmt.Sprintf("%s\n%s\n%d", l.Site, l.User, step)
+	return fmt.Sprintf("%s\n%s\n%s\n%d", l.Site, l.User, l.OTP, step)
 }
 
 // Site is the host of what someone wrote as a site, as sign-ins are saved: "https://www.a.com/x" is

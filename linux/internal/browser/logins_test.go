@@ -436,3 +436,31 @@ func TestAPasswordInWhatCoversAFrameIsHidden(t *testing.T) {
 	assert.Contains(t, said, "•••")
 	assert.NotContains(t, said, "kv7!")
 }
+
+// A list held two sign-ins with the same site and user name; both lines read the same, and the first was typed without a word.
+// Validates: FR-1762
+func TestSignInsWithTheSameUserNameAreToldApart(t *testing.T) {
+	t.Parallel()
+	s := newSecure(t, map[string]string{"example.com/": form})
+	old, same := sam, sam
+	old.Title, old.Password = "Old shop", "another-word-22"
+	same.Title = "The same again"
+	b := signedIn(t, sam, old, same)
+
+	list := ok(t, run(t, b, "logins_find", tools.Args{}))
+	assert.Contains(t, list, "2 for 1 sites", "the same sign-in twice is one")
+	assert.Contains(t, list, "sam@example.com (number 1 of 2 with this user name")
+	assert.Contains(t, list, `(number 2 of 2 with this user name: "Old shop")`)
+	assert.NotContains(t, list, old.Password)
+
+	page := ok(t, run(t, b, "browser_look", tools.Args{"url": s.at("example.com")}))
+	assert.Contains(t, ok(t, run(t, b, "logins_fill", tools.Args{"field": ref(t, page, "User name"), "fill": "user"})), "Typed the saved user name", "it is the same in both")
+	args := tools.Args{"field": ref(t, page, "Password"), "fill": "password", "press": ref(t, page, "Go on")}
+	assert.Contains(t, refused(t, run(t, b, "logins_fill", args)), "Call again with number")
+	assert.Empty(t, s.forms(), "nothing was typed or pressed")
+	args["number"] = 3.0
+	assert.Contains(t, refused(t, run(t, b, "logins_fill", args)), "no number 3")
+	args["number"] = 2.0
+	ok(t, run(t, b, "logins_fill", args))
+	assert.Equal(t, old.Password, s.forms()[0].Get("p"))
+}

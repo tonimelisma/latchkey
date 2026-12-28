@@ -97,7 +97,7 @@ func (b *Browser) pageTools() []tools.Tool {
 			Def: tools.Make(tools.Spec{
 				Name: "browser_act", Title: "Act on the Page",
 				Description: "Acts on one of your pages, then answers with the page. action: click (ref: a link or button; hold keeps the mouse button pressed that many seconds), type (ref: a field, text; submit presses Enter afterwards), " +
-					"select (ref: a list, options: the texts to choose, several in a list that takes several), key (keys: like \"Enter\", \"Tab Tab\", \"Escape\", \"ArrowDown\", \"ctrl+a\", pressed in ref or the focused field), " +
+					"select (ref: a list, options: the texts to choose, several in a list that takes several), key (keys, pressed in ref or the focused field), " +
 					"hover (ref), scroll (direction: down, up, left, right, top, bottom; amount in pixels; ref to scroll inside an element), " +
 					"script (runs JavaScript in the page, once, and gives its last value; await works, also where the page forbids eval; " + scriptFrom(actions) + "), " +
 					"dialog (answers the dialog the page waits on: confirm true for OK or false for Cancel, prompt_text for a prompt), close (closes the page). " +
@@ -114,8 +114,8 @@ func (b *Browser) pageTools() []tools.Tool {
 					"submit":      tools.Bool("For type: press Enter afterwards"),
 					"confirm":     tools.Bool("OK (true) or Cancel (false) to a confirm dialog: for dialog, or in advance for this action"),
 					"prompt_text": tools.String("The text for a prompt dialog: for dialog, or in advance for this action"),
-					"options":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "For select: the texts of the options to choose"},
-					"keys":        tools.String("For key: the keys, several apart by spaces"),
+					"options":     tools.List("For select: the texts of the options to choose"),
+					"keys":        tools.List("For key: the keys, like Enter, Tab, Escape, ArrowDown, ctrl+a"),
 					"direction":   tools.Enum(directions, "For scroll"),
 					"amount":      tools.Integer("For scroll: pixels; without it, most of a screenful"),
 				},
@@ -126,7 +126,7 @@ func (b *Browser) pageTools() []tools.Tool {
 	}
 	input := list[1].Def.InputSchema.(map[string]any)["properties"].(map[string]any)
 	if slices.Contains(actions, "upload") {
-		input["paths"] = map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "For upload: the files' paths on the server"}
+		input["paths"] = tools.List("For upload: the files' paths on the server")
 		input["code_path"] = tools.String("For script: a JavaScript file on the server, instead of code")
 	}
 	if slices.Contains(actions, "download") {
@@ -214,7 +214,7 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 	ok, err6 := args.Bool("confirm", args.Has("prompt_text"))
 	prompt, err7 := args.String("prompt_text")
 	options, err8 := args.Strings("options")
-	keys, err9 := args.String("keys")
+	keys, err9 := args.Texts("keys")
 	direction, err10 := args.String("direction")
 	amount, err11 := args.Int("amount", 0, 0, 1_000_000)
 	paths, err12 := args.Strings("paths")
@@ -317,7 +317,7 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 			if err != nil {
 				return "", err
 			}
-			return "Pressed " + oneLine(keys, 200) + ".", p.keys(ctx, f, presses)
+			return "Pressed " + oneLine(strings.Join(keys, " "), 200) + ".", p.keys(ctx, f, presses)
 		}
 	case "scroll":
 		if !slices.Contains(directions, direction) {

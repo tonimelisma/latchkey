@@ -128,7 +128,7 @@ interface another app can read (`docs/research/2026-11-20-sign-in.md`), so the o
 - **FR-1320** While Sign-in is On, the AI shall be able to ask Latchkey to type a saved user name,
   password, or code on a page of its own (in Latchkey's own browser or in one of the AI's Safari
   tabs; FR-1371), optionally naming which user name when Latchkey holds more than one for the
-  site (decided 2026-11-20: "When the AI asks"). Latchkey shall never fill anything the AI didn't
+  site (decided 2026-11-20: "When the AI asks"), and which of several with the same user name ([FR-1762](linux-browser.md)). Latchkey shall never fill anything the AI didn't
   ask for, and never in the Owner's own Safari tabs. [verified]
 - **FR-1321** Latchkey shall fill a sign-in only into a page at an `https` address whose host is the
   site the sign-in was saved for or one of its subdomains (a sign-in saved for `amazon.com` fills on

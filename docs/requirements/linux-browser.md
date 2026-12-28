@@ -9,7 +9,7 @@ Status: approved by the maintainer 2026-12-25; in the Linux program instead of a
 Scope: a paired Linux server whose owner turns the browser on lets the AI use the web with the server's
 own Chromium, also while the Mac is off.
 Out of scope (decided 2026-12-25): encrypting the sign-ins, choosing which of them the server gets,
-passkeys and a live view.
+signing in with passkeys and a live view.
 
 ## Problem
 
@@ -129,6 +129,16 @@ on.
   AI meant for the page, and say how many it pressed; the Enter after a typed text too. [verified]
 - **FR-1759** When a page is on its way to an address that doesn't answer, the answer shall come within the time a page gets to
   settle, and name the address. [verified]
+
+### What a sign-in on a server showed (2026-12-28)
+
+- **FR-1760** When a site asks for a passkey, the browser shall open no window for it, so that the page keeps the
+  keyboard; the site's request ends as on a computer without a passkey. [verified]
+- **FR-1761** The AI shall be able to give the keys to press as a list, as on the Mac, or as one text. [verified]
+- **FR-1762** `logins_find` shall number sign-ins that have the same site and user name and differ in the password or
+  the code generator, with each one's title, and list one that differs in nothing else once. `logins_fill` shall type the
+  password or code of the one whose number the AI gives, and ask for the number when it gives none. The Mac's
+  tools shall do the same. [verified]
 
 ## Success criteria
 

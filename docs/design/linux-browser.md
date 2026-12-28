@@ -97,6 +97,12 @@ prototypes' own getters: a form's fields hide the form's plain properties. How
 see-through the frame is comes from what it is drawn in, slots included. The
 click is made all the same, and the answer says what got it.
 
+A site's request for a passkey opens a window of Chromium's own. With no screen nobody sees it, and it takes the keyboard from the page
+until the request ends. So each page has passkeys emulated (`WebAuthn.enable`) with no authenticator: no window
+opens, and the request ends at the site's own time limit. An emulated authenticator would refuse at once, but would also let a
+site make a passkey that is lost with the page. Emulating the focus instead (`Emulation.setFocusEmulationEnabled`) makes the page
+say it has the keyboard while the keys still go to the window (tried 2026-12-28).
+
 Chromium answers nothing about a page on its way to an address that hasn't answered. Its events still come, so the answer names
 the address instead of waiting for the page.
 

@@ -386,10 +386,17 @@ var modNames = map[string]chromedp.Modifier{
 	"alt": chromedp.ModifierAlt, "option": chromedp.ModifierAlt, "shift": chromedp.ModifierShift,
 }
 
-// parseKeys reads keys like "Tab Tab", "Enter", "cmd+a".
-func parseKeys(s string) ([]keyPress, error) {
+// parseKeys reads keys like "Tab Tab", "Enter", "cmd+a", each text one or several apart by spaces.
+func parseKeys(texts []string) ([]keyPress, error) {
 	var out []keyPress
-	for _, word := range strings.Fields(s) {
+	var words []string
+	for _, t := range texts {
+		if t == " " {
+			t = "space"
+		}
+		words = append(words, strings.Fields(t)...)
+	}
+	for _, word := range words {
 		parts := []string{word}
 		if len(word) > 1 {
 			parts = strings.Split(word, "+")
