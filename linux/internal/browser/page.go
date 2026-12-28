@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -28,6 +29,7 @@ var pageScript string
 type webPage struct {
 	id     target.ID
 	name   string
+	logger *slog.Logger
 	ctx    context.Context
 	cancel context.CancelFunc
 
@@ -222,11 +224,20 @@ type frame struct {
 
 func ptr[T any](v T) *T { return &v }
 
+// world is Latchkey's own JavaScript world in the frame. Asked for again it is the same one.
+func (f *frame) world(c context.Context) (runtime.ExecutionContextID, error) {
+	w, err := chromedp.Call(c, cdppage.CreateIsolatedWorld, cdppage.CreateIsolatedWorldParams{FrameID: f.id, WorldName: "latchkey"})
+	if err != nil {
+		return 0, err
+	}
+	return w.ExecutionContextID, nil
+}
+
 // call runs one of page.js's operations in the frame, in Latchkey's own JavaScript world.
 func (f *frame) call(ctx context.Context, out any, op string, args ...any) error {
 	c, cancel := within(f.session, ctx)
 	defer cancel()
-	world, err := chromedp.Call(c, cdppage.CreateIsolatedWorld, cdppage.CreateIsolatedWorldParams{FrameID: f.id, WorldName: "latchkey"})
+	world, err := f.world(c)
 	if err != nil {
 		return err
 	}
@@ -239,7 +250,7 @@ func (f *frame) call(ctx context.Context, out any, op string, args ...any) error
 	}
 	res, err := chromedp.Call(c, runtime.Evaluate, runtime.EvaluateParams{
 		Expression: strings.TrimSpace(pageScript) + "(" + strconv.Quote(op) + ", " + string(params) + ")",
-		ContextID:  world.ExecutionContextID, ReturnByValue: ptr(true), Silent: ptr(true),
+		ContextID:  world, ReturnByValue: ptr(true), Silent: ptr(true),
 	})
 	if err != nil {
 		return err

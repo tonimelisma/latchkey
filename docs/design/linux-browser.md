@@ -63,6 +63,12 @@ another host of the same site runs in the page's process but can't be read from 
 read on their own and listed as `f1e3`. `joined` in `page.js` asks each frame whether the document
 around it can read it, so nothing is listed twice.
 
+A page can draw controls in a closed shadow root, which no script can look into, also not from a world of its
+own. Chromium lists them (`DOM.getDocument`), so before each read `closed.go` hands page.js every closed root, at
+most 200 a page, and page.js keeps them by the element each is on
+([ADR 0269](../adr/0269-the-linux-browser-reads-closed-shadow-roots.md)). This part is the server's alone. When it
+fails, the page is read without them and the log says so.
+
 ## How a page is used
 
 Clicks and keys go to the page's top target at a place in its view; Chromium finds the frame there,

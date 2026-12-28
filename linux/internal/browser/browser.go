@@ -274,7 +274,7 @@ func (b *Browser) open(ctx context.Context) (*webPage, error) {
 
 // attach makes a page of a tab: a new one, or one a page opened.
 func (b *Browser) attach(ctx, root context.Context, id target.ID) (*webPage, error) {
-	p := &webPage{turn: make(chan struct{}, 1), asks: make(chan struct{}, 1), used: time.Now(), numbers: map[cdp.FrameID]int{}, frames: map[target.ID]context.Context{}}
+	p := &webPage{logger: b.opts.Logger, turn: make(chan struct{}, 1), asks: make(chan struct{}, 1), used: time.Now(), numbers: map[cdp.FrameID]int{}, frames: map[target.ID]context.Context{}}
 	opts := []chromedp.ContextOption{chromedp.WithListener(p.event), chromedp.WithRuntimeDisabled()}
 	if id != "" {
 		opts = append(opts, chromedp.WithTargetID(id))

@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -125,4 +126,38 @@ b.onclick = l.onclick = () => say("clicked"); document.addEventListener("mouseup
 	said := ok(t, run(t, b, "browser_act", tools.Args{"action": "dialog", "confirm": true}))
 	assert.Regexp(t, `down (up )+down up`, said, "let go each time; a page may see two releases for one press")
 	assert.NotContains(t, said, "clicked")
+}
+
+// A press-and-hold button was drawn where a page's scripts can't look, a closed shadow root in a frame, so it
+// had no reference and could be held only by its place in a picture (problem reports, 2026-12-27).
+// Validates: FR-1754, FR-1753
+func TestAButtonInAClosedPartIsListedAndHeld(t *testing.T) {
+	t.Parallel()
+	part := `<style>body{margin:0}</style><div style="height:90px"></div><div id=h></div><p id=n>never</p><script>
+const r = h.attachShadow({mode: "closed"}); r.innerHTML = "<div role=button aria-label='Press and hold' style='width:200px;height:50px'></div><input aria-label='Your name'>";
+const b = r.firstChild; let at; b.onmousedown = e => at = e.isTrusted && performance.now();
+b.onmouseup = () => n.textContent = "held " + (performance.now() - at >= 1900 ? "long" : "short")</script>`
+	inner := site(t, map[string]string{"/part": part})
+	for name, frame := range map[string]string{
+		"the page itself": "",
+		"its own frame":   `<iframe style="margin:40px" width=400 height=300 src="/part"></iframe>`,
+		"another site's":  fmt.Sprintf(`<iframe style="margin:40px" width=400 height=300 src="%s/part"></iframe>`, strings.Replace(inner.URL, "127.0.0.1", "localhost", 1)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			top := frame
+			if top == "" {
+				top = part
+			}
+			s := site(t, map[string]string{"/": "<title>t</title>" + top, "/part": part})
+			b := start(t, t.TempDir())
+			page := ok(t, run(t, b, "browser_look", tools.Args{"url": s.URL}))
+			assert.Equal(t, 1, strings.Count(page, "Press and hold"), page)
+			said := ok(t, run(t, b, "browser_act", tools.Args{"action": "click", "ref": ref(t, page, "Press and hold"), "hold": 2}))
+			assert.Contains(t, said, "held long")
+			assert.NotContains(t, said, "Something else was drawn over")
+			said = ok(t, run(t, b, "browser_act", tools.Args{"action": "type", "ref": ref(t, said, "Your name"), "text": "Sam"}))
+			assert.Contains(t, said, "now: Sam")
+		})
+	}
 }

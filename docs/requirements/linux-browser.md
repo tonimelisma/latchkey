@@ -113,6 +113,9 @@ on.
   UTF-8) that Files may read, instead of its text. [verified]
 - **FR-1753** The AI may keep the mouse button pressed for 1 to 15 seconds with a click (`hold`), as on the
   Mac; a hold cut short shall let the button go away from the element. [verified]
+- **FR-1754** When a page draws a link, button or field in a closed shadow root, which no script can look into, the
+  browser shall list it with a reference like the page's others, also in a frame, and the AI's actions shall work on
+  it. [verified]
 
 ## Success criteria
 

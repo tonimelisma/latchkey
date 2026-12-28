@@ -3,10 +3,14 @@
 // answer. Called with an operation's name and its arguments; answers JSON.
 //
 // read and the __lk functions are the Mac app's (macos/App/Browser/PageScripts.swift), so both
-// machines list a page the same way: a fix to one goes into the other.
+// machines list a page the same way: a fix to one goes into the other. Closed shadow roots are the server's alone.
 (function (op, args) {
   // A cut is marked, so that Latchkey finds a piece of a hidden password beside it (hidden.go).
   function cut(t, most) { return t.length > most ? t.slice(0, most) + '\u2026' : t; }
+
+  // The closed shadow roots of the page, by the element each is on: a script can't look for them, so
+  // Latchkey hands them over before it reads (closed.go).
+  function closed() { return window.__lkClosed || (window.__lkClosed = new WeakMap()); }
 
   function __lkAll(sel) {
     var out = [], roots = 0;
@@ -16,7 +20,8 @@
       for (var j = 0; j < all.length; j++) {
         var x = all[j];
         if (x.matches(sel)) out.push(x);
-        if (x.shadowRoot) walk(x.shadowRoot);
+        var part = x.shadowRoot || closed().get(x);
+        if (part) walk(part);
         // A frame of the same site, as its page shows it (a bank's sign-in form);
         // another site's frame can't be read and stays out.
         if (x.tagName === 'IFRAME' || x.tagName === 'FRAME') {
