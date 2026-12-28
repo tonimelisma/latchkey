@@ -462,7 +462,7 @@ func (f *frame) offset(ctx context.Context) (x, y float64, err error) {
 // surroundings is what the pages around a frame draw at a point of it.
 type surroundings struct {
 	Over  string  `json:"over"`  // something over the frame, which gets the click
-	Faint bool    `json:"faint"` // the frame is see-through
+	Shows float64 `json:"shows"` // how much of the frame shows through, from 0 to 1, with all it is drawn in
 	X     float64 `json:"x"`     // the point in the view of the frame around it
 	Y     float64 `json:"y"`
 }
@@ -504,12 +504,12 @@ const aroundFrame = `function (x, y) {
     var w = own(Document.prototype, 'defaultView', f.ownerDocument);
     f = w && w !== window ? w.frameElement : null;
   }
-  return { over: over, faint: shows < 0.02, x: x, y: y };
+  return { over: over, shows: shows, x: x, y: y };
 }`
 
 // around looks at a point of the frame from the outside: page.js in it can't see what is drawn over the frame.
 func (f *frame) around(ctx context.Context, x, y float64) (surroundings, error) {
-	var s surroundings
+	s := surroundings{Shows: 1}
 	if f.parent == nil {
 		return s, nil
 	}
@@ -550,7 +550,7 @@ func (f *frame) around(ctx context.Context, x, y float64) (surroundings, error) 
 	if s.Over == "" {
 		s.Over = up.Over
 	}
-	s.Faint = s.Faint || up.Faint
+	s.Shows *= up.Shows
 	return s, err
 }
 

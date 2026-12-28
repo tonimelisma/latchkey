@@ -380,3 +380,27 @@ h.attachShadow({mode: "` + c.mode + `"}).innerHTML = '<div style="` + c.style + 
 		})
 	}
 }
+
+// How see-through frames in frames are counts together, and so does a closed part made since the page was read
+// (security review, 2026-12-28).
+// Validates: FR-1756
+func TestSeeThroughIsCountedThroughEveryFrameAsItIsNow(t *testing.T) {
+	t.Parallel()
+	inner := site(t, map[string]string{"/": `<body style="margin:0"><button style="width:280px;height:50px">Confirm</button>`})
+	middle := site(t, map[string]string{"/": `<body style="margin:0"><iframe src="` + inner.URL + `" style="border:0;width:300px;height:65px;opacity:0.1"></iframe>`})
+	t.Run("frames in frames", func(t *testing.T) {
+		t.Parallel()
+		b, page := opened(t, map[string]string{"/": `<title>t</title><iframe src="` + elsewhere(middle) + `" style="border:0;width:400px;height:90px;opacity:0.1"></iframe>`})
+		assert.Contains(t, click(t, b, ref(t, page, "Confirm")), "see-through")
+	})
+	t.Run("a part made since", func(t *testing.T) {
+		t.Parallel()
+		b, paths := filing(t, config.FilesRead)
+		file := filepath.Join(paths.Home, "a.txt")
+		require.NoError(t, os.WriteFile(file, []byte("x"), 0o600))
+		page := ok(t, run(t, b, "browser_look", tools.Args{"url": site(t, map[string]string{"/": `<title>t</title><div id=h><iframe src="` + elsewhere(inner) + `" style="border:0;width:300px;height:65px"></iframe></div><script>
+setTimeout(() => h.attachShadow({mode: "closed"}).innerHTML = '<div style="opacity:0"><slot></slot></div>', 3000)</script>`}).URL}))
+		time.Sleep(3500 * time.Millisecond)
+		assert.Contains(t, ok(t, run(t, b, "browser_act", tools.Args{"action": "upload", "ref": ref(t, page, "Confirm"), "paths": []any{file}})), "see-through")
+	})
+}

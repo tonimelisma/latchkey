@@ -26,7 +26,8 @@ says goodbye for the old pairing, which makes the relay remove it. Until the app
 what the owner changed meanwhile, such as a pause, stays. The service sees the new device ID within a second,
 in the middle of a long wait too, or when the relay ends the old connection, and connects again at once: the way the old
 pairing ended says nothing about the new one, so the new key stays. The name is free again when the
-old pairing is gone, and the new one takes it with its next hello.
+old pairing is gone, so the service holds the new one back until then (`connect_after` in `settings.json`, 20 s at most), or the
+relay would call the server "homeserver 2".
 
 The profile's folder names the pairing it belongs to (`latchkey-pairing`). Before each connection the service
 compares it: what another pairing left may be another account's, so Chromium ends, and the sign-ins and the

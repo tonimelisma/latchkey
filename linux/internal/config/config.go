@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Levels.
@@ -37,6 +38,9 @@ type Settings struct {
 	// passwords. Without it the browser needs a new pairing.
 	TakesLogins bool `json:"takes_logins,omitempty"`
 	Paused      bool `json:"paused,omitempty"` // every call answered "paused" (FR-1025)
+	// ConnectAfter keeps the service from connecting while an earlier pairing is removed, as the relay gives two
+	// machines different names. It is a time, so that a removal cut short keeps nobody away for long.
+	ConnectAfter time.Time `json:"connect_after,omitzero"`
 	// UpdateRepo is the GitHub repository whose linux-* releases the program updates from.
 	UpdateRepo string `json:"update_repo,omitempty"`
 	// AutoUpdate turns the daily update off when false.
