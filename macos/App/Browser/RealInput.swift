@@ -16,8 +16,8 @@ import WebKit
 enum RealInput {
     /// Latchkey's own script world for finding where to click and for counting the events the
     /// page took: the page's scripts can't change what it uses (rule 1 of
-    /// `.claude/rules/secrets-and-pages.md`).
-    static let world = WKContentWorld.world(name: "latchkey-ui")
+    /// `.claude/rules/secrets-and-pages.md`). It sees inside closed shadow roots (FR-466a).
+    static let world = OtherFrames.seeing("latchkey-ui")
     /// FR-485: the longest one step (a click, a key) waits for the page to take its events.
     static let stepLimit: Duration = .seconds(10)
 
@@ -39,9 +39,33 @@ enum RealInput {
           function up(ev) { if (ev.isTrusted) send({ k: 'up' }); }
           window.addEventListener('pointerup', up, true);
           window.addEventListener('mouseup', up, true);
-          window.addEventListener('keydown', function (ev) { if (ev.isTrusted) last = ev; }, true);
+          window.addEventListener('keydown', function (ev) { if (ev.isTrusted) { last = ev; if (meant()) send({ k: 'down' }); } }, true);
           window.addEventListener('keyup', function (ev) { if (ev.isTrusted) send({ k: 'key', p: !!(last && last.defaultPrevented) }); }, true);
-          window.addEventListener('input', function (ev) { if (ev.isTrusted) send({ k: 'input' }); }, true);
+          window.addEventListener('input', function (ev) { if (ev.isTrusted && meant()) send({ k: 'input' }); }, true);
+          // In a frame the page can't read (another site's, or inside one) no key does anything, unless
+          // Latchkey typed for that very frame a moment ago (`allowKeys`): asked here, as the key
+          // comes, because such a frame can take the focus at any moment (FR-498). Only the window's own
+          // property counts: an element named like it is no permission. A frame can still get rid of
+          // these listeners (`document.open()`); then its keys aren't told to Latchkey either, and
+          // typing ends at the first one (`RealInput.type`). A key's release alone isn't told as
+          // stray: a Tab the page took moves the focus before it. `beforeinput` isn't among them: a
+          // frame's own `execCommand` gives a trusted one too, and is the frame's business; a person's
+          // text gives `textInput` first.
+          function others() {
+            try { for (var w = window; w !== w.parent; w = w.parent) if (!w.parent.document) return true; } catch (x) { return true; }
+            return false;
+          }
+          function meant() {
+            return !others() || (Object.prototype.hasOwnProperty.call(window, '__lkKeys') && Date.now() < window.__lkKeys);
+          }
+          function stray(ev) {
+            if (!ev.isTrusted || meant()) return;
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+            if (ev.type !== 'keyup') send({ k: 'stray' });
+          }
+          ['keydown', 'keypress', 'keyup', 'textInput', 'compositionstart', 'compositionupdate',
+            'compositionend'].forEach(function (k) { window.addEventListener(k, stray, true); });
           function went(ev) {
             if (!ev.isTrusted) return;
             var t = ev.composedPath ? ev.composedPath()[0] : ev.target;
@@ -57,6 +81,14 @@ enum RealInput {
         """
 
     static let handlerName = "latchkeyInput"
+
+    /// Run in a frame of another site right before Latchkey types or presses keys for it: its page takes
+    /// them until then, or until `refuseKeys`. A time of day, not a span: a busy frame that runs this
+    /// late gets no more for it.
+    static func allowKeys(until time: Date) -> String {
+        "window.__lkKeys = \(Int(time.timeIntervalSince1970 * 1000)); 'ok'"
+    }
+    static let refuseKeys = "window.__lkKeys = 0; 'ok'"
 
     /// Marks the element `ref` names as the field the next characters must go into, in this
     /// world of the frame it is in (spec 013 FR-1377), only when it is the one element with that
@@ -77,7 +109,8 @@ enum RealInput {
           // And it is what the click put the focus on, as this world sees it.
           var a = document.activeElement;
           for (var k = 0; k < 20 && a; k++) {
-            if (a.shadowRoot && a.shadowRoot.activeElement) { a = a.shadowRoot.activeElement; continue; }
+            var s = __lkRoot(a);
+            if (s && s.activeElement) { a = s.activeElement; continue; }
             if (a.tagName === 'IFRAME' || a.tagName === 'FRAME') {
               var d = null;
               try { d = a.contentDocument; } catch (z) { d = null; }
@@ -217,7 +250,7 @@ enum RealInput {
           out.x = x; out.y = y;
           function hitAt(doc, px, py) {
             var h = doc.elementFromPoint(px, py);
-            while (h && h.shadowRoot) { var inner = h.shadowRoot.elementFromPoint(px, py); if (!inner || inner === h) break; h = inner; }
+            while (h && __lkRoot(h)) { var inner = __lkRoot(h).elementFromPoint(px, py); if (!inner || inner === h) break; h = inner; }
             if (h && (h.tagName === 'IFRAME' || h.tagName === 'FRAME')) {
               var d = null;
               try { d = h.contentDocument; } catch (z) { d = null; }
@@ -261,7 +294,7 @@ enum RealInput {
           \(OtherFrames.activeElement)
           var a = active(document);
           for (var k = 0; k < 20 && a; k++) {
-            if (a.shadowRoot && active(a.shadowRoot)) { a = active(a.shadowRoot); continue; }
+            if (rootOf(a) && active(rootOf(a))) { a = active(rootOf(a)); continue; }
             if (a.tagName === 'IFRAME' || a.tagName === 'FRAME') {
               var d = null;
               try { d = a.contentDocument; } catch (z) { d = null; }
@@ -365,7 +398,11 @@ enum RealInput {
             try? await Task.sleep(for: .milliseconds(60))
         }
         if let e = mouse(.leftMouseUp, up, window, clicks: 1) { view.mouseUp(with: e) }
-        await wait(view, "up", after: before, within: hold == nil ? stepLimit : .seconds(2))
+        // FR-478b: a page that asks something takes the release only once it is answered.
+        guard let signal = signals[ObjectIdentifier(view)] else { return }
+        _ = await signal.until(within: hold == nil ? stepLimit : .seconds(2)) {
+            signal.count("up") > before || signal.asking
+        }
     }
 
     /// Waits out the hold; false when it was cut short.
@@ -458,16 +495,16 @@ enum RealInput {
             charactersIgnoringModifiers: s.ignoringModifiers, isARepeat: false, keyCode: s.keyCode)
     }
 
-    /// Presses and releases one key. With `wait`, then waits until the page has taken every key
-    /// sent so far (FR-485); without, the next key may follow at once: WebKit hands a page its
-    /// keys in the order they came, so only a step that isn't a key (text, a script, a click)
-    /// waits for them (`settle`). With Command it goes as a key equivalent, as AppKit sends
-    /// shortcuts.
+    /// Presses and releases one key, then waits until the page has taken every key sent so far
+    /// (FR-485). With Command it goes as a key equivalent, as AppKit sends shortcuts. Answers
+    /// whether it was pressed where it was meant to be: the release alone doesn't say so, as the
+    /// focus can move in between.
     @discardableResult
-    static func press(_ s: Stroke, in view: WKWebView, wait: Bool = true) async -> Bool {
+    static func press(_ s: Stroke, in view: WKWebView) async -> Bool {
         guard let window = view.window else { return false }
         let signal = signals[ObjectIdentifier(view)]
         signal?.sentKeys += 1
+        let before = signal?.count("down") ?? 0
         // Where this key's character goes is told afresh: an older word never counts for it.
         signal?.clearTarget()
         if let down = key(.keyDown, s, window) {
@@ -479,8 +516,7 @@ enum RealInput {
         }
         try? await Task.sleep(for: .milliseconds(15))
         if let up = key(.keyUp, s, window) { view.keyUp(with: up) }
-        if wait { return await settle(view) }
-        return true
+        return await settle(view) && (signal?.count("down") ?? 0) > before
     }
 
     /// Waits until the page has taken every key sent to it in this action, at most `within`;
@@ -513,24 +549,26 @@ enum RealInput {
         return await wait(view, "input", after: before)
     }
 
-    /// Types `text` into what has the focus, a key per character, one after the other (FR-480),
-    /// and waits until the page has taken them. Answers how many characters were typed and
+    /// Types `text` into what has the focus, a key per character (FR-480), each only once the page
+    /// has taken the one before: a frame of another site that took the focus and tells Latchkey
+    /// nothing gets one character at most (FR-498). Answers how many characters were typed and
     /// whether the page took them all; typing stops at a character that can't follow in order.
-    /// `going`: asked before each character; typing stops once it says no.
+    /// `going`: asked before each character; typing stops once it says no, or once a character came to
+    /// another site's frame (`InputSignal.strayed`).
     static func type(
         _ text: String, in view: WKWebView, while going: () -> Bool = { true }
     ) async -> (count: Int, taken: Bool) {
         var n = 0
         for ch in text {
-            if Task.isCancelled || !going() { return (n, false) }
+            if Task.isCancelled || !going() || strayed(view) { return (n, false) }
             if let s = stroke(for: ch) {
-                await press(s, in: view, wait: false)
+                guard await press(s, in: view) else { return (n + 1, false) }
             } else if !(await insert(String(ch), in: view)) {
                 return (n, false)
             }
             n += 1
         }
-        return (n, await settle(view))
+        return (n, !strayed(view))
     }
 
     // MARK: waiting
@@ -539,6 +577,9 @@ enum RealInput {
     private static var signals: [ObjectIdentifier: InputSignal] = [:]
     static func register(_ signal: InputSignal, for view: WKWebView) { signals[ObjectIdentifier(view)] = signal }
     static func unregister(_ view: WKWebView) { signals[ObjectIdentifier(view)] = nil }
+
+    /// Whether a question of the page (a confirm, a prompt) keeps its scripts from running.
+    static func asks(_ view: WKWebView, _ asking: Bool) { signals[ObjectIdentifier(view)]?.asking = asking }
 
     /// How many of `name` ("up", "key", "input") the page has taken so far.
     static func count(_ view: WKWebView, _ name: String) async -> Int {
@@ -572,7 +613,8 @@ enum RealInput {
         _ view: WKWebView, _ name: String, after before: Int, within: Duration = stepLimit
     ) async -> Bool {
         guard let signal = signals[ObjectIdentifier(view)] else { return false }
-        return await signal.until(within: within) { signal.count(name) > before }
+        await signal.until(within: within) { signal.count(name) > before || signal.strayed }
+        return signal.count(name) > before
     }
 
     /// Where the last character went: the element's reference ("-" for one without) and the
@@ -581,6 +623,9 @@ enum RealInput {
     static func lastTarget(_ view: WKWebView) async -> (ref: String, host: String, type: String)? {
         signals[ObjectIdentifier(view)]?.target
     }
+
+    /// Whether a key of this action came to another site's frame, which got nothing of it (FR-498).
+    static func strayed(_ view: WKWebView) -> Bool { signals[ObjectIdentifier(view)]?.strayed ?? false }
 
     /// Whether the page took the last key (its keydown was cancelled).
     static func lastKeyTaken(_ view: WKWebView) async -> Bool {
@@ -597,9 +642,16 @@ final class InputSignal {
     private(set) var target: (ref: String, host: String, type: String)?
     /// Keys sent to the page (`RealInput.press`), to wait until it took them all.
     var sentKeys = 0
+    /// The page waits for the answer to a question (`RealInput.asks`): it takes nothing until then.
+    var asking = false { didSet { if asking { wake() } } }
 
     func clearTarget() { target = nil }
-    func restart() { sentKeys = count("key") }
+    func restart() {
+        sentKeys = count("key")
+        strayed = false
+    }
+    /// Since the action began, a key came to a frame it wasn't for (`RealInput.counter`).
+    private(set) var strayed = false
     private(set) var lastTaken = false
 
     func count(_ name: String) -> Int { counts[name] ?? 0 }
@@ -612,6 +664,7 @@ final class InputSignal {
     /// Answers true as soon as `met` holds, checked again only when the page tells Latchkey of
     /// an event; false after `within` (Constitution II) or when the waiting task is cancelled.
     /// Nothing runs while waiting: a busy main thread is left to the pages (spec 005 FR-485).
+    @discardableResult
     func until(within: Duration, _ met: @escaping () -> Bool) async -> Bool {
         if met() { return true }
         let id = nextWaiter
@@ -645,11 +698,13 @@ final class InputSignal {
     func received(_ body: Any, host: String) {
         guard let o = body as? [String: Any], let k = o["k"] as? String else { return }
         switch k {
-        case "up", "input":
+        case "up", "down", "input":
             counts[k, default: 0] += 1
         case "key":
             counts[k, default: 0] += 1
             lastTaken = (o["p"] as? Bool) == true
+        case "stray":
+            strayed = true
         case "target":
             if let t = o["t"] as? String {
                 target = (String(t.prefix(64)), host, String(((o["y"] as? String) ?? "").prefix(32)).lowercased())

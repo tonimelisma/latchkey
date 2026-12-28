@@ -66,7 +66,13 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         let defaultText: String
         let reply: @MainActor (Bool, String?) -> Void
     }
-    private(set) var held: Held?
+    private(set) var held: Held? {
+        didSet {
+            for b in [self] + family.browsers {
+                if let w = b.web { RealInput.asks(w, b.holding != nil) }
+            }
+        }
+    }
     /// Set when the page is a file this browser doesn't show (a PDF, an archive): its address and
     /// type. An off-screen view can't show a PDF, and its load never finished (live check
     /// 2026-11-15: a PDF's address timed out), so the load is stopped at once and the file is
@@ -322,6 +328,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
 
     /// FR-442: Safari's cookies again, then the page Claude is on loaded again.
     func signInAgain() async throws -> PageScripts.Page {
+        if let stopping { await stopping.value }
+        try Task.checkCancellation()
         guard web != nil else { throw SafariBrowser.Failure.noWindow }
         await takeSafarisCookies()
         let load = try await navigate { $0.reload() }
@@ -1165,6 +1173,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     nonisolated func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         MainActor.assumeIsolated {
             commits += 1
+            closedRefs = []
             record.requests.pageShown()
             record.add(PageRecord.Event(time: record.time(), kind: "commit", address: webView.url?.absoluteString))
             if pending?.navigation === navigation { pending = nil }
@@ -1234,12 +1243,21 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     nonisolated func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         MainActor.assumeIsolated {
             cancelHeld(why: "because the page's web process ended")
+            if stopping != nil { return }  // Latchkey's own doing, and it loads this page (`stopScript`)
             record.add(PageRecord.Event(time: record.time(), kind: "ended", text: "the web process ended"))
             EventLog.shared.record(
                 .browser, "Your AI's page \(name)'s web process ended (WebKit stopped it); the page loads again",
                 error: true)
-            web?.reload()
+            // Its address, not a reload, which could send a form again: a window that shares the web
+            // process ends with a script Latchkey stopped (FR-463c).
+            if let address = shownAddress { web?.load(URLRequest(url: address)) }
         }
+    }
+
+    /// The address of the page shown, not of a load that has no answer yet: WebKit's `url` is that one.
+    private var shownAddress: URL? {
+        guard let w = web else { return nil }
+        return pending == nil ? w.url : w.backForwardList.currentItem?.url
     }
 
     /// Whether WebKit's news is of the load Latchkey waits for: a late word of an earlier load (a
@@ -1355,7 +1373,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                     guard await landed() else { return false }
                 }
                 await self.pauseMedia()
-                guard await stays() else { return false }
+                guard self.holding == nil, await stays() else { return false }
                 return self.web === w && self.loads == load && self.commits == shown
             })
     }
@@ -1444,6 +1462,17 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         _ code: String, async: Bool = false, world: WKContentWorld = RealInput.world,
         text: @escaping @MainActor @Sendable (Any?) -> String
     ) async throws -> String {
+        if let stopping {
+            let before = loads
+            await stopping.value
+            // Given up or closed during that wait: nothing more runs, and no new view is made.
+            try Task.checkCancellation()
+            guard web != nil else { throw closedItself ? goneFailure : SafariBrowser.Failure.noWindow }
+            // Only in the page it was for, as it was or loaded again: not in one another call opens.
+            guard leaving == 0, loads == before || loads == loadedAgain else {
+                throw SafariBrowser.Failure.replaced(acted: false)
+            }
+        }
         if let holding { throw holding }
         if closedItself, web == nil { throw goneFailure }
         if let file { throw SafariBrowser.Failure.failed(Self.fileNote(name, file)) }
@@ -1555,9 +1584,38 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         } catch is DecodingError {
             throw SafariBrowser.Failure.failed("The page didn't answer as expected.")
         }
+        await CallSteps.step("reading closed shadow roots") { await addClosedParts(to: &p) }
         await CallSteps.step("reading other sites' frames") { await addOtherFrames(to: &p, offset: offset) }
         if offset == 0, let note = loadUnderWay() { p.text = note + p.text }
         return p
+    }
+
+    /// The references given to controls in closed shadow roots of this document: scripts that act on
+    /// one run in a world that sees it. Latchkey's own record, never the page's word.
+    private var closedRefs: Set<String> = []
+
+    /// The world an action's script on `ref` runs in: the page's own, unless only one of Latchkey's
+    /// can see the element.
+    private func world(for ref: String?) -> WKContentWorld {
+        RealInput.world
+    }
+
+    /// FR-466a: the controls in closed shadow roots of the page and of its own site's frames, after
+    /// the page's others. A page that doesn't answer in time is read without them.
+    private func addClosedParts(to p: inout PageScripts.Page) async {
+        guard pageScripts, OtherFrames.seesClosedShadowRoots else { return }
+        guard
+            let json = try? await bounded(
+                PageScripts.read(offset: 0, closedOnly: true), world: RealInput.world, within: .seconds(3)),
+            let closed = try? PageScripts.decode(json)
+        else {
+            EventLog.shared.record(.browser, "A page's closed shadow roots couldn't be read; it was read without them")
+            return
+        }
+        let fit = closed.elements.prefix(max(0, 400 - p.elements.count))
+        p.elements += fit
+        p.unlisted += closed.unlisted + closed.elements.count - fit.count
+        closedRefs.formUnion(closed.elements.map(\.ref))
     }
 
     /// FR-496: the controls of other sites' frames that show, after the page's own, each marked
@@ -1804,6 +1862,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             await RealInput.press(at: at.point, in: w)
             landed = await pressReached(ref, at)
         }
+        if let holding { throw holding }  // FR-478b
         guard landed else {
             EventLog.shared.record(
                 .browser, "A click meant for another site's frame (\(at.host)) reached something else of the page")
@@ -1878,6 +1937,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         let address = try SafariBrowser.normalize(url)
         guard let u = URL(string: address) else { throw SafariBrowser.Failure.failed("That address isn't valid.") }
         actedUntil = nil  // FR-476: a page opened isn't Claude's action on the last one
+        try await scriptEnded()
         _ = await CallSteps.step("making the page's view") { await view() }
         await CallSteps.step("kept sign-ins") { await ready() }  // FR-1353: Latchkey's kept sign-ins first
         // FR-441: Safari's copy wins
@@ -1977,13 +2037,13 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             try touch()
             try check(
                 (try await CallSteps.step("typing script", acts: true) {
-                    try await script(PageScripts.type(ref, text: text, submit: false))
+                    try await script(PageScripts.type(ref, text: text, submit: false), world: world(for: ref))
                 }).split(separator: "\n").first.map(String.init) ?? "", ref: ref, option: text)
             return try await page(offset: 0)
         }
         // FR-480: click the field, Select All when it holds something, then a key per character;
         // submit presses Enter.
-        try await active {
+        try await active(keys: true) {
             try await self.focusField(ref, at, w)
             if at.filled == true {
                 try touch()
@@ -1994,9 +2054,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             }
             // FR-498: typing doesn't start with the focus in another site's frame (the click
             // reached the page's field, but the page's own script may have moved the focus). Not
-            // asked per character: keys go one after another without a wait, and a page that
-            // moves the focus while Claude types takes that text however it likes. A saved
-            // sign-in is logins_fill's, which checks every character's frame.
+            // asked per character: such a frame refuses the keys itself (`RealInput.counter`), however
+            // late it takes the focus, and each goes only once the one before was taken.
             if let site = await OtherFrames.focusedFrame(of: w) {
                 throw SafariBrowser.Failure.failed(
                     "Nothing was typed: the focus is in another site's frame (\(site)), not on \(ref). Read the page with browser_look; to type into the frame's field, name its reference (like f1e2)."
@@ -2007,16 +2066,38 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             let typed = await RealInput.type(text, in: w, while: { self.loads == load })
             // Never on out of order (a character after keys the page hadn't taken lands before
             // them: "Céaf", on a busy Mac), and never Enter on a half-typed text.
+            try notStrayed(w, "The typing into \(ref) stopped")
             guard typed.taken else {
                 throw SafariBrowser.Failure.failed(Self.notTaken(typed.count, of: text.count, submit: submit))
             }
             if submit, let enter = RealInput.stroke(for: try PageScripts.Key("Enter")) {
                 try touch()
                 await RealInput.press(enter, in: w)
+                try notStrayed(w, "The text was typed into \(ref), but Enter didn't reach the page")
             }
         }
         if submit { await settle(from: before) }
         return try await page(offset: 0)
+    }
+
+    /// FR-498: ends an action whose key came to another site's frame that it wasn't for. The frame got
+    /// nothing of it.
+    private func notStrayed(_ w: WKWebView, _ what: String, after: String = "") throws {
+        guard RealInput.strayed(w) else { return }
+        EventLog.shared.record(.browser, "Keys stopped: another site's frame took the focus meanwhile, and got none")
+        throw SafariBrowser.Failure.failed(
+            "\(what): another site's frame took the focus meanwhile. That frame got none of it. Read the page with browser_look to see what the page took; to type into the frame's field, name its reference (like f1e2)."
+                + after)
+    }
+
+    /// Runs `work` with one frame of another site taking Latchkey's keys (`RealInput.allowKeys`), and
+    /// refusing them again whatever happened: told without waiting, as a frame that asks something or is
+    /// busy answers nothing, and in line before any later key.
+    private func keys<T>(for frame: WKFrameInfo, _ work: () async throws -> T) async throws -> T {
+        let w = web
+        defer { w?.evaluateJavaScript(RealInput.refuseKeys, in: frame, in: RealInput.world) { _ in } }
+        _ = try await inFrame(RealInput.allowKeys(until: Date.now + 25), frame, world: RealInput.world)
+        return try await work()
     }
 
     /// FR-498: typing into a field of another site's frame, as on the page (FR-480):
@@ -2032,44 +2113,47 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         let before = w.url?.absoluteString
         record.typedSecret(text)
         let until = ContinuousClock.now + .seconds(20)
-        try await active {
+        try await active(keys: true) {
             let t = try await self.focusFrameElement(ref, w, nothing: "Nothing was typed")
-            if t.at.filled == true {
-                try touch()
-                _ = NSApp.sendAction(#selector(NSText.selectAll(_:)), to: w, from: nil)
-                if text.isEmpty, let back = RealInput.stroke(for: try PageScripts.Key("Backspace")) {
-                    await RealInput.press(back, in: w)
+            try await self.keys(for: t.frame) {
+                if t.at.filled == true {
+                    try touch()
+                    _ = NSApp.sendAction(#selector(NSText.selectAll(_:)), to: w, from: nil)
+                    if text.isEmpty, let back = RealInput.stroke(for: try PageScripts.Key("Backspace")) {
+                        await RealInput.press(back, in: w)
+                    }
                 }
-            }
-            var n = 0
-            for ch in text {
-                guard ContinuousClock.now < until else {
-                    throw SafariBrowser.Failure.failed(
-                        "Typing into \(ref) ran out of its 20 seconds (\(t.host)'s frame was slow to answer): \(n) of \(text.count) characters were typed, and nothing more"
-                            + (submit ? "; Enter wasn't pressed." : "."))
+                var n = 0
+                for ch in text {
+                    guard ContinuousClock.now < until else {
+                        throw SafariBrowser.Failure.failed(
+                            "Typing into \(ref) ran out of its 20 seconds (\(t.host)'s frame was slow to answer): \(n) of \(text.count) characters were typed, and nothing more"
+                                + (submit ? "; Enter wasn't pressed." : "."))
+                    }
+                    if let lost = await self.frameFocusLost(ref, t, w) {
+                        throw SafariBrowser.Failure.failed(
+                            (n == 0
+                                ? "Nothing was typed"
+                                : "\(n) of \(text.count) characters were typed, then nothing more")
+                                + ": the focus isn't on \(ref) in \(t.host)'s frame (\(lost)). Read the page with browser_look."
+                        )
+                    }
+                    try touch()
+                    let typed = await RealInput.type(String(ch), in: w)
+                    guard typed.taken else {
+                        throw SafariBrowser.Failure.failed(Self.notTaken(n, of: text.count, submit: submit))
+                    }
+                    n += 1
                 }
-                if let lost = await self.frameFocusLost(ref, t, w) {
-                    throw SafariBrowser.Failure.failed(
-                        (n == 0
-                            ? "Nothing was typed" : "\(n) of \(text.count) characters were typed, then nothing more")
-                            + ": the focus isn't on \(ref) in \(t.host)'s frame (\(lost)). Read the page with browser_look."
-                    )
+                if submit, let enter = RealInput.stroke(for: try PageScripts.Key("Enter")) {
+                    if let lost = await self.frameFocusLost(ref, t, w) {
+                        throw SafariBrowser.Failure.failed(
+                            "Typed into \(ref), but Enter wasn't pressed: the focus isn't on it in \(t.host)'s frame (\(lost)). Read the page with browser_look."
+                        )
+                    }
+                    try touch()
+                    await RealInput.press(enter, in: w)
                 }
-                try touch()
-                let typed = await RealInput.type(String(ch), in: w)
-                guard typed.taken else {
-                    throw SafariBrowser.Failure.failed(Self.notTaken(n, of: text.count, submit: submit))
-                }
-                n += 1
-            }
-            if submit, let enter = RealInput.stroke(for: try PageScripts.Key("Enter")) {
-                if let lost = await self.frameFocusLost(ref, t, w) {
-                    throw SafariBrowser.Failure.failed(
-                        "Typed into \(ref), but Enter wasn't pressed: the focus isn't on it in \(t.host)'s frame (\(lost)). Read the page with browser_look."
-                    )
-                }
-                try touch()
-                await RealInput.press(enter, in: w)
             }
         }
         if submit { await settle(from: before) }
@@ -2077,6 +2161,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     }
 
     func back() async throws -> PageScripts.Page {
+        if let stopping { await stopping.value }
+        try Task.checkCancellation()
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
         let before = w.url
         var load = loads
@@ -2099,6 +2185,84 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         begin(answer)
         defer { end() }
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
+        return try await withTaskCancellationHandler {
+            try await running(code, w, load: load)
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.stopScript(in: w) }
+        }
+    }
+
+    /// The page being stopped and loaded again after a script without an end: other calls' scripts
+    /// wait for it.
+    private var stopping: Task<Void, Never>?
+
+    /// FR-463c: the call that ran the AI's script was given up. A page that still answers only waits
+    /// for something (a Promise) and is left as it is. One that doesn't is busy in the script, which
+    /// WebKit can end only with the page's web process; the address of the page it ran in is then loaded
+    /// anew, as a plain visit (reloading could send a form again), outside the call's steps, which take
+    /// no action after its limit.
+    private func stopScript(in w: WKWebView) {
+        guard stopping == nil, web === w, holding == nil else { return }
+        let shown = commits
+        stopping = CallSteps.$current.withValue(nil) {
+            Task { @MainActor [weak self] in await self?.endScript(in: w, shown: shown) }
+        }
+    }
+
+    /// Calls that wait to load another address: the page isn't loaded again for them.
+    private var leaving = 0
+    /// The script was ended, and its page's address is on its way (`endScript`).
+    private var loadingAgain = false
+    /// The load by which it came back.
+    private var loadedAgain = 0
+
+    /// Before a call's own load: waits until a script being stopped is ended, so that the load isn't
+    /// ended with it; a page only being loaded again is replaced at once.
+    private func scriptEnded() async throws {
+        guard let stopping, !loadingAgain else { return }
+        leaving += 1
+        defer { leaving -= 1 }
+        await stopping.value
+        try Task.checkCancellation()
+    }
+
+    /// `shown`: the documents that had come when the call was given up; the script isn't in a later one.
+    private func endScript(in w: WKWebView, shown: Int) async {
+        defer { stopping = nil }
+        guard await RealInput.evaluate(w, "'ok'", within: .seconds(3)) == nil, web === w, holding == nil,
+            commits == shown
+        else { return }
+        let end = Selector(("_killWebContentProcessAndResetState"))
+        guard w.responds(to: end) else {
+            EventLog.shared.record(
+                .browser, "A script without an end couldn't be stopped: this WebKit has no way to", error: true)
+            return
+        }
+        EventLog.shared.record(
+            .browser, "Your AI's page \(name) didn't answer after a script was given up; it is loaded again",
+            error: true)
+        let address = shownAddress
+        w.perform(end)
+        guard leaving == 0 else { return }
+        let stopped = "The page was still busy with a script that didn't end, so Latchkey stopped it"
+        loadingAgain = true
+        defer { loadingAgain = false }
+        do {
+            guard let address else { throw SafariBrowser.Failure.failed("The page has no address.") }
+            loadedAgain = try await navigate { $0.load(URLRequest(url: address)) }
+            inputNote(
+                "\(stopped) and loaded the page's address again: what was typed or changed in the page is gone, and its references are new."
+            )
+        } catch SafariBrowser.Failure.replaced {
+            // Another call opened its own address meanwhile.
+        } catch {
+            inputNote("\(stopped). Its address didn't load again: open it anew.")
+            EventLog.shared.record(
+                .browser, "Your AI's page \(name) didn't load again after a script was stopped", error: true)
+        }
+    }
+
+    private func running(_ code: String, _ w: WKWebView, load: Int) async throws -> String {
         let before = w.url?.absoluteString
         do {
             let shown: @MainActor @Sendable (Any?) -> String = { value in
@@ -2224,7 +2388,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             strokes.append((k, s))
         }
         var did: [String] = []
-        try await active {
+        try await active(keys: true) {
             var frameTarget: FrameTarget?
             if let ref, OtherFrames.frameNumber(ref) != nil {
                 frameTarget = try await self.focusFrameElement(ref, w, nothing: "No key was pressed")
@@ -2233,67 +2397,71 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 try await self.focusField(ref, at, w)
             }
             let until = ContinuousClock.now + .seconds(20)
-            for (k, s) in strokes {
-                let pressedBefore = did.isEmpty ? "" : " Pressed before: \(did.joined(separator: ", "))."
-                if frameTarget != nil, ContinuousClock.now > until {
-                    throw SafariBrowser.Failure.failed(
-                        "\(Self.keyName(k)) isn't pressed: the keys ran out of their 20 seconds (the frame was slow to answer)."
-                            + pressedBefore)
-                }
-                if let t = frameTarget, let ref {
-                    // Keys for a control of another site's frame go only while that
-                    // frame, and that control in it, has the focus: asked before every key.
-                    if let lost = await self.frameFocusLost(ref, t, w) {
+            @MainActor func press() async throws {
+                for (k, s) in strokes {
+                    let pressedBefore = did.isEmpty ? "" : " Pressed before: \(did.joined(separator: ", "))."
+                    if frameTarget != nil, ContinuousClock.now > until {
                         throw SafariBrowser.Failure.failed(
-                            "\(Self.keyName(k)) isn't pressed: the focus isn't on \(ref) in \(t.host)'s frame (\(lost))."
+                            "\(Self.keyName(k)) isn't pressed: the keys ran out of their 20 seconds (the frame was slow to answer)."
                                 + pressedBefore)
                     }
-                } else if let site = await OtherFrames.focusedFrame(of: w) {
-                    // FR-498: no key goes into another site's frame Claude didn't name (a click
-                    // there leaves the focus in it; Tab, or the page's own script on a key, can
-                    // move it there): asked before every key. Keys come a few at a time, so this
-                    // costs little.
-                    throw SafariBrowser.Failure.failed(
-                        "\(Self.keyName(k)) isn't pressed: the focus is in another site's frame (\(site)), where Latchkey presses keys only for a control you name (key with its reference, like f1e2). Click a field of the page first, or name the frame's control."
-                            + pressedBefore
-                    )
-                }
-                // FR-484: a one-line list's menu would hold Latchkey up until answered.
-                let opensMenu = ["ArrowUp", "ArrowDown", " ", "Enter"].contains(k.key)
-                let focused: String? =
-                    if let t = frameTarget {
-                        try? await self.inFrame(RealInput.focused, t.frame, within: .seconds(2))
-                    } else {
-                        await RealInput.evaluate(w, RealInput.focused)
-                    }
-                // In another site's frame, a frame that doesn't say counts as a list (fails
-                // closed), and the focus is checked again right before the key (security review
-                // 2026-11-29: the frame could move it during the question).
-                if let t = frameTarget, let ref {
-                    if opensMenu, focused == nil {
+                    if let t = frameTarget, let ref {
+                        // Keys for a control of another site's frame go only while that
+                        // frame, and that control in it, has the focus: asked before every key.
+                        if let lost = await self.frameFocusLost(ref, t, w) {
+                            throw SafariBrowser.Failure.failed(
+                                "\(Self.keyName(k)) isn't pressed: the focus isn't on \(ref) in \(t.host)'s frame (\(lost))."
+                                    + pressedBefore)
+                        }
+                    } else if let site = await OtherFrames.focusedFrame(of: w) {
+                        // FR-498: no key goes into another site's frame Claude didn't name (a click
+                        // there leaves the focus in it; Tab, or the page's own script on a key, can
+                        // move it there): asked before every key. Keys come a few at a time, so this
+                        // costs little.
                         throw SafariBrowser.Failure.failed(
-                            "\(Self.keyName(k)) isn't pressed: \(t.host)'s frame didn't say in time what has the focus, and the key could open a list's menu."
-                                + pressedBefore)
+                            "\(Self.keyName(k)) isn't pressed: the focus is in another site's frame (\(site)), where Latchkey presses keys only for a control you name (key with its reference, like f1e2). Click a field of the page first, or name the frame's control."
+                                + pressedBefore
+                        )
                     }
-                    if let lost = await self.frameFocusLost(ref, t, w) {
+                    // FR-484: a one-line list's menu would hold Latchkey up until answered.
+                    let opensMenu = ["ArrowUp", "ArrowDown", " ", "Enter"].contains(k.key)
+                    let focused: String? =
+                        if let t = frameTarget {
+                            try? await self.inFrame(RealInput.focused, t.frame, within: .seconds(2))
+                        } else {
+                            await RealInput.evaluate(w, RealInput.focused)
+                        }
+                    // In another site's frame, a frame that doesn't say counts as a list (fails
+                    // closed), and the focus is checked again right before the key (security review
+                    // 2026-11-29: the frame could move it during the question).
+                    if let t = frameTarget, let ref {
+                        if opensMenu, focused == nil {
+                            throw SafariBrowser.Failure.failed(
+                                "\(Self.keyName(k)) isn't pressed: \(t.host)'s frame didn't say in time what has the focus, and the key could open a list's menu."
+                                    + pressedBefore)
+                        }
+                        if let lost = await self.frameFocusLost(ref, t, w) {
+                            throw SafariBrowser.Failure.failed(
+                                "\(Self.keyName(k)) isn't pressed: the focus isn't on \(ref) in \(t.host)'s frame (\(lost))."
+                                    + pressedBefore)
+                        }
+                    }
+                    if opensMenu, focused == "select" {
                         throw SafariBrowser.Failure.failed(
-                            "\(Self.keyName(k)) isn't pressed: the focus isn't on \(ref) in \(t.host)'s frame (\(lost))."
-                                + pressedBefore)
+                            "\(Self.keyName(k)) isn't pressed in a list or a colour or date field: it would open its menu or picker. Choose with select, or type the value with type."
+                        )
                     }
+                    try touch()
+                    await RealInput.press(s, in: w)
+                    try notStrayed(w, "\(Self.keyName(k)) didn't reach the page", after: pressedBefore)
+                    // Cmd+A selects all, as the Edit menu does, unless the page took the key.
+                    if k.meta, k.key.lowercased() == "a", !(await RealInput.lastKeyTaken(w)) {
+                        _ = NSApp.sendAction(#selector(NSText.selectAll(_:)), to: w, from: nil)
+                    }
+                    did.append(Self.keyName(k))
                 }
-                if opensMenu, focused == "select" {
-                    throw SafariBrowser.Failure.failed(
-                        "\(Self.keyName(k)) isn't pressed in a list or a colour or date field: it would open its menu or picker. Choose with select, or type the value with type."
-                    )
-                }
-                try touch()
-                await RealInput.press(s, in: w)
-                // Cmd+A selects all, as the Edit menu does, unless the page took the key.
-                if k.meta, k.key.lowercased() == "a", !(await RealInput.lastKeyTaken(w)) {
-                    _ = NSApp.sendAction(#selector(NSText.selectAll(_:)), to: w, from: nil)
-                }
-                did.append(Self.keyName(k))
             }
+            if let t = frameTarget { try await self.keys(for: t.frame, press) } else { try await press() }
         }
         await settle(from: before)
         let focus = await RealInput.evaluate(w, RealInput.focused, within: .seconds(10))
@@ -2432,7 +2600,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             r.range(of: #"^(e[0-9]{1,5}|lkf[a-z0-9]{1,10})$"#, options: .regularExpression) != nil ? r : "the field"
         }
         func when(_ n: Int) -> String { n == 0 ? "before the first character" : "partway through" }
-        let typed: Bool = try await active {
+        let typed: Bool = try await active(keys: true) {
             var from = 0
             for f in fields {
                 let part = chars[min(from, chars.count)..<min(from + f.count, chars.count)]
@@ -2511,7 +2679,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                         // A key the page didn't take in time stops the typing.
                         guard await RealInput.press(k, in: w) else {
                             why =
-                                "the page didn't take a key within \(RealInput.stepLimit.components.seconds) s, \(when(typedCount))"
+                                RealInput.strayed(w)
+                                ? "another site's frame took the focus (it got none of it), \(when(typedCount))"
+                                : "the page didn't take a key within \(RealInput.stepLimit.components.seconds) s, \(when(typedCount))"
                             return false
                         }
                     } else if !(await RealInput.insert(String(ch), in: w)) {
@@ -2653,116 +2823,122 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         func mark(_ r: String) async throws -> String {
             try await inFrame(RealInput.markField(r, token: token), frame, world: RealInput.world)
         }
-        let typed: Bool = try await active {
-            var from = 0
-            for f in fields {
-                let part = chars[min(from, chars.count)..<min(from + f.count, chars.count)]
-                from += f.count
-                // The 20 s cover each field's set-up too (Constitution II).
-                guard ContinuousClock.now < until else {
-                    why = "the call's time for typing ran out \(when(typedCount))"
-                    return false
-                }
-                // The field in the frames world's own list, for the verified click (FR-497): the
-                // one element with that reference and this fill's token.
-                guard try await self.inFrame(OtherFrames.adopt(f.ref, token: token), frame) == "ok" else {
-                    why = "\(safe(f.ref)) couldn't be found alone in \(host)'s frame"
-                    return false
-                }
-                let probe = try await self.frameSpot(f.ref, frameOf: ref)
-                // Drawn over: the click would land on something else, which must never get a secret.
-                if let c = probe.at.covered {
-                    covered = c
-                    return false
-                }
-                guard loads == load else {
-                    why = "another call loaded its own address in this page \(when(typedCount))"
-                    return false
-                }
-                let t = try await self.clickFrameElement(f.ref, w, frameOf: ref)
-                var current = f.ref
-                let marked = try await mark(current)
-                guard marked == "ok" else {
-                    let said =
-                        [
-                            "several": "another element carries this fill's mark",
-                            "notfocused": "it doesn't have the focus",
-                        ][
-                            marked] ?? "it is gone"
-                    why = "after the click on \(safe(current)), it couldn't be marked (\(said))"
-                    return false
-                }
-                let first = try await run(
-                    PageScripts.fillFocus(ref: current, kind: kind, host: host, follow: false, scheme: scheme))
-                guard first?.step == "same" else {
-                    why = "after the click on \(safe(current)), the focus isn't on it"
-                    return false
-                }
-                if t.at.filled == true, let back = RealInput.stroke(for: try PageScripts.Key("Backspace")) {
-                    _ = NSApp.sendAction(#selector(NSText.selectAll(_:)), to: w, from: nil)
-                    await RealInput.press(back, in: w)
-                }
-                for ch in part {
+        let typed: Bool = try await active(keys: true) {
+            try await self.keys(for: frame) {
+                var from = 0
+                for f in fields {
+                    let part = chars[min(from, chars.count)..<min(from + f.count, chars.count)]
+                    from += f.count
+                    // The 20 s cover each field's set-up too (Constitution II).
+                    guard ContinuousClock.now < until else {
+                        why = "the call's time for typing ran out \(when(typedCount))"
+                        return false
+                    }
+                    // The field in the frames world's own list, for the verified click (FR-497): the
+                    // one element with that reference and this fill's token.
+                    guard try await self.inFrame(OtherFrames.adopt(f.ref, token: token), frame) == "ok" else {
+                        why = "\(safe(f.ref)) couldn't be found alone in \(host)'s frame"
+                        return false
+                    }
+                    let probe = try await self.frameSpot(f.ref, frameOf: ref)
+                    // Drawn over: the click would land on something else, which must never get a secret.
+                    if let c = probe.at.covered {
+                        covered = c
+                        return false
+                    }
                     guard loads == load else {
                         why = "another call loaded its own address in this page \(when(typedCount))"
                         return false
                     }
-                    if Task.isCancelled || ContinuousClock.now > until {
-                        why = "the call's time for typing ran out \(when(typedCount))"
+                    let t = try await self.clickFrameElement(f.ref, w, frameOf: ref)
+                    var current = f.ref
+                    let marked = try await mark(current)
+                    guard marked == "ok" else {
+                        let said =
+                            [
+                                "several": "another element carries this fill's mark",
+                                "notfocused": "it doesn't have the focus",
+                            ][
+                                marked] ?? "it is gone"
+                        why = "after the click on \(safe(current)), it couldn't be marked (\(said))"
                         return false
                     }
-                    // The page is still where it was, by WebKit's own address.
-                    guard w.url?.absoluteString == pageAddress else {
-                        why = "\(when(typedCount)), the page went to another address"
+                    let first = try await run(
+                        PageScripts.fillFocus(ref: current, kind: kind, host: host, follow: false, scheme: scheme))
+                    guard first?.step == "same" else {
+                        why = "after the click on \(safe(current)), the focus isn't on it"
                         return false
                     }
-                    // WebKit's own word, in Latchkey's world of this very frame, that it has the
-                    // page's focus (the frame's activeElement stays on the field when the page
-                    // takes it); asked of the frame, not the frame tree, which a busy Mac answers
-                    // late.
-                    guard try await self.inFrame(OtherFrames.hasPageFocus, frame, within: .seconds(5)) == "yes" else {
-                        why = "\(when(typedCount)), the focus left \(host)'s frame"
-                        return false
+                    if t.at.filled == true, let back = RealInput.stroke(for: try PageScripts.Key("Backspace")) {
+                        _ = NSApp.sendAction(#selector(NSText.selectAll(_:)), to: w, from: nil)
+                        await RealInput.press(back, in: w)
                     }
-                    let now = try await run(
-                        PageScripts.fillFocus(
-                            ref: current, kind: kind, host: host, follow: follow, token: token, scheme: scheme))
-                    if now?.step == "next", let next = now?.ref {
-                        current = next
-                        guard try await mark(current) == "ok" else {
-                            why = "the page's next code box \(safe(current)) couldn't be marked"
+                    for ch in part {
+                        guard loads == load else {
+                            why = "another call loaded its own address in this page \(when(typedCount))"
                             return false
                         }
-                    } else if now?.step != "same" {
-                        why = "\(when(typedCount)), the focus moved off the field in \(host)'s frame"
-                        return false
-                    }
-                    if !"\n\r\t".contains(ch), let k = RealInput.stroke(for: ch) {
-                        guard await RealInput.press(k, in: w) else {
-                            why =
-                                "the page didn't take a key within \(RealInput.stepLimit.components.seconds) s, \(when(typedCount))"
+                        if Task.isCancelled || ContinuousClock.now > until {
+                            why = "the call's time for typing ran out \(when(typedCount))"
                             return false
                         }
-                    } else if !(await RealInput.insert(String(ch), in: w)) {
-                        why = "the page didn't take the keys before a character typed as text, \(when(typedCount))"
-                        return false
+                        // The page is still where it was, by WebKit's own address.
+                        guard w.url?.absoluteString == pageAddress else {
+                            why = "\(when(typedCount)), the page went to another address"
+                            return false
+                        }
+                        // WebKit's own word, in Latchkey's world of this very frame, that it has the
+                        // page's focus (the frame's activeElement stays on the field when the page
+                        // takes it); asked of the frame, not the frame tree, which a busy Mac answers
+                        // late.
+                        guard try await self.inFrame(OtherFrames.hasPageFocus, frame, within: .seconds(5)) == "yes"
+                        else {
+                            why = "\(when(typedCount)), the focus left \(host)'s frame"
+                            return false
+                        }
+                        let now = try await run(
+                            PageScripts.fillFocus(
+                                ref: current, kind: kind, host: host, follow: follow, token: token, scheme: scheme))
+                        if now?.step == "next", let next = now?.ref {
+                            current = next
+                            guard try await mark(current) == "ok" else {
+                                why = "the page's next code box \(safe(current)) couldn't be marked"
+                                return false
+                            }
+                        } else if now?.step != "same" {
+                            why = "\(when(typedCount)), the focus moved off the field in \(host)'s frame"
+                            return false
+                        }
+                        if !"\n\r\t".contains(ch), let k = RealInput.stroke(for: ch) {
+                            guard await RealInput.press(k, in: w) else {
+                                why =
+                                    RealInput.strayed(w)
+                                    ? "another frame took the focus (it got none of it), \(when(typedCount))"
+                                    : "the page didn't take a key within \(RealInput.stepLimit.components.seconds) s, \(when(typedCount))"
+                                return false
+                            }
+                        } else if !(await RealInput.insert(String(ch), in: w)) {
+                            why = "the page didn't take the keys before a character typed as text, \(when(typedCount))"
+                            return false
+                        }
+                        let went = await RealInput.lastTarget(w)
+                        guard went?.ref == "field", went?.host == host, kind != "password" || went?.type == "password"
+                        else {
+                            let place =
+                                went.map { t in
+                                    (t.ref == "field" ? "into the field" : "into another element")
+                                        + (t.host == host ? "" : " outside \(host)'s frame")
+                                        + (kind == "password" && t.type != "password"
+                                            ? " that isn't a password field" : "")
+                                } ?? "where Latchkey wasn't told"
+                            why = "a character went \(place), \(when(typedCount))"
+                            return false
+                        }
+                        typedCount += 1
                     }
-                    let went = await RealInput.lastTarget(w)
-                    guard went?.ref == "field", went?.host == host, kind != "password" || went?.type == "password"
-                    else {
-                        let place =
-                            went.map { t in
-                                (t.ref == "field" ? "into the field" : "into another element")
-                                    + (t.host == host ? "" : " outside \(host)'s frame")
-                                    + (kind == "password" && t.type != "password" ? " that isn't a password field" : "")
-                            } ?? "where Latchkey wasn't told"
-                        why = "a character went \(place), \(when(typedCount))"
-                        return false
-                    }
-                    typedCount += 1
                 }
+                return true
             }
-            return true
         }
         if let covered {
             let data = (try? JSONEncoder().encode(["step": "covered", "is": covered])) ?? Data(unheld.utf8)
@@ -2844,12 +3020,25 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// long as Firefox's guard against clicks on a window that just came forward.
     static let focusLead: Duration = .seconds(1)
 
+    /// A call types or presses keys in the page (`active`).
+    private var typingNow = false
+
     /// Runs `work` with the page counted as the focused front window (FR-483), and after it, as a
     /// window behind another app's again, whatever happened.
     /// FR-492: the focus lead and the real input are steps of the call; the input may carry out
     /// Claude's action (a click, keys, typing, a pointer move).
-    private func active<T>(_ work: () async throws -> T) async throws -> T {
+    /// `keys`: it types or presses keys. One such action at a time in a page: two would mix their keys,
+    /// and one's frame could take the other's (FR-498).
+    private func active<T>(keys: Bool = false, _ work: () async throws -> T) async throws -> T {
         try notHeld()
+        if keys {
+            guard !typingNow else {
+                throw SafariBrowser.Failure.failed(
+                    "Nothing was done: another call is typing in this page. Wait for its answer first.")
+            }
+            typingNow = true
+        }
+        defer { if keys { typingNow = false } }
         let window = holderWindow as? HolderWindow
         let clipboard = NSPasteboard.general.changeCount
         // Focused first, and for at least focusLead before Claude's first event (FR-483a): a
@@ -2977,6 +3166,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             try await holdClick(ref, at: p, w, hold)
         } else {
             await RealInput.click(at: p, in: w)
+            if let holding { throw holding }  // FR-478b
         }
         return at
     }
@@ -3011,6 +3201,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 return await ask(OtherFrames.tookIsThere) == "there"
             }
         ) { await RealInput.click(at: p, in: w, hold: $0) }
+        if let holding { throw holding }  // FR-478b
         // A page that closed or went elsewhere on the press is answered as it is now.
         guard web === w, commits == shown, took != "page", took != "frame" else { return }
         EventLog.shared.record(.browser, "A press to be held didn't reach the page (\(took ?? "no answer"))")
@@ -3051,7 +3242,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         }
         return try await act(
             PageScripts.scroll(ref, direction: direction, amount: amount), ref: ref ?? "", mayNavigate: false,
-            answer: DialogAnswer())
+            answer: DialogAnswer(), world: world(for: ref))
     }
 
     func choose(_ ref: String, options: [String], answer: DialogAnswer = DialogAnswer()) async throws
@@ -3061,7 +3252,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             return try await actInFrame(
                 PageScripts.choose(ref, options: options, inFrame: true), ref: ref, mayNavigate: true, answer: answer)
         }
-        return try await act(PageScripts.choose(ref, options: options), ref: ref, mayNavigate: true, answer: answer)
+        return try await act(
+            PageScripts.choose(ref, options: options), ref: ref, mayNavigate: true, answer: answer,
+            world: world(for: ref))
     }
 
     func attach(_ ref: String, files: [PageScripts.Attachment], answer: DialogAnswer = DialogAnswer()) async throws
@@ -3071,7 +3264,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             return try await actInFrame(
                 PageScripts.attach(ref, files: files, inFrame: true), ref: ref, mayNavigate: true, answer: answer)
         }
-        return try await act(PageScripts.attach(ref, files: files), ref: ref, mayNavigate: true, answer: answer)
+        return try await act(
+            PageScripts.attach(ref, files: files), ref: ref, mayNavigate: true, answer: answer, world: world(for: ref))
     }
 
     /// FR-498: an action script (choosing, scrolling, files) on a control of another
