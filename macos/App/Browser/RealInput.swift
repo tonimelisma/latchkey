@@ -42,6 +42,24 @@ enum RealInput {
           window.addEventListener('keydown', function (ev) { if (ev.isTrusted) last = ev; }, true);
           window.addEventListener('keyup', function (ev) { if (ev.isTrusted) send({ k: 'key', p: !!(last && last.defaultPrevented) }); }, true);
           window.addEventListener('input', function (ev) { if (ev.isTrusted) send({ k: 'input' }); }, true);
+          // In a frame the page can't read (another site's, or inside one) no key does anything, unless
+          // Latchkey typed for that very frame a moment ago (`allowKeys`): asked here, as the key
+          // comes, because such a frame can take the focus at any moment (FR-498). Only the window's own
+          // property counts: an element named like it is no permission.
+          function others() {
+            try { for (var w = window; w !== w.parent; w = w.parent) if (!w.parent.document) return true; } catch (x) { return true; }
+            return false;
+          }
+          function stray(ev) {
+            if (!ev.isTrusted || !others()) return;
+            if (Object.prototype.hasOwnProperty.call(window, '__lkKeys') && performance.now() < window.__lkKeys) return;
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+            if (ev.type !== 'keyup') send({ k: 'stray' });
+          }
+          window.addEventListener('keydown', stray, true);
+          window.addEventListener('keypress', stray, true);
+          window.addEventListener('beforeinput', stray, true);
           function went(ev) {
             if (!ev.isTrusted) return;
             var t = ev.composedPath ? ev.composedPath()[0] : ev.target;
@@ -57,6 +75,13 @@ enum RealInput {
         """
 
     static let handlerName = "latchkeyInput"
+
+    /// Run in a frame of another site right before Latchkey types or presses keys for it: its page takes
+    /// them for at most `for` (the longest such an action lasts), or until `refuseKeys`.
+    static func allowKeys(for time: Duration) -> String {
+        "window.__lkKeys = performance.now() + \(time.components.seconds * 1000); 'ok'"
+    }
+    static let refuseKeys = "window.__lkKeys = 0; 'ok'"
 
     /// Marks the element `ref` names as the field the next characters must go into, in this
     /// world of the frame it is in (spec 013 FR-1377), only when it is the one element with that
@@ -521,13 +546,14 @@ enum RealInput {
     /// Types `text` into what has the focus, a key per character, one after the other (FR-480),
     /// and waits until the page has taken them. Answers how many characters were typed and
     /// whether the page took them all; typing stops at a character that can't follow in order.
-    /// `going`: asked before each character; typing stops once it says no.
+    /// `going`: asked before each character; typing stops once it says no, or once a character came to
+    /// another site's frame (`InputSignal.strayed`).
     static func type(
         _ text: String, in view: WKWebView, while going: () -> Bool = { true }
     ) async -> (count: Int, taken: Bool) {
         var n = 0
         for ch in text {
-            if Task.isCancelled || !going() { return (n, false) }
+            if Task.isCancelled || !going() || strayed(view) { return (n, false) }
             if let s = stroke(for: ch) {
                 await press(s, in: view, wait: false)
             } else if !(await insert(String(ch), in: view)) {
@@ -590,6 +616,9 @@ enum RealInput {
         signals[ObjectIdentifier(view)]?.target
     }
 
+    /// Whether a key of this action came to another site's frame, which got nothing of it (FR-498).
+    static func strayed(_ view: WKWebView) -> Bool { signals[ObjectIdentifier(view)]?.strayed ?? false }
+
     /// Whether the page took the last key (its keydown was cancelled).
     static func lastKeyTaken(_ view: WKWebView) async -> Bool {
         signals[ObjectIdentifier(view)]?.lastTaken ?? false
@@ -609,7 +638,12 @@ final class InputSignal {
     var asking = false { didSet { if asking { wake() } } }
 
     func clearTarget() { target = nil }
-    func restart() { sentKeys = count("key") }
+    func restart() {
+        sentKeys = count("key")
+        strayed = false
+    }
+    /// Since the action began, a key came to a frame it wasn't for (`RealInput.counter`).
+    private(set) var strayed = false
     private(set) var lastTaken = false
 
     func count(_ name: String) -> Int { counts[name] ?? 0 }
@@ -660,6 +694,8 @@ final class InputSignal {
         case "key":
             counts[k, default: 0] += 1
             lastTaken = (o["p"] as? Bool) == true
+        case "stray":
+            strayed = true
         case "target":
             if let t = o["t"] as? String {
                 target = (String(t.prefix(64)), host, String(((o["y"] as? String) ?? "").prefix(32)).lowercased())
