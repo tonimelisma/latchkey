@@ -499,7 +499,7 @@ func newLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 }
 
-// run is the service: connected until systemd stops it, updating itself daily.
+// run is the service: connected until systemd stops it, updating itself.
 func run(p config.Paths) error {
 	logger := newLogger()
 	saved := logins.New(p.Logins)
@@ -526,9 +526,10 @@ func run(p config.Paths) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	whole := files.New(p)
+	sh := shell.New(p)
 	a := &agent.Agent{
 		Paths: p, Version: version, Logger: logger, Log: log,
-		Shell: shell.New(p), Files: whole, Logins: saved,
+		Shell: sh, Files: whole, Logins: saved,
 		Browser: browser.New(browser.Options{
 			Profile: p.Browser, Logger: logger, Logins: saved, Files: whole, Downloads: filepath.Join(p.Home, "Downloads"), Saving: p.Saving,
 		}),
@@ -539,37 +540,35 @@ func run(p config.Paths) error {
 		},
 	}
 	log.Event("app", "Latchkey %s started", version)
-	go dailyUpdates(ctx, p, log, logger, stop)
+	go autoUpdate(ctx, p, sh, log, logger, stop)
 	err = a.Run(ctx)
 	log.Event("app", "Latchkey %s stopped", version)
 	return err
 }
 
-// dailyUpdates checks for a new release 10 minutes after start and then daily; an installed
-// update ends the service, which systemd starts again as the new version.
-func dailyUpdates(ctx context.Context, p config.Paths, log *activity.Log, logger *slog.Logger, stop func()) {
-	wait := 10 * time.Minute
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(wait):
-		}
-		wait = 24 * time.Hour
-		s, err := config.Load(p)
-		if err != nil || !s.AutoUpdates() {
-			continue
-		}
-		v, err := update.New(p, s, version).Update(ctx)
-		switch {
-		case errors.Is(err, update.ErrUpToDate):
-		case err != nil:
+// autoUpdate installs a new release once no command runs, and ends the service, which systemd starts
+// again as the new version.
+func autoUpdate(ctx context.Context, p config.Paths, sh *shell.Shell, log *activity.Log, logger *slog.Logger, stop func()) {
+	v := update.Auto{
+		Every: update.CheckEvery, MaxWait: update.MaxWait, Poll: update.PollEvery,
+		Updater: func() *update.Updater {
+			s, err := config.Load(p)
+			if err != nil || !s.AutoUpdates() {
+				return nil
+			}
+			return update.New(p, s, version)
+		},
+		Busy: sh.Busy,
+		Waiting: func(v string) {
+			log.Event("update", "Version %s is out; installing it when no command runs, within %d hours", v, int(update.MaxWait.Hours()))
+		},
+		Failed: func(err error) {
 			logger.Warn("update check failed", "err", err)
 			log.Private("update", true, "The update check failed: "+err.Error(), "The update check failed: "+agent.DescribeUpdate(err))
-		default:
-			log.Event("update", "Updated from %s to %s; restarting", version, v)
-			stop()
-			return
-		}
+		},
+	}.Run(ctx)
+	if v != "" {
+		log.Event("update", "Updated from %s to %s; restarting", version, v)
+		stop()
 	}
 }

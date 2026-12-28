@@ -631,6 +631,21 @@ func (s *Shell) Footer() string {
 	return "Commands: " + strings.Join(parts, ", ")
 }
 
+// Busy is whether a restart would stop something: a command runs, or what one was asked to keep still does.
+func (s *Shell) Busy() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.starting > 0 {
+		return true
+	}
+	for _, j := range s.jobs {
+		if j.finished.IsZero() || (!j.cleaned && j.group != "" && s.groups.Count(j.group) > 0) {
+			return true
+		}
+	}
+	return false
+}
+
 // answer adds Shell's warning when leftovers can't be stopped reliably.
 func (s *Shell) answer(r tools.Result) tools.Result {
 	if s.warn != "" {

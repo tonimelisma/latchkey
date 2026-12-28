@@ -43,7 +43,7 @@ type Settings struct {
 	ConnectAfter time.Time `json:"connect_after,omitzero"`
 	// UpdateRepo is the GitHub repository whose linux-* releases the program updates from.
 	UpdateRepo string `json:"update_repo,omitempty"`
-	// AutoUpdate turns the daily update off when false.
+	// AutoUpdate turns updating by itself off when false.
 	AutoUpdate *bool `json:"auto_update,omitempty"`
 }
 
@@ -61,7 +61,7 @@ func (s Settings) Repo() string {
 	return DefaultUpdateRepo
 }
 
-// AutoUpdates reports whether the daily update runs.
+// AutoUpdates reports whether the server updates itself.
 func (s Settings) AutoUpdates() bool { return s.AutoUpdate == nil || *s.AutoUpdate }
 
 // MachineName is the name shown to Claude: the settings' name or the hostname.
