@@ -61,8 +61,10 @@ type Browser struct {
 	ran   build     // the program that runs
 	first target.ID // the empty tab Chromium starts with
 	pages map[string]*webPage
-	saved []byte           // the session cookies as last written
-	saves map[string]*save // files arriving from pages, by Chromium's name for each
+	// closed are pages that are gone, for problem reports.
+	closed []closedPage
+	saved  []byte           // the session cookies as last written
+	saves  map[string]*save // files arriving from pages, by Chromium's name for each
 	// openers is which tab opened each tab, by id: one opened for a file is gone before its file arrives.
 	openers map[target.ID]target.ID
 
@@ -189,6 +191,7 @@ func (b *Browser) launch(program string) (context.Context, error) {
 		return nil, fmt.Errorf("%s: Chromium didn't start: %w", program, err)
 	}
 	b.mu.Lock()
+	b.lose()
 	b.root, b.ran, b.first, b.pages = root, ran, chromedp.FromContext(root).Target.TargetID, map[string]*webPage{}
 	b.identity = id
 	b.mu.Unlock()
@@ -284,7 +287,7 @@ func (b *Browser) open(ctx context.Context) (*webPage, error) {
 
 // attach makes a page of a tab: a new one, or one a page opened.
 func (b *Browser) attach(ctx, root context.Context, id target.ID, opener *webPage) (*webPage, error) {
-	p := &webPage{opener: opener, logger: b.opts.Logger, turn: make(chan struct{}, 1), asks: make(chan struct{}, 1), used: time.Now(), numbers: map[string]int{}, frames: map[target.ID]context.Context{}}
+	p := &webPage{opener: opener, logger: b.opts.Logger, record: newRecord(), turn: make(chan struct{}, 1), asks: make(chan struct{}, 1), used: time.Now(), numbers: map[string]int{}, frames: map[target.ID]context.Context{}}
 	opts := []chromedp.ContextOption{chromedp.WithListener(p.event), chromedp.WithRuntimeDisabled()}
 	if id != "" {
 		opts = append(opts, chromedp.WithTargetID(id))
@@ -304,7 +307,9 @@ func (b *Browser) attach(ctx, root context.Context, id target.ID, opener *webPag
 		p.cancel()
 		return nil, ctx.Err()
 	}
+	p.mu.Lock()
 	p.id = chromedp.FromContext(p.ctx).Target.TargetID
+	p.mu.Unlock()
 	// A site that asks for a passkey gets Chromium's window for it, which nobody sees and which keeps the keyboard.
 	// With passkeys emulated and no authenticator there is no window, and the site's request ends at its own time limit.
 	noPasskeys := func(ctx context.Context) {
@@ -326,10 +331,21 @@ func (b *Browser) attach(ctx, root context.Context, id target.ID, opener *webPag
 	return p, nil
 }
 
+// lose remembers the pages of a Chromium that ended. The caller holds mu.
+func (b *Browser) lose() {
+	for _, p := range b.pages {
+		p.record.add(event{Time: now(), Kind: "ended", Text: "Chromium ended"})
+		b.remember(p)
+	}
+}
+
 // drop closes a page and forgets it.
 func (b *Browser) drop(p *webPage) {
 	b.mu.Lock()
-	delete(b.pages, p.name)
+	if b.pages[p.name] == p {
+		delete(b.pages, p.name)
+		b.remember(p)
+	}
 	b.mu.Unlock()
 	p.cancel()
 }
@@ -394,6 +410,7 @@ func (b *Browser) page(name string) (*webPage, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.root == nil || b.root.Err() != nil {
+		b.lose()
 		b.pages = map[string]*webPage{}
 	}
 	name = strings.ToLower(strings.TrimSpace(name))

@@ -61,6 +61,8 @@ type webPage struct {
 
 	typedIn []*frame // frames that may still hold a password or code Latchkey typed
 
+	record *record // for problem reports
+
 	numbers map[string]int // the number of a frame's document in references like f1e3
 	frames  map[target.ID]context.Context
 }
@@ -101,6 +103,7 @@ func (p *webPage) leave() { <-p.turn }
 // event follows the page's dialogs and loading. It runs on the goroutine that reads Chromium's
 // messages, so it sends nothing itself.
 func (p *webPage) event(ev any) {
+	p.follow(ev, func() context.Context { return p.ctx }, false)
 	switch e := ev.(type) {
 	case *cdppage.EventFrameStartedLoading:
 		p.setLoading(e.FrameID, true)
@@ -136,6 +139,12 @@ func (p *webPage) setGoing(frame cdp.FrameID, to string) {
 	if string(frame) == string(p.id) {
 		p.going = to
 	}
+}
+
+func (p *webPage) address() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.url
 }
 
 // onItsWay is the address the page went on to and that hasn't answered yet.
@@ -415,7 +424,9 @@ func (p *webPage) session(ctx context.Context, id target.ID) (context.Context, e
 	if s != nil && s.Err() == nil {
 		return s, nil
 	}
-	s, cancel := chromedp.NewContext(p.ctx, chromedp.WithTargetID(id), chromedp.WithDetachOnCancel(), chromedp.WithRuntimeDisabled())
+	var cancel context.CancelFunc
+	s, cancel = chromedp.NewContext(p.ctx, chromedp.WithTargetID(id), chromedp.WithDetachOnCancel(), chromedp.WithRuntimeDisabled(),
+		chromedp.WithListener(func(ev any) { p.follow(ev, func() context.Context { return s }, true) }))
 	done := make(chan error, 1)
 	go func() { done <- chromedp.Do(s) }()
 	select {

@@ -330,6 +330,56 @@
     return document.documentElement;
   }
 
+  // An element in a few words for a problem report: never what a field holds.
+  function inWords(e) {
+    if (!e || own(Node.prototype, 'nodeType', e) !== 1) return 'the document';
+    function attribute(name) { return Element.prototype.getAttribute.call(e, name) || ''; }
+    var tag = own(Element.prototype, 'localName', e), said = tag;
+    ['type', 'id', 'name'].forEach(function (n) { if (attribute(n)) said += ' ' + n + '=' + cut(attribute(n), 60); });
+    var label = attribute('aria-label');
+    if (!label && (tag === 'button' || tag === 'a' || attribute('role') === 'button')) label = (own(Node.prototype, 'textContent', e) || '').replace(/\s+/g, ' ').trim();
+    return label ? said + ' "' + cut(label, 60) + '"' : said;
+  }
+
+  // What has the keyboard, for an answer that says why an element doesn't.
+  function keyboard() {
+    var e = focused();
+    return e ? inWords(e) + ' has it' : 'this page doesn\u2019t have it: another frame, or a window of the browser\u2019s, does';
+  }
+
+  // Tells Latchkey (record.go) of the clicks and keys that arrive in the document and in the one the element is in.
+  function watch(ref) {
+    var e = ref && byRef(ref), views = [window], second = 0, sent = 0, run = null;
+    if (e) views.push(own(Document.prototype, 'defaultView', e.ownerDocument));
+    function tell(kind, text) { // at most 50 a second: a page can move the keyboard as often as it likes
+      var now = Math.floor(performance.now() / 1000);
+      if (now !== second) { second = now; sent = 0; }
+      if (++sent <= 50 && typeof window.__lkSaw === 'function') window.__lkSaw(JSON.stringify({ kind: kind, text: text }));
+    }
+    views.forEach(function (w) {
+      if (!w || w.__lkWatched) return;
+      w.__lkWatched = true;
+      function on(kind, does) {
+        w.addEventListener(kind, function (ev) { if (ev.isTrusted) does(ev, ev.composedPath()[0] || ev.target); }, { capture: true, passive: true });
+      }
+      on('click', function (ev, at) { run = null; tell('click', inWords(at) + ' got it'); });
+      on('keydown', function (ev, at) {
+        var typed = ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey; // a character is never told
+        if (typed && run === at) return;
+        run = typed ? at : null;
+        tell('key', (typed ? 'a character' : ev.key) + ' went to ' + inWords(at));
+      });
+      on('submit', function (ev, form) {
+        var to = Element.prototype.getAttribute.call(form, 'action') || '';
+        tell('submit', inWords(form) + ' is sent' + (to ? ' to ' + cut(to.split(/[?#]/)[0], 300) : ''));
+      });
+      on('invalid', function (ev, at) { tell('invalid', inWords(at) + ' isn\u2019t filled in as the form wants, so the form isn\u2019t sent'); });
+      on('focus', function (ev, at) { tell('keyboard', at === w ? 'the page got it' : inWords(at) + ' got it'); });
+      on('blur', function (ev, at) { if (at === w) tell('keyboard', 'the page lost it'); });
+    });
+    return true;
+  }
+
   // Notes the document an element is in as it is pressed; standing says whether it is still there. Its
   // window is asked for by the prototype's own getter: a form named defaultView hides the plain one.
   function pressing(ref) {
@@ -519,5 +569,5 @@
   // The element itself, for Chromium's own functions.
   if (op === 'element') return byRef(args[0]);
   if (op === 'focused') return focused();
-  return JSON.stringify({ joined: joined, read: read, changes: changes, locate: locate, focus: focus, focusAll: focusAll, holds: holds, pressing: pressing, standing: standing, setValue: setValue, choose: choose, scroll: scroll, fillSaved: fillSaved, emptySaved: emptySaved, sends: sends, source: source, saveOwn: saveOwn }[op].apply(null, args));
+  return JSON.stringify({ joined: joined, read: read, changes: changes, locate: locate, focus: focus, focusAll: focusAll, holds: holds, keyboard: keyboard, watch: watch, pressing: pressing, standing: standing, setValue: setValue, choose: choose, scroll: scroll, fillSaved: fillSaved, emptySaved: emptySaved, sends: sends, source: source, saveOwn: saveOwn }[op].apply(null, args));
 })

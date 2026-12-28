@@ -9,14 +9,14 @@ import (
 	"slices"
 	"time"
 
-	"github.com/tonimelisma/latchkey/linux/internal/activity"
 	"github.com/tonimelisma/latchkey/linux/internal/tools"
 	"github.com/tonimelisma/latchkey/relay/agentproto"
 )
 
 // reportPart answers the relay's request for this server's part of a problem report (spec 014
-// FR-1444, FR-1445): Latchkey's log for the span (only lines latchkey_log would show) and this
-// server's own copy of the chat's calls. Asked only by the relay, never listed as a tool.
+// FR-1444, FR-1445): Latchkey's log for the span (only lines latchkey_log would show), this
+// server's own copy of the chat's calls, and the record of each of the chat's pages. Asked only by
+// the relay, never listed as a tool.
 func (a *Agent) reportPart(raw json.RawMessage) tools.Result {
 	var args agentproto.ReportPartArgs
 	if err := json.Unmarshal(raw, &args); err != nil {
@@ -26,18 +26,21 @@ func (a *Agent) reportPart(raw json.RawMessage) tools.Result {
 	if max <= 0 || max > agentproto.MaxReportPartBytes {
 		max = agentproto.MaxReportPartBytes
 	}
+	var part agentproto.ReportPart
+	part.Private = privateNames()
+	if a.Browser != nil {
+		part.Pages, part.Notes = a.Browser.Report(args.Pages)
+	}
 	from, to := time.UnixMilli(args.Since).UTC(), time.UnixMilli(args.Until).UTC()
 	if to.Before(from) || to.Sub(from) > 48*time.Hour {
 		from = to.Add(-48 * time.Hour)
 	}
-	var part agentproto.ReportPart
-	part.Private = privateNames()
 	if a.Log == nil {
 		part.Notes = append(part.Notes, "this server keeps no log")
 		return partResult(part, max)
 	}
-	entries, err := a.Log.Files().Between(from, to, func(e *activity.Entry) bool {
-		return e.Shown() || (e.Kind == "call" && slices.Contains(args.CallIDs, e.CallID))
+	entries, err := a.Log.Files().Between(from, to, func(kind, callID string) bool {
+		return kind != "call" || slices.Contains(args.CallIDs, callID)
 	})
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		part.Notes = append(part.Notes, "the log couldn't all be read: "+err.Error())
@@ -48,6 +51,9 @@ func (a *Agent) reportPart(raw json.RawMessage) tools.Result {
 			part.Calls = append(part.Calls, agentproto.PartCall{
 				CallID: e.CallID, Time: at, Tool: e.Tool, Result: e.Result, IsError: e.IsError, DurationMS: e.DurationMS,
 			})
+			continue
+		}
+		if !e.Shown() {
 			continue
 		}
 		part.Log = append(part.Log, agentproto.PartLogLine{Time: at, Category: e.Category, Text: e.Public})
@@ -95,6 +101,10 @@ func partResult(part agentproto.ReportPart, max int) tools.Result {
 		}
 		if !trimmed && len(part.Calls) > 0 {
 			part.Calls = part.Calls[1:]
+			trimmed = true
+		}
+		if !trimmed && len(part.Pages) > 0 {
+			part.Pages = part.Pages[1:]
 			trimmed = true
 		}
 		if !trimmed {

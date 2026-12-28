@@ -103,6 +103,11 @@ opens, and the request ends at the site's own time limit. An emulated authentica
 site make a passkey that is lost with the page. Emulating the focus instead (`Emulation.setFocusEmulationEnabled`) makes the page
 say it has the keyboard while the keys still go to the window (tried 2026-12-28).
 
+Each page keeps a record for problem reports (`record.go`, [ADR 0275](../adr/0275-a-servers-page-record-comes-from-events-and-an-isolated-world.md)):
+requests from Chromium's network events, which chromedp has on anyway, and clicks and keys from listeners in Latchkey's own world of
+the document it acts in. The same record tells which requests still wait, so an answer says that instead of "the page may not have
+taken the click".
+
 Chromium answers nothing about a page on its way to an address that hasn't answered. Its events still come, so the answer names
 the address instead of waiting for the page.
 

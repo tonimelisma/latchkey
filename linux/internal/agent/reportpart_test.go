@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tonimelisma/latchkey/linux/internal/activity"
+	"github.com/tonimelisma/latchkey/linux/internal/browser"
 	"github.com/tonimelisma/latchkey/relay/agentproto"
 )
 
@@ -59,3 +60,13 @@ func TestReportPartHoldsTheSpansLogAndTheChatsCalls(t *testing.T) {
 
 // The requirements this file's tests cite (docs/requirements/; script/process-check).
 // Validates: FR-1444
+
+// A server's part had no pages at all, so a report couldn't say what a page did (problem reports, 2026-12-28).
+// Validates: FR-1444, FR-1446c
+func TestAReportPartHoldsThePagesRecord(t *testing.T) {
+	a := &Agent{Browser: browser.New(browser.Options{Profile: t.TempDir()})}
+	args, _ := json.Marshal(agentproto.ReportPartArgs{Pages: []string{"p4k2"}})
+	res := a.reportPart(args)
+	require.False(t, res.IsError)
+	assert.Contains(t, res.Content[0]["text"], "page p4k2 isn't open any more", "the browser is asked for each page")
+}
