@@ -62,7 +62,8 @@ func (s *secure) forms() []url.Values {
 	return s.sent
 }
 
-// signedIn is a browser that holds sign-ins and finds every name on this computer.
+// signedIn is a browser that holds sign-ins and finds every name on this computer, also where the web is reached
+// through a proxy.
 func signedIn(t *testing.T, list ...agentproto.Login) *Browser {
 	t.Helper()
 	store := logins.New(t.TempDir())
@@ -72,7 +73,7 @@ func signedIn(t *testing.T, list ...agentproto.Login) *Browser {
 	}
 	b := New(Options{
 		Exec: chrome(t), Profile: t.TempDir(), Logins: store, Logger: slog.New(slog.NewTextHandler(testLog{t}, nil)),
-		Flags: software(chromedp.Flag("ignore-certificate-errors", true), chromedp.Flag("host-resolver-rules", "MAP * 127.0.0.1")),
+		Flags: software(chromedp.Flag("ignore-certificate-errors", true), chromedp.Flag("no-proxy-server", true), chromedp.Flag("host-resolver-rules", "MAP * 127.0.0.1")),
 	})
 	t.Cleanup(b.Close)
 	return b

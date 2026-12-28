@@ -42,7 +42,8 @@ person running the session asks for); started with `claude --cloud` it has none.
   `api.osv.dev`, which the default "Limited" network blocks; they work once those are in the
   environment's allowed domains. Docker is there for `make test-linux` and `make check`. A
   session runs only the tests it wrote or touched, with `go test -run` (CLAUDE.md, "Increment
-  lifecycle" 4), and `script/ci` once at the end. Start them once the warm-up is done (its `.done`
+  lifecycle" 4), and `script/ci` once at the end. Run it as `setpriv --bounding-set=-dac_override script/ci`: the session is
+  root, which writes to read-only folders too, and a test that a save fails there needs an ordinary user's limits. Start them once the warm-up is done (its `.done`
   file): the relay's timing tests are sensitive to a busy 4-CPU VM. On Linux, `make lint` also checks the Linux-only files the Mac
   never sees (`*_linux.go`).
 - The hosted relay's server (it also runs the feedback intake): CLAUDE.md, "Production". A

@@ -21,6 +21,12 @@ until docker exec "$name" systemctl is-system-running 2>/dev/null | grep -Eq 'ru
   sleep 1
 done
 
+# Where the web is reached through a proxy with a certificate of its own (a cloud session), Go in the
+# container must trust what this computer trusts.
+if [ -n "${SSL_CERT_FILE:-}" ]; then
+  docker exec -i "$name" tee /etc/ssl/certs/ca-certificates.crt <"$SSL_CERT_FILE" >/dev/null
+fi
+
 # Each user tests a copy of the source, with its own Go caches. It is sent in, not mounted: Colima's
 # machine sees only the home folder, and script/release tests a checkout outside it.
 as_user() { # user, then the command
