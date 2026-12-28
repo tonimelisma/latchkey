@@ -17,7 +17,7 @@ enum RealInput {
     /// Latchkey's own script world for finding where to click and for counting the events the
     /// page took: the page's scripts can't change what it uses (rule 1 of
     /// `.claude/rules/secrets-and-pages.md`).
-    static let world = WKContentWorld.world(name: "latchkey-input")
+    static let world = WKContentWorld.world(name: "latchkey-ui")
     /// FR-485: the longest one step (a click, a key) waits for the page to take its events.
     static let stepLimit: Duration = .seconds(10)
 
@@ -70,11 +70,10 @@ enum RealInput {
           (function clear(w) {
             try { w.__lkField = null; for (var i = 0; i < w.frames.length; i++) clear(w.frames[i]); } catch (x) {}
           })(window);
-          // Exactly one element carries this fill's token, and it has the reference: a decoy the
-          // page gave the same reference (or the token) is never marked (third review 2026-11-25).
-          var all = __lkAll('[data-latchkey-fill=' + JSON.stringify(token) + '][data-latchkey=' + JSON.stringify(ref) + ']');
-          if (all.length !== 1) return all.length ? 'several' : 'missing';
-          var e = all[0];
+          // The element with this fill's token and reference: a decoy the page gave another
+          // reference (or a token, which a private world cannot read) is never marked.
+          var e = __lkByRef(ref);
+          if (!e || __lkTokenOf(e) !== token) return e ? 'notfocused' : 'missing';
           // And it is what the click put the focus on, as this world sees it.
           var a = document.activeElement;
           for (var k = 0; k < 20 && a; k++) {
@@ -174,7 +173,7 @@ enum RealInput {
         (function (ref, scroll) {
           \(PageScripts.deep)
           var climb = true;
-          \(lookup ?? "var e = __lkFind('[data-latchkey=' + JSON.stringify(ref) + ']');")
+          \(lookup ?? "var e = __lkByRef(ref);")
           if (!e) return JSON.stringify({ missing: true });
           var tag = e.tagName.toLowerCase(), type = (e.getAttribute('type') || (tag === 'input' ? 'text' : '')).toLowerCase();
           var kind = tag + (tag === 'input' ? ':' + type : '');
@@ -245,9 +244,9 @@ enum RealInput {
           if (hit && !within(hit) && !label) {
             if (picker(hit)) out.refuse = 'picker';
             var named = hit;
-            while (named && !(named.getAttribute && named.getAttribute('data-latchkey'))) named = named.parentNode || named.host;
+            while (named && !(named.getAttribute && __lkRefOf(named))) named = named.parentNode || named.host;
             var words = (hit.innerText || hit.textContent || hit.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 60);
-            out.covered = (named ? named.getAttribute('data-latchkey') + ' ' : '') + hit.tagName.toLowerCase() + (words ? ' «' + words + '»' : '');
+            out.covered = (named ? __lkRefOf(named) + ' ' : '') + hit.tagName.toLowerCase() + (words ? ' «' + words + '»' : '');
           }
           return JSON.stringify(out);
         })(\(PageScripts.literal(ref)), \(scroll ? "true" : "false"))
@@ -258,6 +257,7 @@ enum RealInput {
     /// "select" for a one-line list (FR-484), else its tag and reference, like "input e5".
     static let focused = """
         (function () {
+          \(PageScripts.deep)
           \(OtherFrames.activeElement)
           var a = active(document);
           for (var k = 0; k < 20 && a; k++) {
@@ -273,7 +273,7 @@ enum RealInput {
           if (a.tagName === 'SELECT' && !a.multiple && !(a.size > 1)) return 'select';
           var at = (a.getAttribute('type') || '').toLowerCase();
           if (a.tagName === 'INPUT' && (at === 'color' || ['date', 'datetime-local', 'month', 'week', 'time'].indexOf(at) >= 0)) return 'select';
-          return a.tagName.toLowerCase() + (a.getAttribute('data-latchkey') ? ' ' + a.getAttribute('data-latchkey') : '');
+          return a.tagName.toLowerCase() + (__lkRefOf(a) ? ' ' + __lkRefOf(a) : '');
         })()
         """
 
@@ -284,7 +284,7 @@ enum RealInput {
         """
         (function (ref) {
           \(PageScripts.deep)
-          var e = __lkFind('[data-latchkey=' + JSON.stringify(ref) + ']');
+          var e = __lkByRef(ref);
           if (!e) return 'missing';
           if (e.focus) e.focus();
           return 'ok';

@@ -61,6 +61,21 @@ import WebKit
         #expect(try await b.read(offset: 0).url == "https://test.example/")
     }
 
+    // Reading and acting leave no Latchkey-named DOM or window state in the page.
+    @Test func readingLeavesNoLatchkeyStateInThePage() async throws {
+        let b = LockedBrowser()
+        defer { b.discard() }
+        _ = try await b.open(
+            html: "<button onclick=\"this.textContent='done'\">Go</button><input aria-label=\"Name\">", base: base)
+        let p = try await b.read(offset: 0)
+        let ref = try #require(p.elements.first { $0.label == "Go" }?.ref)
+        _ = try await b.click(ref)
+        let state = try await b.run(
+            "document.querySelectorAll('[data-latchkey],[data-latchkey-next],[data-latchkey-fill]').length + '|' + Object.getOwnPropertyNames(window).filter(function (k) { return k.indexOf('__latchkey') === 0 || k.indexOf('__lk') === 0 }).join(',')"
+        )
+        #expect(state == "0|")
+    }
+
     // Validates: FR-462
     @Test func identifiesAsSafari() async throws {
         let b = LockedBrowser()

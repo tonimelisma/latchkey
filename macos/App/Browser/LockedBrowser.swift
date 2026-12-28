@@ -342,11 +342,15 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         if pageScripts { record.install(in: config) }  // the hidden world's recorder (spec 014 FR-1446)
         // FR-485: counts the trusted events the page took, in Latchkey's input world.
         config.userContentController.addUserScript(RealInput.userScript)
+        // The Owner's clipboard stays out of the page's reach (`RealInput.noClipboard`).
+        config.userContentController.addUserScript(RealInput.clipboardScript)
+        config.userContentController.addUserScript(
+            WKUserScript(
+                source: "try { Object.defineProperty(window, '__latchkeyPrivate', { value: true }); } catch (e) {}",
+                injectionTime: .atDocumentStart, forMainFrameOnly: true, in: RealInput.world))
         let signal = InputSignal()
         config.userContentController.add(
             InputSignal.Handler(signal), contentWorld: RealInput.world, name: RealInput.handlerName)
-        // The Owner's clipboard stays out of the page's reach (`RealInput.noClipboard`).
-        config.userContentController.addUserScript(RealInput.clipboardScript)
         // FR-497: where WebKit's own pointer reached each frame, checked before a click there.
         config.userContentController.addUserScript(OtherFrames.moveScript)
         let w = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: config)
@@ -1437,7 +1441,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// dialog runs no script until the dialog is answered: one that would start is refused, and
     /// one running when a dialog comes is answered with the dialog (its late result is dropped).
     private func evaluate(
-        _ code: String, async: Bool = false, world: WKContentWorld = .page,
+        _ code: String, async: Bool = false, world: WKContentWorld = RealInput.world,
         text: @escaping @MainActor @Sendable (Any?) -> String
     ) async throws -> String {
         if let holding { throw holding }
@@ -1451,7 +1455,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             // the page shows right after the script finished doesn't take the script's result.
             if async {
                 // An async function body: WebKit awaits its promise (scripts with await).
-                w.callAsyncJavaScript(code, arguments: [:], in: nil, in: .page) { [weak self] result in
+                w.callAsyncJavaScript(code, arguments: [:], in: nil, in: world) { [weak self] result in
                     guard let self, let waiter = self.waiters.removeValue(forKey: id) else { return }
                     switch result {
                     case .success(let value): waiter(.success(text(value)))
@@ -1478,9 +1482,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     }
 
     /// Spec 013: the world sign-in scripts run in, apart from the page's own.
-    static let signInWorld = WKContentWorld.world(name: "latchkey-sign-in")
+    static let signInWorld = RealInput.world
 
-    private func script(_ code: String, world: WKContentWorld = .page) async throws -> String {
+    private func script(_ code: String, world: WKContentWorld = RealInput.world) async throws -> String {
         do {
             return try await evaluate(code, world: world) { value in
                 if let s = value as? String { return s }
@@ -2113,19 +2117,21 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 if let parts = PageScripts.promiseLast(code) {
                     let key = "latchkey" + UUID().uuidString.replacing("-", with: "")
                     return try await CallSteps.step("the AI's script", acts: true) {
-                        _ = try await evaluate(PageScripts.keepingLast(parts, key: key), text: shown)
-                        return try await evaluate(PageScripts.keptValue(key), async: true, text: shown)
+                        _ = try await evaluate(PageScripts.keepingLast(parts, key: key), world: .page, text: shown)
+                        return try await evaluate(PageScripts.keptValue(key), async: true, world: .page, text: shown)
                     }
                 }
                 // Given to WebKit as it is: a page's Content Security Policy forbids the eval that
                 // Safari's wrapper uses (seen live on GitHub), but not a script the app itself runs.
-                return try await CallSteps.step("the AI's script", acts: true) { try await evaluate(code, text: shown) }
+                return try await CallSteps.step("the AI's script", acts: true) {
+                    try await evaluate(code, world: .page, text: shown)
+                }
             }
             // One body, chosen by the syntax check, run once (security review 2026-11-23: a page
             // could throw a SyntaxError from its own code and have Claude's run again).
             let body = PageScripts.asyncBodies(code).first ?? code
             return try await CallSteps.step("the AI's script", acts: true) {
-                try await evaluate(PageScripts.asyncFunction(body), async: true, text: shown)
+                try await evaluate(PageScripts.asyncFunction(body), async: true, world: .page, text: shown)
             }
         } catch let f as SafariBrowser.Failure {
             throw f
@@ -2147,7 +2153,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// and the page after it. `mayNavigate`: Claude's own action, which may open a page (as a
     /// click), so the answer waits for it.
     private func act(
-        _ code: String, ref: String, mayNavigate: Bool, answer: DialogAnswer, world: WKContentWorld = .page
+        _ code: String, ref: String, mayNavigate: Bool, answer: DialogAnswer, world: WKContentWorld = RealInput.world
     ) async throws
         -> (detail: String, page: PageScripts.Page)
     {
@@ -3167,7 +3173,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// The world a file is fetched in: the page's own policy (connect-src) keeps its scripts, not
     /// Latchkey's, from fetching a file the page made (github.com, 2026-12-26), and the page can't
     /// change the fetch.
-    private static let downloadWorld = WKContentWorld.world(name: "latchkey-download")
+    private static let downloadWorld = RealInput.world
 
     /// The address of the page, for saving it when the page can't fetch it itself.
     var address: String? { file?.address ?? web?.url?.absoluteString }

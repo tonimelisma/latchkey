@@ -40,11 +40,18 @@ crossed the change, or a change made while the service didn't run, leaves nothin
 
 ## Which Chromium
 
-`chromium`, then Google Chrome, in `/usr/bin`, where the system's packages put them. Not the `PATH`: the
+Google Chrome (`google-chrome-stable` or `google-chrome`), then `chromium`, in `/usr/bin`, where the system's packages put them. Not the `PATH`: the
 owner's shell and the service have different ones. Ubuntu's own `chromium` isn't there: it is a snap, and a
 snap can't open the hidden folders of a home folder. The first that starts is used: `browser on` tries them as
 the service does, each once with an empty profile, and says which works. Latchkey installs none; when there is none it says what
 the owner can install.
+
+Chrome 142+ is started headless with a configured virtual screen (`--screen-info`: 1920×1080, desktop,
+work area for a panel) and the same 1280×900 window. The User-Agent is the reduced desktop Chrome string for
+the installed browser's own major version, so HTTP and JavaScript do not say `HeadlessChrome`; Chromium keeps
+its own Client Hints. Chrome treats its debugging pipe as automation and sets `navigator.webdriver`; Latchkey
+keeps the pipe (no TCP port) and disables the Blink automation runtime feature. Element references live in the
+isolated page world, not in the page's DOM attributes.
 
 The system's package manager updates the program. A running Chromium doesn't notice, so each new page compares the program's
 file with the one that was started, and starts anew when it changed and no page was used for 10
@@ -56,8 +63,9 @@ Its four tools have the Mac's names, so the relay offers one tool for both kinds
 
 `page.js` runs in a JavaScript world of Latchkey's own (`Page.createIsolatedWorld`), which shares the
 page's document and none of its functions. Its reading part is the Mac's
-(`macos/App/Browser/PageScripts.swift`); a fix to one goes into the other. References (`e12`) are
-attributes on the elements, so they last until the element goes. A frame's number is its document's, so a reference ends with that.
+(`macos/App/Browser/PageScripts.swift`); a fix to one goes into the other. References (`e12`) live in
+maps in that private world (reference to element and element to reference), so they last until the
+element or document goes and the page never sees an attribute. A frame's number is its document's, so a reference ends with that.
 
 A frame of another site runs in a process of its own (a target of its own to Chromium); a frame of
 another host of the same site runs in the page's process but can't be read from it either. Both are

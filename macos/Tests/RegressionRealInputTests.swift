@@ -233,9 +233,12 @@ import Testing
             html:
                 "<input data-latchkey=\"e1\"><input data-latchkey=\"e2\"><script>window.ups = 0; addEventListener('keyup', function (e) { if (e.isTrusted) ups++; });</script>",
             base: Self.base)
-        let done = try await b.press([try PageScripts.Key("Tab")], ref: "e1")
+        let listed = try await b.read(offset: 0)
+        let fields = listed.elements.filter { $0.kind.hasPrefix("field:") }
+        try #require(fields.count == 2)
+        let done = try await b.press([try PageScripts.Key("Tab")], ref: fields[0].ref)
         let now = try await b.run("(document.activeElement && document.activeElement.outerHTML) || 'none'")
-        #expect(done.detail.contains("the focus is on input e2"), "\(done.detail); active: \(now)")
+        #expect(done.detail.contains("the focus is on input \(fields[1].ref)"), "\(done.detail); active: \(now)")
         #expect(try await b.run("String(ups)") == "1")
         do {
             _ = try await b.press([try PageScripts.Key("cmd+v")], ref: nil)
@@ -324,12 +327,14 @@ import Testing
         defer { b.discard() }
         let page = """
             <style>#menu ul { display: none; } #menu:hover ul { display: block; }</style>
-            <div id="menu" data-latchkey="e1" style="width:200px;height:40px">Account
+            <div id="menu" data-latchkey="e1" style="width:200px;height:40px;cursor:pointer">Account
               <ul><li><a href="#out">Sign out</a></li></ul></div>
             <script>window.moves = 0; document.addEventListener('pointermove', function (e) { if (e.isTrusted) moves++; });</script>
             """
         _ = try await b.open(html: page, base: Self.base)
-        let done = try await b.hover("e1")
+        let listed = try await b.read(offset: 0)
+        let account = try #require(listed.elements.first { $0.label.contains("Account") })
+        let done = try await b.hover(account.ref)
         let state = try await b.run(
             "JSON.stringify({ hover: document.getElementById('menu').matches(':hover'), moves: moves })")
         #expect(done.page.elements.contains { $0.label == "Sign out" }, "the menu shows: \(state)")

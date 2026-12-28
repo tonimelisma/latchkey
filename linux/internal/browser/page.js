@@ -45,6 +45,15 @@
     return t;
   }
   function __lkFind(sel) { return document.querySelector(sel) || __lkAll(sel)[0] || null; }
+  // References live only in this isolated world and this document; the page never sees them.
+  function refs() { return window.__latchkeyRefs || (window.__latchkeyRefs = new Map()); }
+  function elementRefs() { return window.__latchkeyElementRefs || (window.__latchkeyElementRefs = new WeakMap()); }
+  function refFor(e) {
+    var r = elementRefs(), ref = r.get(e);
+    if (!ref) { ref = 'e' + (window.__latchkeyNext || 1); window.__latchkeyNext = (window.__latchkeyNext || 1) + 1; r.set(e, ref); refs().set(ref, e); }
+    return ref;
+  }
+  function byRef(ref) { var e = refs().get(ref); return e && e.isConnected ? e : null; }
 
   // The page's title, address, text and what can be acted on, each with a reference that stays on
   // the element.
@@ -52,7 +61,6 @@
     var root = document.documentElement;
     // A page that writes itself anew has none for a moment.
     if (!root) return { title: document.title, url: location.href, total: 0, offset: 0, text: '', elements: [], unlisted: 0 };
-    var next = parseInt(root.getAttribute('data-latchkey-next') || '1', 10);
     // A link with no address is a button by script (a bank's Sign Out).
     var sel = 'a[href], a:not([href]), button, input:not([type=hidden]), textarea, select, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=checkbox], [role=option], [contenteditable=true], [role=combobox], [role=listbox], [role=menu], [role=radio], [role=switch], [aria-haspopup]';
     var nodes = __lkAll(sel), out = [], listedEls = [];
@@ -102,8 +110,7 @@
       if (!fileField && !closedMenu && (st.display === 'none' || st.visibility === 'hidden' || (r.width === 0 && r.height === 0))) continue;
       // A link without an address and without words is an anchor, not a button.
       if (e.tagName === 'A' && !e.hasAttribute('href') && !(e.innerText || e.getAttribute('aria-label') || '').trim()) continue;
-      var ref = e.getAttribute('data-latchkey');
-      if (!ref) { ref = 'e' + (next++); e.setAttribute('data-latchkey', ref); }
+      var ref = refFor(e);
       var tag = e.tagName.toLowerCase(), type = (e.getAttribute('type') || 'text').toLowerCase();
       // A list's own text is its options' (WebKit on macOS 27), which would hide its label:
       // a list is named by its label, else by its options, below (FR-486a).
@@ -178,8 +185,7 @@
         for (var up = c.parentElement; up && !skip; up = up.parentElement) if (mark.has(up)) skip = true;
         for (var m = 0; m < listedEls.length && !skip; m++) if (c.contains(listedEls[m])) skip = true;
         if (skip) continue;
-        var cref = c.getAttribute('data-latchkey');
-        if (!cref) { cref = 'e' + (next++); c.setAttribute('data-latchkey', cref); }
+        var cref = refFor(c);
         var words = cut((c.innerText || c.getAttribute('aria-label') || c.getAttribute('title') || '').replace(/\s+/g, ' ').trim(), 100);
         if (!words) { var img = c.querySelector('img[alt]'); if (img) words = cut(img.getAttribute('alt').trim(), 100); }
         var citem = { ref: cref, kind: 'clickable', label: words };
@@ -205,12 +211,10 @@
       if (b.scrollHeight <= b.clientHeight + 20 && b.scrollWidth <= b.clientWidth + 20) continue;
       var bs = getComputedStyle(b);
       if (!/(auto|scroll)/.test(bs.overflowY + ' ' + bs.overflowX) || bs.display === 'none' || bs.visibility === 'hidden' || b.clientHeight === 0) continue;
-      var bref = b.getAttribute('data-latchkey');
-      if (!bref) { bref = 'e' + (next++); b.setAttribute('data-latchkey', bref); }
+      var bref = refFor(b);
       out.push({ ref: bref, kind: 'scrollable', label: cut((b.getAttribute('aria-label') || b.innerText || '').replace(/\s+/g, ' ').trim(), 60) });
       found++;
     }
-    root.setAttribute('data-latchkey-next', String(next));
     var text = ((document.body && document.body.innerText) || '') + __lkFrameText();
     return { title: document.title, url: location.href, total: text.length, offset: offset, text: text.slice(offset, offset + max), elements: out, unlisted: unlisted };
   }
@@ -224,8 +228,6 @@
     }
     return document.readyState + '|' + w.__lkChanges + '|' + ((document.body && document.body.innerText) || '').length;
   }
-
-  function byRef(ref) { return __lkFind('[data-latchkey=' + JSON.stringify(ref) + ']'); }
 
   function describe(e) {
     var tag = e.tagName.toLowerCase(), type = tag === 'input' ? (e.type || 'text').toLowerCase() : '';

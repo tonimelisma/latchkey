@@ -163,6 +163,37 @@ func TestAPageIsReadAndUsed(t *testing.T) {
 	assert.Contains(t, refused(t, run(t, b, "browser_look", tools.Args{})), "Open one with browser_look and url")
 }
 
+// The Linux browser presents a normal Linux Chrome identity rather than a headless one, and has
+// a configured virtual screen and window.
+func TestTheHeadlessBrowserHasAConfiguredDesktopIdentity(t *testing.T) {
+	t.Parallel()
+	s := site(t, map[string]string{"/": `<title>Identity</title><p>Hi</p>`})
+	b := start(t, t.TempDir())
+	a := ok(t, run(t, b, "browser_look", tools.Args{"url": s.URL}))
+	p, err := b.page(pageName(t, a))
+	require.NoError(t, err)
+	out, err := p.script(context.Background(), `[navigator.userAgent, navigator.webdriver, screen.width, screen.height, outerWidth, outerHeight, innerWidth, innerHeight].join('|')`)
+	require.NoError(t, err)
+	assert.NotContains(t, out, "HeadlessChrome")
+	assert.Contains(t, out, "Chrome/")
+	assert.Contains(t, out, "|false|")
+	assert.Contains(t, out, "|1920|1080|1280|900|1280|")
+}
+
+// Reading and acting leave no Latchkey-named state in the page.
+func TestReadingLeavesNoLatchkeyStateInThePage(t *testing.T) {
+	t.Parallel()
+	s := site(t, map[string]string{"/": `<title>Plain</title><button>Go</button><input aria-label="Name">`})
+	b := start(t, t.TempDir())
+	a := ok(t, run(t, b, "browser_look", tools.Args{"url": s.URL}))
+	p, err := b.page(pageName(t, a))
+	require.NoError(t, err)
+	out, err := p.script(context.Background(), `document.querySelectorAll('[data-latchkey],[data-latchkey-next]').length + '|' + Object.getOwnPropertyNames(window).filter(function (k) { return k.indexOf('__latchkey') === 0 }).join(',') + '|' + Object.keys(sessionStorage).length`)
+	require.NoError(t, err)
+	assert.Contains(t, out, "0||0")
+	ok(t, run(t, b, "browser_act", tools.Args{"action": "click", "ref": ref(t, a, "Go")}))
+}
+
 // A sign-in form in a frame of another site (its own process) and in one of another host of the
 // same site (the page's process) is read and used, scrolled into view first.
 // Validates: FR-1702, FR-1703
@@ -405,7 +436,7 @@ func TestWhichBrowsersAreFound(t *testing.T) {
 	chromium := add("chromium", "")
 	found, err = Installed()
 	require.NoError(t, err)
-	assert.Equal(t, []string{chromium, chrome}, found)
+	assert.Equal(t, []string{chrome, chromium}, found)
 }
 
 // Validates: FR-1710

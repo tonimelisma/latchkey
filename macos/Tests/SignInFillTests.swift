@@ -8,7 +8,7 @@ import Testing
 /// what it typed, and answers with the page as it is. Claude judges the page. Real WebKit pages,
 /// given as text at an https address; fields carry fixed references (`data-latchkey`), as the
 /// page reading would give them.
-@MainActor @Suite struct SignInFillTests {
+@MainActor @Suite(.serialized) struct SignInFillTests {
     static let base = URL(string: "https://a.test/login")!
     static let ann = SavedSignIn(title: "A", site: "a.test", user: "ann", password: "pw-a\"'<x>", otp: nil)
     static let otp = "otpauth://totp/A:ann?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"

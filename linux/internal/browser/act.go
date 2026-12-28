@@ -292,10 +292,6 @@ func (f *frame) takeKeyboard(ctx context.Context, op, inner string) error {
 	return errKeyboard
 }
 
-// typedByKey is the longest text typed key by key; the rest of a longer one goes in at once, as a
-// paste does, so it fits the call's time.
-const typedByKey = 300
-
 // write types into the element that has the keyboard, and stops when the page moves the keyboard
 // away: it would type the rest into something Claude didn't name.
 func (p *webPage) write(ctx context.Context, f *frame, inner, text string) error {
@@ -308,10 +304,6 @@ func (p *webPage) write(ctx context.Context, f *frame, inner, text string) error
 		}
 		if !held {
 			return fmt.Errorf("the page gave the keyboard to something else after %d characters, so the typing stopped there", i)
-		}
-		if i == typedByKey {
-			_, err := chromedp.Call(c, input.InsertText, input.InsertTextParams{Text: string([]rune(text)[i:])})
-			return err
 		}
 		var err error
 		if _, known := kb.Keys[r]; known || r == '\n' {
