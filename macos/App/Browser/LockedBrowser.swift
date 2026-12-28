@@ -66,7 +66,13 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         let defaultText: String
         let reply: @MainActor (Bool, String?) -> Void
     }
-    private(set) var held: Held?
+    private(set) var held: Held? {
+        didSet {
+            for b in [self] + family.browsers {
+                if let w = b.web { RealInput.asks(w, b.holding != nil) }
+            }
+        }
+    }
     /// Set when the page is a file this browser doesn't show (a PDF, an archive): its address and
     /// type. An off-screen view can't show a PDF, and its load never finished (live check
     /// 2026-11-15: a PDF's address timed out), so the load is stopped at once and the file is
@@ -1161,6 +1167,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     nonisolated func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         MainActor.assumeIsolated {
             commits += 1
+            closedRefs = []
             record.requests.pageShown()
             record.add(PageRecord.Event(time: record.time(), kind: "commit", address: webView.url?.absoluteString))
             if pending?.navigation === navigation { pending = nil }
@@ -1230,6 +1237,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     nonisolated func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         MainActor.assumeIsolated {
             cancelHeld(why: "because the page's web process ended")
+            if stopping != nil { return }  // Latchkey's own doing, and it loads the page (`stopScript`)
             record.add(PageRecord.Event(time: record.time(), kind: "ended", text: "the web process ended"))
             EventLog.shared.record(
                 .browser, "Your AI's page \(name)'s web process ended (WebKit stopped it); the page loads again",
@@ -1351,7 +1359,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                     guard await landed() else { return false }
                 }
                 await self.pauseMedia()
-                guard await stays() else { return false }
+                guard self.holding == nil, await stays() else { return false }
                 return self.web === w && self.loads == load && self.commits == shown
             })
     }
@@ -1440,6 +1448,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         _ code: String, async: Bool = false, world: WKContentWorld = .page,
         text: @escaping @MainActor @Sendable (Any?) -> String
     ) async throws -> String {
+        if let stopping { await stopping.value }
         if let holding { throw holding }
         if closedItself, web == nil { throw goneFailure }
         if let file { throw SafariBrowser.Failure.failed(Self.fileNote(name, file)) }
@@ -1551,9 +1560,38 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         } catch is DecodingError {
             throw SafariBrowser.Failure.failed("The page didn't answer as expected.")
         }
+        await CallSteps.step("reading closed shadow roots") { await addClosedParts(to: &p) }
         await CallSteps.step("reading other sites' frames") { await addOtherFrames(to: &p, offset: offset) }
         if offset == 0, let note = loadUnderWay() { p.text = note + p.text }
         return p
+    }
+
+    /// The references given to controls in closed shadow roots of this document: scripts that act on
+    /// one run in a world that sees it. Latchkey's own record, never the page's word.
+    private var closedRefs: Set<String> = []
+
+    /// The world an action's script on `ref` runs in: the page's own, unless only one of Latchkey's
+    /// can see the element.
+    private func world(for ref: String?) -> WKContentWorld {
+        ref.map(closedRefs.contains) == true ? OtherFrames.world : .page
+    }
+
+    /// FR-466a: the controls in closed shadow roots of the page and of its own site's frames, after
+    /// the page's others. A page that doesn't answer in time is read without them.
+    private func addClosedParts(to p: inout PageScripts.Page) async {
+        guard pageScripts, OtherFrames.seesClosedShadowRoots else { return }
+        guard
+            let json = try? await bounded(
+                PageScripts.read(offset: 0, closedOnly: true), world: OtherFrames.world, within: .seconds(3)),
+            let closed = try? PageScripts.decode(json)
+        else {
+            EventLog.shared.record(.browser, "A page's closed shadow roots couldn't be read; it was read without them")
+            return
+        }
+        let fit = closed.elements.prefix(max(0, 400 - p.elements.count))
+        p.elements += fit
+        p.unlisted += closed.unlisted + closed.elements.count - fit.count
+        closedRefs.formUnion(closed.elements.map(\.ref))
     }
 
     /// FR-496: the controls of other sites' frames that show, after the page's own, each marked
@@ -1800,6 +1838,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             await RealInput.press(at: at.point, in: w)
             landed = await pressReached(ref, at)
         }
+        if let holding { throw holding }  // FR-478b
         guard landed else {
             EventLog.shared.record(
                 .browser, "A click meant for another site's frame (\(at.host)) reached something else of the page")
@@ -1973,7 +2012,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             try touch()
             try check(
                 (try await CallSteps.step("typing script", acts: true) {
-                    try await script(PageScripts.type(ref, text: text, submit: false))
+                    try await script(PageScripts.type(ref, text: text, submit: false), world: world(for: ref))
                 }).split(separator: "\n").first.map(String.init) ?? "", ref: ref, option: text)
             return try await page(offset: 0)
         }
@@ -2095,6 +2134,48 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         begin(answer)
         defer { end() }
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
+        return try await withTaskCancellationHandler {
+            try await running(code, w, load: load)
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.stopScript(in: w) }
+        }
+    }
+
+    /// The page being stopped and loaded again after a script without an end: other calls' scripts
+    /// wait for it.
+    private var stopping: Task<Void, Never>?
+
+    /// FR-463c: the call that ran the AI's script was given up. A page that still answers only waits
+    /// for something (a Promise) and is left as it is. One that doesn't is busy in the script, which
+    /// WebKit can end only with the page's web process; the page's address is then loaded anew, as a
+    /// plain visit (reloading could send a form again).
+    private func stopScript(in w: WKWebView) {
+        guard stopping == nil, web === w, holding == nil else { return }
+        stopping = Task { @MainActor [weak self] in
+            defer { self?.stopping = nil }
+            guard await RealInput.evaluate(w, "'ok'", within: .seconds(3)) == nil,
+                let self, self.web === w, self.holding == nil
+            else { return }
+            let end = Selector(("_killWebContentProcessAndResetState"))
+            guard w.responds(to: end) else {
+                EventLog.shared.record(
+                    .browser, "A script without an end couldn't be stopped: this WebKit has no way to", error: true)
+                return
+            }
+            EventLog.shared.record(
+                .browser, "Your AI's page \(self.name) didn't answer after a script was given up; it is loaded again",
+                error: true)
+            let address = w.url
+            w.perform(end)
+            self.inputNote(
+                "The page was still busy with a script that didn't end, so Latchkey stopped it and loaded the page's address again: what was typed or changed in the page is gone, and its references are new."
+            )
+            guard let address else { return }
+            _ = try? await self.navigate { $0.load(URLRequest(url: address)) }
+        }
+    }
+
+    private func running(_ code: String, _ w: WKWebView, load: Int) async throws -> String {
         let before = w.url?.absoluteString
         do {
             let shown: @MainActor @Sendable (Any?) -> String = { value in
@@ -3005,6 +3086,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 return await ask(OtherFrames.tookIsThere) == "there"
             }
         ) { await RealInput.click(at: p, in: w, hold: $0) }
+        if let holding { throw holding }  // FR-478b
         // A page that closed or went elsewhere on the press is answered as it is now.
         guard web === w, commits == shown, took != "page", took != "frame" else { return }
         EventLog.shared.record(.browser, "A press to be held didn't reach the page (\(took ?? "no answer"))")
@@ -3045,7 +3127,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         }
         return try await act(
             PageScripts.scroll(ref, direction: direction, amount: amount), ref: ref ?? "", mayNavigate: false,
-            answer: DialogAnswer())
+            answer: DialogAnswer(), world: world(for: ref))
     }
 
     func choose(_ ref: String, options: [String], answer: DialogAnswer = DialogAnswer()) async throws
@@ -3055,7 +3137,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             return try await actInFrame(
                 PageScripts.choose(ref, options: options, inFrame: true), ref: ref, mayNavigate: true, answer: answer)
         }
-        return try await act(PageScripts.choose(ref, options: options), ref: ref, mayNavigate: true, answer: answer)
+        return try await act(
+            PageScripts.choose(ref, options: options), ref: ref, mayNavigate: true, answer: answer,
+            world: world(for: ref))
     }
 
     func attach(_ ref: String, files: [PageScripts.Attachment], answer: DialogAnswer = DialogAnswer()) async throws
@@ -3065,7 +3149,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             return try await actInFrame(
                 PageScripts.attach(ref, files: files, inFrame: true), ref: ref, mayNavigate: true, answer: answer)
         }
-        return try await act(PageScripts.attach(ref, files: files), ref: ref, mayNavigate: true, answer: answer)
+        return try await act(
+            PageScripts.attach(ref, files: files), ref: ref, mayNavigate: true, answer: answer, world: world(for: ref))
     }
 
     /// FR-498: an action script (choosing, scrolling, files) on a control of another
@@ -3167,7 +3252,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// The world a file is fetched in: the page's own policy (connect-src) keeps its scripts, not
     /// Latchkey's, from fetching a file the page made (github.com, 2026-12-26), and the page can't
     /// change the fetch.
-    private static let downloadWorld = WKContentWorld.world(name: "latchkey-download")
+    private static let downloadWorld = OtherFrames.seeing("latchkey-download")
 
     /// The address of the page, for saving it when the page can't fetch it itself.
     var address: String? { file?.address ?? web?.url?.absoluteString }

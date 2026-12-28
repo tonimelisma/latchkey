@@ -125,6 +125,30 @@ import Testing
         if hold > 0 { #expect(!said.contains("clicked"), "a hold cut short is no click: \(said)") }
     }
 
+    /// The same in another site's frame: the answer is the question, not that the press missed.
+    // Validates: FR-478b
+    @Test(arguments: [0, 3])
+    func aQuestionOfAnotherSitesFrameIsTold(hold: Int) async throws {
+        let inner = try await serve(["/": Self.asking])
+        defer { inner.stop() }
+        let b = LockedBrowser(cookies: { [] })
+        b.name = "ptest"
+        defer { b.discard() }
+        _ = try await b.open(
+            html: #"<title>Outer</title><iframe width="400" height="200" src="http://localhost:\#(inner.port)/"></iframe>"#,
+            base: URL(string: "http://127.0.0.1:\(inner.port)/")!)
+        let page = try await readUntil("Now", b)
+        let ref = try #require(page.elements.first { $0.label.contains("Now") }?.ref)
+        await #expect {
+            _ = try await b.click(ref, hold: hold == 0 ? nil : .seconds(hold))
+        } throws: { error in
+            guard case SafariBrowser.Failure.dialogHeld(_, _, "Sure?") = error else { return false }
+            return true
+        }
+        let after = try await b.answerDialog(ok: true, text: nil)
+        #expect(after.text.contains("down"), "\(after.text)")
+    }
+
     /// A script of the AI's without an end is stopped at the call's limit, and the page can be used
     /// afterwards.
     // Validates: FR-463c

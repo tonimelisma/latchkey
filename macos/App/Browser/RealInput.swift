@@ -16,8 +16,8 @@ import WebKit
 enum RealInput {
     /// Latchkey's own script world for finding where to click and for counting the events the
     /// page took: the page's scripts can't change what it uses (rule 1 of
-    /// `.claude/rules/secrets-and-pages.md`).
-    static let world = WKContentWorld.world(name: "latchkey-input")
+    /// `.claude/rules/secrets-and-pages.md`). It sees inside closed shadow roots (FR-466a).
+    static let world = OtherFrames.seeing("latchkey-input")
     /// FR-485: the longest one step (a click, a key) waits for the page to take its events.
     static let stepLimit: Duration = .seconds(10)
 
@@ -78,7 +78,8 @@ enum RealInput {
           // And it is what the click put the focus on, as this world sees it.
           var a = document.activeElement;
           for (var k = 0; k < 20 && a; k++) {
-            if (a.shadowRoot && a.shadowRoot.activeElement) { a = a.shadowRoot.activeElement; continue; }
+            var s = __lkRoot(a);
+            if (s && s.activeElement) { a = s.activeElement; continue; }
             if (a.tagName === 'IFRAME' || a.tagName === 'FRAME') {
               var d = null;
               try { d = a.contentDocument; } catch (z) { d = null; }
@@ -218,7 +219,7 @@ enum RealInput {
           out.x = x; out.y = y;
           function hitAt(doc, px, py) {
             var h = doc.elementFromPoint(px, py);
-            while (h && h.shadowRoot) { var inner = h.shadowRoot.elementFromPoint(px, py); if (!inner || inner === h) break; h = inner; }
+            while (h && __lkRoot(h)) { var inner = __lkRoot(h).elementFromPoint(px, py); if (!inner || inner === h) break; h = inner; }
             if (h && (h.tagName === 'IFRAME' || h.tagName === 'FRAME')) {
               var d = null;
               try { d = h.contentDocument; } catch (z) { d = null; }
@@ -261,7 +262,7 @@ enum RealInput {
           \(OtherFrames.activeElement)
           var a = active(document);
           for (var k = 0; k < 20 && a; k++) {
-            if (a.shadowRoot && active(a.shadowRoot)) { a = active(a.shadowRoot); continue; }
+            if (rootOf(a) && active(rootOf(a))) { a = active(rootOf(a)); continue; }
             if (a.tagName === 'IFRAME' || a.tagName === 'FRAME') {
               var d = null;
               try { d = a.contentDocument; } catch (z) { d = null; }
@@ -365,7 +366,11 @@ enum RealInput {
             try? await Task.sleep(for: .milliseconds(60))
         }
         if let e = mouse(.leftMouseUp, up, window, clicks: 1) { view.mouseUp(with: e) }
-        await wait(view, "up", after: before, within: hold == nil ? stepLimit : .seconds(2))
+        // FR-478b: a page that asks something takes the release only once it is answered.
+        guard let signal = signals[ObjectIdentifier(view)] else { return }
+        _ = await signal.until(within: hold == nil ? stepLimit : .seconds(2)) {
+            signal.count("up") > before || signal.asking
+        }
     }
 
     /// Waits out the hold; false when it was cut short.
@@ -540,6 +545,9 @@ enum RealInput {
     static func register(_ signal: InputSignal, for view: WKWebView) { signals[ObjectIdentifier(view)] = signal }
     static func unregister(_ view: WKWebView) { signals[ObjectIdentifier(view)] = nil }
 
+    /// Whether a question of the page (a confirm, a prompt) keeps its scripts from running.
+    static func asks(_ view: WKWebView, _ asking: Bool) { signals[ObjectIdentifier(view)]?.asking = asking }
+
     /// How many of `name` ("up", "key", "input") the page has taken so far.
     static func count(_ view: WKWebView, _ name: String) async -> Int {
         signals[ObjectIdentifier(view)]?.count(name) ?? 0
@@ -597,6 +605,8 @@ final class InputSignal {
     private(set) var target: (ref: String, host: String, type: String)?
     /// Keys sent to the page (`RealInput.press`), to wait until it took them all.
     var sentKeys = 0
+    /// The page waits for the answer to a question (`RealInput.asks`): it takes nothing until then.
+    var asking = false { didSet { if asking { wake() } } }
 
     func clearTarget() { target = nil }
     func restart() { sentKeys = count("key") }

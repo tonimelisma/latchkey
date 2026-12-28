@@ -170,7 +170,7 @@ final class PageRecord {
                 return null;
               };
               const e = find(document);
-              if (!e) return 'no';
+              if (!e) return 'missing';  // in a closed shadow root, which this world doesn't see
               const t = (e.getAttribute('type') || '').toLowerCase();
               const auto = e.getAttribute('autocomplete') || '';
               return t === 'password' || e.type === 'password'
