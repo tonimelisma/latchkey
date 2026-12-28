@@ -417,3 +417,22 @@ func TestNoPictureHoweverHiddenThePasswordIs(t *testing.T) {
 		run(t, b, "browser_act", tools.Args{"page": at, "action": "close"})
 	}
 }
+
+// What is drawn over a frame is said, but not a piece of a password that the cut leaves (security review, 2026-12-28).
+// Validates: FR-1725, FR-1756
+func TestAPasswordInWhatCoversAFrameIsHidden(t *testing.T) {
+	t.Parallel()
+	inner := site(t, map[string]string{"/": `<body style="margin:0"><button style="width:280px;height:50px">Confirm</button>`})
+	s := newSecure(t, map[string]string{"example.com/": `<title>t</title><body style="margin:0"><iframe src="` + elsewhere(inner) + `" style="border:0;width:300px;height:65px"></iframe>
+<div id=c style="position:absolute;left:0;top:0;width:290px;height:65px;overflow:hidden;display:none"></div><input id=p type=password aria-label="Password">
+<button onclick="c.style.display = 'block'; c.textContent = 'a'.repeat(66) + ' ' + p.value">Go on</button>`})
+	l := sam
+	l.Password = `kv7!Q"z&81xj#Lw`
+	b := signedIn(t, l)
+	page := ok(t, run(t, b, "browser_look", tools.Args{"url": s.at("example.com")}))
+	ok(t, run(t, b, "logins_fill", tools.Args{"field": ref(t, page, "Password"), "fill": "password", "press": ref(t, page, "Go on")}))
+	said, _, _ := strings.Cut(click(t, b, ref(t, page, "Confirm")), "\n")
+	assert.Contains(t, said, "drawn over")
+	assert.Contains(t, said, "•••")
+	assert.NotContains(t, said, "kv7!")
+}

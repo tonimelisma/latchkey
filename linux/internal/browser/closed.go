@@ -3,6 +3,7 @@ package browser
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/dom"
@@ -92,4 +93,40 @@ func handOver(c context.Context, world runtime.ExecutionContextID, root cdp.Back
 	})
 	_, _ = chromedp.Call(c, runtime.ReleaseObject, runtime.ReleaseObjectParams{ObjectID: node.Object.ObjectID})
 	return err
+}
+
+// inside reports whether the keyboard is in the frame's document or one it can read, not in another site's frame in it.
+// Chromium is asked for closed parts of what has the keyboard each time: the page can have made them since it was read.
+func (f *frame) inside(ctx context.Context) (bool, error) {
+	c, cancel := within(f.session, ctx)
+	defer cancel()
+	world, err := f.world(c)
+	if err != nil {
+		return false, err
+	}
+	seen := map[cdp.BackendNodeID]bool{}
+	for len(seen) < maxClosed {
+		id, err := f.object(c, world, "focused")
+		if err != nil || id == "" {
+			return false, err
+		}
+		node, err := chromedp.Call(c, dom.DescribeNode, dom.DescribeNodeParams{ObjectID: id})
+		_, _ = chromedp.Call(c, runtime.ReleaseObject, runtime.ReleaseObjectParams{ObjectID: id})
+		if err != nil {
+			return false, err
+		}
+		i := slices.IndexFunc(node.Node.ShadowRoots, func(r *cdp.Node) bool { return r.ShadowRootType == cdp.ShadowRootTypeClosed })
+		if i < 0 {
+			return true, nil
+		}
+		root := node.Node.ShadowRoots[i].BackendNodeID
+		if seen[root] {
+			return true, nil // looked into: the element itself has the keyboard
+		}
+		seen[root] = true
+		if err := handOver(c, world, root); err != nil {
+			return false, err
+		}
+	}
+	return false, errors.New("the keyboard is too many closed parts deep to follow")
 }

@@ -303,21 +303,29 @@
     return holds(ref);
   }
 
-  // Whether the keyboard is in this document or one it can read, not in another site's frame in it.
-  function inside() {
-    if (!document.hasFocus()) return false;
-    for (var e = document.activeElement; e;) {
-      if (e.tagName === 'IFRAME' || e.tagName === 'FRAME') {
+  // The document's own property, whatever the page calls its things: a form named activeElement hides the plain one.
+  function own(proto, name, of) { return Object.getOwnPropertyDescriptor(proto, name).get.call(of); }
+
+  // The innermost element that has the keyboard, as far as page.js can see: a closed shadow root that Latchkey
+  // hasn't handed over isn't looked into. null when the keyboard isn't in this document or one it can read, or is in
+  // another site's frame in it.
+  function focused() {
+    if (!Document.prototype.hasFocus.call(document)) return null;
+    for (var e = own(Document.prototype, 'activeElement', document); e;) {
+      var name = own(Element.prototype, 'tagName', e), next;
+      if (name === 'IFRAME' || name === 'FRAME') {
         var d = null;
         try { d = e.contentDocument; } catch (err) { d = null; }
-        if (!d) return false;
-        e = d.activeElement;
-        continue;
+        if (!d) return null;
+        next = own(Document.prototype, 'activeElement', d) || own(Document.prototype, 'documentElement', d);
+      } else {
+        var part = own(Element.prototype, 'shadowRoot', e) || closed().get(e);
+        next = part && own(ShadowRoot.prototype, 'activeElement', part);
       }
-      var part = e.shadowRoot || closed().get(e);
-      e = part && part.activeElement;
+      if (!next) return e;
+      e = next;
     }
-    return true;
+    return document.documentElement;
   }
 
   // Notes the document an element is in as it is pressed; standing says whether it is still there. Its
@@ -508,5 +516,6 @@
 
   // The element itself, for Chromium's own functions.
   if (op === 'element') return byRef(args[0]);
-  return JSON.stringify({ joined: joined, read: read, changes: changes, locate: locate, focus: focus, focusAll: focusAll, holds: holds, inside: inside, pressing: pressing, standing: standing, setValue: setValue, choose: choose, scroll: scroll, fillSaved: fillSaved, emptySaved: emptySaved, sends: sends, source: source, saveOwn: saveOwn }[op].apply(null, args));
+  if (op === 'focused') return focused();
+  return JSON.stringify({ joined: joined, read: read, changes: changes, locate: locate, focus: focus, focusAll: focusAll, holds: holds, pressing: pressing, standing: standing, setValue: setValue, choose: choose, scroll: scroll, fillSaved: fillSaved, emptySaved: emptySaved, sends: sends, source: source, saveOwn: saveOwn }[op].apply(null, args));
 })

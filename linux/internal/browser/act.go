@@ -427,8 +427,8 @@ func (p *webPage) keys(ctx context.Context, f *frame, keys []keyPress) error {
 	defer cancel()
 	for i, k := range keys {
 		if f != nil {
-			var inside bool
-			if err := f.call(ctx, &inside, "inside"); err != nil {
+			inside, err := f.inside(ctx)
+			if err != nil {
 				return fmt.Errorf("%d of %d keys were pressed, then: %w", i, len(keys), err)
 			}
 			if !inside {
@@ -446,8 +446,7 @@ func (p *webPage) keys(ctx context.Context, f *frame, keys []keyPress) error {
 // element they are for the page, unless the keyboard is in another site's frame already.
 func (p *webPage) focus(ctx context.Context, ref string) (*frame, error) {
 	if ref == "" {
-		var inside bool
-		if err := p.main().call(ctx, &inside, "inside"); err != nil || !inside {
+		if inside, err := p.main().inside(ctx); err != nil || !inside {
 			return nil, err
 		}
 		return p.main(), nil

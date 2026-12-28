@@ -468,19 +468,28 @@ type surroundings struct {
 }
 
 // aroundFrame runs on the element that shows a frame, and goes up to the document Latchkey reads.
+// Properties are asked for by the prototypes' own getters: a form's fields hide the form's plain ones.
 const aroundFrame = `function (x, y) {
+  function own(proto, name, of) { return Object.getOwnPropertyDescriptor(proto, name).get.call(of); }
+  function up(n) { return own(Node.prototype, 'parentNode', n) || (own(Node.prototype, 'nodeType', n) === 11 ? own(ShadowRoot.prototype, 'host', n) : null); }
+  function said(o) {
+    var t = o instanceof HTMLElement ? own(HTMLElement.prototype, 'innerText', o) : own(Node.prototype, 'textContent', o);
+    t = (own(Element.prototype, 'tagName', o).toLowerCase() + ' ' + (t || Element.prototype.getAttribute.call(o, 'aria-label') || '')).replace(/\s+/g, ' ').trim();
+    return t.length > 80 ? t.slice(0, 80) + '\u2026' : t; // marked, so that a piece of a password there is found
+  }
   var over = '', faint = false;
   for (var f = this; f;) {
     var r = f.getBoundingClientRect();
     x += r.left + f.clientLeft;
     y += r.top + f.clientTop;
     for (var e = f; e && !over;) {
-      var root = e.getRootNode(), o = root.elementFromPoint && root.elementFromPoint(x, y);
-      if (o && o !== e && !e.contains(o)) over = (o.tagName.toLowerCase() + ' ' + (o.innerText || o.getAttribute('aria-label') || '')).replace(/\s+/g, ' ').trim().slice(0, 80);
-      e = root.host;
+      var root = e.getRootNode(), part = own(Node.prototype, 'nodeType', root) === 11;
+      var o = (part ? ShadowRoot : Document).prototype.elementFromPoint.call(root, x, y);
+      if (o && o !== e && !e.contains(o)) over = said(o);
+      e = part ? own(ShadowRoot.prototype, 'host', root) : null;
     }
-    for (var n = f; n && !faint; n = n.parentNode || n.host) if (n.nodeType === 1 && +getComputedStyle(n).opacity < 0.02) faint = true;
-    var w = f.ownerDocument.defaultView;
+    for (var n = f; n && !faint; n = up(n)) if (own(Node.prototype, 'nodeType', n) === 1 && +getComputedStyle(n).opacity < 0.02) faint = true;
+    var w = own(Document.prototype, 'defaultView', f.ownerDocument);
     f = w && w !== window ? w.frameElement : null;
   }
   return { over: over, faint: faint, x: x, y: y };

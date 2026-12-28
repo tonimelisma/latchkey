@@ -278,3 +278,49 @@ func TestAPageThatNeverEndsIsReadAsFarAsItCame(t *testing.T) {
 	assert.Contains(t, page, "part one")
 	assert.Contains(t, page, "still loading")
 }
+
+// A page's own names can't mislead what is asked around a frame: a form's fields hide the form's own properties
+// (security review, 2026-12-28).
+// Validates: FR-1756
+func TestAPagesNamesDontHideThatAFrameIsSeeThrough(t *testing.T) {
+	t.Parallel()
+	inner := site(t, map[string]string{"/": `<body style="margin:0"><button style="width:280px;height:50px">Confirm</button>`})
+	b, page := opened(t, map[string]string{"/": `<title>t</title><body style="margin:0"><div style="opacity:0"><form style="margin:0"><iframe src="` + elsewhere(inner) + `" style="border:0;width:300px;height:65px"></iframe>
+<input name=parentNode><input name=nodeType><input name=host></form></div><form name=defaultView></form><form name=elementFromPoint></form>`})
+	began := time.Now()
+	assert.Contains(t, click(t, b, ref(t, page, "Confirm")), "see-through")
+	assert.Less(t, time.Since(began), 10*time.Second)
+}
+
+// The page puts another site's frame into a new closed shadow root and the keyboard into it, all after it was read
+// (security review, 2026-12-28).
+// Validates: FR-1758
+func TestKeysStopBeforeAFrameInANewClosedPart(t *testing.T) {
+	t.Parallel()
+	inner := site(t, map[string]string{"/": `<input autofocus aria-label=Theirs><script>onkeydown = e => parent.postMessage(e.key, "*")</script>`})
+	b, page := opened(t, map[string]string{"/": `<title>t</title><input id=q aria-label=Mine><div id=h></div><p id=o>got:</p><script>let f;
+onmessage = e => o.textContent += e.data;
+q.onfocus = () => { if (f) return; const r = h.attachShadow({mode: "closed"}); r.innerHTML = "<iframe src='` + elsewhere(inner) + `'></iframe>"; f = r.firstChild };
+q.onkeydown = e => { if (e.key === "b") f.contentWindow.focus() }</script>`})
+	said := refused(t, run(t, b, "browser_act", tools.Args{"action": "key", "ref": ref(t, page, "Mine"), "keys": "a b c d"}))
+	assert.Contains(t, said, "keyboard")
+	assert.NotRegexp(t, `got:\w`, ok(t, run(t, b, "browser_look", tools.Args{})))
+}
+
+// A form named after a document's own properties misleads nothing about the keyboard.
+// Validates: FR-1758
+func TestKeysStopWhateverThePageCallsItsForms(t *testing.T) {
+	t.Parallel()
+	inner := site(t, map[string]string{"/": `<input autofocus aria-label=Theirs>`})
+	b, page := opened(t, map[string]string{"/": `<title>t</title><input id=q aria-label=Mine><form name=activeElement></form><form name=hasFocus></form><iframe id=f src="` + elsewhere(inner) + `"></iframe><script>
+q.onkeydown = e => { if (e.key === "b") f.contentWindow.focus() }</script>`})
+	assert.Contains(t, refused(t, run(t, b, "browser_act", tools.Args{"action": "key", "ref": ref(t, page, "Mine"), "keys": "a b c d"})), "after 2 of 4 keys")
+}
+
+// Keys still go into a field in a closed part of the page.
+// Validates: FR-1754, FR-1758
+func TestKeysGoIntoAClosedPartOfThePage(t *testing.T) {
+	t.Parallel()
+	b, page := opened(t, map[string]string{"/": `<title>t</title><div id=h></div><script>h.attachShadow({mode: "closed"}).innerHTML = "<input aria-label=Inside>"</script>`})
+	assert.Contains(t, ok(t, run(t, b, "browser_act", tools.Args{"action": "key", "ref": ref(t, page, "Inside"), "keys": "a b"})), "Inside (now: ab)")
+}
