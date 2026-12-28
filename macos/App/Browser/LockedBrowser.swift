@@ -2037,8 +2037,8 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             }
             // FR-498: typing doesn't start with the focus in another site's frame (the click
             // reached the page's field, but the page's own script may have moved the focus). Not
-            // asked per character: keys go one after another without a wait, and such a frame
-            // refuses them itself (`RealInput.counter`), however late it takes the focus.
+            // asked per character: such a frame refuses the keys itself (`RealInput.counter`), however
+            // late it takes the focus, and each goes only once the one before was taken.
             if let site = await OtherFrames.focusedFrame(of: w) {
                 throw SafariBrowser.Failure.failed(
                     "Nothing was typed: the focus is in another site's frame (\(site)), not on \(ref). Read the page with browser_look; to type into the frame's field, name its reference (like f1e2)."

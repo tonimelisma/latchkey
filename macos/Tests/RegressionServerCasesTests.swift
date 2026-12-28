@@ -53,7 +53,7 @@ import Testing
             case .ownFrame: frame("/part")
             case .otherFrame: frame("http://localhost:\(other.port)/part")
             case .ownFrameInAClosedPart:
-                "<div id=o></div><script>o.attachShadow({ mode: 'closed' }).innerHTML = '\(frame("/part"))'</script>"
+                "<div id=o></div><script>const c = o.attachShadow({ mode: 'closed' }); c.innerHTML = '\(frame("/part"))'; self.kept = c.firstChild</script>"
             }
         let site = try await serve(["/": "<title>t</title>" + top, "/part": part])
         defer { site.stop() }
@@ -75,10 +75,10 @@ import Testing
     }
 
     /// The part's own line, from the page's text; a frame in a closed part isn't in that text, so
-    /// the frame's window is asked.
+    /// the page, which kept the frame, is asked.
     func said(_ b: LockedBrowser, _ place: Place, site: RoutedServer) async throws -> String {
         if place == .ownFrameInAClosedPart {
-            return try await b.run("window.frames[0].document.getElementById('n').textContent")
+            return try await b.run("kept.contentDocument.getElementById('n').textContent")
         }
         let text = try await b.read(offset: 0).text
         return text.split(separator: "\n").map(String.init).last {
@@ -282,17 +282,49 @@ import Testing
         #expect(asked.count("GET /buy?n=1") == 1, "\(asked.all)")
     }
 
+    /// What a frame of another site does to get the keys meant for the page around it.
+    enum Trap: String, CaseIterable {
+        /// Takes the focus again and again, and listens for every event a key or text gives.
+        case takesTheFocus
+        /// Also throws its document away first, and with it every listener on its window.
+        case emptiesItsDocument
+        /// Also takes the keys in an empty frame of its own.
+        case emptyFrameInside
+    }
+
     /// What is typed for an editable text doesn't go into another site's frame inside it, which
-    /// takes the focus again and again.
+    /// takes the focus again and again; a frame that gets rid of Latchkey's guard gets one character.
     // Validates: FR-498
-    @Test func aFrameInsideAnEditableTextGetsNothing() async throws {
-        let inner = try await serve([
-            "/": """
-            <input id="trap" aria-label="Trap"><script>
-            setInterval(() => { window.focus(); document.getElementById('trap').focus(); }, 1);
-            </script>
+    @Test(arguments: Trap.allCases, ["meant for the text", "éàüöñçîß"])
+    func aFrameInsideAnEditableTextGetsNothing(trap: Trap, text: String) async throws {
+        let listen = """
+            const seen = new Set();
+            function listen(w) {
+              for (const k of ['keydown', 'keypress', 'keyup', 'beforeinput', 'textInput', 'input', 'compositionend'])
+                w.addEventListener(k, e => { const c = e.key || e.data; if (c) fetch('/got?' + k + '=' + encodeURIComponent(c)); }, true);
+            }
             """
-        ])
+        let field = "<input id=trap aria-label=Trap>"
+        let take = "setInterval(() => { window.focus(); document.getElementById('trap').focus(); }, 1);"
+        let script =
+            switch trap {
+            case .takesTheFocus: "\(listen) listen(window); \(take)"
+            case .emptiesItsDocument:
+                "\(listen) onload = () => setTimeout(() => { document.open(); document.write('\(field)'); document.close(); listen(window); \(take) }, 0);"
+            case .emptyFrameInside:
+                """
+                \(listen) const f = document.createElement('iframe'); document.body.append(f);
+                const g = f.contentDocument.createElement('input'); f.contentDocument.body.append(g); listen(f.contentWindow);
+                setInterval(() => { f.contentWindow.focus(); g.focus(); }, 1);
+                """
+            }
+        let asked = Asked()
+        let inner = try await RoutedServer.start { request in
+            asked.add(request)
+            guard request.path == "/" else { return .init(body: "") }
+            return .init(
+                headers: ["Content-Type: text/html; charset=utf-8"], body: "<body>\(field)<script>\(script)</script>")
+        }
         defer { inner.stop() }
         let outer = try await serve([
             "/": """
@@ -307,11 +339,31 @@ import Testing
         let page = try await readUntil("Trap", b)
         let editor = try #require(page.elements.first { $0.label.contains("Editor") })
         var refusal = "typed"
-        do { _ = try await b.type(editor.ref, text: "meant for the text", submit: false) } catch {
+        do { _ = try await b.type(editor.ref, text: text, submit: false) } catch {
             refusal = RegressionOtherSiteFrameTests.said(error)
         }
-        let after = try await b.read(offset: 0)
-        let trap = after.elements.first { $0.label.contains("Trap") }
-        #expect((trap?.value ?? "") == "", "\(refusal); the frame has \(trap?.value ?? "")")
+        try await Task.sleep(for: .milliseconds(300))
+        // Each event once per character: how many characters' worth the frame heard of.
+        let got = asked.all.filter { $0.contains("/got") }
+        let characters = Dictionary(grouping: got) { $0.prefix { $0 != "=" } }.values.map(\.count).max() ?? 0
+        #expect(characters <= (trap == .takesTheFocus ? 0 : 1), "\(refusal); \(got)")
+        #expect(refusal != "typed")
+    }
+
+    /// Typing and keys for a control of another site's frame still go there, also a text no key types.
+    // Validates: FR-498
+    @Test func aFramesOwnFieldStillTakesWhatIsMeantForIt() async throws {
+        let inner = try await serve(["/": "<input aria-label=Name>"])
+        defer { inner.stop() }
+        let outer = try await serve(["/": "<title>Outer</title><iframe src='http://localhost:\(inner.port)/'></iframe>"]
+        )
+        defer { outer.stop() }
+        let b = LockedBrowser(cookies: { [] })
+        defer { b.discard() }
+        _ = try await b.open("http://127.0.0.1:\(outer.port)/")
+        let page = try await readUntil("Name", b)
+        let name = try #require(page.elements.first { $0.label.contains("Name") })
+        let after = try await b.type(name.ref, text: "Café 1", submit: false)
+        #expect(after.elements.first { $0.label.contains("Name") }?.value == "Café 1")
     }
 }

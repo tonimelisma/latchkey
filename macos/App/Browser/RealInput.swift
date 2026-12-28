@@ -45,7 +45,10 @@ enum RealInput {
           // In a frame the page can't read (another site's, or inside one) no key does anything, unless
           // Latchkey typed for that very frame a moment ago (`allowKeys`): asked here, as the key
           // comes, because such a frame can take the focus at any moment (FR-498). Only the window's own
-          // property counts: an element named like it is no permission.
+          // property counts: an element named like it is no permission. A frame can still get rid of
+          // these listeners (`document.open()`); then its keys aren't told to Latchkey either, and
+          // typing ends at the first one (`RealInput.type`). A key's release alone isn't told as
+          // stray: a Tab the page took moves the focus before it.
           function others() {
             try { for (var w = window; w !== w.parent; w = w.parent) if (!w.parent.document) return true; } catch (x) { return true; }
             return false;
@@ -57,9 +60,8 @@ enum RealInput {
             ev.stopImmediatePropagation();
             if (ev.type !== 'keyup') send({ k: 'stray' });
           }
-          window.addEventListener('keydown', stray, true);
-          window.addEventListener('keypress', stray, true);
-          window.addEventListener('beforeinput', stray, true);
+          ['keydown', 'keypress', 'keyup', 'beforeinput', 'textInput', 'compositionstart', 'compositionupdate',
+            'compositionend'].forEach(function (k) { window.addEventListener(k, stray, true); });
           function went(ev) {
             if (!ev.isTrusted) return;
             var t = ev.composedPath ? ev.composedPath()[0] : ev.target;
@@ -488,13 +490,10 @@ enum RealInput {
             charactersIgnoringModifiers: s.ignoringModifiers, isARepeat: false, keyCode: s.keyCode)
     }
 
-    /// Presses and releases one key. With `wait`, then waits until the page has taken every key
-    /// sent so far (FR-485); without, the next key may follow at once: WebKit hands a page its
-    /// keys in the order they came, so only a step that isn't a key (text, a script, a click)
-    /// waits for them (`settle`). With Command it goes as a key equivalent, as AppKit sends
-    /// shortcuts.
+    /// Presses and releases one key, then waits until the page has taken every key sent so far
+    /// (FR-485). With Command it goes as a key equivalent, as AppKit sends shortcuts.
     @discardableResult
-    static func press(_ s: Stroke, in view: WKWebView, wait: Bool = true) async -> Bool {
+    static func press(_ s: Stroke, in view: WKWebView) async -> Bool {
         guard let window = view.window else { return false }
         let signal = signals[ObjectIdentifier(view)]
         signal?.sentKeys += 1
@@ -509,8 +508,7 @@ enum RealInput {
         }
         try? await Task.sleep(for: .milliseconds(15))
         if let up = key(.keyUp, s, window) { view.keyUp(with: up) }
-        if wait { return await settle(view) }
-        return true
+        return await settle(view)
     }
 
     /// Waits until the page has taken every key sent to it in this action, at most `within`;
@@ -543,8 +541,9 @@ enum RealInput {
         return await wait(view, "input", after: before)
     }
 
-    /// Types `text` into what has the focus, a key per character, one after the other (FR-480),
-    /// and waits until the page has taken them. Answers how many characters were typed and
+    /// Types `text` into what has the focus, a key per character (FR-480), each only once the page
+    /// has taken the one before: a frame of another site that took the focus and tells Latchkey
+    /// nothing gets one character at most (FR-498). Answers how many characters were typed and
     /// whether the page took them all; typing stops at a character that can't follow in order.
     /// `going`: asked before each character; typing stops once it says no, or once a character came to
     /// another site's frame (`InputSignal.strayed`).
@@ -555,13 +554,13 @@ enum RealInput {
         for ch in text {
             if Task.isCancelled || !going() || strayed(view) { return (n, false) }
             if let s = stroke(for: ch) {
-                await press(s, in: view, wait: false)
+                guard await press(s, in: view) else { return (n + 1, false) }
             } else if !(await insert(String(ch), in: view)) {
                 return (n, false)
             }
             n += 1
         }
-        return (n, await settle(view))
+        return (n, !strayed(view))
     }
 
     // MARK: waiting
@@ -606,7 +605,8 @@ enum RealInput {
         _ view: WKWebView, _ name: String, after before: Int, within: Duration = stepLimit
     ) async -> Bool {
         guard let signal = signals[ObjectIdentifier(view)] else { return false }
-        return await signal.until(within: within) { signal.count(name) > before }
+        await signal.until(within: within) { signal.count(name) > before || signal.strayed }
+        return signal.count(name) > before
     }
 
     /// Where the last character went: the element's reference ("-" for one without) and the
@@ -656,6 +656,7 @@ final class InputSignal {
     /// Answers true as soon as `met` holds, checked again only when the page tells Latchkey of
     /// an event; false after `within` (Constitution II) or when the waiting task is cancelled.
     /// Nothing runs while waiting: a busy main thread is left to the pages (spec 005 FR-485).
+    @discardableResult
     func until(within: Duration, _ met: @escaping () -> Bool) async -> Bool {
         if met() { return true }
         let id = nextWaiter
