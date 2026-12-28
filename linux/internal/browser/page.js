@@ -537,6 +537,12 @@
     return true;
   }
 
+  // Whether the page has a control turned off, and whether a field fillSaved typed into still holds something.
+  function working(ref) {
+    var e = byRef(ref);
+    return { off: !!e && (off(e) || e.getAttribute('aria-disabled') === 'true'), held: typed().some(function (x) { return x.isConnected && !!x.value; }) };
+  }
+
   // Where a press sends its form: a password goes nowhere over plain http.
   function sends(ref) {
     var e = byRef(ref);
@@ -575,5 +581,5 @@
   // The element itself, for Chromium's own functions.
   if (op === 'element') return byRef(args[0]);
   if (op === 'focused') return focused();
-  return JSON.stringify({ joined: joined, read: read, changes: changes, locate: locate, focus: focus, focusAll: focusAll, holds: holds, keyboard: keyboard, watch: watch, pressing: pressing, standing: standing, setValue: setValue, choose: choose, scroll: scroll, fillSaved: fillSaved, emptySaved: emptySaved, sends: sends, source: source, saveOwn: saveOwn, title: function () { return document.title; } }[op].apply(null, args));
+  return JSON.stringify({ joined: joined, read: read, changes: changes, locate: locate, focus: focus, focusAll: focusAll, holds: holds, keyboard: keyboard, watch: watch, pressing: pressing, standing: standing, setValue: setValue, choose: choose, scroll: scroll, fillSaved: fillSaved, emptySaved: emptySaved, working: working, sends: sends, source: source, saveOwn: saveOwn, title: function () { return document.title; } }[op].apply(null, args));
 })

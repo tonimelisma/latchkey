@@ -32,6 +32,7 @@ Decision record: [ADR 0149](../adr/0149-the-tools.md).
 ## D6. Typing into a page (FR-1321, FR-1328, FR-1371, FR-1372, FR-1311)
 
 Decision record: [ADR 0150](../adr/0150-typing-into-a-page.md).
+When it is emptied (FR-1371a): [ADR 0277](../adr/0277-what-was-typed-stays-while-the-page-works.md).
 Emptying a cancelled fill (FR-1378): [ADR 0214](../adr/0214-a-cancelled-fill-still-empties-what-it-typed.md).
 Frames of the saved site (FR-1379): [ADR 0222](../adr/0222-a-saved-sign-in-in-a-frame-of-its-own-site.md).
 

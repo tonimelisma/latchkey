@@ -434,6 +434,30 @@ extension PageScripts {
         """
     }
 
+    /// "yes" while a field Latchkey typed a password or code into still holds something. A new
+    /// document has no such field.
+    static let holdsTyped =
+        "(function () { return (window.__latchkeyFilled || []).some(function (e) { return e && e.isConnected && e.value && !e.__lkUserName; }) ? 'yes' : 'no'; })()"
+
+    /// "yes" while the page has the control turned off.
+    static func turnedOff(_ ref: String) -> String {
+        // nosemgrep: latchkey-page-script-literal -- find() quotes the reference itself.
+        "(function () { \(find(ref)) return e.matches(':disabled') || e.getAttribute('aria-disabled') === 'true' ? 'yes' : 'no'; })()"
+    }
+
+    /// FR-1371a: waits while `working` says that the page is still at it, at most `limit`: true when
+    /// it was even then. A page too busy to answer is still at it.
+    static func waitWhile(_ limit: Duration, _ working: @escaping @MainActor @Sendable () async -> Bool) async -> Bool {
+        let end = ContinuousClock.now + limit
+        while !Task.isCancelled {
+            let still = await Deadline.first(within: .seconds(2)) { await working() }
+            if still == false || Task.isCancelled { return false }
+            if ContinuousClock.now >= end { return still == true }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        return false
+    }
+
     /// Empties only the fields Latchkey typed into and hasn't emptied, never a user name's: after a
     /// dialog, when Claude may have typed into the page's other password fields itself.
     static let emptyTyped = """

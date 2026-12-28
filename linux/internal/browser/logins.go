@@ -24,6 +24,9 @@ const (
 	noLogins = "This browser holds no sign-ins yet. They come by themselves from the Latchkey app on the owner's Mac, when both are online and the app holds them (its menu: Export Passwords to Latchkey…)."
 	// clearWithin bounds emptying a field after its call has run out of time.
 	clearWithin = 3 * time.Second
+	// readWithin is the most a page gets to read what was typed, and answerIn what of the call's time is left after it.
+	readWithin = 15 * time.Second
+	answerIn   = 3 * time.Second
 )
 
 // loginTools are logins_find and logins_fill, named and used like the Mac's.
@@ -211,6 +214,7 @@ func (b *Browser) fillLogin(ctx context.Context, args tools.Args) tools.Result {
 	}
 	defer p.leave()
 	defer p.emptyLater()
+	p.sent(nil)
 	p.inAdvance(nil)
 	defer p.advanceEnds()
 	p.record.acts()
@@ -351,7 +355,64 @@ func (b *Browser) typeSaved(ctx context.Context, p *webPage, all []agentproto.Lo
 	if err != nil {
 		return "", refuse("%s, but %s couldn't be pressed: %v.", said, ask.press, err)
 	}
+	if ask.kind != "user" {
+		if pf, pressInner, err := p.find(ctx, ask.press); err == nil {
+			p.sent(&sender{ref: ask.press, inner: pressInner, button: pf, field: f})
+		}
+	}
 	return said + ", then pressed " + ask.press + ".", nil
+}
+
+// sender is the button that sends a password or code, and the frame with the field.
+type sender struct {
+	ref, inner    string
+	button, field *frame
+}
+
+// sent notes the button that was pressed to send what was typed, and answers with the one before.
+func (p *webPage) sent(s *sender) *sender {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	was := p.sender
+	p.sender = s
+	return was
+}
+
+// letRead waits while the page keeps the button turned off and the field still holds what was typed: a page may do
+// something else first, and read the field only then (fixtures/issues/password-read-after-the-press).
+func (p *webPage) letRead(ctx context.Context) (waited bool) {
+	s := p.sent(nil)
+	if s == nil {
+		return false
+	}
+	end := time.Now().Add(readWithin)
+	if d, ok := ctx.Deadline(); ok && d.Add(-answerIn).Before(end) {
+		end = d.Add(-answerIn)
+	}
+	limit, cancel := context.WithDeadline(ctx, end)
+	defer cancel()
+	began := time.Now()
+	for limit.Err() == nil {
+		var button, field struct{ Off, Held bool }
+		// A page that went on, or is on its way, has neither any more.
+		if p.onItsWay() != "" || s.button.call(limit, &button, "working", s.inner) != nil || s.field.call(limit, &field, "working", "") != nil {
+			break
+		}
+		if !button.Off || !field.Held {
+			return waited
+		}
+		waited = true
+		select {
+		case <-limit.Done():
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	if waited && limit.Err() != nil && ctx.Err() == nil {
+		p.mu.Lock()
+		p.told = append(p.told, fmt.Sprintf("%s was still turned off %d s later, as while a page works, and what Latchkey typed was emptied then: a page that reads it only after that finds nothing.", s.ref, int(time.Since(began).Seconds())))
+		p.mu.Unlock()
+	}
+	return waited
 }
 
 // choose finds the sign-in for the address the field is on: the one saved for that very host first,
@@ -518,6 +579,7 @@ func (f *frame) there(ctx context.Context) bool {
 
 // emptyLater empties what a call that ran out of time left typed.
 func (p *webPage) emptyLater() {
+	p.sent(nil)
 	p.mu.Lock()
 	left := len(p.typedIn) > 0 && p.dialog == nil // a page with a dialog answers nothing; the next call empties it
 	p.mu.Unlock()

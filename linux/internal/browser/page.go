@@ -60,6 +60,7 @@ type webPage struct {
 	pressed bool // the mouse button may be down in the page
 
 	typedIn []*frame // frames that may still hold a password or code Latchkey typed
+	sender  *sender  // the button pressed to send it, until the page has been given time to read it
 
 	record *record // for problem reports
 
@@ -189,6 +190,7 @@ func (p *webPage) asked(e *cdppage.EventJavascriptDialogOpening) {
 			p.mu.Unlock()
 			if waiting {
 				p.reply(answer{})
+				p.emptyLater()
 			}
 		})
 	}
