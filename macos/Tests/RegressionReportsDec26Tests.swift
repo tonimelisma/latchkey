@@ -7,7 +7,7 @@ import WebKit
 /// The problem reports of 2026-12-26: a sign-in's typing that said it emptied a user name it had
 /// left, typing that outlasted its call, a page's own file its policy kept from Latchkey, and a
 /// report's part that took minutes to fit.
-@MainActor @Suite struct RegressionReportsDec26Tests {
+@MainActor @Suite(.serialized) struct RegressionReportsDec26Tests {
     static let base = URL(string: "https://a.test/login")!
     static let login = SavedSignIn(title: "A", site: "a.test", user: "annsmith", password: "pw-a", otp: nil)
 

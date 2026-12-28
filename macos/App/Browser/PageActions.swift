@@ -11,7 +11,7 @@ extension PageScripts {
     /// Answers 'missing' when a reference names nothing.
     private static let target =
         deep + """
-            var e = a.ref ? __lkFind('[data-latchkey=' + JSON.stringify(String(a.ref)) + ']') : (document.activeElement || document.body);
+            var e = a.ref ? __lkByRef(String(a.ref)) : (document.activeElement || document.body);
             if (!e) return 'missing';
             """
 
@@ -174,7 +174,7 @@ extension PageScripts {
                   else if ((k.key === 'Enter' && (tag === 'BUTTON' || tag === 'A' || tag === 'SUMMARY' || (tag === 'INPUT' && ['button', 'submit', 'reset', 'checkbox', 'radio'].indexOf(type) >= 0) || t.getAttribute('role') === 'button' || t.getAttribute('role') === 'link')) || (k.key === ' ' && (tag === 'BUTTON' || (tag === 'INPUT' && ['button', 'submit', 'checkbox', 'radio'].indexOf(type) >= 0)))) { t.click(); what = 'clicked ' + tag.toLowerCase(); }
                   else if (k.key === 'Tab') {
                     var f = focusables(), i = f.indexOf(t), n = f.length ? f[(i + (k.shift ? -1 : 1) + f.length + (i < 0 && k.shift ? 1 : 0)) % f.length] : null;
-                    if (n && n.focus) { n.focus(); what = 'moved the focus to ' + (n.getAttribute('data-latchkey') || n.tagName.toLowerCase()); }
+                    if (n && n.focus) { n.focus(); what = 'moved the focus to ' + (__lkRefOf(n) || n.tagName.toLowerCase()); }
                   }
                   else if (tag === 'SELECT' && /^Arrow(Up|Down)$|^Home$|^End$/.test(k.key) && t.options.length) {
                     var j = t.selectedIndex, m = t.options.length - 1;
@@ -242,7 +242,7 @@ extension PageScripts {
         if let amount { args["amount"] = amount }
         return """
             (function (a) {
-              \(inFrame ? frameTarget : deep + "\n  var e = null;\n  if (a.ref) { e = __lkFind('[data-latchkey=' + JSON.stringify(String(a.ref)) + ']'); if (!e) return 'missing'; }")
+              \(inFrame ? frameTarget : deep + "\n  var e = null;\n  if (a.ref) { e = __lkByRef(String(a.ref)); if (!e) return 'missing'; }")
               var page = document.scrollingElement || document.documentElement, s = page;
               for (var n = e; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
                 var st = getComputedStyle(n);
@@ -401,7 +401,7 @@ extension PageScripts {
               \(deep)
               var address = a.url || location.href, suggested = '';
               if (a.ref) {
-                var e = __lkFind('[data-latchkey=' + JSON.stringify(String(a.ref)) + ']');
+                var e = __lkByRef(String(a.ref));
                 if (!e) return 'missing';
                 var l = e.closest ? e.closest('a[href], area[href]') : null;
                 var src = l ? l.href : (e.currentSrc || e.src || e.href || (e.data && e.tagName === 'OBJECT' ? e.data : ''));

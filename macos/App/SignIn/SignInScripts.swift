@@ -245,14 +245,17 @@ extension PageScripts {
         // A reference of the element's own: one another element shares (a page's clone, or one
         // made before Latchkey named it) is replaced, so the fill's mark finds this one alone.
         function refOf(x) {
-          var r = x.getAttribute('data-latchkey');
-          if (!r || __lkAll('[data-latchkey=' + JSON.stringify(r) + ']').length > 1) {
-            r = 'lkf' + Math.random().toString(36).slice(2, 10);
-            x.setAttribute('data-latchkey', r);
+          if (!__lkPrivate()) {
+            var old = x.getAttribute('data-latchkey');
+            if (!old || __lkAll('[data-latchkey=' + JSON.stringify(old) + ']').length > 1) {
+              old = 'lkf' + Math.random().toString(36).slice(2, 10);
+              x.setAttribute('data-latchkey', old);
+            }
+            return old;
           }
-          return r;
+          return __lkRef(x);
         }
-        function byRef(r) { return __lkFind('[data-latchkey=' + JSON.stringify(r) + ']'); }
+        function byRef(r) { return __lkByRef(r); }
         var filled = window.__latchkeyFilled;
         if (!filled) {
           filled = [];
@@ -262,7 +265,7 @@ extension PageScripts {
         // This fill's own token on each field it checked (third review 2026-11-25): the field the
         // click focuses must be the one element that carries it, not one the page gave the same
         // reference (pages also clone elements with their references).
-        function stamp(x) { if (fillToken) x.setAttribute('data-latchkey-fill', fillToken); }
+        function stamp(x) { __lkStamp(x, fillToken); }
         function answer(o) { return 'ok\\t' + JSON.stringify(o); }
         """
     }

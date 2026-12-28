@@ -445,7 +445,7 @@ enum ActionPage {
 }
 
 /// The same actions in Latchkey's own browser, used while the Mac is locked (FR-420).
-@MainActor @Suite struct LockedBrowserActionTests {
+@MainActor @Suite(.serialized) struct LockedBrowserActionTests {
     let base = URL(string: "https://test.example/")!
 
     /// An app that draws its page after "finished loading" (Gmail said "Loading..." on the first

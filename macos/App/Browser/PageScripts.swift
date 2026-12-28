@@ -275,10 +275,9 @@ enum PageScripts {
         (function latchkeyRead(offset, max, closedOnly) {
           \(deep)
           var root = document.documentElement;
-          var next = parseInt(root.getAttribute('data-latchkey-next') || '1', 10);
           // A link with no address is a button by script (a bank's Sign Out).
           var sel = 'a[href], a:not([href]), button, input:not([type=hidden]), textarea, select, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=checkbox], [role=option], [contenteditable=true], [role=combobox], [role=listbox], [role=menu], [role=radio], [role=switch], [aria-haspopup]';
-          var nodes = __lkAll(sel, closedOnly), out = [], listedEls = [];
+          var nodes = __lkAll(sel, closedOnly, __lkPrivate() && !closedOnly), out = [], listedEls = [];
           // What an open menu or dialog shows goes first, so the 400-item cap never hides it
           // (a shop's opened "You" menu with its Sign out).
           var opened = [];
@@ -325,8 +324,7 @@ enum PageScripts {
             if (!fileField && !closedMenu && (st.display === 'none' || st.visibility === 'hidden' || (r.width === 0 && r.height === 0))) continue;
             // A link without an address and without words is an anchor, not a button.
             if (e.tagName === 'A' && !e.hasAttribute('href') && !(e.innerText || e.getAttribute('aria-label') || '').trim()) continue;
-            var ref = e.getAttribute('data-latchkey');
-            if (!ref) { ref = 'e' + (next++); e.setAttribute('data-latchkey', ref); }
+            var ref = __lkRef(e);
             var tag = e.tagName.toLowerCase(), type = (e.getAttribute('type') || 'text').toLowerCase();
             // A list's own text is its options' (WebKit on macOS 27), which would hide its label:
             // a list is named by its label, else by its options, below (FR-486a).
@@ -390,7 +388,7 @@ enum PageScripts {
               var c = all[q];
               if (mark.has(c)) continue;
               looked++;
-              var handler = typeof c.onclick === 'function';
+              var handler = typeof c.onclick === 'function' || c.hasAttribute('onclick');
               var cs = getComputedStyle(c);
               var pointer = cs.cursor === 'pointer' && !(c.parentElement && getComputedStyle(c.parentElement).cursor === 'pointer');
               if (!handler && !pointer) continue;
@@ -401,8 +399,7 @@ enum PageScripts {
               for (var up = c.parentElement; up && !skip; up = up.parentElement) if (mark.has(up)) skip = true;
               for (var m = 0; m < listedEls.length && !skip; m++) if (c.contains(listedEls[m])) skip = true;
               if (skip) continue;
-              var cref = c.getAttribute('data-latchkey');
-              if (!cref) { cref = 'e' + (next++); c.setAttribute('data-latchkey', cref); }
+              var cref = __lkRef(c);
               var words = (c.innerText || c.getAttribute('aria-label') || c.getAttribute('title') || '').replace(/\\s+/g, ' ').trim().slice(0, 100);
               if (!words) { var img = c.querySelector('img[alt]'); if (img) words = img.getAttribute('alt').trim().slice(0, 100); }
               var citem = { ref: cref, kind: 'clickable', label: words };
@@ -428,12 +425,10 @@ enum PageScripts {
             if (b.scrollHeight <= b.clientHeight + 20 && b.scrollWidth <= b.clientWidth + 20) continue;
             var bs = getComputedStyle(b);
             if (!/(auto|scroll)/.test(bs.overflowY + ' ' + bs.overflowX) || bs.display === 'none' || bs.visibility === 'hidden' || b.clientHeight === 0) continue;
-            var bref = b.getAttribute('data-latchkey');
-            if (!bref) { bref = 'e' + (next++); b.setAttribute('data-latchkey', bref); }
+            var bref = __lkRef(b);
             out.push({ ref: bref, kind: 'scrollable', label: (b.getAttribute('aria-label') || b.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 60) });
             found++;
           }
-          root.setAttribute('data-latchkey-next', String(next));
           var text = closedOnly ? '' : ((document.body && document.body.innerText) || '') + __lkFrameText();
           return JSON.stringify({ title: document.title, url: location.href, total: text.length, offset: offset, text: text.slice(offset, offset + max), elements: out, unlisted: unlisted, hidden: document.hidden === true });
         })(\(max(offset, 0)), \(pageSize), \(closedOnly ? "true" : "false"))
@@ -464,7 +459,7 @@ enum PageScripts {
 
     static func find(_ ref: String) -> String {
         deep
-            + "var e = __lkFind('[data-latchkey=' + JSON.stringify(\(literal(ref))) + ']'); if (!e) return 'missing';"
+            + "var e = __lkByRef(\(literal(ref))); if (!e) return 'missing';"
     }
 
     /// The page's elements matching a selector, also inside its shadow roots, in the page's order:
@@ -474,7 +469,7 @@ enum PageScripts {
     /// couldn't type into them.) At most 200 shadow roots are looked into.
     static let deep = """
         function __lkRoot(x) { var s = x.shadowRoot; return s && (s.mode === 'open' || s.mode === 'closed') ? s : null; }
-        function __lkAll(sel, closedOnly) {
+        function __lkAll(sel, closedOnly, skipClosed) {
           var out = [], roots = 0;
           (function walk(root, inClosed) {
             if (++roots > 200) return;
@@ -483,7 +478,9 @@ enum PageScripts {
               var x = all[j];
               if ((inClosed || !closedOnly) && x.matches(sel)) out.push(x);
               var s = __lkRoot(x);
-              if (s) walk(s, inClosed || s.mode === 'closed');
+              if (s) {
+                if (!(skipClosed && s.mode === 'closed')) walk(s, inClosed || s.mode === 'closed');
+              }
               // A frame of the same site, as its page shows it (a bank's sign-in form);
               // another site's frame can't be read and stays out.
               if (x.tagName === 'IFRAME' || x.tagName === 'FRAME') {
@@ -507,6 +504,49 @@ enum PageScripts {
           return t;
         }
         function __lkFind(sel) { return document.querySelector(sel) || __lkAll(sel)[0] || null; }
+        function __lkPrivate() { return window.__latchkeyPrivate === true; }
+        function __lkRefs() { return window.__latchkeyRefs || (window.__latchkeyRefs = new Map()); }
+        function __lkElementRefs() { return window.__latchkeyElementRefs || (window.__latchkeyElementRefs = new WeakMap()); }
+        function __lkTokens() { return window.__latchkeyTokens || (window.__latchkeyTokens = new WeakMap()); }
+        function __lkRefOf(e) {
+          if (!__lkPrivate()) return e.getAttribute('data-latchkey') || '';
+          return __lkElementRefs().get(e) || '';
+        }
+        function __lkRef(e) {
+          if (!__lkPrivate()) {
+            var r = e.getAttribute('data-latchkey');
+            if (!r) {
+              var root = document.documentElement;
+              var n = parseInt(root.getAttribute('data-latchkey-next') || '1', 10);
+              r = 'e' + n; e.setAttribute('data-latchkey', r); root.setAttribute('data-latchkey-next', String(n + 1));
+            }
+            return r;
+          }
+          var m = __lkElementRefs(), ref = m.get(e);
+          if (!ref) {
+            // A reference already in Latchkey's shape (fixtures and migrated pages) is kept; it
+            // never gets written into the page here, only remembered in this private world.
+            var given = e.getAttribute('data-latchkey');
+            ref = given || ('e' + (window.__latchkeyNext || 1));
+            var n = parseInt(String(ref).slice(1), 10);
+            if (isFinite(n) && n >= (window.__latchkeyNext || 1)) window.__latchkeyNext = n + 1;
+            else if (!given) window.__latchkeyNext = (window.__latchkeyNext || 1) + 1;
+            m.set(e, ref); __lkRefs().set(ref, e);
+          }
+          return ref;
+        }
+        function __lkByRef(ref) {
+          if (!__lkPrivate()) return __lkFind('[data-latchkey=' + JSON.stringify(ref) + ']');
+          var e = __lkRefs().get(ref); if (!e || !e.isConnected) e = __lkFind('[data-latchkey=' + JSON.stringify(ref) + ']'); return e;
+        }
+        function __lkStamp(e, token) {
+          if (__lkPrivate()) { if (token) __lkTokens().set(e, token); }
+          else if (token) e.setAttribute('data-latchkey-fill', token);
+        }
+        function __lkTokenOf(e) {
+          if (__lkPrivate()) return __lkTokens().get(e) || '';
+          return e.getAttribute('data-latchkey-fill') || '';
+        }
 
         """
 

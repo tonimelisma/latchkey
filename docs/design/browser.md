@@ -178,6 +178,17 @@ is (`current()`), with no wait for the page's own work first. Why: a click in an
 owner's tab took 8.8 s in the sandbox Mac, and 5.5 s after. Decision record:
 [ADR 0218](../adr/0218-one-tab-survey-per-action-and-no-wait-before-a-clicks-comparison.md).
 
+## D22. Private references and no page-visible state (2026-12-27)
+
+Latchkey's own offscreen browser keeps element references in a `WKContentWorld` of its own
+(`latchkey-ui`), as map entries from reference to element and back. It does not write
+`data-latchkey` attributes or counters into the page, does not replace `navigator.clipboard` or
+`document.execCommand` (WebKit's private clipboard preferences deny access through the API's
+native functions), and keeps its MutationObserver state out of the page's `window`. Real
+Safari keeps its existing attribute-based page scripts. The shared page scripts use the private
+maps when the main frame is marked private (`window.__latchkeyPrivate`) and the old attributes
+otherwise.
+
 ## D21. Plain HTTP in Latchkey's own browser (FR-421b, 2026-11-30)
 
 The app's Info.plist sets `NSAppTransportSecurity` › `NSAllowsArbitraryLoadsInWebContent`: web

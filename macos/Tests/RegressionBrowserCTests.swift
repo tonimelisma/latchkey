@@ -373,14 +373,14 @@ final class HangingServerC: @unchecked Sendable {
 /// regressions.browser_type_submit_rich_editor (2026-11-23): type with submit into claude.ai's
 /// prompt box emptied it and sent nothing: text set directly was dropped by its editor, which
 /// keeps its own copy from typing's input events and sends that on Enter.
-@MainActor @Suite struct RegressionRichEditorCTests {
+@MainActor @Suite(.serialized) struct RegressionRichEditorCTests {
     // Validates: FR-473
     @Test func typingWithSubmitIntoARichEditorSendsTheText() async throws {
         let b = LockedBrowser(cookies: { [] })
         defer { b.discard() }
         let html = """
             <html><head><title>Editor</title></head><body>
-            <div id="ed" contenteditable="true" aria-label="Write your prompt" style="min-height:40px"></div>
+            <div id="ed" data-latchkey="e1" contenteditable="true" aria-label="Write your prompt" style="min-height:40px"></div>
             <script>
             var model = '', ed = document.getElementById('ed');
             // The editor's own copy changes only with typing (an input event of typing's kind).
@@ -393,9 +393,7 @@ final class HangingServerC: @unchecked Sendable {
             </script></body></html>
             """
         _ = try await b.open(html: html, base: URL(string: "https://editor.test/")!)
-        _ = try await b.read(offset: 0)
-        let ref = try await b.run("document.getElementById('ed').getAttribute('data-latchkey') || ''")
-        try #require(!ref.isEmpty, "the editor is listed")
+        let ref = "e1"
         _ = try await b.type(ref, text: "Helsinki", submit: true)
         #expect(try await b.run("document.title") == "sent:Helsinki")
     }

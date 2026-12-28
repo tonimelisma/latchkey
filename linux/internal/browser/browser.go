@@ -32,8 +32,6 @@ const (
 	idleBeforeReplaced = 10 * time.Minute
 	// dialogWait is how long a page's question waits for Claude before it gets Cancel.
 	dialogWait = 5 * time.Minute
-
-	viewWidth, viewHeight = 1280, 900
 )
 
 // Options say which Chromium runs and where it keeps its profile.
@@ -67,7 +65,8 @@ type Browser struct {
 	// openers is which tab opened each tab, by id: one opened for a file is gone before its file arrives.
 	openers map[target.ID]target.ID
 
-	filesLevel string // what Files allows on this server
+	filesLevel string   // what Files allows on this server
+	identity   identity // the compatibility identity this Chromium was launched with
 
 	hidden hidden // what was typed for Claude and is blanked out of every answer
 }
@@ -82,18 +81,27 @@ func New(o Options) *Browser {
 
 // flags are Chromium's switches. The sandbox stays on: chromedp turns it off for root unless told
 // otherwise, and Chromium then refuses to start, which is what should happen.
-func (b *Browser) flags(program string) []chromedp.ExecAllocatorOption {
+func (b *Browser) flags(program string, id identity) []chromedp.ExecAllocatorOption {
 	o := []chromedp.ExecAllocatorOption{
 		chromedp.NoFirstRun, chromedp.NoDefaultBrowserCheck,
 		chromedp.Flag("headless", "new"),
 		chromedp.Flag("no-sandbox", false),
+		// Chrome treats its debugging pipe as automation and reports navigator.webdriver true.
+		// We need the pipe (no TCP port), so keep that runtime feature off instead of patching the page.
+		chromedp.Flag("disable-blink-features", "AutomationControlled"),
 		chromedp.Flag("disable-sync", true),
 		chromedp.Flag("disable-breakpad", true),
 		chromedp.Flag("password-store", "basic"),
 		chromedp.ExecPath(program),
 		chromedp.UserDataDir(b.opts.Profile),
-		chromedp.WindowSize(viewWidth, viewHeight),
+		chromedp.WindowSize(windowWidth, windowHeight),
 		chromedp.StartTimeout(20 * time.Second),
+	}
+	if id.userAgent != "" {
+		o = append(o, chromedp.Flag("user-agent", id.userAgent))
+	}
+	if info := id.screenInfoArg(); info != "" {
+		o = append(o, chromedp.Flag("screen-info", info))
 	}
 	return append(o, b.opts.Flags...)
 }
@@ -165,7 +173,8 @@ func (b *Browser) launch(program string) (context.Context, error) {
 		_ = os.Remove(filepath.Join(b.opts.Profile, f))
 	}
 	start, ran := time.Now(), buildOf(program)
-	alloc, _ := chromedp.NewExecAllocator(context.Background(), b.flags(program)...) //nolint:govet // it ends with the browser's own context, in Close
+	id := identify(program)
+	alloc, _ := chromedp.NewExecAllocator(context.Background(), b.flags(program, id)...) //nolint:govet // it ends with the browser's own context, in Close
 	root, cancel := chromedp.NewContext(alloc)
 	err := chromedp.Do(root)
 	if err == nil {
@@ -180,6 +189,7 @@ func (b *Browser) launch(program string) (context.Context, error) {
 	}
 	b.mu.Lock()
 	b.root, b.ran, b.first, b.pages = root, ran, chromedp.FromContext(root).Target.TargetID, map[string]*webPage{}
+	b.identity = id
 	b.mu.Unlock()
 	b.restoreSessions(root)
 	b.opts.Logger.Info("Chromium started", "program", program, "ms", time.Since(start).Milliseconds())

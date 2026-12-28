@@ -30,7 +30,7 @@ var programs = "/usr/bin"
 // installs them and the system keeps them up to date; Latchkey only looks.
 func Installed() ([]string, error) {
 	var found, files []string
-	for _, name := range []string{"chromium", "google-chrome-stable", "google-chrome"} {
+	for _, name := range []string{"google-chrome-stable", "google-chrome", "chromium"} {
 		path, err := exec.LookPath(filepath.Join(programs, name))
 		if err != nil {
 			continue

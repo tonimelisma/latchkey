@@ -5,7 +5,7 @@ import Testing
 
 /// Cases the Linux browser's tests had and Latchkey's own browser on the Mac had none for (2026-12-28).
 /// Real WebKit views; the pages are served on this computer.
-@MainActor @Suite struct RegressionServerCasesTests {
+@MainActor @Suite(.serialized) struct RegressionServerCasesTests {
     /// Serves `pages` by path; 127.0.0.1 and localhost are two sites to the browser.
     func serve(_ pages: [String: String]) async throws -> RoutedServer {
         try await RoutedServer.start { request in
