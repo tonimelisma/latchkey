@@ -72,9 +72,10 @@ Decision record: [ADR 0121](../adr/0121-files-on-linux.md).
 
 Decision record: [ADR 0122](../adr/0122-activity-on-linux.md).
 
-### D12. Install, updates, uninstall (FR-1026, FR-1027)
+### D12. Install, updates, uninstall (FR-1026, FR-1027, FR-1061)
 
-Decision record: [ADR 0123](../adr/0123-install-updates-uninstall.md).
+Decision records: [ADR 0123](../adr/0123-install-updates-uninstall.md),
+[ADR 0274](../adr/0274-servers-check-every-5-minutes-and-wait-for-commands.md).
 
 ### D13. Mac app (FR-1002, FR-1012)
 

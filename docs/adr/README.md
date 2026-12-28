@@ -276,3 +276,4 @@ saying so. New decisions get the next number.
 | [0272](0272-a-frame-refuses-keys-that-arent-for-it.md) | building 2026-12-27 | Another site's frame refuses the keys Latchkey didn't mean for it |
 
 | [0273](0273-the-own-browsers-cookies-are-kept-encrypted.md) | building 2026-12-28 | The offscreen browser keeps its own Secure cookies encrypted; clipboard denied by WebKit preferences |
+| [0274](0274-servers-check-every-5-minutes-and-wait-for-commands.md) | maintainer 2026-12-28 | A Linux server checks for a release every 5 minutes, and waits for running commands before it restarts |

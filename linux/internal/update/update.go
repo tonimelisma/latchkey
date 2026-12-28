@@ -1,5 +1,5 @@
 // Package update keeps the server program up to date (spec 010 FR-1026): it looks for
-// the newest linux-* release of the repository daily, checks the download's Ed25519 signature
+// the newest linux-* release of the repository every 5 minutes, checks the download's Ed25519 signature
 // against the key built into the program, replaces itself, and exits so systemd starts the new
 // version. A new version that isn't welcomed by the relay within 3 minutes, or crashes 3 times,
 // puts the previous one back; a version rolled back is skipped until a newer one appears.
@@ -205,16 +205,24 @@ func Verify(pub ed25519.PublicKey, arch, version string, data, sig []byte) error
 // ErrUpToDate: nothing newer (or only versions rolled back before).
 var ErrUpToDate = errors.New("up to date")
 
+// newer is the newest release, or ErrUpToDate when it isn't one to install.
+func (u *Updater) newer(ctx context.Context) (Release, error) {
+	rel, err := u.Latest(ctx)
+	if err != nil {
+		return Release{}, err
+	}
+	if !Newer(rel.Version, u.Current) || contains(u.load().Skip, rel.Version) {
+		return Release{}, ErrUpToDate
+	}
+	return rel, nil
+}
+
 // Update installs the newest release if it is newer, and returns its version. The caller exits so
 // systemd starts it.
 func (u *Updater) Update(ctx context.Context) (string, error) {
-	rel, err := u.Latest(ctx)
+	rel, err := u.newer(ctx)
 	if err != nil {
 		return "", err
-	}
-	st := u.load()
-	if !Newer(rel.Version, u.Current) || contains(st.Skip, rel.Version) {
-		return "", ErrUpToDate
 	}
 	bin, err := u.download(ctx, rel.Binary, 200<<20)
 	if err != nil {
@@ -237,6 +245,7 @@ func (u *Updater) Update(ctx context.Context) (string, error) {
 	if err := config.WriteAtomic(program, bin, 0o755); err != nil {
 		return "", err
 	}
+	st := u.load()
 	st.Version, st.Previous, st.Confirmed, st.Starts, st.At = rel.Version, u.Current, false, 0, u.Now().UTC()
 	return rel.Version, u.save(st)
 }

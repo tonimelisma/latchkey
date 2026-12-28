@@ -244,3 +244,14 @@ func TestTheEndOfALongCommandIsTold(t *testing.T) {
 	case <-time.After(500 * time.Millisecond):
 	}
 }
+
+// Validates: FR-1061
+func TestShellIsBusyWhileACommandRuns(t *testing.T) {
+	e := setup(t)
+	assert.False(t, e.sh.Busy())
+	id := jobRE.FindStringSubmatch(e.do(e.run, tools.Args{"command": "sleep 60", "wait": 1}))
+	require.Len(t, id, 2)
+	assert.True(t, e.sh.Busy())
+	e.do(e.run, tools.Args{"job": id[1], "stop": true})
+	assert.Eventually(t, func() bool { return !e.sh.Busy() }, 10*time.Second, 20*time.Millisecond)
+}

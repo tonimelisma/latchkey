@@ -1,6 +1,6 @@
 # 0123. Install, updates, uninstall (FR-1026, FR-1027)
 
-- Status: accepted
+- Status: accepted; how often a server checks, and when it restarts, replaced by [0274](0274-servers-check-every-5-minutes-and-wait-for-commands.md)
 - Date: 2026-10-31
 - Alias: plan 010 D12, "D12. Install, updates, uninstall (FR-1026, FR-1027)"
 

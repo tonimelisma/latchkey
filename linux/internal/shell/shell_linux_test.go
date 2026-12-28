@@ -66,7 +66,7 @@ func TestSudoLeftoversAreStopped(t *testing.T) {
 }
 
 // A command keeping its leftovers keeps them until the lease ends or Shell stops them.
-// Validates: FR-1032
+// Validates: FR-1032, FR-1061
 func TestKeptLeftoversRunUntilStopped(t *testing.T) {
 	needGroups(t)
 	e := setup(t)
@@ -75,7 +75,9 @@ func TestKeptLeftoversRunUntilStopped(t *testing.T) {
 	out := e.do(e.run, tools.Args{"command": `up=$(mktemp); setsid -f sh -c 'echo up >"$1"; exec sleep 305' sh "$up" >/dev/null 2>&1; until [ -s "$up" ]; do sleep 0.02; done; echo bg`, "keep_minutes": 10})
 	assert.Contains(t, out, "1 processes still running")
 	assert.True(t, running("sleep 305"))
+	assert.True(t, e.sh.Busy(), "an update's restart would stop it (FR-1061)")
 	e.sh.StopAll("test")
+	assert.False(t, e.sh.Busy())
 	require.Eventually(t, func() bool { return !running("sleep 305") }, 5*time.Second, 50*time.Millisecond)
 }
 

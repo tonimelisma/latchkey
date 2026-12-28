@@ -112,8 +112,12 @@ and pairing a second Mac replaces the first (spec 001 FR-053).
 - **FR-1025** The Owner shall be able to pause all of the AI's access on the server with a command,
   as the Mac's Pause (spec 001 FR-602 to FR-604). [verified]
 - **FR-1026** Latchkey shall be installed on a server with one command that downloads a signed
-  release. It shall check for a new release daily, check its signature, update itself, and go
-  back to the previous version when the new one doesn't connect to the relay (decided 2026-10-31). [verified]
+  release. It shall check for a new release every 5 minutes, check its signature, update itself, and go
+  back to the previous version when the new one doesn't connect to the relay (decided 2026-10-31; every
+  5 minutes 2026-12-28). [verified]
+- **FR-1061** While a command runs on the server, or what a command was asked to keep still runs,
+  Latchkey shall not restart itself for an update, for at most 24 hours after it found the release
+  (2026-12-28). [verified]
 - **FR-1027** The Owner shall be able to uninstall Latchkey from a server with one command that
   removes its service, program, settings, and data, and unpairs the server (Constitution IV). [verified]
 - **FR-1028** After installing, the `latchkey` command shall be on the Owner's path in a new login
