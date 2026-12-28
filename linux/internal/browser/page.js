@@ -307,16 +307,16 @@
   function own(proto, name, of) { return Object.getOwnPropertyDescriptor(proto, name).get.call(of); }
 
   // The innermost element that has the keyboard, as far as page.js can see: a closed shadow root that Latchkey
-  // hasn't handed over isn't looked into. null when the keyboard isn't in this document or one it can read, or is in
-  // another site's frame in it.
+  // hasn't handed over isn't looked into, nor another site's frame: inside (closed.go) asks Chromium about both. null
+  // when the keyboard isn't in this document or one it can read.
   function focused() {
     if (!Document.prototype.hasFocus.call(document)) return null;
     for (var e = own(Document.prototype, 'activeElement', document); e;) {
-      var name = own(Element.prototype, 'tagName', e), next;
-      if (name === 'IFRAME' || name === 'FRAME') {
-        var d = null;
+      var name = own(Element.prototype, 'localName', e), next, d = null;
+      if (name === 'iframe' || name === 'frame' || name === 'object') {
         try { d = e.contentDocument; } catch (err) { d = null; }
-        if (!d) return null;
+      }
+      if (d) {
         next = own(Document.prototype, 'activeElement', d) || own(Document.prototype, 'documentElement', d);
       } else {
         var part = own(Element.prototype, 'shadowRoot', e) || closed().get(e);

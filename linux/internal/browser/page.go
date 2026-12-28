@@ -471,13 +471,22 @@ type surroundings struct {
 // Properties are asked for by the prototypes' own getters: a form's fields hide the form's plain ones.
 const aroundFrame = `function (x, y) {
   function own(proto, name, of) { return Object.getOwnPropertyDescriptor(proto, name).get.call(of); }
-  function up(n) { return own(Node.prototype, 'parentNode', n) || (own(Node.prototype, 'nodeType', n) === 11 ? own(ShadowRoot.prototype, 'host', n) : null); }
+  // up is what n is drawn in: its slot, where it has one, or else its parent.
+  function up(n) {
+    var p = own(Node.prototype, 'parentNode', n);
+    if (!p) return own(Node.prototype, 'nodeType', n) === 11 ? own(ShadowRoot.prototype, 'host', n) : null;
+    if (own(Node.prototype, 'nodeType', p) !== 1) return p;
+    var part = own(Element.prototype, 'shadowRoot', p) || (window.__lkClosed && window.__lkClosed.get(p));
+    var slots = part ? DocumentFragment.prototype.querySelectorAll.call(part, 'slot') : [];
+    for (var i = 0; i < slots.length; i++) if (slots[i].assignedNodes().indexOf(n) >= 0) return slots[i];
+    return p;
+  }
   function said(o) {
     var t = o instanceof HTMLElement ? own(HTMLElement.prototype, 'innerText', o) : own(Node.prototype, 'textContent', o);
     t = (own(Element.prototype, 'tagName', o).toLowerCase() + ' ' + (t || Element.prototype.getAttribute.call(o, 'aria-label') || '')).replace(/\s+/g, ' ').trim();
     return t.length > 80 ? t.slice(0, 80) + '\u2026' : t; // marked, so that a piece of a password there is found
   }
-  var over = '', faint = false;
+  var over = '', shows = 1;
   for (var f = this; f;) {
     var r = f.getBoundingClientRect();
     x += r.left + f.clientLeft;
@@ -488,11 +497,14 @@ const aroundFrame = `function (x, y) {
       if (o && o !== e && !e.contains(o)) over = said(o);
       e = part ? own(ShadowRoot.prototype, 'host', root) : null;
     }
-    for (var n = f; n && !faint; n = up(n)) if (own(Node.prototype, 'nodeType', n) === 1 && +getComputedStyle(n).opacity < 0.02) faint = true;
+    for (var n = f; n; n = up(n)) {
+      var style = own(Node.prototype, 'nodeType', n) === 1 && getComputedStyle(n);
+      if (style && style.display !== 'contents') shows *= +style.opacity;
+    }
     var w = own(Document.prototype, 'defaultView', f.ownerDocument);
     f = w && w !== window ? w.frameElement : null;
   }
-  return { over: over, faint: faint, x: x, y: y };
+  return { over: over, faint: shows < 0.02, x: x, y: y };
 }`
 
 // around looks at a point of the frame from the outside: page.js in it can't see what is drawn over the frame.
