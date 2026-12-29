@@ -52,6 +52,20 @@ struct UpdateGateTests {
         #expect(UpdateGate.isIdle(marks: missing, now: Date(), quiet: 10 * 60))
     }
 
+    /// A command the AI left running has no call, and quitting for the update would stop it.
+    // Validates: FR-072b
+    @MainActor @Test func aRunningCommandHoldsTheUpdateBack() async throws {
+        let marks = try folder()
+        defer { try? FileManager.default.removeItem(at: marks) }
+        try age(marks, by: 11 * 60)
+        let gate = UpdateGate(marks: marks)
+        #expect(await gate.ready())
+        gate.commandsBusy = { true }
+        #expect(await gate.ready() == false)
+        gate.commandsBusy = { false }
+        #expect(await gate.ready())
+    }
+
     @Test func callsInMemoryKeepItBusy() {
         let now = Date()
         #expect(UpdateGate.isIdle(running: 0, lastChange: now.addingTimeInterval(-11 * 60), now: now, quiet: 10 * 60))

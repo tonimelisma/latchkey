@@ -271,21 +271,8 @@ enum ComputerCapability {
     static func activity(
         _ env: ComputerEnvironment, _ done: String, clock: IdleClock = idle, now: Date = Date()
     ) -> String {
-        if clock.touch(now: now) > 300 { env.notify("Your AI is using your screen") }
+        if clock.isNewSpell(now: now) { env.notify("Your AI is using your screen") }
         return done
-    }
-
-    final class IdleClock: @unchecked Sendable {
-        private let lock = NSLock()
-        private var last: Date?
-        /// Seconds since the previous action (infinity for the first), and records this one.
-        func touch(now: Date = Date()) -> TimeInterval {
-            lock.withLock {
-                let gap = last.map { now.timeIntervalSince($0) } ?? .infinity
-                last = now
-                return gap
-            }
-        }
     }
 
     static func run(_ env: ComputerEnvironment, needs: Need, _ body: () async throws -> ToolResult) async

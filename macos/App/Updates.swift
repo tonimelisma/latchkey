@@ -39,6 +39,11 @@ final class Updates {
         }
     }
 
+    /// The commands the AI left running (FR-072b): the gate waits for them too, since quitting stops them.
+    func watchCommands(_ jobs: ShellJobs) {
+        gate.commandsBusy = { await jobs.isBusy(within: UpdateGate.quiet) }
+    }
+
     /// The relay the version after an update must connect to (FR-072e).
     func watchRelay(_ relay: @escaping @MainActor () -> URL?) { gate.relay = relay }
 
@@ -91,7 +96,7 @@ final class Updates {
 }
 
 /// Holds a downloaded update until Latchkey is idle (FR-072b; decided 2026-11-22: an install had
-/// restarted Latchkey in the middle of a task): no call running and none started or
+/// restarted Latchkey in the middle of a task): no call or command running and none started or
 /// ended for 10 minutes, the same rule the Mac's install script used (`idle_verdict`). Sparkle
 /// asks before installing a downloaded update on quit; the gate keeps its install block, looks
 /// every minute, and installs (Sparkle quits, replaces, and starts the app again) once idle.
@@ -101,6 +106,10 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
     private let marks: URL
     /// The calls in memory: how many run and when one last started or ended.
     var calls: (@MainActor () -> (running: Int, lastChange: Date)?)?
+    /// Whether a command runs, or one ended within `quiet`.
+    var commandsBusy: (@MainActor () async -> Bool)?
+    /// The log says once per update that a command holds it back.
+    private var toldOfCommand = false
     var relay: (@MainActor () -> URL?)?
     /// Told true when the Owner starts a check, and false when Sparkle is done with any check (FR-616b).
     var ownerChecks: (@MainActor (Bool) -> Void)?
@@ -151,11 +160,12 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
     private func hold(_ block: @escaping () -> Void, version: String) {
         install = block
         guard watching == nil else { return }
+        toldOfCommand = false
         EventLog.shared.record(.app, "Latchkey \(version) is downloaded; it installs once Latchkey is idle")
         watching = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
-                if self.idleNow() {
+                if await self.ready() {
                     self.watching = nil
                     EventLog.shared.record(.app, "Installing Latchkey \(version) now that Latchkey is idle")
                     // Sparkle quits the app: never from inside a main-queue job (.claude/rules/macos.md).
@@ -195,6 +205,18 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
             EventLog.shared.record(
                 .app, "Couldn't keep this version before the update: \(error.localizedDescription)", error: true)
         }
+    }
+
+    /// Idle, and no command of the AI's runs or has just ended. A new command needs a call, which
+    /// `installNow` still sees.
+    func ready() async -> Bool {
+        guard idleNow() else { return false }
+        guard await commandsBusy?() == true else { return true }
+        if !toldOfCommand {
+            toldOfCommand = true
+            EventLog.shared.record(.app, "The update waits for a command that runs or has just ended")
+        }
+        return false
     }
 
     /// Idle by both the marks on disk and the calls in memory (marks exist only while the

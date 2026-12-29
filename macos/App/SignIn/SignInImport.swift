@@ -39,17 +39,41 @@ enum SignInImport {
 
     /// The menu's line: how many passwords Latchkey holds and how old they are (FR-1308).
     static func age(count: Int, imported: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let when = day(imported, now: now, calendar: calendar)
+        return "\(count.formatted()) \(count == 1 ? "Password" : "Passwords"), Imported \(when)"
+    }
+
+    /// The menu's line while the latest import is one that failed (FR-1309).
+    static func failure(at failed: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        "Password Import Failed \(day(failed, now: now, calendar: calendar))"
+    }
+
+    private static func day(_ date: Date, now: Date, calendar: Calendar) -> String {
         let days =
             calendar.dateComponents(
-                [.day], from: calendar.startOfDay(for: imported), to: calendar.startOfDay(for: now)
+                [.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)
             ).day ?? 0
-        let when =
-            switch days {
-            case ...0: "Today at \(imported.formatted(date: .omitted, time: .shortened))"
-            case 1: "Yesterday"
-            default: "\(days) Days Ago"
-            }
-        return "\(count.formatted()) \(count == 1 ? "Password" : "Passwords"), Imported \(when)"
+        return switch days {
+        case ...0: "Today at \(date.formatted(date: .omitted, time: .shortened))"
+        case 1: "Yesterday"
+        default: "\(days) Days Ago"
+        }
+    }
+
+    private static let failedKey = "signInImportFailed"
+
+    /// When the latest import failed; nil once one worked (FR-1309).
+    static func failed(_ defaults: UserDefaults = .standard) -> Date? {
+        defaults.object(forKey: failedKey) as? Date
+    }
+
+    /// Keeps how the latest import ended, also over a restart (FR-1309).
+    static func remember(_ outcome: Outcome, at now: Date = Date(), _ defaults: UserDefaults = .standard) {
+        if case .imported = outcome { forgetFailure(defaults) } else { defaults.set(now, forKey: failedKey) }
+    }
+
+    static func forgetFailure(_ defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: failedKey)
     }
 
     static var folder: URL {

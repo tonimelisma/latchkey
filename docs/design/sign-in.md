@@ -21,7 +21,7 @@ Decision record: [ADR 0146](../adr/0146-taking-a-file-in.md).
 
 Decision record: [ADR 0147](../adr/0147-the-one-touch-export.md).
 
-## D4. The age of the passwords in the menu (FR-1308; FR-1304 withdrawn)
+## D4. The age of the passwords in the menu (FR-1308, FR-1309; FR-1304 withdrawn)
 
 Decision record: [ADR 0281](../adr/0281-no-weekly-notification-to-export-again.md).
 

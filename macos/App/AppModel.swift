@@ -230,6 +230,7 @@ final class AppModel {
         }
         leftoverTimer = Self.tidyEveryMinute()
         updates.watchCalls(inFlight)  // FR-072b
+        updates.watchCommands(ShellCapability.jobs)
         updates.watchRelay { [weak self] in self?.relayURL }
         updates.startDailyCheck(current: Self.version)  // FR-669
         watchedStart()
@@ -635,6 +636,8 @@ final class AppModel {
     /// How many sign-ins Latchkey holds and since when; nil when it can't tell.
     private(set) var signInCount = 0
     private(set) var signInImported: Date?
+    /// When the latest import failed; nil once one worked.
+    private(set) var signInFailed: Date?
     /// The last export's or import's outcome, for Settings.
     var signInStatus: String?
     private(set) var exporting = false
@@ -656,7 +659,13 @@ final class AppModel {
         signInImported.map { SignInImport.age(count: signInCount, imported: $0, now: max(today, $0)) }
     }
 
+    /// That the latest import failed, for the menu; nil once one worked (FR-1309).
+    var signInFailure: String? {
+        signInFailed.map { SignInImport.failure(at: $0, now: max(today, $0)) }
+    }
+
     func refreshSignIns() {
+        signInFailed = SignInImport.failed()
         switch SignInStore.shared.load() {
         case .some(let c) where !c.logins.isEmpty:
             signInCount = c.logins.count
@@ -702,6 +711,7 @@ final class AppModel {
     /// FR-1305.
     func removeSignIns() {
         SignInStore.shared.clear(at: Date())
+        SignInImport.forgetFailure()
         sendSignIns()
         OwnSessions.shared.removeAll()  // FR-1354: Latchkey's own sign-ins go too
         BrowserCapability.ownPages.closeAll()

@@ -292,7 +292,7 @@ final class FakePoster: InputPoster, @unchecked Sendable {
         let told = Told()
         var e = env(FakeScreen(), FakePoster())
         e.notify = { _ in told.add() }
-        let clock = ComputerCapability.IdleClock()
+        let clock = IdleClock()
         let start = Date()
         #expect(ComputerCapability.activity(e, "Clicked", clock: clock, now: start) == "Clicked")
         #expect(told.count == 1, "the first action")
