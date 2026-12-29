@@ -37,6 +37,9 @@ type webPage struct {
 	turn chan struct{} // held by the one call working in the page
 	asks chan struct{} // signalled when a dialog starts waiting for Claude
 
+	ready    chan struct{} // closed once the page's connection is made
+	guarding chan struct{} // closed once a window's guard is made, or couldn't be; nil: none is
+
 	mu      sync.Mutex
 	used    time.Time
 	title   string
@@ -47,10 +50,11 @@ type webPage struct {
 	windows []*webPage // the tabs it opened
 	opener  *webPage
 
-	dialog  *dialog   // waiting for Claude
-	advance *answer   // Claude's answer to a dialog that hasn't come yet
-	until   time.Time // how long advance holds; zero: while the action runs
-	told    []string  // dialogs answered since the last answer to Claude
+	guard   target.SessionID // a window's other connection, for its questions (windows.go)
+	dialog  *dialog          // waiting for Claude
+	advance *answer          // Claude's answer to a dialog that hasn't come yet
+	until   time.Time        // how long advance holds; zero: while the action runs
+	told    []string         // dialogs answered since the last answer to Claude
 
 	acted   time.Time // Claude's last action began; zero: none in this page
 	actEnds time.Time // until when it may start saves; zero: while it runs
@@ -122,12 +126,21 @@ func (p *webPage) event(ev any) {
 	case *cdppage.EventFrameNavigated:
 		p.setGoing(e.Frame.ID, "")
 	case *cdppage.EventJavascriptDialogOpening:
-		p.asked(e)
+		if p.guarded() == "" {
+			p.asked(e)
+		}
 	case *cdppage.EventJavascriptDialogClosed:
-		p.mu.Lock()
-		p.dialog = nil
-		p.mu.Unlock()
+		if p.guarded() == "" {
+			p.answered()
+		}
 	}
+}
+
+// answered notes that no dialog waits any more.
+func (p *webPage) answered() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.dialog = nil
 }
 
 func (p *webPage) setLoading(frame cdp.FrameID, on bool) {
@@ -210,7 +223,12 @@ func (a answer) String() string {
 func (p *webPage) reply(a answer) {
 	ctx, cancel := context.WithTimeout(p.ctx, 5*time.Second)
 	defer cancel()
-	_, _ = chromedp.Call(ctx, cdppage.HandleJavaScriptDialog, cdppage.HandleJavaScriptDialogParams{Accept: a.ok, PromptText: a.text})
+	params := cdppage.HandleJavaScriptDialogParams{Accept: a.ok, PromptText: a.text}
+	if guard := p.guarded(); guard != "" {
+		_ = tell(ctx, guard, 2, cdppage.CommandHandleJavaScriptDialog, params)
+		return
+	}
+	_, _ = chromedp.Call(ctx, cdppage.HandleJavaScriptDialog, params)
 }
 
 // waiting is the dialog that waits for Claude, if any.
@@ -255,7 +273,13 @@ func (p *webPage) do(ctx context.Context, step func(ctx context.Context) error) 
 	c, cancel := within(p.ctx, ctx)
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- step(c) }()
+	go func() {
+		if err := p.awaitReady(c); err != nil {
+			done <- err
+			return
+		}
+		done <- step(c)
+	}()
 	select {
 	case err := <-done:
 		if p.waiting() != nil {

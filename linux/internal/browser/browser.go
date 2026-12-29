@@ -10,6 +10,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -67,6 +68,8 @@ type Browser struct {
 	saves  map[string]*save // files arriving from pages, by Chromium's name for each
 	// openers is which tab opened each tab, by id: one opened for a file is gone before its file arrives.
 	openers map[target.ID]target.ID
+	windows map[target.ID]*webPage        // tabs that pages opened and that weren't taken over yet
+	guards  map[target.SessionID]*webPage // whose guard each is (windows.go)
 
 	filesLevel string   // what Files allows on this server
 	identity   identity // the compatibility identity this Chromium was launched with
@@ -178,12 +181,16 @@ func (b *Browser) launch(program string) (context.Context, error) {
 	start, ran := time.Now(), buildOf(program)
 	id := identify(program)
 	alloc, _ := chromedp.NewExecAllocator(context.Background(), b.flags(program, id)...) //nolint:govet // it ends with the browser's own context, in Close
-	root, cancel := chromedp.NewContext(alloc)
+	root, cancel := chromedp.NewContext(alloc, chromedp.WithErrorf(chromedpError))
 	err := chromedp.Do(root)
 	if err == nil {
 		b.mu.Lock() // before Chromium tells of the first
 		b.saves, b.openers = map[string]*save{}, map[target.ID]target.ID{}
+		b.windows, b.guards = map[target.ID]*webPage{}, map[target.SessionID]*webPage{}
 		b.mu.Unlock()
+		err = chromedp.ListenBrowser(root, func(ev any) { b.windowEvent(root, ev) })
+	}
+	if err == nil {
 		err = b.takeSaves(root)
 	}
 	if err != nil {
@@ -202,6 +209,13 @@ func (b *Browser) launch(program string) (context.Context, error) {
 		b.opts.Logger.Info("Chromium stopped", "ran", time.Since(start).Round(time.Second))
 	}()
 	return root, nil
+}
+
+// chromedpError prints what chromedp found wrong, but not that it doesn't know a guard's connection, which it never does.
+func chromedpError(format string, args ...any) {
+	if !strings.HasPrefix(format, "executor for") {
+		log.Printf("ERROR: "+format, args...)
+	}
 }
 
 // Close ends Chromium, letting it write its cookies.
@@ -285,31 +299,40 @@ func (b *Browser) open(ctx context.Context) (*webPage, error) {
 	return b.attach(ctx, root, "", nil)
 }
 
-// attach makes a page of a tab: a new one, or one a page opened.
-func (b *Browser) attach(ctx, root context.Context, id target.ID, opener *webPage) (*webPage, error) {
-	p := &webPage{opener: opener, logger: b.opts.Logger, record: newRecord(), turn: make(chan struct{}, 1), asks: make(chan struct{}, 1), used: time.Now(), numbers: map[string]int{}, frames: map[target.ID]context.Context{}}
+// newPage is a page of a tab, not connected to it yet; without id, connecting makes a new one.
+func (b *Browser) newPage(root context.Context, id target.ID, opener *webPage) *webPage {
+	p := &webPage{id: id, opener: opener, logger: b.opts.Logger, record: newRecord(), turn: make(chan struct{}, 1), asks: make(chan struct{}, 1), ready: make(chan struct{}), used: time.Now(), numbers: map[string]int{}, frames: map[target.ID]context.Context{}}
 	opts := []chromedp.ContextOption{chromedp.WithListener(p.event), chromedp.WithRuntimeDisabled()}
 	if id != "" {
 		opts = append(opts, chromedp.WithTargetID(id))
 	}
 	p.ctx, p.cancel = chromedp.NewContext(root, opts...)
-	// The tab lives as long as the context of its first run, so that is the page's own; ctx only
-	// ends the wait.
-	done := make(chan error, 1)
-	go func() { done <- chromedp.Do(p.ctx) }()
-	select {
-	case err := <-done:
-		if err != nil {
-			p.cancel()
-			return nil, fmt.Errorf("no page could be opened: %w", err)
-		}
-	case <-ctx.Done():
-		p.cancel()
-		return nil, ctx.Err()
+	return p
+}
+
+// attach makes a page of a tab: a new one, or one a page opened.
+func (b *Browser) attach(ctx, root context.Context, id target.ID, opener *webPage) (*webPage, error) {
+	b.mu.Lock()
+	p := b.windows[id]
+	b.mu.Unlock()
+	if p == nil {
+		p = b.newPage(root, id, opener)
 	}
-	p.mu.Lock()
-	p.id = chromedp.FromContext(p.ctx).Target.TargetID
-	p.mu.Unlock()
+	if err := b.connect(ctx, p); err != nil {
+		b.mu.Lock()
+		delete(b.windows, id)
+		b.mu.Unlock()
+		p.cancel()
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("no page could be opened: %w", err)
+	}
+	if id == "" {
+		p.mu.Lock()
+		p.id = chromedp.FromContext(p.ctx).Target.TargetID
+		p.mu.Unlock()
+	}
 	// A site that asks for a passkey gets Chromium's window for it, which nobody sees and which keeps the keyboard.
 	// With passkeys emulated and no authenticator there is no window, and the site's request ends at its own time limit.
 	noPasskeys := func(ctx context.Context) {
@@ -322,10 +345,15 @@ func (b *Browser) attach(ctx, root context.Context, id target.ID, opener *webPag
 		defer cancel()
 		noPasskeys(c)
 	} else {
-		go noPasskeys(p.ctx) // a window has little time before it may ask something, which holds up its opener
+		go func() { // a window that asks something is connected to only after the answer
+			if p.awaitReady(p.ctx) == nil {
+				noPasskeys(p.ctx)
+			}
+		}()
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	delete(b.windows, id)
 	p.name = b.newName()
 	b.pages[p.name] = p
 	return p, nil

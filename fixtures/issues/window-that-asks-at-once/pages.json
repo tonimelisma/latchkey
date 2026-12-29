@@ -1,0 +1,5 @@
+{
+  "in the step that opened it": "const w = open(''); work(); said(w.confirm('Leave the list?'))",
+  "right after that step": "const w = open(''); w.setTimeout(() => said(w.confirm('Leave the list?')), 0); work()",
+  "a moment later": "const w = open(''); w.setTimeout(() => said(w.confirm('Leave the list?')), 50); work()"
+}
