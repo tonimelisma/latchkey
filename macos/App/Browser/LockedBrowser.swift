@@ -2454,9 +2454,17 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     }
 
     /// Whether the page asked its own site for something since then that has no answer WebKit told of (FR-1772).
-    func waits(since: ContinuousClock.Instant) -> Bool {
-        guard let host = web?.url?.host() else { return false }
-        return record.requests.waits(for: host, since: since)
+    /// Asked right after a script's end: WebKit tells of a request some milliseconds after the page sent it,
+    /// so often after the script's result, and this looks for a moment: a short one, and in the same document
+    /// only, since what the page asks for later isn't the script's.
+    func waits(since: ContinuousClock.Instant) async -> Bool {
+        let end = ContinuousClock.now + .milliseconds(20)
+        let shown = commits
+        while shown == commits, let host = web?.url?.host() {
+            if record.requests.waits(for: host, since: since) { return true }
+            guard ContinuousClock.now < end, (try? await Task.sleep(for: .milliseconds(5))) != nil else { return false }
+        }
+        return false
     }
 
     private func running(_ code: String, _ w: WKWebView, load: Int, saves: ScriptSaves? = nil) async throws -> String {
