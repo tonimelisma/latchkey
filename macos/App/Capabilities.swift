@@ -18,6 +18,10 @@ struct ToolResult: Sendable, Equatable {
     var refusal: String?
     /// The page was the same after a click: the relay's own problem reports count it (FR-1470).
     var nothingChanged = false
+    /// The work that goes on after this answer; nil when none does.
+    var goes: Ongoing?
+    /// The task the relay is told of.
+    var task: WorkTask?
 
     /// Adds a line of text at the end of the answer, on a line of its own (Claude's apps join
     /// text parts without a break).
@@ -86,6 +90,8 @@ typealias ToolHandler = @Sendable (JSONValue) async -> ToolResult
 enum CallTools {
     /// The relay's part of the `files_put` being answered.
     @TaskLocal static var put: PutStage?
+    /// Whether the AI's app takes a task for work that outlasts the call.
+    @TaskLocal static var takesTasks = false
 }
 
 /// A tool and the code that answers it.

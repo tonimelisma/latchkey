@@ -44,7 +44,7 @@ Claude Code, claude.ai's new chats on paid plans and other clients take them now
   small message to the machine.
 - Stopping a script's task loads its page again, because Chromium can't end a script that waits.
 - A task ends at the latest with the machine's restart; an update still waits for running commands ([ADR 0274](0274-servers-check-every-5-minutes-and-wait-for-commands.md)).
-- The Mac doesn't know tasks yet, so its long commands get the plain answer.
+- Macs came later the same day ([ADR 0283](0283-long-work-on-a-mac-is-a-task-too.md)).
 
 ## Confirmation
 

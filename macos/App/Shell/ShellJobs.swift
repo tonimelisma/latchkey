@@ -162,6 +162,13 @@ actor ShellJobs {
         /// True while any process of the job is left.
         var hasProcesses: Bool { !members().isEmpty }
 
+        /// The next answer tells everything again.
+        func forgetTold() {
+            lock.withLock { mark0 = 0 }
+            keptShown = false
+            leftShown = false
+        }
+
         func finish() { lock.withLock { ended = Date() } }
         var isFinished: Bool { lock.withLock { ended != nil } }
 
@@ -177,9 +184,11 @@ actor ShellJobs {
     }
 
     static let maxRunning = 32
+    /// How many finished jobs keep their output, and for how long (FR-303a).
+    static let keptJobs = 20
+    static let keptFor: TimeInterval = 24 * 3600
 
     private var jobs: [String: Job] = [:]
-    private var counter = 0
     /// Crash reports already told about (FR-332).
     private var toldCrashes: Set<String> = []
     private let maxRunning: Int
@@ -223,8 +232,7 @@ actor ShellJobs {
             throw Failure(message: "There's no folder at \(dir).")
         }
         let declared = try Fence.declared(writes, home: setup.home)
-        counter += 1
-        let id = "job\(counter)"
+        let id = "job\(setup.numbers.next())"
         let scratch = setup.scratchRoot.appending(path: "\(setup.launch)-\(id)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
         let mark = Fence.mark(of: scratch)
@@ -304,6 +312,17 @@ actor ShellJobs {
         renew(job)
         return try await snapshot(job, waiting: min(wait, Self.maxWait))
     }
+
+    /// The command's end, however long it takes, with all of its output that is kept: whoever gets
+    /// it may not have asked on the way. Throws when the waiting is cancelled.
+    func followed(_ id: String) async throws -> Snapshot {
+        let job = try job(id)
+        while !job.isFinished { try await Task.sleep(for: .seconds(1)) }
+        return try await snapshot(job, waiting: .zero, all: true)
+    }
+
+    /// The answer that told of the job never reached the AI.
+    func untold(_ id: String) { jobs[id]?.forgetTold() }
 
     func send(_ id: String, text: String, enter: Bool) async throws {
         let job = try job(id)
@@ -442,7 +461,7 @@ actor ShellJobs {
         for job in jobs.values where !job.swept {
             if let end = job.leaseEnd, end <= now { await sweep(job) }
         }
-        cleanup()
+        cleanup(now: now)
     }
 
     /// Stops what the job left running, moves its scratch folder to the Trash, and records what
@@ -720,6 +739,11 @@ actor ShellJobs {
         return "[Shell: " + live.joined(separator: "; ") + "]"
     }
 
+    /// Whether a command runs, or one ended in the last `quiet` seconds (FR-072b).
+    func isBusy(within quiet: TimeInterval, now: Date = Date()) -> Bool {
+        jobs.values.contains { !$0.isFinished || now.timeIntervalSince($0.ended ?? now) < quiet }
+    }
+
     /// True when `path` changed while a command ran or was kept and no live command declared
     /// it (FR-325).
     func unexplained(_ path: URL) -> Bool {
@@ -734,7 +758,9 @@ actor ShellJobs {
     private func job(_ id: String) throws -> Job {
         guard let job = jobs[id] else {
             throw Failure(
-                message: "There's no job \(id). Jobs are kept for 10 minutes after they finish; see shell_check.")
+                message:
+                    "There's no job \(id). The last \(Self.keptJobs) finished jobs are kept, for a day at most; see shell_check."
+            )
         }
         return job
     }
@@ -759,12 +785,14 @@ actor ShellJobs {
         await Task.detached { try? await Task.sleep(for: time) }.value
     }
 
-    private func snapshot(_ job: Job, waiting: Duration) async throws -> Snapshot {
+    /// `all`: with everything that is kept, also what an earlier answer told.
+    private func snapshot(_ job: Job, waiting: Duration, all: Bool = false) async throws -> Snapshot {
         _ = await waitForEnd(job, waiting)
         let finished = job.isFinished
         if finished {
             if job.keepMinutes == 0 { await sweep(job) } else if job.leaseEnd == nil { renew(job) }
         }
+        if all { job.forgetTold() }
         let raw = String(decoding: job.takeNew(), as: UTF8.self)
         let (text, dropped) = TerminalText.tail(TerminalText.clean(raw), limit: Self.outputLimit)
         let refused = Fence.refusals(in: text)
@@ -803,16 +831,16 @@ actor ShellJobs {
         return notes
     }
 
-    /// Finished jobs stay 10 minutes; at most 20 are kept. Running ones are capped in `run`. A
+    /// Finished jobs stay a day; at most 20 are kept. Running ones are capped in `run`. A
     /// job whose leftovers are kept stays as long as they are.
-    private func cleanup() {
-        let now = Date()
+    private func cleanup(now: Date = Date()) {
         func held(_ job: Job) -> Bool { !job.swept && job.keepMinutes > 0 }
         for (id, job) in jobs where !held(job) {
-            if let end = job.ended, now.timeIntervalSince(end) > 600 { jobs[id] = nil }
+            if let end = job.ended, now.timeIntervalSince(end) > Self.keptFor { jobs[id] = nil }
         }
-        let done = jobs.values.filter { $0.isFinished && !held($0) }.sorted { $0.started < $1.started }
-        for job in done.dropLast(20) { jobs[job.id] = nil }
+        // By their end: a command that ran for hours isn't the first to go once it is done.
+        let done = jobs.values.filter { $0.isFinished && !held($0) }.sorted { ($0.ended ?? now) < ($1.ended ?? now) }
+        for job in done.dropLast(Self.keptJobs) { jobs[job.id] = nil }
     }
 }
 
@@ -837,6 +865,7 @@ struct ShellSetup: Sendable {
     /// Where macOS writes crash reports, and the process they name as responsible (FR-332).
     var crashReports: URL = StoppedPrograms.folder
     var responsible: pid_t = getpid()
+    var numbers = JobNumbers()
 
     /// The app's setup; under tests, a fresh one each time, so runners in tests that run side by
     /// side never share a folder or job names (2026-10-29).
@@ -858,7 +887,8 @@ struct ShellSetup: Sendable {
         finished: {
             let told = $0.told(machine: nil)
             Notifier.post(told.body, title: told.title)
-        })
+        },
+        numbers: JobNumbers(defaults: .standard))
 
     /// A test's own setup: a home and scratch folder of its own; removal deletes; reports go
     /// nowhere unless the test collects them.
@@ -878,6 +908,28 @@ struct ShellSetup: Sendable {
     }
 
     static func newLaunch() -> String { String(UUID().uuidString.prefix(8)).lowercased() }
+}
+
+/// The numbers of the commands: never one an earlier command had, also before a restart, so an old
+/// id can't mean another command (FR-303a). Without `defaults` (tests) they start at 1.
+final class JobNumbers: @unchecked Sendable {
+    static let key = "lastShellJob"
+    private let lock = NSLock()
+    private let defaults: UserDefaults?
+    private var last: Int
+
+    init(defaults: UserDefaults? = nil) {
+        self.defaults = defaults
+        last = defaults?.integer(forKey: Self.key) ?? 0
+    }
+
+    func next() -> Int {
+        lock.withLock {
+            last += 1
+            defaults?.set(last, forKey: Self.key)
+            return last
+        }
+    }
 }
 
 /// The processes of a command's terminal session.

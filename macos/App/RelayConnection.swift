@@ -472,7 +472,7 @@ actor RelayConnection {
                 id: id, content: result.content,
                 structuredContent: result.refusal.map { .object(["code": .string($0)]) },
                 isError: result.isError, file: result.file,
-                trouble: result.nothingChanged ? "nothing_changed" : nil))
+                trouble: result.nothingChanged ? "nothing_changed" : nil, task: result.task))
         try? await send(msg, on: t)
     }
 

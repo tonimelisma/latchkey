@@ -52,6 +52,41 @@ struct UpdateGateTests {
         #expect(UpdateGate.isIdle(marks: missing, now: Date(), quiet: 10 * 60))
     }
 
+    /// A command the AI left running has no call, and quitting for the update would stop it.
+    // Validates: FR-072b
+    @MainActor @Test func aRunningCommandHoldsTheUpdateBack() async throws {
+        let marks = try folder()
+        defer { try? FileManager.default.removeItem(at: marks) }
+        try age(marks, by: 11 * 60)
+        let gate = UpdateGate(marks: marks)
+        #expect(await gate.ready())
+        gate.commandsBusy = { true }
+        #expect(await gate.ready() == false)
+        gate.commandsBusy = { false }
+        #expect(await gate.ready())
+    }
+
+    /// A page's script that goes on as a task has neither a call nor a command, and quitting would end it.
+    // Validates: FR-072b
+    @MainActor @Test func aGoingPageScriptHoldsTheUpdateBack() async throws {
+        let marks = try folder()
+        defer { try? FileManager.default.removeItem(at: marks) }
+        try age(marks, by: 11 * 60)
+        let tasks = WorkTasks(directory: marks.appending(path: "Tasks"), key: nil)
+        let gate = UpdateGate(marks: marks)
+        gate.watch(ShellJobs(), tasks)
+        #expect(await gate.ready())
+        let script = Ongoing(
+            about: "",
+            result: {
+                try? await Task.sleep(for: .seconds(60)); return .text("")
+            }, stop: {})
+        _ = try tasks.begin(device: "d1", tool: "browser_act", began: Date(), work: script)
+        #expect(await gate.ready() == false)
+        tasks.quit()
+        #expect(await gate.ready())
+    }
+
     @Test func callsInMemoryKeepItBusy() {
         let now = Date()
         #expect(UpdateGate.isIdle(running: 0, lastChange: now.addingTimeInterval(-11 * 60), now: now, quiet: 10 * 60))

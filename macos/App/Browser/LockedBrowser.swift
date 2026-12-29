@@ -2259,6 +2259,50 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         }
     }
 
+    /// A script for an app that takes tasks (FR-463d): its result, or once it ran for `limit`, the script
+    /// itself, which goes on in the page after the call. Only one that waits for something goes on: a page
+    /// that doesn't answer is busy in the script, which is stopped at the call's limit like any other.
+    func run(_ code: String, answer: DialogAnswer = DialogAnswer(), goingOnAfter limit: Duration) async throws
+        -> ScriptRun
+    {
+        let load = loads
+        begin(answer)
+        defer { end() }  // also once it goes on: what the page does later is no action of the AI's
+        guard let w = web else { throw SafariBrowser.Failure.noWindow }
+        let shown = commits
+        let script = Task { @MainActor in try await running(code, w, load: load) }
+        return try await withTaskCancellationHandler {
+            if let ended = await Deadline.first(within: limit, { await script.result }) {
+                return .ended(try ended.get())
+            }
+            if !Task.isCancelled, holding == nil, await RealInput.evaluate(w, "'ok'", within: .seconds(3)) != nil,
+                web === w, commits == shown, holding == nil, !Task.isCancelled
+            {
+                return .goesOn(script, document: shown)
+            }
+            return .ended(try await script.value)
+        } onCancel: {
+            script.cancel()  // one still waiting to start doesn't start once the call was given up
+            Task { @MainActor [weak self] in self?.stopScript(in: w) }
+        }
+    }
+
+    /// Ends a script that waits (FR-1078): WebKit can't end one, so the page's address is loaded again, as a
+    /// plain visit (a reload could send a form again). Not when the page shows another document by now, or is
+    /// about to: the script went with its own.
+    func endWaitingScript(document: Int) async {
+        guard commits == document, pending == nil, let address = shownAddress else { return }
+        do {
+            try await navigate { $0.load(URLRequest(url: address)) }
+            inputNote(
+                "The AI's app stopped a script that waited in this page, so Latchkey loaded the page's address again: what was typed or changed in the page is gone, and its references are new."
+            )
+        } catch {
+            EventLog.shared.record(
+                .browser, "Your AI's page \(name) didn't load again after a waiting script was stopped", error: true)
+        }
+    }
+
     /// The page being stopped and loaded again after a script without an end: other calls' scripts
     /// wait for it.
     private var stopping: Task<Void, Never>?
@@ -3540,4 +3584,11 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         default: throw SafariBrowser.Failure.failed("The page answered: \(answer)")
         }
     }
+}
+
+/// How a script the AI ran in a page of its own stands when its call is answered (FR-463d).
+enum ScriptRun: Sendable {
+    case ended(String)
+    /// `document`: which of the page's documents it runs in.
+    case goesOn(Task<String, any Error>, document: Int)
 }

@@ -126,7 +126,7 @@ struct OSAScriptRunner: ScriptRunner {
     /// the lid closed shows when the app answered as well as when it didn't (whether a
     /// closed lid with no display on should count as a locked Mac).
     private func answered(after: Duration) {
-        guard let app, lidClosed() == true else { return }
+        guard let app, !ScriptLooks.repeated, lidClosed() == true else { return }
         log.record(.app, "\(app) answered Latchkey's script in \(CallSteps.seconds(after)) (\(conditions(app).line))")
     }
 
@@ -143,6 +143,11 @@ struct OSAScriptRunner: ScriptRunner {
         }
         return ScriptError.timedOut(u)
     }
+}
+
+/// A script that looks for something again and again, for hours: its answers aren't logged each time.
+enum ScriptLooks {
+    @TaskLocal static var repeated = false
 }
 
 /// The answer of work that may never come back (a blocking Apple call behind a continuation),
