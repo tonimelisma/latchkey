@@ -108,6 +108,13 @@ struct UpdateFolder: Sendable {
         }
         return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
     }
+
+    /// Gives the lock back at once. Closing alone isn't enough: a program being started has a copy of the open
+    /// file until it runs, and the lock would last as long as that copy.
+    static func release(_ lock: FileHandle) {
+        flock(lock.fileDescriptor, LOCK_UN)
+        try? lock.close()
+    }
 }
 
 /// What the watcher does next: decided from what it saw, apart from doing it, for the tests.
@@ -244,7 +251,7 @@ enum UpdateWatcher {
         guard let record = folder.read(), record.stage == .installing, let lock = folder.lock(record.toBuild) else {
             return
         }
-        defer { try? lock.close() }
+        defer { UpdateFolder.release(lock) }
         let app = URL(filePath: record.app, directoryHint: .isDirectory)
         var judge = UpdateJudge(toBuild: record.toBuild, now: ProcessInfo.processInfo.systemUptime)
         var answered = false
