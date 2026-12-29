@@ -206,6 +206,7 @@ func TestSitesTakeTheMouseAndKeyboard(t *testing.T) {
 e.addEventListener("input", v => { if (v.data) own += v.data }); e.onkeydown = v => { if (v.key === "Enter") { v.preventDefault(); o.textContent = "sent " + own } }</script>`, "type", "To", "Helsinki", "sent Helsinki"},
 		"a mask that keeps only single characters": {`<input id=i aria-label=User><script>i.oninput = v => { if (!(v.inputType === "insertText" && v.data && v.data.length === 1)) i.value = i.value.slice(0, 2) }</script>`, "type", "User", "annsmith", "now: annsmith"},
 		"a button that refuses a page just focused": {`<button id=g>Go</button><p id=o></p><script>let at = document.hasFocus() ? performance.now() : Infinity; onfocus = () => at = performance.now();
+setInterval(() => { if (at === Infinity && document.hasFocus()) at = performance.now() }, 20); // Chrome can give a page that loads the focus without the event
 g.onclick = v => o.textContent = (performance.now() - at < 300 ? "too soon" : "authorized") + " " + v.isTrusted</script>`, "click", "Go", "", "authorized true"},
 	} {
 		t.Run(name, func(t *testing.T) {
