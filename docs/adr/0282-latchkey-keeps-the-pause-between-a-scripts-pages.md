@@ -31,8 +31,10 @@ This doesn't go against "a tool reports, the AI judges": the AI names the pause,
 
 ## Consequences
 
-- A tab that a script opens with `window.open`, and what a service worker asks for by itself, aren't held.
-- Where the page has code without an address of its own, such as from `eval`, its requests wait too.
+- Not held: a tab that a script opens with `window.open`, what a worker asks for, also one that the script made, and a frame that already shows
+  another site and is sent on, which Chromium keeps in a process of its own.
+- Where the page has code without an address of its own, such as from `eval`, or a Promise of its own calls `fetch` by itself, those requests wait too.
+- A script with a pause answers 0.3 seconds later, to see whether it asks for more.
 - The Mac's browser doesn't have it: it runs on WebKit and needs work of its own, as for scripts that go on (ADR 0279). The Mac's tool doesn't
   offer a pause.
 

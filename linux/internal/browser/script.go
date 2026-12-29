@@ -107,6 +107,7 @@ func (p *webPage) script(ctx context.Context, code string, w *pause, r *scriptRu
 	go func() {
 		said, err := result(r.ctx, run)
 		if w != nil {
+			p.quiet(r.ctx, paced)
 			got := pages()
 			if said = got + "\n" + said; err != nil {
 				err = fmt.Errorf("%w.\n%s", err, got)

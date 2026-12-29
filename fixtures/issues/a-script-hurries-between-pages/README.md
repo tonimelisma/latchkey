@@ -23,6 +23,8 @@ seconds, and told the person that it had kept 8 to 12.
 - Between two pages of a site that scripts ask for with a pause, at least the least time passes, in whichever way they ask.
 - What the page itself asks for goes on at once.
 - Without a pause, nothing is held.
+- A loop that the script doesn't await keeps the pause as well, and the script counts as running until it ends.
+- When the page goes elsewhere, the pages that still wait are never asked for.
 - A save in the page and the pause don't undo each other.
 
 ## May change

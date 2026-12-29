@@ -45,7 +45,10 @@ func familySite(t *testing.T) (*family, string) {
 			_, _ = fmt.Fprint(w, "a file")
 		case "own.js":
 			w.Header().Set("Content-Type", "text/javascript")
-			_, _ = fmt.Fprint(w, `setInterval(() => fetch("/news"), 100)`)
+			_, _ = fmt.Fprint(w, `setInterval(() => fetch("/news"), 100); new Worker("/worker.js")`)
+		case "worker.js":
+			w.Header().Set("Content-Type", "text/javascript")
+			_, _ = fmt.Fprint(w, `setInterval(() => fetch("/background"), 100)`)
 		default:
 			_, _ = fmt.Fprintf(w, `<title>Page</title><p>%s</p>`, r.URL.Path)
 		}
@@ -73,6 +76,8 @@ func TestAScriptsPagesKeepTheirPause(t *testing.T) {
 		"from a timer":        `await new Promise(done => { let n = 0; const go = () => { fetch("/page/" + n); ++n < 4 ? setTimeout(go, 10) : setTimeout(done, 4000) }; go() }); "read"`,
 		"old requests":        `for (let i = 0; i < 4; i++) await new Promise(done => { const x = new XMLHttpRequest(); x.open("GET", "/page/" + i); x.onload = done; x.send() }); "read"`,
 		"in a frame":          `for (let i = 0; i < 4; i++) await new Promise(done => { const f = document.createElement("iframe"); f.onload = done; f.src = "/page/" + i; document.body.append(f) }); "read"`,
+		"by a promise":        `await Promise.all([0, 1, 2, 3].map(i => Promise.resolve("/page/" + i).then(fetch).then(r => r.text()))); "read"`,
+		"nobody awaits it":    `(async () => { for (let i = 0; i < 4; i++) await fetch("/page/" + i) })(); "read"`,
 		"redirected":          `for (let i = 0; i < 4; i++) await (await fetch("/moved/" + i)).text(); "read"`,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -88,6 +93,7 @@ func TestAScriptsPagesKeepTheirPause(t *testing.T) {
 			apart(t, times, 600*time.Millisecond, 900*time.Millisecond)
 			news := site.at("news")
 			assert.Greater(t, len(news), 12, "what the page itself asks for goes on")
+			assert.Greater(t, len(site.at("background")), 12, "also in a worker")
 		})
 	}
 }
@@ -108,9 +114,8 @@ func TestAPauseCountsForAllPagesOfASite(t *testing.T) {
 	apart(t, append(site.at("")[1:], times...), time.Second, 3*time.Second)
 
 	assert.Contains(t, ok(t, run(t, b, "browser_act", tools.Args{"action": "script", "page": page, "code": `1 + 1`, "pause": 1})), "The script got no page.")
-	// The loop of a script that has ended goes on, and so does its pause.
+	// A script has ended when a loop that it doesn't await has.
 	ok(t, run(t, b, "browser_act", tools.Args{"action": "script", "page": page, "code": `(async () => { for (let i = 0; i < 3; i++) await fetch("/late/" + i) })(); 1`, "pause": 1}))
-	time.Sleep(4 * time.Second)
 	late := site.at("late")
 	assert.Len(t, late, 3)
 	apart(t, late, time.Second, time.Second)
@@ -126,6 +131,30 @@ func TestAPauseCountsForAllPagesOfASite(t *testing.T) {
 	assert.NotContains(t, said, "The script got")
 	quick := site.at("quick")
 	assert.Less(t, quick[4].Sub(quick[0]), 500*time.Millisecond)
+}
+
+// Validates: FR-1769
+func TestWhatIsGivenUpTakesNoPause(t *testing.T) {
+	t.Parallel()
+	site, address := familySite(t)
+	b := start(t, t.TempDir())
+	page := pageName(t, ok(t, run(t, b, "browser_look", tools.Args{"url": address})))
+	script := func(code string) string {
+		return ok(t, run(t, b, "browser_act", tools.Args{"action": "script", "page": page, "code": code, "pause": 1}))
+	}
+	said := script(`await Promise.allSettled([0, 1, 2, 3].map(i => fetch("/late/" + i, {signal: AbortSignal.timeout(200)}))); 1`)
+	assert.Contains(t, said, "The script got no page.")
+	assert.Empty(t, site.at("late"))
+
+	// The page goes elsewhere while pages wait: they are never asked for, and the next one has only its own pause.
+	b.limit = 6 * time.Second // a script gets 2 of them before the answer
+	script(`for (let i = 0; i < 6; i++) fetch("/left/" + i); 1`)
+	b.limit = answerWithin
+	ok(t, run(t, b, "browser_look", tools.Args{"page": page, "url": address}))
+	began := time.Now()
+	assert.Contains(t, script(`await fetch("/page/1"); 1`), "The script got 1 page.")
+	assert.Less(t, time.Since(began), 3*time.Second)
+	assert.Less(t, len(site.at("left")), 4)
 }
 
 // A save and a pause both have Chromium hold what a page asks for, and neither may undo the other's.

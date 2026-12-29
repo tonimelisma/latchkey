@@ -128,10 +128,13 @@ asked when a later call to the page gets no answer. Chromium ends the wait for a
 
 A script may come with a pause (`pace.go`, [ADR 0282](../adr/0282-latchkey-keeps-the-pause-between-a-scripts-pages.md)). From then until the page's document
 goes, Chromium holds each document, `fetch` and `XMLHttpRequest` (its `Fetch` domain) and says who asked. A line of the asking code without an address
-is the AI's script, since the page's own code always has one. Where Chromium doesn't say who asked within 2 seconds, it counts as the script's. The script's requests wait in one
-line for each site (registrable domain), shared by all pages. The pause counts from when the last page had come, or 30 seconds after it was let go. A redirect
-is part of the same page. An address opened in a tab starts the pause of its site too, but is never held. A save also has Chromium hold answers, and Chromium has
-one list of what to hold for each page, so `intercept` alone sets it.
+is the AI's script, since the page's own code has one. A `fetch` without any line, as a Promise calls it, counts as the script's too, and so does one
+of which Chromium doesn't say within 2 seconds who asked. What comes from a worker has no number in Chromium's message and goes on at once.
+The script's requests wait in one line for each site (registrable domain), shared by all pages. The pause counts from when the last page had come, or 30 seconds after it was let
+go. A redirect is part of the same page. An address opened in a tab starts the pause of its site too, but is never held.
+What the script gives up leaves the line. When the document goes, what is still held is broken off before Chromium stops holding, or it would all go out at once.
+A script with a pause has ended when it has asked for nothing more for 300 ms after its last value, so a loop that it doesn't await is still seen as running.
+A save also has Chromium hold answers, and Chromium has one list of what to hold for each page, so `intercept` alone sets it.
 
 `show` keeps the page's last text (`latest`) and, after an action, only names a page that reads the same.
 

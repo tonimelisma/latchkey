@@ -500,7 +500,10 @@ func (p *webPage) saveAddress(ctx context.Context, address string) error {
 	c, cancel := within(p.ctx, ctx)
 	defer cancel()
 	refused := make(chan int64, 1)
-	err := chromedp.Listen(c, func(ev any) {
+	// The listener stays until Chromium holds nothing more for it: what is held and not let go would never come.
+	listening, deaf := context.WithCancel(p.ctx)
+	defer deaf()
+	err := chromedp.Listen(listening, func(ev any) {
 		e, ok := ev.(*fetch.EventRequestPaused)
 		if !ok || !answered(e) {
 			return
@@ -510,12 +513,12 @@ func (p *webPage) saveAddress(ctx context.Context, address string) error {
 			redirect := e.ResponseStatusCode >= 300 && e.ResponseStatusCode < 400
 			switch {
 			case e.ResponseErrorReason != "" || !mine || redirect:
-				_, _ = chromedp.Call(c, fetch.ContinueResponse, fetch.ContinueResponseParams{RequestID: e.RequestID})
+				_, _ = chromedp.Call(listening, fetch.ContinueResponse, fetch.ContinueResponseParams{RequestID: e.RequestID})
 			case e.ResponseStatusCode >= 400:
 				refused <- e.ResponseStatusCode
-				_, _ = chromedp.Call(c, fetch.FailRequest, fetch.FailRequestParams{RequestID: e.RequestID, ErrorReason: network.ErrorReasonAborted})
+				_, _ = chromedp.Call(listening, fetch.FailRequest, fetch.FailRequestParams{RequestID: e.RequestID, ErrorReason: network.ErrorReasonAborted})
 			default:
-				_, _ = chromedp.Call(c, fetch.ContinueResponse, fetch.ContinueResponseParams{
+				_, _ = chromedp.Call(listening, fetch.ContinueResponse, fetch.ContinueResponseParams{
 					RequestID: e.RequestID, ResponseCode: e.ResponseStatusCode, ResponseHeaders: asFile(e.ResponseHeaders),
 				})
 			}
@@ -524,14 +527,14 @@ func (p *webPage) saveAddress(ctx context.Context, address string) error {
 	if err != nil {
 		return err
 	}
-	if err := p.holdAnswers(c, true); err != nil {
-		return err
-	}
 	defer func() {
 		off, cancel := context.WithTimeout(p.ctx, 5*time.Second)
 		defer cancel()
 		_ = p.holdAnswers(off, false)
 	}()
+	if err := p.holdAnswers(c, true); err != nil {
+		return err
+	}
 	p.mu.Lock()
 	from := p.url
 	p.mu.Unlock()
