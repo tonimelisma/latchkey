@@ -1015,6 +1015,8 @@ enum PageScripts {
     /// Fetches what a script saved after the first `have` lines, for `ScriptSaves.Taken`; empty when its
     /// document is gone. `stop`: why nothing more is saved, or empty.
     static func takeSaved(_ key: String, have: Int, stop: String) -> String {
+        // `have` is a number.
+        // nosemgrep: latchkey-page-script-literal
         """
         (function () {
           const take = Object.prototype.hasOwnProperty.call(window, \(literal(key))) && window[\(literal(key))];
