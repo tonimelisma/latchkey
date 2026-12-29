@@ -407,7 +407,8 @@ func (p *webPage) letRead(ctx context.Context) (waited bool) {
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
-	if waited && limit.Err() != nil && ctx.Err() == nil {
+	// By the clock: the last question to the page has a timer of its own for the same moment, which can end first.
+	if waited && !time.Now().Before(end) && ctx.Err() == nil {
 		p.mu.Lock()
 		p.told = append(p.told, fmt.Sprintf("%s was still turned off %d s later, as while a page works, and what Latchkey typed was emptied then: a page that reads it only after that finds nothing.", s.ref, int(time.Since(began).Seconds())))
 		p.mu.Unlock()
