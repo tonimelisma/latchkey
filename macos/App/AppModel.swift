@@ -241,12 +241,13 @@ final class AppModel {
             CodeFinder.shared.mailOn = { [weak self] in
                 (self?.capabilities.level(CapabilityRegistry.mail) ?? .off) != .off
             }
-            watcher.imported = { [weak self] outcome in
+            watcher.imported = { [weak self] taken in
                 self?.refreshSignIns()
-                self?.signInStatus = outcome.told
-                if case .imported = outcome { self?.sendSignIns() }
+                self?.signInStatus = taken.told
+                if case .imported = taken.outcome { self?.sendSignIns() }
             }
             watcher.start()
+            watchDay()
             refreshSignIns()
             screenReminder = remindScreenWhileHere()
             permissionWatch = watchPermissions()
@@ -624,6 +625,23 @@ final class AppModel {
     var signInStatus: String?
     private(set) var exporting = false
 
+    /// Today, for the age of the passwords in the menu: a new day draws the menu again.
+    private(set) var today = Date()
+    private var dayWatch: (any NSObjectProtocol)?
+
+    private func watchDay() {
+        dayWatch = NotificationCenter.default.addObserver(
+            forName: .NSCalendarDayChanged, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.today = Date() }
+        }
+    }
+
+    /// How many passwords Latchkey holds and how old they are, for the menu; nil without any (FR-1308).
+    var signInAge: String? {
+        signInImported.map { SignInImport.age(count: signInCount, imported: $0, now: max(today, $0)) }
+    }
+
     func refreshSignIns() {
         switch SignInStore.shared.load() {
         case .some(let c) where !c.logins.isEmpty:
@@ -654,10 +672,10 @@ final class AppModel {
                     "Latchkey needs Accessibility to export for you. Or export by hand: in Passwords choose File → Export All Passwords to File, and save it in the folder that opens."
                 NSWorkspace.shared.open(SignInImport.folder)
             case .stopped(let why):
-                signInStatus = "The export stopped: \(why). Nothing was saved; Latchkey kept the sign-ins it had."
+                signInStatus = "The export stopped: \(why). Latchkey kept the passwords it had."
                 SignInWatcher.shared.post(
-                    title: "Export to Latchkey stopped",
-                    body: "Latchkey stopped because \(why). Nothing was saved. Try again from Latchkey’s menu.")
+                    title: "Password Export Stopped",
+                    body: "The export stopped: \(why). The passwords from before were kept.")
             }
         }
     }

@@ -37,6 +37,7 @@ struct MenuContent: View {
                 // The step it is on, while it runs.
                 Text("Exporting Passwords: \(model.signInStatus ?? "…")")
             } else {
+                if let age = model.signInAge { Text(age) }  // FR-1308
                 Button("Export Passwords to Latchkey…") { model.exportPasswords() }
             }
         }

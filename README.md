@@ -67,7 +67,7 @@ any AI service that supports MCP connectors:
   sends it nowhere unless you add [a browser that works while your Mac is
   off](docs/how-it-works.md#add-a-browser-that-works-while-your-mac-is-off), which gets the same copy;
   you hand it over with one Touch ID (Latchkey's menu → Export Passwords to Latchkey…), and
-  again whenever you want it to have newer ones. The exported file is deleted as soon as
+  again whenever you want it to have newer ones: the menu says how old its copy is. The exported file is deleted as soon as
   Latchkey has read it, and an export that stops leaves no file behind. It types only on the
   site a password was saved for, a password only into a password field, never on another site's
   page, and never in your own Safari tabs. For a site it has your password for, Latchkey's own

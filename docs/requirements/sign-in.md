@@ -78,8 +78,9 @@ interface another app can read (`docs/research/2026-11-20-sign-in.md`), so the o
 - **FR-1301** When the Owner clicks Export (in setup, in Latchkey's menu, or in Settings), Latchkey shall open Passwords and run its export itself (File → Export All Passwords
   to File, the confirmation, the save), so the Owner only approves with Touch ID or their Mac
   password. Latchkey shall save the file in a folder of its own that isn't synced, read it,
-  delete it at once, close Passwords if Latchkey opened it, and say how many sign-ins (and how
-  many with verification codes) it now holds. A file that can't be read is deleted too, and the
+  delete it at once, check that it is gone, close Passwords if Latchkey opened it, and say how many
+  passwords it now holds and whether the file was deleted. A file that can't be deleted is never taken
+  in again; Latchkey keeps trying to delete it. A file that can't be read is deleted too, and the
   Owner is told why it failed. While it runs, Latchkey's menu and Settings show the step it is
   on; when it ends, how it ended comes as a notification too, so the Owner knows it is done
   without opening Latchkey (decided 2026-11-21: "why is there no progress indicator? … How do I
@@ -103,6 +104,9 @@ interface another app can read (`docs/research/2026-11-20-sign-in.md`), so the o
   missing setup (it doesn't open the setup window again, spec 001 FR-205). [verified]
 - **FR-1303** Each import shall replace every copy Latchkey held with the new file's contents, all
   or nothing: when the new file can't be read in full, the old copies stay. [verified]
+- **FR-1308** While Latchkey holds passwords and Sign-in is on, its menu shall show above Export how many it
+  holds and when they were imported: today with the time, yesterday, or how many days ago (decided
+  2026-12-29). [verified]
 - **FR-1305** The Owner shall be able to remove every copy from Latchkey's menu, at once, which also
   removes them from the account's Linux servers with the browser on (FR-1721); when the Owner uninstalls Latchkey,
   the Mac's copies shall be removed with it. [verified]
