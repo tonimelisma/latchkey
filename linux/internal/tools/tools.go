@@ -123,6 +123,11 @@ func Integer(desc string) map[string]any {
 	return map[string]any{"type": "integer", "description": desc}
 }
 
+// Number is a number property's schema.
+func Number(desc string) map[string]any {
+	return map[string]any{"type": "number", "description": desc}
+}
+
 // Bool is a boolean property's schema.
 func Bool(desc string) map[string]any { return map[string]any{"type": "boolean", "description": desc} }
 
@@ -189,6 +194,25 @@ func (a Args) Bool(name string, def bool) (bool, error) {
 		return false, fmt.Errorf("%s must be true or false", name)
 	}
 	return b, nil
+}
+
+// Number is a number argument within [lo, hi], def when missing.
+func (a Args) Number(name string, def, lo, hi float64) (float64, error) {
+	v, ok := a[name]
+	if !ok || v == nil {
+		return def, nil
+	}
+	f, isNumber := v.(float64) // what JSON gives
+	if n, isInt := v.(int); isInt {
+		f, isNumber = float64(n), true
+	}
+	if !isNumber {
+		return 0, fmt.Errorf("%s must be a number", name)
+	}
+	if !(f >= lo && f <= hi) {
+		return 0, fmt.Errorf("%s must be from %g to %g", name, lo, hi)
+	}
+	return f, nil
 }
 
 // Int is a whole-number argument within [lo, hi], def when missing.

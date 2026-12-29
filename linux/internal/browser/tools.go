@@ -102,7 +102,7 @@ func (b *Browser) pageTools() []tools.Tool {
 					"select (ref: a list, options: the texts to choose, several in a list that takes several), key (keys, pressed in ref or the focused field), " +
 					"hover (ref), scroll (direction: down, up, left, right, top, bottom; amount in pixels; ref to scroll inside an element), " +
 					"script (runs JavaScript in the page, once, and gives its last value; await works, also where the page forbids eval; " + scriptFrom(actions) + "; one that waits longer than about 20 seconds " +
-					"goes on in the page after the answer, and browser_check gives its result: work on many addresses is one script with a loop, the pause between two of them in the loop, " +
+					"goes on in the page after the answer, and browser_check gives its result: work on many addresses is one script with a loop that awaits each; give the pause between two of them as pause, which Latchkey keeps, " +
 					"and what it gathers in a variable of window, which a short script can read meanwhile or in parts), " +
 					"dialog (answers the dialog the page waits on: confirm true for OK or false for Cancel, prompt_text for a prompt), close (closes the page). " +
 					"Clicks and keys are a real mouse's and keyboard's: a click scrolls the element into view and presses at its middle, landing on whatever is drawn there (the answer says when that isn't the element); " +
@@ -114,6 +114,8 @@ func (b *Browser) pageTools() []tools.Tool {
 					"ref":         tools.String("The element's reference from browser_look, like e12 (or f1e3 in a frame)"),
 					"hold":        tools.Integer("For click: seconds to keep the button pressed, 1 to 15 (default: a plain click)"),
 					"code":        tools.String("For script: a JavaScript expression or statements"),
+					"pause":       tools.Number("For script: the least seconds between two pages that it asks a site for, by fetch or in a frame. Latchkey holds each back until then, counted from when the last one came, so the script itself doesn't wait"),
+					"pause_most":  tools.Number("For script: the most seconds of that pause, when it should differ each time"),
 					"text":        tools.String("For type: the text, or the option to choose"),
 					"submit":      tools.Bool("For type: press Enter afterwards"),
 					"confirm":     tools.Bool("OK (true) or Cancel (false) to a confirm dialog: for dialog, or in advance for this action"),
@@ -231,7 +233,9 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 	code, err15 := args.String("code")
 	codePath, err16 := args.String("code_path")
 	picture, err17 := args.Bool("screenshot", false)
-	if err := errors.Join(err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12, err13, err14, err15, err16, err17); err != nil {
+	least, err18 := args.Number("pause", 0, 0, maxPause)
+	most, err19 := args.Number("pause_most", least, 0, maxPause)
+	if err := errors.Join(err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12, err13, err14, err15, err16, err17, err18, err19); err != nil {
 		return tools.Failf("%v.", err)
 	}
 	if actions := b.actionsNow(); !slices.Contains(actions, action) {
@@ -251,6 +255,16 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 	}
 	if picture && (action != "download" || ref != "" || from != "") {
 		return tools.Failf("screenshot is for download, without ref or url: it saves a picture of the page as it looks now. To see one, use browser_look with screenshot.")
+	}
+	var between *pause
+	if most > 0 {
+		if action != "script" {
+			return tools.Failf("pause is for script.")
+		}
+		if most < least {
+			return tools.Failf("pause_most can't be less than pause.")
+		}
+		between = &pause{least: time.Duration(least * float64(time.Second)), most: time.Duration(most * float64(time.Second))}
 	}
 	if hold > 0 && action != "click" {
 		return tools.Failf("hold is for click.")
@@ -305,7 +319,7 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 		}
 	case "script":
 		began = p.begins(code)
-		step = func(ctx context.Context) (string, error) { return p.script(ctx, code, began) }
+		step = func(ctx context.Context) (string, error) { return p.script(ctx, code, between, began) }
 	case "hover":
 		step = func(ctx context.Context) (string, error) { return p.hover(ctx, ref) }
 	case "type":

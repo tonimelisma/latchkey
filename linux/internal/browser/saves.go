@@ -502,7 +502,7 @@ func (p *webPage) saveAddress(ctx context.Context, address string) error {
 	refused := make(chan int64, 1)
 	err := chromedp.Listen(c, func(ev any) {
 		e, ok := ev.(*fetch.EventRequestPaused)
-		if !ok {
+		if !ok || !answered(e) {
 			return
 		}
 		go func() {
@@ -524,15 +524,13 @@ func (p *webPage) saveAddress(ctx context.Context, address string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := chromedp.Call(c, fetch.Enable, fetch.EnableParams{Patterns: []*fetch.RequestPattern{{
-		ResourceType: network.ResourceTypeDocument, RequestStage: fetch.RequestStageResponse,
-	}}}); err != nil {
+	if err := p.holdAnswers(c, true); err != nil {
 		return err
 	}
 	defer func() {
 		off, cancel := context.WithTimeout(p.ctx, 5*time.Second)
 		defer cancel()
-		_, _ = chromedp.Call(off, fetch.Disable, cdp.Empty{})
+		_ = p.holdAnswers(off, false)
 	}()
 	p.mu.Lock()
 	from := p.url

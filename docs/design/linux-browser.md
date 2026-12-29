@@ -126,6 +126,13 @@ A script runs on the page's own time (`jobs.go`, [ADR 0279](../adr/0279-a-script
 its end for `browser_check`, which doesn't take the page's turn. One that doesn't answer is held in a loop, so Chromium is told to stop what runs. The same is
 asked when a later call to the page gets no answer. Chromium ends the wait for a script's value when its document goes, which is told as such.
 
+A script may come with a pause (`pace.go`, [ADR 0282](../adr/0282-latchkey-keeps-the-pause-between-a-scripts-pages.md)). From then until the page's document
+goes, Chromium holds each document, `fetch` and `XMLHttpRequest` (its `Fetch` domain) and says who asked. A line of the asking code without an address
+is the AI's script, since the page's own code always has one. Where Chromium doesn't say who asked within 2 seconds, it counts as the script's. The script's requests wait in one
+line for each site (registrable domain), shared by all pages. The pause counts from when the last page had come, or 30 seconds after it was let go. A redirect
+is part of the same page. An address opened in a tab starts the pause of its site too, but is never held. A save also has Chromium hold answers, and Chromium has
+one list of what to hold for each page, so `intercept` alone sets it.
+
 `show` keeps the page's last text (`latest`) and, after an action, only names a page that reads the same.
 
 ## Saving and uploading files
