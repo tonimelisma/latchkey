@@ -154,4 +154,43 @@ import Testing
         #expect(age(4 * 86400) == "\(count) Passwords, Imported 4 Days Ago")
         #expect(SignInImport.age(count: 1, imported: late, now: late, calendar: calendar).hasPrefix("1 Password, "))
     }
+
+    /// A Focus can hide the notification of a failure, so the menu says it until an import works.
+    // Validates: FR-1309
+    @Test func theMenuSaysThatTheLatestImportFailedUntilOneWorks() throws {
+        let suite = "signin-import-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let f = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: f) }
+        let store = SignInStore(vault: MemoryVault())
+        let at = Date(timeIntervalSince1970: 1_772_000_000)
+        #expect(SignInImport.failed(defaults) == nil)
+
+        _ = try Self.write("not an export", in: f)
+        for one in Self.check(f, store) { SignInImport.remember(one.outcome, at: at, defaults) }
+        #expect(SignInImport.failed(defaults) == at)
+        SignInImport.remember(.failed("the Keychain refused it"), at: at + 60, defaults)
+        #expect(SignInImport.failed(defaults) == at + 60, "the latest one")
+        SignInImport.forgetFailure(defaults)
+        #expect(SignInImport.failed(defaults) == nil, "every copy removed")
+        SignInImport.remember(.notAnExport, at: at + 90, defaults)
+
+        _ = try Self.write(SignInDataTests.csv, in: f)
+        for one in Self.check(f, store) { SignInImport.remember(one.outcome, at: at + 120, defaults) }
+        #expect(SignInImport.failed(defaults) == nil)
+    }
+
+    // Validates: FR-1309
+    @Test func theMenuSaysWhenTheImportFailed() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let late = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 2, hour: 22, minute: 30)))
+        let line = { (later: TimeInterval) in
+            SignInImport.failure(at: late, now: late + later, calendar: calendar)
+        }
+        #expect(line(60) == "Password Import Failed Today at \(late.formatted(date: .omitted, time: .shortened))")
+        #expect(line(2 * 3600) == "Password Import Failed Yesterday")
+        #expect(line(4 * 86400) == "Password Import Failed 4 Days Ago")
+    }
 }

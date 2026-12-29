@@ -26,6 +26,7 @@ Decision record: [ADR 0050](../adr/0050-output.md).
 ## D5. Levels and visibility
 
 Decision record: [ADR 0051](../adr/0051-levels-and-visibility.md).
+When a command is notified, and updates: [ADR 0282](../adr/0282-a-burst-of-commands-is-told-once-and-holds-an-update-back.md).
 
 ## D6. Leftovers are followed and swept (FR-313, FR-324, FR-326)
 

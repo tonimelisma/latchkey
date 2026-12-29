@@ -191,7 +191,8 @@ apps. It works in the background instead.
 - **You hear about every change to your account.** The relay emails you whenever a machine is
   connected, an AI app is allowed, or your account is recovered, with the time and the IP
   address it came from, so if it wasn't you, you know at once and can remove it.
-- **You see everything your AI did**, with a notification for every change.
+- **You see everything your AI did**, with a notification for every change; a run of
+  Terminal commands shows one for all of them.
 - **You can pause your AI in one click** from the menu bar.
 - **A full record of everything, kept for good.** Your Mac, each Linux server, and the relay
   each keep every call your AI made, with what it asked and everything it got back (screenshots

@@ -16,6 +16,7 @@ The design it belongs to: [design/shell.md](../design/shell.md).
 Capabilities gain a list of the levels they offer: shell offers Off and On (On = full use),
 starting On (FR-308). `shell_run` returns an `activity` ("Claude ran: …") for the notification
 and the trace (FR-307).
+Only the first command of a burst is notified: [0282](0282-a-burst-of-commands-is-told-once-and-holds-an-update-back.md).
 
 ## Confirmation
 

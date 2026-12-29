@@ -720,6 +720,11 @@ actor ShellJobs {
         return "[Shell: " + live.joined(separator: "; ") + "]"
     }
 
+    /// Whether a command runs, or one ended in the last `quiet` seconds (FR-072b).
+    func isBusy(within quiet: TimeInterval, now: Date = Date()) -> Bool {
+        jobs.values.contains { !$0.isFinished || now.timeIntervalSince($0.ended ?? now) < quiet }
+    }
+
     /// True when `path` changed while a command ran or was kept and no live command declared
     /// it (FR-325).
     func unexplained(_ path: URL) -> Bool {
