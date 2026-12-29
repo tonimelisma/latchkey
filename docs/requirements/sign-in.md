@@ -107,6 +107,9 @@ interface another app can read (`docs/research/2026-11-20-sign-in.md`), so the o
 - **FR-1308** While Latchkey holds passwords and Sign-in is on, its menu shall show above Export how many it
   holds and when they were imported: today with the time, yesterday, or how many days ago (decided
   2026-12-29). [verified]
+- **FR-1309** While the latest import of passwords is one that failed and Sign-in is on, Latchkey's menu shall say so
+  above Export, with when it failed, until an import works or the Owner removes every copy (decided 2026-12-29: "Show
+  failures too"). [verified]
 - **FR-1305** The Owner shall be able to remove every copy from Latchkey's menu, at once, which also
   removes them from the account's Linux servers with the browser on (FR-1721); when the Owner uninstalls Latchkey,
   the Mac's copies shall be removed with it. [verified]

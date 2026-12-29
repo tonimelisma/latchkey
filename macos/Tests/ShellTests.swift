@@ -225,12 +225,49 @@ import Testing
 
     // Validates: FR-301, FR-307
     @Test func runToolReportsAndNotifies() async {
-        let run = ShellCapability.operations(jobs: ShellJobs()).first { $0.tool.name == "shell_run" }!
+        let run = ShellCapability.operations(jobs: ShellJobs(), clock: IdleClock())
+            .first { $0.tool.name == "shell_run" }!
         let r = await run.handler(.object(["command": .string("echo hi")]))
         #expect(!r.isError)
         #expect(r.content.jsonText.contains("hi"))
         #expect(r.content.jsonText.contains("exit status 0"))
         #expect(r.activity == "Your AI ran: echo hi")
+    }
+
+    /// Many commands close together are told in one notification; the activity still lists each.
+    // Validates: FR-307
+    @Test func onlyTheFirstCommandAfterFiveQuietMinutesNotifies() async {
+        final class Hands: @unchecked Sendable {
+            private let lock = NSLock()
+            private var at = Date(timeIntervalSince1970: 1_772_000_000)
+            var now: Date { lock.withLock { at } }
+            func turn(_ seconds: TimeInterval) { lock.withLock { at += seconds } }
+        }
+        let hands = Hands()
+        let run = ShellCapability.operations(jobs: ShellJobs(), clock: IdleClock(), now: { hands.now })
+            .first { $0.tool.name == "shell_run" }!
+        let told = { (command: String) async -> [String] in
+            Notifier.bodies(for: await run.handler(.object(["command": .string(command)])))
+        }
+        #expect(await told("echo one") == ["Your AI ran: echo one"])
+        hands.turn(60)
+        #expect(await told("echo two").isEmpty)
+        hands.turn(299)
+        #expect(await told("echo three").isEmpty, "counted from the command before, not from the first")
+        hands.turn(301)
+        #expect(await told("echo four") == ["Your AI ran: echo four"])
+    }
+
+    /// An update waits for a command, and as long after its end as after a call's.
+    // Validates: FR-072b
+    @Test func aCommandKeepsLatchkeyBusyUntilTenMinutesAfterItsEnd() async throws {
+        let jobs = ShellJobs()
+        #expect(await jobs.isBusy(within: 600) == false)
+        let started = try await jobs.run("sleep 60", folder: nil, wait: .milliseconds(100))
+        #expect(await jobs.isBusy(within: 600, now: Date().addingTimeInterval(3600)), "however long it runs")
+        _ = try await jobs.stop(started.job)
+        #expect(await jobs.isBusy(within: 600))
+        #expect(await jobs.isBusy(within: 600, now: Date().addingTimeInterval(601)) == false)
     }
 
     /// Past Claude's result size the answer keeps the end of the output and says how much it left out.

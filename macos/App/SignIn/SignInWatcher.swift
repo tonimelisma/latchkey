@@ -37,6 +37,7 @@ final class SignInWatcher {
             EventLog.shared.record(
                 .app, "Sign-in import: \(one.outcome), the file \(one.deleted ? "is gone" : "couldn't be deleted")",
                 error: !worked)
+            SignInImport.remember(one.outcome)
             post(title: one.title, body: one.told)
             imported(one)
         }

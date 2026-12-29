@@ -146,6 +146,20 @@ enum Notifier {
     }
 }
 
+/// Tells the first of many actions close together, the only one that is notified (FR-307, FR-507).
+final class IdleClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var last: Date?
+
+    /// Whether five minutes passed since the previous action, or there was none; records this one.
+    func isNewSpell(now: Date = Date()) -> Bool {
+        lock.withLock {
+            defer { last = now }
+            return last.map { now.timeIntervalSince($0) > 300 } ?? true
+        }
+    }
+}
+
 /// What macOS has allowed, from the app's own checks, for the list of approvals (FR-606).
 struct ApprovalFacts {
     var helper: Bool

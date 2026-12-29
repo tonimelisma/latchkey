@@ -10,7 +10,13 @@ enum ShellCapability {
             readTools: [], writeTools: tools(jobs: jobs), levels: [.off, .readWrite], onTitle: "On")
     }
 
-    static func operations(jobs: ShellJobs) -> [ToolEntry] {
+    /// FR-307: only the first command after five minutes without one is notified.
+    private static let idle = IdleClock()
+
+    /// `clock` and `now`: tests give their own, as the shared clock counts every command in the process.
+    static func operations(
+        jobs: ShellJobs, clock: IdleClock = idle, now: @escaping @Sendable () -> Date = { Date() }
+    ) -> [ToolEntry] {
         [
             ToolEntry(
                 tool: .make(
@@ -31,7 +37,10 @@ enum ShellCapability {
                             keepMinutes: Int(try args.number("keep_minutes", in: 0...1440) ?? 0),
                             uses: try uses(args))
                         var r = result(s)
-                        r.activity = "Your AI ran: \(command.count > 80 ? String(command.prefix(79)) + "…" : command)"
+                        if clock.isNewSpell(now: now()) {
+                            r.activity =
+                                "Your AI ran: \(command.count > 80 ? String(command.prefix(79)) + "…" : command)"
+                        }
                         return r
                     }
                 }),
