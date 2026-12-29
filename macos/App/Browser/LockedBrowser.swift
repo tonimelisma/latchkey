@@ -2091,7 +2091,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 try touch()
                 _ = NSApp.sendAction(#selector(NSText.selectAll(_:)), to: w, from: nil)
                 if text.isEmpty, let back = RealInput.stroke(for: try PageScripts.Key("Backspace")) {
+                    await self.beforeKey?(w, "Backspace")
                     await RealInput.press(back, in: w)
+                    try reached(w, "Backspace", before: "\(ref) may still hold its text. ")
                 }
             }
             // FR-498: typing doesn't start with the focus in another site's frame (the click
@@ -2114,8 +2116,10 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             }
             if submit, let enter = RealInput.stroke(for: try PageScripts.Key("Enter")) {
                 try touch()
+                await self.beforeKey?(w, "Enter")
                 await RealInput.press(enter, in: w)
                 try notStrayed(w, "The text was typed into \(ref), but Enter didn't reach the page")
+                try reached(w, "Enter", before: "The text was typed into \(ref). ")
             }
         }
         if submit { await settle(from: before) }
@@ -2129,6 +2133,19 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         EventLog.shared.record(.browser, "Keys stopped: another site's frame took the focus meanwhile, and got none")
         throw SafariBrowser.Failure.failed(
             "\(what): another site's frame took the focus meanwhile. That frame got none of it. Read the page with browser_look to see what the page took; to type into the frame's field, name its reference (like f1e2)."
+                + after)
+    }
+
+    /// Ends an action whose last key's press wasn't told by the page it was for: another site's frame that got rid
+    /// of Latchkey's script may have taken it, or a page that did the same took it. `before`: what the action did until
+    /// then. A question the page asks meanwhile, or a page that closed itself on the key, is told as that.
+    private func reached(_ w: WKWebView, _ key: String, before: String, after: String = "") throws {
+        guard web === w else { throw closedItself ? goneFailure : SafariBrowser.Failure.noWindow }
+        if let holding { throw holding }  // FR-448
+        guard !RealInput.arrived(w) else { return }
+        EventLog.shared.record(.browser, "Keys stopped: a key's press wasn't told by the page it was for")
+        throw SafariBrowser.Failure.failed(
+            "\(before)\(key) may not have reached the page: the page didn't tell Latchkey of it, so nothing more was pressed. A frame in the page may have taken the focus, or the page is busy or still loading. Read the page with browser_look before pressing it again."
                 + after)
     }
 
@@ -2163,6 +2180,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                     _ = NSApp.sendAction(#selector(NSText.selectAll(_:)), to: w, from: nil)
                     if text.isEmpty, let back = RealInput.stroke(for: try PageScripts.Key("Backspace")) {
                         await RealInput.press(back, in: w)
+                        try reached(w, "Backspace", before: "\(ref) may still hold its text. ")
                     }
                 }
                 var n = 0
@@ -2195,6 +2213,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                     }
                     try touch()
                     await RealInput.press(enter, in: w)
+                    try reached(w, "Enter", before: "The text was typed into \(ref). ")
                 }
             }
         }
@@ -2451,6 +2470,9 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         try await turn(nil) { try await pressing(keys, ref: ref, answer: answer) }
     }
 
+    /// Tests only: called between the last check of where the focus is and the press of a key.
+    var beforeKey: (@MainActor (WKWebView, String) async -> Void)?
+
     private func pressing(_ keys: [PageScripts.Key], ref: String?, answer: DialogAnswer) async throws
         -> (detail: String, page: PageScripts.Page)
     {
@@ -2544,8 +2566,10 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                         )
                     }
                     try touch()
+                    await self.beforeKey?(w, Self.keyName(k))
                     await RealInput.press(s, in: w)
                     try notStrayed(w, "\(Self.keyName(k)) didn't reach the page", after: pressedBefore)
+                    try reached(w, Self.keyName(k), before: "", after: pressedBefore)
                     // Cmd+A selects all, as the Edit menu does, unless the page took the key.
                     if k.meta, k.key.lowercased() == "a", !(await RealInput.lastKeyTaken(w)) {
                         _ = NSApp.sendAction(#selector(NSText.selectAll(_:)), to: w, from: nil)
@@ -2734,6 +2758,10 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 if at.filled == true, let back = RealInput.stroke(for: try PageScripts.Key("Backspace")) {
                     _ = NSApp.sendAction(#selector(NSText.selectAll(_:)), to: w, from: nil)
                     await RealInput.press(back, in: w)
+                    guard RealInput.arrived(w) else {
+                        why = "Backspace, to empty \(safe(current)), didn't reach the page"
+                        return false
+                    }
                 }
                 for ch in part {
                     guard loads == load else {
@@ -2964,6 +2992,10 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                     if t.at.filled == true, let back = RealInput.stroke(for: try PageScripts.Key("Backspace")) {
                         _ = NSApp.sendAction(#selector(NSText.selectAll(_:)), to: w, from: nil)
                         await RealInput.press(back, in: w)
+                        guard RealInput.arrived(w) else {
+                            why = "Backspace, to empty \(safe(current)), didn't reach \(host)'s frame"
+                            return false
+                        }
                     }
                     for ch in part {
                         guard loads == load else {

@@ -505,7 +505,8 @@ keeps LOGIN disabled until one is chosen, so the sign-in came back unchanged wit
   with the question (FR-448) without waiting for the page to take the release. [verified]
 - **FR-479** When another element is drawn over the element the AI names at that point, the
   click shall land on what is on top, as a mouse's would, and the answer shall say what it hit
-  (its reference, kind and text). [verified]
+  (its reference, kind and text). Nothing the page wrote shall stand outside the marks around that text
+  (fixture `cover-that-ends-its-quote`). [verified]
 - **FR-480** Typing into a page of Latchkey's own browser shall reach the page as a keyboard
   does: Latchkey clicks the field (FR-478), selects what it holds, as Select All does, when it
   holds something, then presses one key per character, so the page gets keydown, keypress,
@@ -529,6 +530,11 @@ keeps LOGIN disabled until one is chosen, so the sign-in came back unchanged wit
   Cmd+A, Cmd+Z, Cmd+Shift+Z and Command with an arrow or Backspace (one the page doesn't take
   would reach Latchkey's own menu: Cmd+Q would quit it; security review 2026-11-25). The answer says the keys pressed and
   where the focus is after them. [verified]
+- **FR-481b** When the page doesn't tell Latchkey that a key's press arrived, pressing keys shall end there, and the answer
+  shall say that this key may not have arrived, and name the keys pressed before it; the same goes for the Backspace that
+  empties a field and the Enter that ends a typing. A key that sends the page elsewhere is pressed, and a question that the
+  page asks meanwhile is told as the question (fixture
+  `key-lost-but-called-pressed`). [verified]
 - **FR-482** Hovering (FR-434) in a page of Latchkey's own browser shall move that view's own
   pointer (not the Owner's) onto the element's middle, so the page's hover handlers and its CSS
   `:hover` styles apply as under a mouse. [verified]
@@ -672,7 +678,7 @@ nothing to click; Latchkey's real click can use them.
   (after a click there, or a Tab or the page's own script that moved it there). A frame of another
   site that takes the focus while the AI types into the page, or presses a key for it, shall get nothing of it: it refuses
   every key not meant for it, typing stops, and the answer says so; one that got rid of Latchkey's script (by
-  throwing its document away) gets one character at most. While one call types or presses keys in a page, another
+  throwing its document away) gets one character or key at most. While one call types or presses keys in a page, another
   that would is refused and told so. A page that moves the focus among its own fields while the
   AI types takes that text however it likes. [verified]
 - **FR-498b** Choosing in a list, scrolling, and attaching files on a control in another site's

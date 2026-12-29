@@ -101,6 +101,7 @@ func (b *Browser) flags(program string, id identity) []chromedp.ExecAllocatorOpt
 		chromedp.UserDataDir(b.opts.Profile),
 		chromedp.WindowSize(windowWidth, windowHeight),
 		chromedp.StartTimeout(20 * time.Second),
+		chromedp.ModifyCmdFunc(limitMessages(b.opts.Logger)),
 	}
 	if id.userAgent != "" {
 		o = append(o, chromedp.Flag("user-agent", id.userAgent))

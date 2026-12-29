@@ -481,6 +481,17 @@ enum PageScripts {
         })()
         """
 
+    /// What is drawn over an element, for an answer: its reference, its kind, and its first words in «». All of it is
+    /// the page's to choose (a tag can have any name), so only a reference of Latchkey's shape and a standard tag are said
+    /// outside the «», and the words can't close them.
+    static let over = """
+        function __lkOver(n, ref) {
+          var tag = n.tagName.toLowerCase();
+          var words = (n.innerText || n.textContent || n.getAttribute('aria-label') || '').replace(/[«»\\s]+/g, ' ').trim().slice(0, 60);
+          return (/^e[0-9]{1,5}$/.test(ref) ? ref + ' ' : '') + (\(literal(LoginsCapability.tags.sorted().joined(separator: " "))).split(' ').indexOf(tag) >= 0 ? tag : 'element') + (words ? ' «' + words + '»' : '');
+        }
+        """
+
     /// The page's elements matching a selector, also inside its shadow roots, in the page's order:
     /// the open ones, and in a world that sees them (`OtherFrames.seeing`) the closed ones, never
     /// the browser's own (a date field's parts). `closedOnly`: only what is inside a closed one.

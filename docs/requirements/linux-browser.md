@@ -109,7 +109,8 @@ on.
 
 - **FR-1750** The AI shall be able to run JavaScript in its page, among the page's own scripts, and get its last value
   as text or JSON, or what a Promise gives, and then the page as it is (FR-1768); also where the page forbids `eval`. A value that
-  can't be shown as text shall be told as such, saying that the script ran (as spec 005 FR-463a). [verified]
+  can't be shown as text shall be told as such, saying that the script ran (as spec 005 FR-463a); one longer than
+  32 MB shall not be taken into Latchkey's memory, and the answer shall say that the script ended (fixture `enormous-script-result`). [verified]
 - **FR-1751** A script shall run once. Whether it runs as the body of a function (it uses `return` outside one)
   is decided before it runs, from its syntax alone (as spec 005 FR-463). One that holds the page in a
   loop shall be stopped in time to answer the call, and the page shall be usable after it. [verified]

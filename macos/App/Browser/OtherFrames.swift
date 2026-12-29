@@ -318,9 +318,10 @@ enum OtherFrames {
     /// when none says its origin (one made with no address, then sent there); it is scrolled
     /// into view, and what the parent shows at that point must be the frame itself.
     static func place(origin: String, w: Double, h: Double, x: Double, y: Double) -> String {
-        // nosemgrep: latchkey-page-script-literal -- splices in literal(origin) and four Doubles only.
+        // nosemgrep: latchkey-page-script-literal -- splices in the fixed `over`, literal(origin) and four Doubles only.
         """
         (function (origin, w, h, x, y) {
+          \(PageScripts.over)
           var all = [], roots = 0;
           (function walk(root) {
             if (++roots > 200) return;
@@ -355,8 +356,7 @@ enum OtherFrames {
           var hit = document.elementFromPoint(p.x, p.y);
           while (hit && hit.shadowRoot) { var inner = hit.shadowRoot.elementFromPoint(p.x, p.y); if (!inner || inner === hit) break; hit = inner; }
           if (hit !== f) {
-            var words = hit ? (hit.innerText || hit.textContent || hit.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 60) : '';
-            return JSON.stringify({ covered: hit ? hit.tagName.toLowerCase() + (words ? ' «' + words + '»' : '') : 'nothing' });
+            return JSON.stringify({ covered: hit ? __lkOver(hit, '') : 'nothing' });
           }
           return JSON.stringify(p);
         })(\(PageScripts.literal(origin)), \(w), \(h), \(x), \(y))

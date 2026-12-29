@@ -206,8 +206,9 @@ script may declare the same names again. Code with a `return` is first read by V
 it; "Illegal return statement" there makes it the body of an async function. Nothing a page throws can have it run again.
 It is stopped 4 seconds before the call's own limit; when the page doesn't answer then, a loop holds it, and
 `Runtime.terminateExecution` ends that. The result is at most 20,000 characters and goes through the same blanking as every
-answer. Chromium gives a text whole before it is cut, so one of hundreds of megabytes takes several times that memory for
-a moment.
+answer. Chromium sends a text whole, however long, so `pipe.go` stands between it and chromedp: `passOn` holds at most 32 MB of a message
+and passes on an error in place of a longer answer, which `script` tells as a value too long to be read. chromedp makes the pipe;
+`between` puts its own under the same file number just before Chromium starts.
 
 `hold` keeps the mouse button down between the press and the release. When a dialog or the time limit cuts it
 short, the button is let go outside the page, so the element takes no click for it: at once, or after the dialog's answer, since a page

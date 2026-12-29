@@ -97,31 +97,104 @@ import Testing
         #expect(got(asked).isEmpty, "\(got(asked))")
     }
 
-    /// Named keys stop at one that didn't reach the page, as typing does: a frame that threw its
-    /// document away tells Latchkey nothing.
-    // Validates: FR-498
-    @Test func aKeyThatNeverArrivedIsNotCalledPressed() async throws {
-        let asked = Cases.Asked()
+    /// A page with a field, and a frame that threw its document away, which tells Latchkey of no key. The frame
+    /// gets the focus after the last check of where it is, right before `key` is pressed.
+    func stealing(_ key: String, asked: Cases.Asked) async throws -> (
+        b: LockedBrowser, page: PageScripts.Page, stop: () -> Void
+    ) {
         let field = "<input id=f aria-label=Theirs>"
-        let (b, page, stop) = try await framed(
+        let made = try await framed(
             """
             \(field)<script>onload = () => setTimeout(() => {
               document.open(); document.write('\(field)'); document.close();
-              \(Self.trap)
-              addEventListener('keydown', () => parent.postMessage('back', '*'), true);
+              \(Self.listen)
+              fetch('/thrown');
             }, 0)</script>
-            """, asked: asked, field: "onkeydown=\"if (event.key === '1') frames[0].focus()\"")
+            """, asked: asked)
+        for _ in 0..<50 where !asked.all.contains("GET /thrown") { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(asked.all.contains("GET /thrown"), "\(asked.all)")
+        made.b.beforeKey = { w, pressed in
+            if pressed == key { _ = await RealInput.evaluate(w, "window.frames[0].focus(); 'ok'") }
+        }
+        return made
+    }
+
+    /// Named keys stop at one that didn't reach the page, as typing does: a frame that threw its
+    /// document away tells Latchkey nothing, and gets one key at most.
+    // Validates: FR-481b, FR-498
+    @Test func aKeyThatNeverArrivedIsNotCalledPressed() async throws {
+        let asked = Cases.Asked()
+        let (b, page, stop) = try await stealing("2", asked: asked)
         defer { stop() }
-        // The page itself gives the frame the focus between the check and the next key.
-        _ = try await b.run(
-            "addEventListener('message', () => d.focus()); d.addEventListener('keyup', () => setTimeout(() => frames[0].focus(), 0)); 1"
-        )
         var said = ""
         do {
-            _ = try await b.press(try ["1", "2", "3", "4"].map { try PageScripts.Key($0) }, ref: ref("Mine", page))
+            _ = try await b.press(try ["1", "2", "3"].map { try PageScripts.Key($0) }, ref: ref("Mine", page))
         } catch { said = RegressionOtherSiteFrameTests.said(error) }
-        #expect(said.contains("pressed"), "\(said)")
-        #expect(got(asked).count <= 2, "\(got(asked))")
+        #expect(said.contains("2 may not have reached the page") && said.contains("Pressed before: 1."), "\(said)")
+        #expect(!got(asked).contains { $0.hasSuffix("=1") || $0.hasSuffix("=3") }, "\(got(asked))")
+    }
+
+    /// The Enter that ends a typing, and the Backspace that empties a field, are looked at too.
+    // Validates: FR-481b
+    @Test(arguments: ["Enter", "Backspace"])
+    func anEnterOrBackspaceThatNeverArrivedIsSaid(_ key: String) async throws {
+        let asked = Cases.Asked()
+        let (b, page, stop) = try await stealing(key, asked: asked)
+        defer { stop() }
+        let mine = try ref("Mine", page)
+        if key == "Backspace" { _ = try await b.type(mine, text: "ab", submit: false) }
+        var said = ""
+        do {
+            _ = try await b.type(mine, text: key == "Backspace" ? "" : "ab", submit: key == "Enter")
+        } catch { said = RegressionOtherSiteFrameTests.said(error) }
+        #expect(said.contains("\(key) may not have reached the page"), "\(said)")
+    }
+
+    /// A page that closes itself on a key took it: the answer says that it closed, not that the key was lost.
+    // Validates: FR-481b
+    @Test func aWindowThatClosesOnAKeyIsToldAsClosed() async throws {
+        let b = LockedBrowser(cookies: { [] })
+        defer { b.discard() }
+        let page = try await b.open(html: "<input aria-label=Name>", base: URL(string: "https://shop.example/")!)
+        b.beforeKey = { _, _ in b.discard() }
+        var said = ""
+        do {
+            _ = try await b.press([try PageScripts.Key("Enter")], ref: ref("Name", page))
+        } catch { said = "\(error)" }
+        #expect(!said.isEmpty && !said.contains("may not have reached"), "\(said)")
+    }
+
+    /// A key that sends the page elsewhere was pressed.
+    // Validates: FR-481b
+    @Test func aKeyThatSendsThePageElsewhereIsPressed() async throws {
+        let site = try await Cases().serve([
+            "/": "<title>Form</title><form action=/next><input name=q aria-label=Mine></form>",
+            "/next?q=": "<title>Next</title>", "/next": "<title>Next</title>",
+        ])
+        defer { site.stop() }
+        let b = LockedBrowser(cookies: { [] })
+        defer { b.discard() }
+        let page = try await b.open("http://127.0.0.1:\(site.port)/")
+        let did = try await b.press([try PageScripts.Key("Enter")], ref: ref("Mine", page))
+        #expect(did.detail.contains("pressed Enter"), "\(did.detail)")
+        #expect(did.page.title == "Next", "\(did.page.title)")
+    }
+
+    /// A key that has the page ask something was pressed: the answer is the question.
+    // Validates: FR-481b
+    @Test func aKeyThatRaisesAQuestionIsToldAsTheQuestion() async throws {
+        let b = LockedBrowser(cookies: { [] })
+        b.name = "ptest"
+        defer { b.discard() }
+        let page = try await b.open(
+            html: "<input aria-label=Name onkeydown=\"if (event.key === 'Enter') confirm('Sure?')\">",
+            base: URL(string: "https://shop.example/")!)
+        await #expect {
+            _ = try await b.press([try PageScripts.Key("Enter")], ref: ref("Name", page))
+        } throws: { error in
+            guard case SafariBrowser.Failure.dialogHeld(_, _, "Sure?") = error else { return false }
+            return true
+        }
     }
 
     /// A page that asks something as its field is clicked for typing: the answer is the question.

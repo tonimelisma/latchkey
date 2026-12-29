@@ -47,8 +47,8 @@ frame can't answer.
 
 - Only one call at a time types or presses keys in a page; a second is refused and told so.
 - What a frame writes into itself by script goes in as before.
-- Named keys (Enter, arrows) are asked about before each one instead: a frame that threw its document away could take
-  one between the question and the key.
+- Named keys (Enter, arrows) are asked about before each one too: a frame that threw its document away could take
+  one between the question and the key. The first key that nobody tells of ends the action (FR-481b), so it gets one at most.
 - Typing 150 characters took 4.6 to 4.9 s before and 4.7 to 5.0 s after (debug build).
 - A page that throws its own document away with `document.open()` after it loaded isn't typed into, as before: the answer
   says that the page didn't take the keys.
