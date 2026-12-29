@@ -230,6 +230,21 @@ working (spec 001 FR-662 to FR-665); a server the AI can't diagnose is the same 
   FR-1053 (so a server that won't connect says why); the same failure repeated while
   reconnecting shall be recorded once. [verified]
 
+### Long work as a task (maintainer 2026-12-28: "could we have background tasks, too, that wake the agent when they're done?")
+
+- **FR-1070** When a command or a page's script goes on after its call must be answered, and both the AI's app and the machine know
+  tasks, the relay shall answer with a task of the MCP extension `io.modelcontextprotocol/tasks`; otherwise with the
+  plain answer. [verified]
+- **FR-1071** When the app asks about a task, the relay shall say whether it still runs and, once it ended, give its result as the
+  tool gives it, also when that is a failure. While its machine can't be reached, the task shall count as running, with
+  why nothing is known. [verified]
+- **FR-1072** When the app stops a task, the machine shall stop the command or script. Only apps of the Owner's account shall be
+  told anything of a task, and the tools the relay uses for this shall never be shown to the AI. [verified]
+- **FR-1073** A server shall keep a task's result for a day after its end, also across a restart of Latchkey. [verified]
+- **FR-1074** When Latchkey stops while a task runs, the task shall end with a result that says so. [verified]
+- **FR-1075** While the Owner has paused the AI's access, no task shall give its result; the app is told that access is
+  paused. [verified]
+
 ## Success criteria
 
 - **SC-1001** From the phone, with a Mac and a server paired, "how full is homeserver's disk?" is

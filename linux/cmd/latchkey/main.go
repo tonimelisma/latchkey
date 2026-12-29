@@ -31,6 +31,7 @@ import (
 	"github.com/tonimelisma/latchkey/linux/internal/pdfpage"
 	"github.com/tonimelisma/latchkey/linux/internal/setup"
 	"github.com/tonimelisma/latchkey/linux/internal/shell"
+	"github.com/tonimelisma/latchkey/linux/internal/tasks"
 	"github.com/tonimelisma/latchkey/linux/internal/update"
 )
 
@@ -527,9 +528,13 @@ func run(p config.Paths) error {
 	defer stop()
 	whole := files.New(p)
 	sh := shell.New(p)
+	kept := tasks.Open(p.Tasks, logger)
+	kept.Ended = func(id, tool, status string, took time.Duration) {
+		log.Event("task", "Task %s (%s) ended after %s: %s", id, tool, took.Round(time.Second), status)
+	}
 	a := &agent.Agent{
 		Paths: p, Version: version, Logger: logger, Log: log,
-		Shell: sh, Files: whole, Logins: saved,
+		Shell: sh, Files: whole, Logins: saved, Tasks: kept,
 		Browser: browser.New(browser.Options{
 			Profile: p.Browser, Logger: logger, Logins: saved, Files: whole, Downloads: filepath.Join(p.Home, "Downloads"), Saving: p.Saving,
 		}),

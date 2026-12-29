@@ -212,7 +212,7 @@ func (s *Shell) run(ctx context.Context, a tools.Args) tools.Result {
 	if err != nil || strings.TrimSpace(command) == "" {
 		return s.answer(tools.Failf("Give a command."))
 	}
-	wait, err := a.Int("wait", maxWait, 1, maxWait)
+	wait, err := a.Int("wait", 30, 1, maxWait)
 	if err != nil {
 		return s.answer(tools.Failf("%v", err))
 	}
@@ -225,7 +225,25 @@ func (s *Shell) run(ctx context.Context, a tools.Args) tools.Result {
 	if err != nil {
 		return s.answer(tools.Failf("%v", err))
 	}
-	return s.wait(ctx, j, wait)
+	r := s.wait(ctx, j, wait)
+	select {
+	case <-j.done:
+	default:
+		r.Goes = s.ongoing(j)
+	}
+	return r
+}
+
+// ongoing is a command that goes on after its call, as a task (ADR 0280).
+func (s *Shell) ongoing(j *job) *tools.Ongoing {
+	return &tools.Ongoing{
+		About: "The command goes on as job " + j.id + ". shell_check shows its output so far; shell_run with job types into it or stops it.",
+		Done:  j.done,
+		// All of its newest output, also what was shown on the way: whoever gets this may not have asked.
+		Result: func() tools.Result { j.out.tellAgain(); return s.answer(tools.Text(s.report(j, false))) },
+		Stop:   func() { s.stop(j, "stopped by the AI's app") },
+		Untold: j.out.tellAgain,
+	}
 }
 
 // start launches a command.

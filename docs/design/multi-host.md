@@ -93,6 +93,14 @@ Decision record: [ADR 0126](../adr/0126-latchkeys-log-for-claude-on-linux.md).
 
 Decision record: [ADR 0127](../adr/0127-full-traces-in-daily-files.md).
 
+### D17. Long work as a task (FR-1070 to FR-1075)
+
+Decision record: [ADR 0280](../adr/0280-long-work-is-an-mcp-task.md).
+
+A tool's answer (`tools.Result`) has `Goes` when its work goes on: what goes on, when it ends, its result then, and how to stop it.
+`internal/agent` makes a task of it when the relay's `call` allows one, and `internal/tasks` keeps it, one file each.
+On the relay, everything about the extension is in `relay/internal/mcpserver/tasks.go`.
+
 ## Milestones (dependency order)
 
 1. Protocol package public; contracts and fixtures (D3).

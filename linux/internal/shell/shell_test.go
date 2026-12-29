@@ -255,3 +255,43 @@ func TestShellIsBusyWhileACommandRuns(t *testing.T) {
 	e.do(e.run, tools.Args{"job": id[1], "stop": true})
 	assert.Eventually(t, func() bool { return !e.sh.Busy() }, 10*time.Second, 20*time.Millisecond)
 }
+
+// A command that outlasts its wait can go on as a task: its end is told with all its newest output.
+// Validates: FR-1070
+func TestACommandThatOutlastsItsWaitCanBeATask(t *testing.T) {
+	e := setup(t)
+	r := e.run.Run(context.Background(), tools.Args{"command": "echo first; sleep 2; echo last; exit 3", "wait": 1})
+	require.NotNil(t, r.Goes)
+	job := jobRE.FindStringSubmatch(text(r))
+	require.Len(t, job, 2)
+	assert.Contains(t, r.Goes.About, job[1])
+	e.do(e.check, tools.Args{"job": job[1], "wait": 1})
+	select {
+	case <-r.Goes.Done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("it never ended")
+	}
+	said := text(r.Goes.Result())
+	assert.Regexp(t, `(?s)first.*last`, said, "also what a check showed on the way")
+	assert.Contains(t, said, "3")
+
+	assert.Nil(t, e.run.Run(context.Background(), tools.Args{"command": "true", "wait": 10}).Goes, "one that ended has its result")
+
+	r = e.run.Run(context.Background(), tools.Args{"command": "sleep 60", "wait": 1})
+	r.Goes.Stop()
+	select {
+	case <-r.Goes.Done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("it wasn't stopped")
+	}
+}
+
+// Without a wait the answer comes after half a minute, as shell_run's description says; it was three minutes on a server.
+// Validates: FR-1030
+func TestTheWaitIsHalfAMinuteUnlessAsked(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	began := time.Now()
+	e.do(e.run, tools.Args{"command": "sleep 45"})
+	assert.InDelta(t, 30, time.Since(began).Seconds(), 5)
+}

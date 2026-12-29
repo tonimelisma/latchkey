@@ -65,7 +65,14 @@ func (b *Browser) Tools() []tools.Tool {
 		list = append(list, b.loginTools()...)
 	}
 	for i, t := range list { // as each answer leaves, so it doesn't matter how a page's words got into it
-		list[i].Run = func(ctx context.Context, args tools.Args) tools.Result { return b.hidden.blank(t.Run(ctx, args)) }
+		list[i].Run = func(ctx context.Context, args tools.Args) tools.Result {
+			r := b.hidden.blank(t.Run(ctx, args))
+			if goes := r.Goes; goes != nil {
+				later := goes.Result
+				goes.Result = func() tools.Result { return b.hidden.blank(later()) }
+			}
+			return r
+		}
 	}
 	return list
 }
@@ -389,7 +396,11 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 	if err != nil {
 		return b.problem(p, err)
 	}
-	return b.show(ctx, p, <-said, before, 0, false)
+	shown := b.show(ctx, p, <-said, before, 0, false)
+	if began != nil && began.running() {
+		shown.Goes = p.ongoing(began)
+	}
+	return shown
 }
 
 // asks tells Claude of a dialog that waits for it.
