@@ -539,6 +539,7 @@ enum BrowserCapability {
                             "A JavaScript expression or statements; the last value is returned; await works"
                         ),
                         "code_path": .stringParam("Instead of code: a JavaScript file on the Mac"),
+                        "save_as": .stringParam("A new file in Downloads for the script's save(value)"),
                     ],
                     required: [], readOnly: false, destructive: true, openWorld: true, deadlineMS: 30_000),
                 handler: { args in
@@ -547,6 +548,14 @@ enum BrowserCapability {
                         var result: String
                         let a = try answer(args)
                         let l = try await route(browser, own)
+                        if let name = args["save_as"]?.stringValue, !name.isEmpty {
+                            guard let l else {
+                                throw Failure.failed(
+                                    "save_as works in your own pages only, not in a Safari tab. Nothing was run.")
+                            }
+                            return try await scriptThatSaves(code, a, in: l, as: name, own: own)
+                        }
+                        let began = ContinuousClock.now
                         if CallTools.takesTasks {
                             if let l { return try await scriptAsTask(code, a, in: l, own: own) }
                             if let tab = Asked.safari, let name = Asked.safariName {
@@ -555,6 +564,7 @@ enum BrowserCapability {
                         }
                         if let l {
                             result = try await l.run(code, answer: a)
+                            if await l.waits(since: began) { result += "\n" + leftBehind }
                         } else {
                             result = try await here(browser).run(code, answer: a)
                             if let tab = await here(browser).working() { result = named(tab) + "\n" + result }
@@ -650,9 +660,11 @@ enum BrowserCapability {
     ) async throws -> ToolResult {
         let name = await page.name
         let left = max(CallLimit.goesOn - (CallSteps.current?.elapsed ?? .zero), .seconds(1))
+        let began = ContinuousClock.now
         switch try await page.run(code, answer: answer, goingOnAfter: left) {
         case .ended(let result):
-            var r = await told(.text(resultLine + result), page)
+            let behind = await page.waits(since: began) ? "\n" + leftBehind : ""
+            var r = await told(.text(resultLine + result + behind), page)
             r.activity = "Ran a script in Safari"
             return r
         case .goesOn(let script, let document):
@@ -663,6 +675,57 @@ enum BrowserCapability {
             }
             return r
         }
+    }
+
+    /// FR-1772: said of a script that ended while the site hasn't answered all that was asked since it began.
+    private static let leftBehind =
+        "The script has ended, but requests sent since it began have no answer yet. What a script started and didn't await isn't followed: nothing tells when it ends, and an update or a closed page can cut it off. Have the script await all of it."
+
+    /// A script that saves what it gathers to a file as it goes (FR-1770). It goes on after the call for any
+    /// app: one that takes no tasks reads the file.
+    private static func scriptThatSaves(
+        _ code: String, _ answer: DialogAnswer, in page: LockedBrowser, as file: String, own: OwnPages
+    ) async throws -> ToolResult {
+        let name = await page.name
+        let address = await page.address ?? ""
+        let saves = try await MainActor.run {
+            try ScriptSaves(
+                name: file, from: address, in: BrowserDownloads.savesFolder, blanked: { own.secrets.blanked($0) }, used: { own.use(name) })
+        }
+        let left = max(CallLimit.goesOn - (CallSteps.current?.elapsed ?? .zero), .seconds(1))
+        let began = ContinuousClock.now
+        var goes: Ongoing?
+        var named = false  // the answer names the file
+        var r = await run {
+            switch try await page.run(code, answer: answer, goingOnAfter: left, saves: saves) {
+            case .ended(let result):
+                named = true
+                let behind = await page.waits(since: began) ? "\n" + leftBehind : ""
+                return await told(.text(await saves.told + "\n" + resultLine + result + behind), page)
+            case .goesOn(let script, let document):
+                named = true
+                goes = goesOn(
+                    name, own: own, saves: saves, stop: { await page.endWaitingScript(document: document) }
+                ) { try await script.value }
+                let later =
+                    CallTools.takesTasks
+                    ? ""
+                    : " Nothing tells you when it ends: read what it saves with files_read, and have it save its result too."
+                return await told(.text(stillRuns(name) + " " + (await saves.told) + later), page)
+            }
+        }
+        if await !saves.follows { await saves.close() }  // the script never began
+        if !named { r = adding(r, await saves.told) }  // a failure, or a question of the page
+        r.activity = "Ran a script in Safari"
+        r.goes = goes
+        return r
+    }
+
+    private static func adding(_ r: ToolResult, _ text: String) -> ToolResult {
+        guard case .array(let parts) = r.content else { return r }
+        var out = r
+        out.content = .array(parts + [.object(["type": .string("text"), "text": .string(text)])])
+        return out
     }
 
     /// A script in a Safari tab of the AI's. One in a tab of the owner's never goes on: that tab is known only
@@ -688,16 +751,19 @@ enum BrowserCapability {
     /// The task's result says which page it is from, but nothing else that waits to be told of the page: the
     /// next call that uses the page tells that.
     private static func goesOn(
-        _ name: String, own: OwnPages, stop: @escaping @Sendable () async -> Void,
+        _ name: String, own: OwnPages, saves: ScriptSaves? = nil, stop: @escaping @Sendable () async -> Void,
         result: @escaping @Sendable () async throws -> String
     ) -> Ongoing {
         Ongoing(
             about: stillRuns(name),
+            now: saves.map { saves in { @MainActor @Sendable in saves.told } },
+            left: saves.map { "What the script had saved is in \($0.file.path)." } ?? "",
             result: {
-                own.secrets.blanked(
-                    await run {
-                        .text("The script in your page \"\(name)\" ended. \(resultLine)" + (try await result()))
-                    })
+                var r = await run {
+                    .text("The script in your page \"\(name)\" ended. \(resultLine)" + (try await result()))
+                }
+                if let saves { r = adding(r, await saves.told) }
+                return own.secrets.blanked(r)
             },
             stop: stop,
             // A page whose script somebody waits for is in use.

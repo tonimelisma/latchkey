@@ -67,6 +67,7 @@ func TestATasksResultIsKeptADayAlsoAcrossARestart(t *testing.T) {
 func TestATaskThatARestartCutOffSaysSo(t *testing.T) {
 	dir := t.TempDir()
 	w, _ := work("never", false)
+	w.Left = "It is in births.jsonl."
 	task, err := Open(dir, slog.Default()).Begin("d1", "shell_run", time.Now(), w)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "half.tmp"), []byte("{"), 0o600))
@@ -75,6 +76,23 @@ func TestATaskThatARestartCutOffSaysSo(t *testing.T) {
 	assert.Equal(t, agentproto.TaskCompleted, got.Task.Status)
 	assert.True(t, got.IsError)
 	assert.Contains(t, got.Content[0]["text"], "Latchkey stopped on this server while this ran")
+	assert.Contains(t, got.Content[0]["text"], "It is in births.jsonl.")
+}
+
+// Validates: FR-1082
+func TestATaskSaysHowFarItIs(t *testing.T) {
+	s := Open(t.TempDir(), slog.Default())
+	w, done := work("all", false)
+	far := "1 of 3"
+	w.Now = func() string { return far }
+	task, err := s.Begin("d1", "browser_act", time.Now(), w)
+	require.NoError(t, err)
+	assert.Equal(t, "It goes on. 1 of 3", s.Get("d1", task.ID).Task.Message)
+	far = "2 of 3"
+	assert.Equal(t, "It goes on. 2 of 3", s.Get("d1", task.ID).Task.Message)
+	close(done)
+	s.Settle(5 * time.Second)
+	assert.Empty(t, s.Get("d1", task.ID).Task.Message)
 }
 
 // Validates: FR-1072

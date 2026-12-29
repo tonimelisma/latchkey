@@ -23,6 +23,10 @@ const (
 	maxResult = 20_000
 )
 
+// leftBehind is said of a script that ended while the site hasn't answered all that was asked since it began (FR-1772).
+const leftBehind = "The script has ended, but requests sent since it began have no answer yet. What a script started and didn't await isn't followed: " +
+	"nothing tells when it ends, and an update or a closed page can cut it off. Have the script await all of it."
+
 // errNoText: the script ran, and saying "failed" would have the AI run it again.
 var errNoText = errors.New("can't be shown as text")
 
@@ -69,8 +73,8 @@ func (b *Browser) scriptFile(path string) (string, error) {
 
 // script runs the AI's code once in the page, among the page's own scripts, and gives its last value
 // (FR-1750). One that only waits by the time the call must answer goes on in the page (FR-1765).
-// Between the pages it asks for, Latchkey keeps the pause (FR-1769).
-func (p *webPage) script(ctx context.Context, code string, w *pause, r *scriptRun) (string, error) {
+// Between the pages it asks for, Latchkey keeps the pause (FR-1769). With keeps, which makes a file, it saves as it goes (FR-1770).
+func (p *webPage) script(ctx context.Context, code string, w *pause, r *scriptRun, keeps func() (*keeping, error)) (string, error) {
 	c, cancel := within(p.main().session, ctx)
 	defer cancel()
 	var paced *pace
@@ -82,7 +86,7 @@ func (p *webPage) script(ctx context.Context, code string, w *pause, r *scriptRu
 		}
 	}
 	run := runtime.EvaluateParams{Expression: code, ReplMode: ptr(true), AwaitPromise: ptr(true)}
-	if strings.Contains(code, "return") {
+	if keeps == nil && strings.Contains(code, "return") {
 		// How it runs is decided from its syntax alone, before it runs: decided from its error, a page
 		// that throws the same words could have it run twice (.claude/rules/secrets-and-pages.md).
 		// In a branch never taken, V8 reads the code and runs none of it.
@@ -101,6 +105,16 @@ func (p *webPage) script(ctx context.Context, code string, w *pause, r *scriptRu
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
+	var keep *keeping
+	if keeps != nil {
+		var err error
+		if keep, err = keeps(); err != nil {
+			return "", err
+		}
+		p.mu.Lock()
+		r.keep = keep
+		p.mu.Unlock()
+	}
 	r.alive.Store(true)
 	pages := func() string {
 		p.mu.Lock()
@@ -108,10 +122,22 @@ func (p *webPage) script(ctx context.Context, code string, w *pause, r *scriptRu
 		return gotPages(paced.got-before, *w)
 	}
 	go func() {
-		said, err := result(r.ctx, run)
+		said, err := result(r.ctx, func(page context.Context) (*runtime.RemoteObject, *runtime.ExceptionDetails, error) {
+			if keep != nil {
+				return keep.run(page, code)
+			}
+			return evaluate(page, run)
+		})
 		if w != nil {
 			p.quiet(r.ctx, paced)
 			got := pages()
+			if said = got + "\n" + said; err != nil {
+				err = fmt.Errorf("%w.\n%s", err, got)
+			}
+		}
+		if keep != nil {
+			keep.close()
+			got := keep.inAll()
 			if said = got + "\n" + said; err != nil {
 				err = fmt.Errorf("%w.\n%s", err, got)
 			}
@@ -120,6 +146,9 @@ func (p *webPage) script(ctx context.Context, code string, w *pause, r *scriptRu
 	}()
 	select {
 	case <-r.done:
+		if r.err == nil && len(sameSite(p.record.unanswered(), p.address())) > 0 {
+			return r.said + "\n" + leftBehind, nil
+		}
 		return r.said, r.err
 	case <-ctx.Done(): // the page asks something, or nobody waits for the answer
 		return "", ctx.Err()
@@ -134,13 +163,16 @@ func (p *webPage) script(ctx context.Context, code string, w *pause, r *scriptRu
 	if w != nil {
 		soFar = pages() + "\n"
 	}
+	if keep != nil {
+		soFar += keep.soFar() + "\n"
+	}
 	return soFar + fmt.Sprintf("The script hasn't ended after %.0f seconds and goes on in the page. Get its result with browser_check, page %s. "+
 		"Opening another address in the page, or closing it, ends the script.", most.Seconds(), p.name), nil
 }
 
 // result runs the script to its end and gives its value as Claude reads it.
-func result(page context.Context, run runtime.EvaluateParams) (string, error) {
-	value, failure, err := evaluate(page, run)
+func result(page context.Context, run func(page context.Context) (*runtime.RemoteObject, *runtime.ExceptionDetails, error)) (string, error) {
+	value, failure, err := run(page)
 	if tooLong(err) {
 		return fmt.Sprintf("The script ended, but what it gave, or threw, is too long to be read (over %d MB). Don't run it again for that: "+
 			"see what it did, and read what you need, with another script.", maxMessage>>20), nil

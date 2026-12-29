@@ -139,6 +139,11 @@ What the script gives up leaves the line. When the document goes, what is still 
 A script with a pause has ended when it has asked for nothing more for 300 ms after its last value, so a loop that it doesn't await is still seen as running.
 A save also has Chromium hold answers, and Chromium has one list of what to hold for each page, so `intercept` alone sets it.
 
+With `save_as` a script saves as it goes (`keep.go`, [ADR 0285](../adr/0285-a-script-saves-what-it-gathers-to-a-file.md)). It runs as the body of a function that gets
+`save` and `progress`; Latchkey holds the object that has what was saved, which the page cannot find, and takes from it each second and once more at the script's end. A line stays in the page until Latchkey says that it has it. The page can change what every script uses, so what comes from it is bounded in Go. `keeping` blanks
+each line, writes it, and stops saving when Files may no longer write, at 500 MB, or when the disk refuses. `soFar` is what `browser_check` and the task say meanwhile
+(`Ongoing.Now`), and `Ongoing.Left` is in the task's file, for the result after a stop of Latchkey.
+
 `show` keeps the page's last text (`latest`) and, after an action, only names a page that reads the same.
 
 ## Saving and uploading files

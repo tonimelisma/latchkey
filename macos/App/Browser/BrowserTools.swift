@@ -195,7 +195,10 @@ extension BrowserCapability {
         place, paths: files on the Mac), download (ref: a link, or url, or neither for the page \
         itself, e.g. a PDF: saved to the Mac's Downloads folder, and the answer names the path \
         for files_read; with screenshot, a picture of the page as it looks now is saved there \
-        instead, to keep or attach), script (code: JavaScript run in the page, or code_path: a file of it on the Mac; its result is returned, or the error the page gave; await works, and it runs also where the page forbids eval), \
+        instead, to keep or attach), script (code: JavaScript run in the page, or code_path: a file of it on the Mac; its result is returned, or the error the page gave; await works, and it runs also where the page forbids eval. Work on many addresses is one script with a loop that \
+        awaits each, since what a script starts and doesn't await isn't followed to its end. With save_as, in your own \
+        pages, save(value) in the script adds a line of JSON to a file right away, which stays whatever happens to the \
+        page, progress("40 of 212 read") says how far it is, and the script goes on in the page after the answer), \
         dialog (answers the dialog your page waits on: confirm true for OK or false for \
         Cancel, prompt_text for a prompt), close (closes the page or the owner's tab). In your own \
         pages, click, type, key and hover are a real mouse's and keyboard's, inside Latchkey's \
@@ -236,6 +239,9 @@ extension BrowserCapability {
                         "submit": .boolParam("For type: send the form afterwards"),
                         "code": .stringParam("For script: the JavaScript"),
                         "code_path": .stringParam("For script, instead of code: a JavaScript file on the Mac"),
+                        "save_as": .stringParam(
+                            "For script: the name of a new file in the Mac's Downloads folder, like births.jsonl, for save(value) in the script"
+                        ),
                         "confirm": .boolParam(
                             "OK (true) or Cancel (false) to a confirm dialog: for dialog, or in advance for this action"
                         ),

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"unicode"
@@ -26,6 +27,23 @@ func (f *Files) Attachable(path string) (string, error) {
 // SaveNew moves a whole file into folder under name, or under the next free one ("name 2.pdf"):
 // never over another.
 func SaveNew(from, folder, name string) (string, error) {
+	return underNew(folder, name, func(to string) error { return place(from, to, 0o666&^umask, false) })
+}
+
+// OpenNew makes an empty file in folder, named as SaveNew names one, for what comes bit by bit.
+func OpenNew(folder, name string) (file *os.File, path string, err error) {
+	if err := os.MkdirAll(folder, 0o755); err != nil { //nolint:gosec // the Owner's own folder, made as mkdir makes it (the umask applies)
+		return nil, "", err
+	}
+	path, err = underNew(folder, name, func(to string) (err error) {
+		file, err = os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666) //nolint:gosec // as any new file of the Owner's (the umask applies)
+		return err
+	})
+	return file, path, err
+}
+
+// underNew finds the first free name for which put finds nothing there.
+func underNew(folder, name string, put func(to string) error) (string, error) {
 	name = safeName(name)
 	ext := filepath.Ext(name)
 	base := strings.TrimSuffix(name, ext)
@@ -34,7 +52,7 @@ func SaveNew(from, folder, name string) (string, error) {
 		if n > 1 {
 			to = filepath.Join(folder, fmt.Sprintf("%s %d%s", base, n, ext))
 		}
-		err := place(from, to, 0o666&^umask, false)
+		err := put(to)
 		if errors.Is(err, fs.ErrExist) {
 			continue
 		}

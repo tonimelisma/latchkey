@@ -40,7 +40,8 @@ any AI service that supports MCP connectors:
   to watch, your AI opens the page in a background Safari tab of its own instead (your real
   sign-in; you click the tab to watch). A file a page offers to save while your AI works in it
   (a "Download" button) goes to your Downloads folder, as in Safari; a page can't save one on
-  its own. And your AI reads and acts in your own Safari tabs when you ask.
+  its own. In a long search, your AI can save each thing it finds to a file there right away,
+  and say how far it is. And your AI reads and acts in your own Safari tabs when you ask.
   In its hidden browser, your AI's clicks (also long ones, for a "press and hold" button), typing,
   keys and hover are a real mouse's and
   keyboard's, the way a person uses a page, but only inside that hidden window: never your

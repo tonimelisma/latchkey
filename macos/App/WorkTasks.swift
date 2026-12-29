@@ -6,6 +6,10 @@ import Foundation
 final class Ongoing: Sendable, Equatable {
     /// How the work can be used meanwhile, for whoever follows the task.
     let about: String
+    /// How far the work is, asked each time somebody asks about the task; nil when that isn't known.
+    let now: (@MainActor @Sendable () -> String)?
+    /// What of the work is there also when a stop of Latchkey cuts it off, or empty.
+    let left: String
     /// Waits for the work's end, however long: what the call would have answered had it waited.
     /// Asked for once, and cancelled when nobody wants it any more.
     let result: @Sendable () async -> ToolResult
@@ -17,10 +21,13 @@ final class Ongoing: Sendable, Equatable {
     let untold: @Sendable () async -> Void
 
     init(
-        about: String, result: @escaping @Sendable () async -> ToolResult, stop: @escaping @Sendable () async -> Void,
+        about: String, now: (@MainActor @Sendable () -> String)? = nil, left: String = "",
+        result: @escaping @Sendable () async -> ToolResult, stop: @escaping @Sendable () async -> Void,
         asked: @escaping @MainActor @Sendable () -> Void = {}, untold: @escaping @Sendable () async -> Void = {}
     ) {
         self.about = about
+        self.now = now
+        self.left = left
         self.result = result
         self.stop = stop
         self.asked = asked
@@ -74,6 +81,8 @@ final class WorkTasks {
         var task: WorkTask
         var content: JSONValue?
         var isError = false
+        /// What is there even if a stop of Latchkey cuts the work off.
+        var left: String?
     }
 
     private struct Work {
@@ -110,7 +119,7 @@ final class WorkTasks {
         prune()
         let id = "t" + UUID().uuidString.replacing("-", with: "").lowercased()
         let task = WorkTask(id: id, status: .working, message: work.about, createdAt: began, updatedAt: now())
-        let record = Record(device: device, tool: tool, task: task)
+        let record = Record(device: device, tool: tool, task: task, left: work.left.isEmpty ? nil : work.left)
         try save(record)
         records[id] = record
         working[id] = Work(ongoing: work)
@@ -128,8 +137,12 @@ final class WorkTasks {
     func get(device: String, id: String) -> (result: ToolResult, tool: String?) {
         prune()
         guard let record = records[id], record.device == device else { return (Self.unknown(id), nil) }
-        working[id]?.ongoing.asked()
-        return (Self.answer(record), record.tool)
+        var answer = Self.answer(record)
+        if let ongoing = working[id]?.ongoing {
+            ongoing.asked()
+            if let now = ongoing.now { answer.task?.message = "\(ongoing.about) \(now())" }
+        }
+        return (answer, record.tool)
     }
 
     /// Asks the work to stop. The answer is the task as it was, never its result: that is asked for with
@@ -155,7 +168,7 @@ final class WorkTasks {
         for id in working.keys {
             guard let tool = records[id]?.tool, let why = reason(tool) else { continue }
             working[id]?.follow?.cancel()
-            end(id, .text(why, isError: true))
+            end(id, .text(Self.with(records[id]?.left, why), isError: true))
         }
     }
 
@@ -191,6 +204,8 @@ final class WorkTasks {
         r.task = record.task
         return r
     }
+
+    private static func with(_ left: String?, _ why: String) -> String { left.map { "\(why) \($0)" } ?? why }
 
     private static func unknown(_ id: String) -> ToolResult {
         .text(
@@ -239,7 +254,7 @@ final class WorkTasks {
             records[id] = record
             if record.task.status == .working {
                 working[id] = Work(ongoing: Ongoing(about: "", result: { .text("") }, stop: {}))
-                end(id, .text(Self.cutOff, isError: true))
+                end(id, .text(Self.with(record.left, Self.cutOff), isError: true))
             }
         }
         if unreadable > 0 {

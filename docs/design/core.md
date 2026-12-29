@@ -234,8 +234,14 @@ memory, connected machines), and CPU, heap and goroutine profiles on `DATA_DIR/d
 
 `WorkTasks` keeps the tasks. A tool's answer has `goes` when its work goes on (`Ongoing`: what goes on, its result, how to stop it), and
 `AppModel.handle` makes a task of it when the relay's `call` allows one. The relay's questions about tasks are answered before the
-activity log, as they come every few seconds; a task's beginning and end are events there. Decision record:
+activity log, as they come every few seconds; a task's beginning and end are events there. `Ongoing.now` says how far the work is,
+and `left` what a stop of Latchkey leaves of it. Decision record:
 [ADR 0283](../adr/0283-long-work-on-a-mac-is-a-task-too.md).
+
+A script with `save_as` (FR-463e) runs through `LockedBrowser.saving`: `PageScripts.savingFunction` gives it `save` and `progress`, and each second `take` fetches
+what was saved from the page under a key made anew for the script. `ScriptSaves` blanks and writes it, and closes the file when the script has ended or its
+document is gone. A question of the page ends the wait for the result, not the saving. Decision record:
+[ADR 0285](../adr/0285-a-script-saves-what-it-gathers-to-a-file.md).
 
 ## Constitution check
 

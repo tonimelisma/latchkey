@@ -167,6 +167,17 @@ on.
   least and the most the AI named; what the page itself asks for shall go on at once. Such a script shall have ended only when the pages it
   asked for have too, what it gives up shall take no pause, and the answer shall say how many pages it got and the pause that was kept. [verified]
 
+### Long searches (maintainer 2026-12-29: "Build all three")
+
+- **FR-1770** When the AI names a file with a script (`save_as`), the browser shall make that file in the owner's Downloads folder, never
+  over another, and add what the script gives to `save` to it within a second, a line of JSON each, while the script runs. The file shall
+  stay as it is when the script fails, its page goes or Latchkey stops; one that nothing was saved to shall be removed. What Latchkey typed
+  for the AI shall be blanked in it. It shall be saved only while Files may write, 500 MB at most, and the AI told when not all was saved. [verified]
+- **FR-1771** While such a script runs, `browser_check` and its task shall say how much it has saved, where and when last, and what the
+  script itself says of how far it is (`progress`); its result shall say how much it saved. A page that saves shall count as in use. [verified]
+- **FR-1772** When a script has ended while a request to the page's site that was sent since it began has no answer yet, the answer shall say that what
+  a script doesn't await isn't followed. [verified]
+
 ## Success criteria
 
 - **SC-1701** Through the relay, the AI signs in with a form in another site's frame, and after a
