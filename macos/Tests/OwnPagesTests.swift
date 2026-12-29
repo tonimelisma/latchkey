@@ -246,7 +246,8 @@ import Testing
 /// a call works in one of the Owner's tabs only when it names it.
 @MainActor @Suite struct OwnPagesToolTests {
     func tools(_ fake: FakeSafariTabs, _ pages: OwnPages) -> [String: ToolEntry] {
-        let b = SafariBrowser(scripts: fake, settleLimit: .seconds(3))
+        // Never this Mac's own screen: a test must give the same whether it is locked or not.
+        let b = SafariBrowser(scripts: fake, settleLimit: .seconds(3), isLocked: { false })
         let all =
             BrowserCapability.readTools(browser: b, own: pages) + BrowserCapability.writeTools(browser: b, own: pages)
         return Dictionary(uniqueKeysWithValues: all.map { ($0.tool.name, $0) })

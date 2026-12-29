@@ -171,6 +171,17 @@ import Testing
         #expect(await jobs.list().allSatisfy(\.finished))
     }
 
+    /// An AI that came back after a while found its finished command forgotten: it was kept for 10 minutes.
+    // Validates: FR-303a
+    @Test func aFinishedCommandIsKeptForADay() async throws {
+        let jobs = ShellJobs()
+        let job = try await jobs.run("echo built", folder: nil, wait: .seconds(10)).job
+        await jobs.tidy(now: Date().addingTimeInterval(11 * 60))
+        #expect(await jobs.list().map(\.job) == [job], "after 11 minutes")
+        await jobs.tidy(now: Date().addingTimeInterval(ShellJobs.keptFor + 60))
+        #expect(await jobs.list().isEmpty, "after a day")
+    }
+
     /// An id from before a restart was another command's after it, since they began again at job1.
     // Validates: FR-303a
     @Test func aCommandsNumberIsNeverUsedAgain() async throws {

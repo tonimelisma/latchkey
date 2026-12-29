@@ -658,7 +658,9 @@ enum BrowserCapability {
         case .goesOn(let script, let document):
             var r = await told(.text(stillRuns(name)), page)
             r.activity = "Ran a script in Safari"
-            r.goes = goesOn(name, own: own, stop: { await page.endWaitingScript(document: document) }) { try await script.value }
+            r.goes = goesOn(name, own: own, stop: { await page.endWaitingScript(document: document) }) {
+                try await script.value
+            }
             return r
         }
     }
@@ -693,7 +695,9 @@ enum BrowserCapability {
             about: stillRuns(name),
             result: {
                 own.secrets.blanked(
-                    await run { .text("The script in your page \"\(name)\" ended. \(resultLine)" + (try await result())) })
+                    await run {
+                        .text("The script in your page \"\(name)\" ended. \(resultLine)" + (try await result()))
+                    })
             },
             stop: stop,
             // A page whose script somebody waits for is in use.

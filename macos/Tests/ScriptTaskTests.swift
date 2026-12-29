@@ -27,7 +27,8 @@ import Testing
     @Test func aScriptThatWaitsGoesOnWhileThePageIsUsed() async throws {
         let own = OwnPages(cookies: { [] }, isLocked: { false })
         defer { own.closeAll() }
-        let (r, page) = try await script("window.go = null; await new Promise(r => window.go = r); return 'all ' + 40 + 2",
+        let (r, page) = try await script(
+            "window.go = null; await new Promise(r => window.go = r); return 'all ' + 40 + 2",
             in: own)
         #expect(!r.isError && r.plainText.contains("still runs"), "\(r.plainText)")
         let goes = try #require(r.goes)
@@ -165,7 +166,8 @@ import Testing
                 await CallTools.$takesTasks.withValue(true) {
                     await act.handler(
                         .object(
-                            place.merging(["action": .string("script"), "code": .string("await work()")]) { a, _ in a }))
+                            place.merging(["action": .string("script"), "code": .string("await work()")]) { a, _ in a })
+                    )
                 }
             }
         }

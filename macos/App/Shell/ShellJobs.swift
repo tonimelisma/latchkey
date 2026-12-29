@@ -461,7 +461,7 @@ actor ShellJobs {
         for job in jobs.values where !job.swept {
             if let end = job.leaseEnd, end <= now { await sweep(job) }
         }
-        cleanup()
+        cleanup(now: now)
     }
 
     /// Stops what the job left running, moves its scratch folder to the Trash, and records what
@@ -828,8 +828,7 @@ actor ShellJobs {
 
     /// Finished jobs stay a day; at most 20 are kept. Running ones are capped in `run`. A
     /// job whose leftovers are kept stays as long as they are.
-    private func cleanup() {
-        let now = Date()
+    private func cleanup(now: Date = Date()) {
         func held(_ job: Job) -> Bool { !job.swept && job.keepMinutes > 0 }
         for (id, job) in jobs where !held(job) {
             if let end = job.ended, now.timeIntervalSince(end) > Self.keptFor { jobs[id] = nil }
