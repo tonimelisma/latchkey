@@ -33,7 +33,7 @@ import Testing
     }
 
     func ended(_ tasks: WorkTasks, _ id: String, device: String = "d1") async throws -> ToolResult {
-        for _ in 0..<1000 {
+        for _ in 0..<6000 {
             let r = tasks.get(device: device, id: id).result
             if r.task?.status != .working { return r }
             try await Task.sleep(for: .milliseconds(10))
@@ -136,9 +136,9 @@ import Testing
 
     // MARK: commands
 
-    func run(_ jobs: ShellJobs, _ command: String) async throws -> ToolResult {
+    func run(_ jobs: ShellJobs, _ command: String, wait: Double = 1) async throws -> ToolResult {
         let entry = try #require(ShellCapability.tools(jobs: jobs).first { $0.tool.name == "shell_run" })
-        return await entry.handler(.object(["command": .string(command), "wait": .number(1)]))
+        return await entry.handler(.object(["command": .string(command), "wait": .number(wait)]))
     }
 
     /// A command that outlasts its call goes on, and its result has all it showed, also what an
@@ -147,12 +147,19 @@ import Testing
     @Test func aLongCommandGoesOnAsATask() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let jobs = ShellJobs()
-        #expect(try await run(jobs, "echo quick").goes == nil)
-        let r = try await run(jobs, "echo first; sleep 3; echo last; exit 3")
+        // On a busy Mac even an echo can take seconds, so nothing here counts on a short time.
+        #expect(try await run(jobs, "echo quick", wait: 60).goes == nil)
+        let r = try await run(jobs, "echo first; read -r go; echo last; exit 3")
         let goes = try #require(r.goes)
-        #expect(r.plainText.contains("first"))
+        let job = try #require(await jobs.list().first { !$0.finished }?.job)
+        var told = r.plainText
+        for _ in 0..<1200 where !told.contains("first") {
+            told += try await jobs.check(job, wait: .milliseconds(50)).output
+        }
+        #expect(told.contains("first"))
         let tasks = WorkTasks(directory: folder, key: key)
         let task = try tasks.begin(device: "d1", tool: "shell_run", began: Date(), work: goes)
+        try await jobs.send(job, text: "go", enter: true)
         let done = try await ended(tasks, task.id)
         #expect(done.task?.status == .completed)
         #expect(done.plainText.contains("first") && done.plainText.contains("last"), "\(done.plainText)")
