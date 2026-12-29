@@ -610,8 +610,8 @@ func oneLine(s string) string {
 	return s
 }
 
-// Footer names the commands running or kept, for the end of every answer while there are any
-// (FR-322's rule); "" when none.
+// Footer names the commands running or kept, for the end of Shell's answers while there are any
+// (FR-1032); "" when none.
 func (s *Shell) Footer() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()

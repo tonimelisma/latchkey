@@ -108,7 +108,7 @@ func TestJobsKeepRunningAndTakeInput(t *testing.T) {
 	m := jobRE.FindStringSubmatch(out)
 	require.NotNil(t, m, out)
 	id := m[1]
-	assert.Contains(t, e.sh.Footer(), id+" running", "every answer names running commands")
+	assert.Contains(t, e.sh.Footer(), id+" running", "running commands are named")
 
 	out = e.do(e.run, tools.Args{"job": id, "input": "yes"})
 	assert.Contains(t, out, "you said yes")
