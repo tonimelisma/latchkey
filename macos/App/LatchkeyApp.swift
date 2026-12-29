@@ -86,6 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private func begin() {
         quitCleanlyOnSIGTERM()
         UNUserNotificationCenter.current().delegate = self
+        model.updates.watchChecks { [presence] in presence.checkingForUpdates = $0 }  // FR-616b
         model.start()
     }
 
@@ -155,12 +156,23 @@ final class QuitOnce {
 
 /// Shows Latchkey in the Dock and in Cmd-Tab while one of its windows is open, and goes back to
 /// menu bar only when the last one closes (the usual pattern for menu bar apps; FR-079).
+///
+/// A check for updates the Owner started counts as an open window until it ends (FR-616b): Sparkle
+/// closes its progress window before it opens the next one, and an app that leaves the Dock in
+/// between is no longer the active app, so the next window opens behind the others.
 @MainActor
 final class WindowPresence {
     private var observers: [NSObjectProtocol] = []
+    private let standIn: (any WindowFront)?
+    /// Read when needed: at `init` the app may not exist yet, and asking for it would make one too early.
+    private var app: any WindowFront { standIn ?? NSApp }
+    /// The Owner's check for updates is running, from their click until Sparkle is done with it.
+    var checkingForUpdates = false {
+        didSet { if checkingForUpdates != oldValue { update(closing: nil) } }
+    }
 
-    init() {
-        let nc = NotificationCenter.default
+    init(app: (any WindowFront)? = nil, center nc: NotificationCenter = .default) {
+        standIn = app
         for name in [
             NSWindow.didBecomeKeyNotification, NSWindow.didBecomeMainNotification, NSWindow.willCloseNotification,
         ] {
@@ -181,11 +193,17 @@ final class WindowPresence {
     }
 
     private func update(closing: NSWindow?) {
-        let open = NSApp.ordinaryWindows.contains { $0 !== closing }
-        let policy: NSApplication.ActivationPolicy = open ? .regular : .accessory
-        guard NSApp.activationPolicy() != policy else { return }
-        NSApp.setActivationPolicy(policy)
-        if open { NSApp.activate() }
+        let open = checkingForUpdates || app.ordinaryWindows.contains { $0 !== closing }
+        guard app.isRegular != open else { return }
+        // Tells, for a window that opened behind another app's, whether Latchkey left the Dock before it.
+        Diagnostics.activity.notice(
+            "In the Dock: \(open) (checking for updates: \(self.checkingForUpdates), app active: \(NSApp.isActive))")
+        if open {
+            app.becomeRegular()
+            app.activate()
+        } else {
+            app.becomeMenuBarOnly()
+        }
     }
 }
 
@@ -195,7 +213,9 @@ protocol WindowFront {
     /// The app's windows on screen, without panels and menus.
     var ordinaryWindows: [NSWindow] { get }
     /// In the Dock and Cmd-Tab (FR-079).
+    var isRegular: Bool { get }
     func becomeRegular()
+    func becomeMenuBarOnly()
     func activate()
 }
 
@@ -218,5 +238,7 @@ extension NSApplication: WindowFront {
         windows.filter { $0.isVisible && $0.styleMask.contains(.titled) && !($0 is NSPanel) }
     }
 
+    var isRegular: Bool { activationPolicy() == .regular }
     func becomeRegular() { setActivationPolicy(.regular) }
+    func becomeMenuBarOnly() { setActivationPolicy(.accessory) }
 }
