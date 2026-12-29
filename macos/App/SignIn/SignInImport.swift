@@ -8,19 +8,48 @@ enum SignInImport {
         case imported(count: Int, codes: Int)
         case notAnExport
         case failed(String)
+    }
 
-        /// What the Owner's notification says.
+    /// A file that was taken in: how it ended, and whether the file is gone, as checked.
+    struct Taken: Equatable, Sendable {
+        let outcome: Outcome
+        let deleted: Bool
+
+        /// The notification's title.
+        var title: String {
+            if case .imported = outcome { "Passwords Imported" } else { "Passwords Not Imported" }
+        }
+
+        /// The notification's text, also shown in Settings and setup.
         var told: String {
-            switch self {
-            case .imported(let count, let codes):
-                "Latchkey now holds \(count) sign-in\(count == 1 ? "" : "s") from Passwords"
-                    + (codes > 0 ? ", \(codes) with verification codes" : "") + ". The exported file is deleted."
+            let file =
+                deleted
+                ? "The exported file was deleted."
+                : "The exported file couldn’t be deleted. It’s in the folder \(SignInImport.folder.path)."
+            return switch outcome {
+            case .imported(let count, _):
+                "\(count.formatted()) \(count == 1 ? "password is" : "passwords are") ready to use. \(file)"
             case .notAnExport:
-                "The file wasn't an export from Passwords, so Latchkey deleted it and kept the sign-ins it had."
+                "The file wasn’t an export from Passwords. The passwords from before were kept. \(file)"
             case .failed(let why):
-                "Latchkey couldn't keep the sign-ins (\(why)) and deleted the exported file; it kept the ones it had."
+                "The new passwords couldn’t be saved: \(why). The ones from before were kept. \(file)"
             }
         }
+    }
+
+    /// The menu's line: how many passwords Latchkey holds and how old they are (FR-1308).
+    static func age(count: Int, imported: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let days =
+            calendar.dateComponents(
+                [.day], from: calendar.startOfDay(for: imported), to: calendar.startOfDay(for: now)
+            ).day ?? 0
+        let when =
+            switch days {
+            case ...0: "Today at \(imported.formatted(date: .omitted, time: .shortened))"
+            case 1: "Yesterday"
+            default: "\(days) Days Ago"
+            }
+        return "\(count.formatted()) \(count == 1 ? "Password" : "Passwords"), Imported \(when)"
     }
 
     static var folder: URL {
@@ -38,27 +67,46 @@ enum SignInImport {
         try url.setResourceValues(values)
     }
 
-    /// Takes in every `.csv` in the folder that hasn't changed for half a second; the outcome of each.
+    /// Takes in every `.csv` in the folder that hasn't changed for half a second; how each ended.
+    /// `stuck`: the files taken in before that couldn't be deleted (`identity`). Deleting them is
+    /// tried again, and they are never taken in again.
     static func check(
-        folder: URL = folder, store: SignInStore = .shared, now: Date = Date(), taken: (String) -> Void = { _ in }
-    ) -> [Outcome] {
+        folder: URL = folder, store: SignInStore = .shared, now: Date = Date(), stuck: inout Set<String>,
+        taken: (String) -> Void = { _ in }
+    ) -> [Taken] {
         let fm = FileManager.default
         guard
             let names = try? fm.contentsOfDirectory(
                 at: folder, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles])
         else { return [] }
-        var out: [Outcome] = []
+        var out: [Taken] = []
+        var still: Set<String> = []
+        defer { stuck = still }
         for url in names where url.pathExtension.lowercased() == "csv" {
+            if let id = identity(url), stuck.contains(id) {
+                if !wipe(url), let id = identity(url) { still.insert(id) }
+                continue
+            }
             let changed = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
             guard let changed, now.timeIntervalSince(changed) >= 0.5 else { continue }
-            out.append(take(url, store: store, now: now))
+            let outcome = take(url, store: store, now: now)
+            let one = Taken(outcome: outcome, deleted: wipe(url))
+            if !one.deleted, let id = identity(url) { still.insert(id) }
+            out.append(one)
             taken(url.lastPathComponent)
         }
         return out
     }
 
-    static func take(_ url: URL, store: SignInStore, now: Date) -> Outcome {
-        defer { wipe(url) }
+    /// Tells a file from another one saved under its name later: its name, number and date.
+    private static func identity(_ url: URL) -> String? {
+        guard let a = try? FileManager.default.attributesOfItem(atPath: url.path),
+            let number = a[.systemFileNumber] as? NSNumber, let changed = a[.modificationDate] as? Date
+        else { return nil }
+        return "\(url.lastPathComponent) \(number) \(changed.timeIntervalSince1970)"
+    }
+
+    private static func take(_ url: URL, store: SignInStore, now: Date) -> Outcome {
         guard let data = try? Data(contentsOf: url) else { return .failed("the file couldn't be read") }
         let logins: [SavedSignIn]
         do { logins = try PasswordsCSV.parse(data) } catch { return .notAnExport }
@@ -68,8 +116,8 @@ enum SignInImport {
         return .imported(count: logins.count, codes: logins.filter { $0.otp != nil }.count)
     }
 
-    /// Overwrites the file with zeros, then deletes it.
-    static func wipe(_ url: URL) {
+    /// Overwrites the file with zeros, then deletes it; whether it is gone.
+    static func wipe(_ url: URL) -> Bool {
         if let h = try? FileHandle(forWritingTo: url) {
             let size = (try? h.seekToEnd()) ?? 0
             try? h.seek(toOffset: 0)
@@ -78,5 +126,6 @@ enum SignInImport {
             try? h.close()
         }
         try? FileManager.default.removeItem(at: url)
+        return !FileManager.default.fileExists(atPath: url.path)
     }
 }

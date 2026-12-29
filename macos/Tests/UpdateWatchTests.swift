@@ -120,7 +120,10 @@ struct UpdateWatchTests {
         #expect(folder.lock(old) != nil)
         folder.removeCopy(old)
         #expect(FileManager.default.fileExists(atPath: folder.own(new).path))
-        try first.close()
+        // A program being started has a copy of every open file until it runs, and the copy holds the lock too.
+        let copy = dup(first.fileDescriptor)
+        defer { close(copy) }
+        UpdateFolder.release(first)
         #expect(folder.lock(new) != nil)
     }
 
