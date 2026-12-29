@@ -198,11 +198,11 @@ func (c *browserCheck) chromium() error {
 }
 
 // offers checks the tool list, waiting for the service to follow the setting: Shell and Files stay, and
-// the browser's four tools come or go.
+// the browser's five tools come or go.
 func (c *browserCheck) offers(browser bool) error {
 	want := 0
 	if browser {
-		want = 4
+		want = 5
 	}
 	var names []string
 	for range 100 {

@@ -186,7 +186,7 @@ again, by you or by your AI's Shell, the browser needs no new code. To take the 
 
 Your AI can open and read pages there, click (also press and hold), type, choose from lists, answer a page's questions,
 run scripts in its pages and look at a picture of the page. It saves files to that server's Downloads folder and gives
-pages files, as far as `latchkey files` allows. Some sites (Reddit and Etsy on 2026-12-25) refuse a browser like this one, and a
+pages files, as far as `latchkey files` allows. A script of your AI's there can go on for as long as it takes, such as one that reads a long list with a pause between two pages. Some sites (Reddit and Etsy on 2026-12-25) refuse a browser like this one, and a
 site that asks whether you're human may not accept your AI's press there. It can
 open whatever that server reaches: a router's page too, and services on the server itself.
 

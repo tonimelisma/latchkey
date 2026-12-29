@@ -57,7 +57,7 @@ The system's package manager updates the program. A running Chromium doesn't not
 file with the one that was started, and starts anew when it changed and no page was used for 10
 minutes.
 
-Its four tools have the Mac's names, so the relay offers one tool for both kinds of machine, and the AI names the machine when both are online.
+Its tools have the Mac's names, except `browser_check`, which the Mac doesn't have, so the relay offers one tool for both kinds of machine, and the AI names the machine when both are online.
 
 ## How a page is read
 
@@ -112,8 +112,21 @@ Chromium answers nothing about a page on its way to an address that hasn't answe
 the address instead of waiting for the page.
 
 A window's question stops the page that opened it too, as both often run in one process. So a page's windows are taken over before the page is
-read, and the question names the window's page. A window that asks in the same step of the script that opened it can't be taken
-over in time: that call runs out its time.
+read, and the question names the window's page. chromedp's connection to a window is a row of steps that this process must answer, and it answers
+none while a question waits. So Chromium holds every new tab for a moment (`waitForDebuggerOnStart`), until a window that a page opened has a second connection,
+its guard, which needs only Chromium's main process (`windows.go`). All the window's questions and their answers go through the guard, and a waiting
+question doesn't hold up the call while chromedp's connection waits for the answer. Only the connection that holds a tab can let it go, and
+chromedp can't send over one it didn't make. So Latchkey has a line of its own to the browser, with the protocol's older kind of session
+(`Target.sendMessageToTarget`), and sends whole messages over it. When the line can't be made nothing is held, and the questions come over chromedp's connection.
+
+## Scripts that go on
+
+A script runs on the page's own time (`jobs.go`, [ADR 0279](../adr/0279-a-script-goes-on-after-the-answer-and-a-page-is-shown-once.md)).
+4 seconds before its call ends, the page is asked something small. A page that answers only has a script that waits: it goes on, and the page's list of scripts (`runs`) keeps
+its end for `browser_check`, which doesn't take the page's turn. One that doesn't answer is held in a loop, so Chromium is told to stop what runs. The same is
+asked when a later call to the page gets no answer. Chromium ends the wait for a script's value when its document goes, which is told as such.
+
+`show` keeps the page's last text (`latest`) and, after an action, only names a page that reads the same.
 
 ## Saving and uploading files
 

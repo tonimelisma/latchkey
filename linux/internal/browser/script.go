@@ -64,9 +64,9 @@ func (b *Browser) scriptFile(path string) (string, error) {
 	return string(code), nil
 }
 
-// script runs the AI's code once in the page, among the page's own scripts, and gives its last
-// value (FR-1750).
-func (p *webPage) script(ctx context.Context, code string) (string, error) {
+// script runs the AI's code once in the page, among the page's own scripts, and gives its last value
+// (FR-1750). One that only waits by the time the call must answer goes on in the page (FR-1765).
+func (p *webPage) script(ctx context.Context, code string, r *scriptRun) (string, error) {
 	c, cancel := within(p.main().session, ctx)
 	defer cancel()
 	run := runtime.EvaluateParams{Expression: code, ReplMode: ptr(true), AwaitPromise: ptr(true)}
@@ -86,18 +86,40 @@ func (p *webPage) script(ctx context.Context, code string) (string, error) {
 	if end, limited := ctx.Deadline(); limited {
 		most = max(time.Second, time.Until(end)-4*time.Second) // leaving time to stop it and to read the page
 	}
-	value, failure, err := evaluate(c, run, most)
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	r.alive.Store(true)
+	go func() { r.over(result(r.ctx, run)) }()
+	select {
+	case <-r.done:
+		return r.said, r.err
+	case <-ctx.Done(): // the page asks something, or nobody waits for the answer
+		return "", ctx.Err()
+	case <-time.After(most):
+	}
+	if p.onItsWay() == "" && free(c) {
+		r.stop(errHeld)
+		<-r.done
+		return "", errHeld
+	}
+	return fmt.Sprintf("The script hasn't ended after %.0f seconds and goes on in the page. Get its result with browser_check, page %s. "+
+		"Opening another address in the page, or closing it, ends the script.", most.Seconds(), p.name), nil
+}
+
+// result runs the script to its end and gives its value as Claude reads it.
+func result(page context.Context, run runtime.EvaluateParams) (string, error) {
+	value, failure, err := evaluate(page, run)
 	if err != nil {
-		if ctx.Err() == nil { // the time was up, for which Chromium says only "Internal error"
-			free(c)
-			return "", fmt.Errorf("the script was stopped after %d seconds without an end. Part of what it does may have happened", int(most.Seconds()))
+		if errors.Is(context.Cause(page), errHeld) {
+			return "", errHeld
 		}
-		return "", errors.New("the script was stopped. Part of it may have happened")
+		return "", errWent
 	}
 	if failure != nil {
 		return "", fmt.Errorf("the script failed: %s", clip(thrown(failure), 2_000))
 	}
-	said, err := shown(c, value)
+	said, err := shown(page, value)
 	if errors.Is(err, errNoText) {
 		said = "The script ran, but its last value can't be shown as text (a page element or a function, for example). Don't run it again for that: read what you need with another script."
 	} else if err != nil {
@@ -110,9 +132,7 @@ func (p *webPage) script(ctx context.Context, code string) (string, error) {
 }
 
 // evaluate runs the script and waits for its value, and for what a Promise as its value gives.
-func evaluate(ctx context.Context, run runtime.EvaluateParams, most time.Duration) (*runtime.RemoteObject, *runtime.ExceptionDetails, error) {
-	ctx, cancel := context.WithTimeout(ctx, most)
-	defer cancel()
+func evaluate(ctx context.Context, run runtime.EvaluateParams) (*runtime.RemoteObject, *runtime.ExceptionDetails, error) {
 	res, err := chromedp.Call(ctx, runtime.Evaluate, run)
 	if err != nil || res.ExceptionDetails != nil || res.Result.Subtype != runtime.RemoteObjectSubtypePromise {
 		if err != nil {
@@ -127,18 +147,19 @@ func evaluate(ctx context.Context, run runtime.EvaluateParams, most time.Duratio
 	return later.Result, later.ExceptionDetails, nil
 }
 
-// free stops a script that holds the page in a loop. A page that answers has none: told to stop then,
-// Chromium would stop whatever runs in the page next.
-func free(ctx context.Context) {
+// free stops a script that holds the page in a loop, and reports whether it did. A page that answers has none: told
+// to stop then, Chromium would stop whatever runs in the page next.
+func free(ctx context.Context) bool {
 	look, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
 	_, err := chromedp.Call(look, runtime.Evaluate, runtime.EvaluateParams{Expression: "0"})
 	cancel()
 	if err == nil {
-		return
+		return false
 	}
 	stop, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	_, _ = chromedp.Call(stop, runtime.TerminateExecution, cdp.Empty{})
+	_, err = chromedp.Call(stop, runtime.TerminateExecution, cdp.Empty{})
+	return err == nil
 }
 
 // thrown is what a script's error says, "" for none.
