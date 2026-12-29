@@ -10,7 +10,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"log"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -69,7 +68,7 @@ type Browser struct {
 	// openers is which tab opened each tab, by id: one opened for a file is gone before its file arrives.
 	openers map[target.ID]target.ID
 	windows map[target.ID]*webPage        // tabs that pages opened and that weren't taken over yet
-	guards  map[target.SessionID]*webPage // whose guard each is (windows.go)
+	guards  map[target.SessionID]*webPage // whose guard each is, by its connection (windows.go)
 
 	filesLevel string   // what Files allows on this server
 	identity   identity // the compatibility identity this Chromium was launched with
@@ -181,16 +180,13 @@ func (b *Browser) launch(program string) (context.Context, error) {
 	start, ran := time.Now(), buildOf(program)
 	id := identify(program)
 	alloc, _ := chromedp.NewExecAllocator(context.Background(), b.flags(program, id)...) //nolint:govet // it ends with the browser's own context, in Close
-	root, cancel := chromedp.NewContext(alloc, chromedp.WithErrorf(chromedpError))
+	root, cancel := chromedp.NewContext(alloc)
 	err := chromedp.Do(root)
 	if err == nil {
 		b.mu.Lock() // before Chromium tells of the first
 		b.saves, b.openers = map[string]*save{}, map[target.ID]target.ID{}
 		b.windows, b.guards = map[target.ID]*webPage{}, map[target.SessionID]*webPage{}
 		b.mu.Unlock()
-		err = chromedp.ListenBrowser(root, func(ev any) { b.windowEvent(root, ev) })
-	}
-	if err == nil {
 		err = b.takeSaves(root)
 	}
 	if err != nil {
@@ -203,19 +199,15 @@ func (b *Browser) launch(program string) (context.Context, error) {
 	b.identity = id
 	b.mu.Unlock()
 	b.restoreSessions(root)
+	if err := b.openLine(root); err != nil {
+		b.opts.Logger.Warn("a window's first question may not be heard", "err", err)
+	}
 	b.opts.Logger.Info("Chromium started", "program", program, "ms", time.Since(start).Milliseconds())
 	go func() {
 		<-root.Done()
 		b.opts.Logger.Info("Chromium stopped", "ran", time.Since(start).Round(time.Second))
 	}()
 	return root, nil
-}
-
-// chromedpError prints what chromedp found wrong, but not that it doesn't know a guard's connection, which it never does.
-func chromedpError(format string, args ...any) {
-	if !strings.HasPrefix(format, "executor for") {
-		log.Printf("ERROR: "+format, args...)
-	}
 }
 
 // Close ends Chromium, letting it write its cookies.

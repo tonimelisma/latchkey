@@ -8,128 +8,156 @@ import (
 
 	"github.com/chromedp/cdproto/cdp"
 	cdppage "github.com/chromedp/cdproto/page"
+	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 )
 
 // A window that a page opened can ask something before chromedp's connection to it is made: that takes a row of steps that
 // the page's own process must answer, and it answers none while a question waits. Chromium's main process still does, but
-// tells of a question only to a connection that was there before it came. So a window gets a second connection as soon as
-// Chromium tells of it, its guard, which needs only the main process. All the window's questions and their answers go
-// through the guard, so that none is taken twice.
+// tells of a question only to a connection that was there before it came. So Chromium holds every new tab for a moment,
+// until Latchkey has a second connection to it that needs only the main process, its guard. All the window's questions and
+// their answers go through the guard, so that none is taken twice.
+//
+// chromedp can't send over a connection it didn't make, and only the one that holds a tab can let it go. So Latchkey has a
+// line of its own to the browser, and sends whole messages over it.
 
-// toSession is a message for a connection that chromedp doesn't know. chromedp opens connections of its own only with
-// the steps above. The protocol calls the command deprecated, so cdproto leaves it out; where it's gone, there is no guard
-// and the window's questions come over chromedp's connection.
-type toSession struct {
+// overLine is a message for a connection made with the protocol's older kind of session. The protocol calls the command
+// deprecated, so cdproto leaves it out.
+type overLine struct {
 	Message   string           `json:"message"`
 	SessionID target.SessionID `json:"sessionId"`
 }
 
-var sendToSession = cdp.Command[toSession, cdp.Empty]{Method: "Target.sendMessageToTarget"}
+var sendOverLine = cdp.Command[overLine, cdp.Empty]{Method: "Target.sendMessageToTarget"}
 
-// guardWithin is how long making a guard may take; Chromium's main process answers in a few milliseconds.
-const guardWithin = 3 * time.Second
+// lineMessage is what goes over the line: a command, or a reply or an event. SessionID says which tab's it is; the browser's own have none.
+type lineMessage struct {
+	ID        int              `json:"id,omitempty"`
+	SessionID target.SessionID `json:"sessionId,omitempty"`
+	Method    string           `json:"method,omitempty"`
+	Params    json.RawMessage  `json:"params,omitempty"`
+}
 
-// tell sends a command over a guard, without waiting for its result.
-func tell(ctx context.Context, guard target.SessionID, id int, method string, params any) error {
-	message, err := json.Marshal(map[string]any{"id": id, "method": method, "params": params})
+// guardWithin is how long making the line, or sending over it, may take; Chromium's main process answers in milliseconds.
+const guardWithin = 5 * time.Second
+
+// openLine makes the line, and Chromium hold new tabs for it. Without it, a window's questions come over chromedp's connection.
+func (b *Browser) openLine(root context.Context) error {
+	ctx, cancel := context.WithTimeout(root, guardWithin)
+	defer cancel()
+	browser, err := chromedp.CallBrowser(ctx, target.GetTargetInfo, target.GetTargetInfoParams{})
 	if err != nil {
 		return err
 	}
-	_, err = chromedp.CallBrowser(ctx, sendToSession, toSession{Message: string(message), SessionID: guard})
+	line, err := chromedp.CallBrowser(ctx, target.AttachToTarget, target.AttachToTargetParams{TargetID: browser.TargetInfo.TargetID})
+	if err != nil {
+		return err
+	}
+	if err := chromedp.ListenBrowser(root, func(ev any) {
+		if e, ok := ev.(*target.EventReceivedMessageFromTarget); ok && e.SessionID == line.SessionID {
+			b.overheard(root, line.SessionID, e.Message)
+		}
+	}); err != nil {
+		return err
+	}
+	return tell(ctx, line.SessionID, "", target.CommandSetAutoAttach, target.SetAutoAttachParams{
+		AutoAttach: true, WaitForDebuggerOnStart: true, Flatten: ptr(true), Filter: target.Filter{{Type: "page"}},
+	})
+}
+
+// tell sends a command over the line, for a tab or for the browser itself, without waiting for its result.
+func tell(ctx context.Context, line, tab target.SessionID, method string, params any) error {
+	raw, err := json.Marshal(params)
+	if err != nil {
+		return err
+	}
+	message, err := json.Marshal(lineMessage{ID: 1, SessionID: tab, Method: method, Params: raw})
+	if err != nil {
+		return err
+	}
+	_, err = chromedp.CallBrowser(ctx, sendOverLine, overLine{Message: string(message), SessionID: line})
 	return err
 }
 
-// windowEvent follows the windows that pages open. It runs on the goroutine that reads Chromium's messages, so it sends
-// nothing itself, and a window is known here before any answer of Chromium's names it.
-func (b *Browser) windowEvent(root context.Context, ev any) {
-	switch e := ev.(type) {
-	case *target.EventTargetCreated:
-		if e.TargetInfo.Type != "page" || e.TargetInfo.OpenerID == "" {
-			return
-		}
-		b.mu.Lock()
-		defer b.mu.Unlock()
-		opener := b.windows[e.TargetInfo.OpenerID] // one that wasn't taken over yet can open another
-		for _, p := range b.pages {
-			if p.id == e.TargetInfo.OpenerID {
-				opener = p
-			}
-		}
-		if opener == nil {
-			return
-		}
-		q := b.newPage(root, e.TargetInfo.TargetID, opener)
-		q.guarding = make(chan struct{})
-		b.windows[q.id] = q
-		go b.guard(root, q)
-	case *target.EventTargetDestroyed:
-		b.mu.Lock()
-		defer b.mu.Unlock()
-		for s, q := range b.guards {
-			if q.id == e.TargetID {
-				delete(b.guards, s)
-			}
-		}
-		if q := b.windows[e.TargetID]; q != nil { // gone before it was taken over, as one that turned into a file
-			delete(b.windows, e.TargetID)
-			go q.cancel()
-		}
-	case *target.EventReceivedMessageFromTarget:
-		b.mu.Lock()
-		q := b.guards[e.SessionID]
-		b.mu.Unlock()
-		if q != nil {
-			q.heard(e.Message)
-		}
-	}
-}
-
-// guard makes the window's guard.
-func (b *Browser) guard(root context.Context, q *webPage) {
-	defer close(q.guarding)
-	ctx, cancel := context.WithTimeout(root, guardWithin)
-	defer cancel()
-	made, err := chromedp.CallBrowser(ctx, target.AttachToTarget, target.AttachToTargetParams{TargetID: q.id})
-	if err == nil {
-		b.mu.Lock()
-		b.guards[made.SessionID] = q
-		b.mu.Unlock()
-		q.setGuard(made.SessionID)
-		if err = tell(ctx, made.SessionID, 1, cdppage.CommandEnable, struct{}{}); err != nil {
-			q.setGuard("")
-			b.mu.Lock()
-			delete(b.guards, made.SessionID)
-			b.mu.Unlock()
-		}
-	}
-	if err != nil && q.ctx.Err() == nil {
-		b.opts.Logger.Warn("a window's first question may not be heard", "err", err)
-	}
-}
-
-func (p *webPage) setGuard(s target.SessionID) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.guard = s
-}
-
-func (p *webPage) guarded() target.SessionID {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.guard
-}
-
-// heard takes a message of the window's guard, of which only the questions matter.
-func (p *webPage) heard(message string) {
-	var m struct {
-		Method string          `json:"method"`
-		Params json.RawMessage `json:"params"`
-	}
+// overheard takes a message from the line. It runs on the goroutine that reads Chromium's messages, so it sends nothing
+// itself, and a window is known here before Chromium lets it do anything.
+func (b *Browser) overheard(root context.Context, line target.SessionID, message string) {
+	var m lineMessage
 	if json.Unmarshal([]byte(message), &m) != nil {
 		return
 	}
+	switch {
+	case m.SessionID != "":
+		b.mu.Lock()
+		q := b.guards[m.SessionID]
+		b.mu.Unlock()
+		if q != nil {
+			q.heard(m)
+		}
+	case m.Method == target.AttachedToTarget.Method:
+		var e target.EventAttachedToTarget
+		if json.Unmarshal(m.Params, &e) != nil || e.TargetInfo == nil || !e.WaitingForDebugger {
+			return
+		}
+		go b.release(root, line, e.SessionID, b.opened(root, line, &e))
+	case m.Method == target.DetachedFromTarget.Method:
+		var e target.EventDetachedFromTarget
+		if json.Unmarshal(m.Params, &e) != nil {
+			return
+		}
+		b.mu.Lock()
+		q := b.guards[e.SessionID]
+		delete(b.guards, e.SessionID)
+		if q != nil && b.windows[q.id] == q { // gone before it was taken over, as one that turned into a file
+			delete(b.windows, q.id)
+			go q.cancel()
+		}
+		b.mu.Unlock()
+	}
+}
+
+// opened notes a window that a page opened; nil when it is another tab, such as one Latchkey opens.
+func (b *Browser) opened(root context.Context, line target.SessionID, e *target.EventAttachedToTarget) *webPage {
+	opener := e.TargetInfo.OpenerID
+	if opener == "" {
+		return nil
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	from := b.windows[opener] // one that wasn't taken over yet can open another
+	for _, p := range b.pages {
+		if p.id == opener {
+			from = p
+		}
+	}
+	if from == nil {
+		return nil
+	}
+	q := b.newPage(root, e.TargetInfo.TargetID, from)
+	q.guard = func(ctx context.Context, method string, params any) error {
+		return tell(ctx, line, e.SessionID, method, params)
+	}
+	b.windows[q.id], b.guards[e.SessionID] = q, q
+	return q
+}
+
+// release lets a new tab go, after readying the guard of a window that a page opened.
+func (b *Browser) release(root context.Context, line, tab target.SessionID, q *webPage) {
+	ctx, cancel := context.WithTimeout(root, guardWithin)
+	defer cancel()
+	var err error
+	if q != nil {
+		err = q.guard(ctx, cdppage.CommandEnable, struct{}{})
+	}
+	err = errors.Join(err, tell(ctx, line, tab, runtime.CommandRunIfWaitingForDebugger, struct{}{}))
+	if err != nil && root.Err() == nil {
+		b.opts.Logger.Warn("a new tab may be held up", "err", err)
+	}
+}
+
+// heard takes a message of the window's guard, of which only the questions matter.
+func (p *webPage) heard(m lineMessage) {
 	switch m.Method {
 	case cdppage.JavascriptDialogOpening.Method:
 		var e cdppage.EventJavascriptDialogOpening
@@ -146,13 +174,6 @@ func (p *webPage) heard(message string) {
 // connect makes chromedp's connection to the page's tab. It returns as soon as the page asks something, as the rest of
 // the connection has to wait for the answer: ready closes once it is made.
 func (b *Browser) connect(ctx context.Context, p *webPage) error {
-	if p.guarding != nil {
-		select {
-		case <-p.guarding: // chromedp's connection tells of no question then
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-	}
 	// The tab lives as long as the context of its first run, so that is the page's own; ctx only
 	// ends the wait.
 	done := make(chan error, 1)

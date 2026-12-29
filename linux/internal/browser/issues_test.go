@@ -203,7 +203,7 @@ function go() { %s }</script>`
 	}
 	t.Run("an alert", func(t *testing.T) {
 		t.Parallel()
-		b, first := opened(t, map[string]string{"/": fmt.Sprintf(page, "const w = open(''); work(); w.alert('Leaving'); said('all')")})
+		b, first := opened(t, map[string]string{"/": fmt.Sprintf(page, "open('').alert('Leaving'); said('all')")})
 		began := time.Now()
 		answer := click(t, b, ref(t, first, "Open"))
 		assert.Less(t, time.Since(began), 15*time.Second)

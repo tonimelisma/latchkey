@@ -37,8 +37,9 @@ type webPage struct {
 	turn chan struct{} // held by the one call working in the page
 	asks chan struct{} // signalled when a dialog starts waiting for Claude
 
-	ready    chan struct{} // closed once the page's connection is made
-	guarding chan struct{} // closed once a window's guard is made, or couldn't be; nil: none is
+	ready chan struct{} // closed once the page's connection is made
+	// guard sends a command over a window's other connection, which also tells of its questions (windows.go); nil: it has none.
+	guard func(ctx context.Context, method string, params any) error
 
 	mu      sync.Mutex
 	used    time.Time
@@ -50,11 +51,10 @@ type webPage struct {
 	windows []*webPage // the tabs it opened
 	opener  *webPage
 
-	guard   target.SessionID // a window's other connection, for its questions (windows.go)
-	dialog  *dialog          // waiting for Claude
-	advance *answer          // Claude's answer to a dialog that hasn't come yet
-	until   time.Time        // how long advance holds; zero: while the action runs
-	told    []string         // dialogs answered since the last answer to Claude
+	dialog  *dialog   // waiting for Claude
+	advance *answer   // Claude's answer to a dialog that hasn't come yet
+	until   time.Time // how long advance holds; zero: while the action runs
+	told    []string  // dialogs answered since the last answer to Claude
 
 	acted   time.Time // Claude's last action began; zero: none in this page
 	actEnds time.Time // until when it may start saves; zero: while it runs
@@ -126,11 +126,11 @@ func (p *webPage) event(ev any) {
 	case *cdppage.EventFrameNavigated:
 		p.setGoing(e.Frame.ID, "")
 	case *cdppage.EventJavascriptDialogOpening:
-		if p.guarded() == "" {
+		if p.guard == nil {
 			p.asked(e)
 		}
 	case *cdppage.EventJavascriptDialogClosed:
-		if p.guarded() == "" {
+		if p.guard == nil {
 			p.answered()
 		}
 	}
@@ -224,8 +224,8 @@ func (p *webPage) reply(a answer) {
 	ctx, cancel := context.WithTimeout(p.ctx, 5*time.Second)
 	defer cancel()
 	params := cdppage.HandleJavaScriptDialogParams{Accept: a.ok, PromptText: a.text}
-	if guard := p.guarded(); guard != "" {
-		_ = tell(ctx, guard, 2, cdppage.CommandHandleJavaScriptDialog, params)
+	if p.guard != nil {
+		_ = p.guard(ctx, cdppage.CommandHandleJavaScriptDialog, params)
 		return
 	}
 	_, _ = chromedp.Call(ctx, cdppage.HandleJavaScriptDialog, params)

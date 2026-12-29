@@ -2,7 +2,7 @@
 
 ## What happened
 
-On a Linux server, a click opened a window that asked something (a `confirm`) right away. Now and then the click ran out its 26
+In Latchkey's browser on a server, a click opened a window that asked something (a `confirm`) right away. Now and then the click ran out its 26
 seconds, and the answer named neither the window nor its question. On a busy computer it was 13 of 216 runs.
 
 ## Ground truth
@@ -13,22 +13,22 @@ seconds, and the answer named neither the window nor its question. On a busy com
 - Latchkey's own connection to a window is a row of steps that need the page's process. It could be late in two ways: the
   question came before `Page.enable`, and was never reported (5 of the 13), or after it, and Latchkey knew the question but still
   waited for the connection's remaining steps (8 of the 13).
-- In `pages.json` the page works for 300 ms after it opens the window, so the connection is late every time, on any computer.
+- On a busy computer the main process itself can take 100 to 400 ms to answer.
+- Chromium can hold a new tab at its start (`waitForDebuggerOnStart`), also while the page is still in the step that opens it. Only the
+  connection that holds the tab can let it go. The page's process answers nothing about a tab that is held.
 
 ## What we decided, and why
 
-As soon as Chromium tells of a window that a page opened, it gets a second connection that needs only the main process. That one
+Chromium holds each new tab until a window that a page opened has a second connection that needs only the main process. That one
 hears the window's questions and carries the answers. The usual connection is made as before, and a waiting question no
 longer holds up the answer to the AI.
 
-Holding every new window until it is connected to was tried and not chosen: only the connection that holds a window can let it go, the
-library Latchkey uses can't send over that one, and any delay in Latchkey would stop the page. So a window that asks within the
-few milliseconds the second connection takes still isn't heard.
+Making the second connection without holding the window was tried and not chosen: 4 of 216 runs on a busy computer still failed.
 
 ## Must stay true
 
-- When a window asks 300 ms after it opened, though its process was busy all that time, the answer to the action that opened it, or the next look, names
-  the question and the window's page, well within the call's time.
+- Whenever a window asks, the answer to the action that opened it, or the next look, names the question and the window's page,
+  well within the call's time.
 - The question is told once, and gets the AI's answer. An alert is told once.
 - After the answer, the window and the page that opened it both work.
 

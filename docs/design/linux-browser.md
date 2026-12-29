@@ -113,12 +113,11 @@ the address instead of waiting for the page.
 
 A window's question stops the page that opened it too, as both often run in one process. So a page's windows are taken over before the page is
 read, and the question names the window's page. chromedp's connection to a window is a row of steps that this process must answer, and it answers
-none while a question waits. So a window gets a second connection (`windows.go`) as soon as Chromium tells of it, its guard, which only needs Chromium's main
-process: all the window's questions and their answers go through it, and a waiting question doesn't hold up the call while chromedp's connection waits for the answer.
-The guard uses the protocol's older kind of session (`Target.sendMessageToTarget`), as chromedp can't send to a session it didn't make. Without one, the
-questions come over chromedp's connection. A window that asks within the few milliseconds the guard takes can't be heard: that call runs out its time. Holding each new
-window until its guard is there (`waitForDebuggerOnStart`) was tried on 2026-12-28 and left out: only the connection that holds a window can let it go, and
-chromedp can't use that one.
+none while a question waits. So Chromium holds every new tab for a moment (`waitForDebuggerOnStart`), until a window that a page opened has a second connection,
+its guard, which needs only Chromium's main process (`windows.go`). All the window's questions and their answers go through the guard, and a waiting
+question doesn't hold up the call while chromedp's connection waits for the answer. Only the connection that holds a tab can let it go, and
+chromedp can't send over one it didn't make. So Latchkey has a line of its own to the browser, with the protocol's older kind of session
+(`Target.sendMessageToTarget`), and sends whole messages over it. When the line can't be made nothing is held, and the questions come over chromedp's connection.
 
 ## Scripts that go on
 
