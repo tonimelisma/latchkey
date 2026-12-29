@@ -295,6 +295,8 @@ type Result struct {
 	// Trouble says that something seems wrong though the call succeeded, for problem reports (FR-1470);
 	// the AI reads it in the content. TroubleNothingChanged is the only one.
 	Trouble string `json:"trouble,omitempty"`
+	// Task is the task the call became, or the one a task tool was asked about; nil in every other result.
+	Task *Task `json:"task,omitempty"`
 }
 
 // TroubleNothingChanged: the page was the same after a click.
@@ -320,6 +322,8 @@ type Call struct {
 	Origin *Origin `json:"origin,omitempty"`
 	// Put is the relay's part of a files_put; nil in every other call.
 	Put *Put `json:"put,omitempty"`
+	// Task says that the app can take a task instead of the result (FeatureTasks).
+	Task bool `json:"task,omitempty"`
 }
 
 // Origin is where a call came from, beyond the Claude app's name: what Claude and its app say of
@@ -665,7 +669,8 @@ func checkTool(t *mcp.Tool) error {
 	switch {
 	case !toolName.MatchString(t.Name):
 		return errors.New("invalid name")
-	case t.Name == RelayToolLaptopStatus || t.Name == RelayToolMachines || t.Name == RelayToolFeedback || t.Name == ReportPartTool || t.Name == TransferTool:
+	case t.Name == RelayToolLaptopStatus || t.Name == RelayToolMachines || t.Name == RelayToolFeedback || t.Name == ReportPartTool || t.Name == TransferTool ||
+		t.Name == TaskGetTool || t.Name == TaskCancelTool:
 		return errors.New("the name is reserved by the relay")
 	case !isObjectSchema(t.InputSchema):
 		return errors.New(`inputSchema must have type "object"`)

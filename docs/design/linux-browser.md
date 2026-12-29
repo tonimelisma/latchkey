@@ -122,6 +122,9 @@ A script runs on the page's own time (`jobs.go`, [ADR 0279](../adr/0279-a-script
 its end for `browser_check`, which doesn't take the page's turn. One that doesn't answer is held in a loop, so Chromium is told to stop what runs. The same is
 asked when a later call to the page gets no answer. Chromium ends the wait for a script's value when its document goes, which is told as such.
 
+For an app that takes tasks, `ongoing` makes the script a task ([ADR 0280](../adr/0280-long-work-is-an-mcp-task.md)), which ends with the script or with a question
+of the page. Each question about it counts as use of the page (`touch`).
+
 `show` keeps the page's last text (`latest`) and, after an action, only names a page that reads the same.
 
 ## Saving and uploading files

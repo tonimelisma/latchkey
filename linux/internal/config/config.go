@@ -107,6 +107,7 @@ type Paths struct {
 	// only read, never written (FR-1058).
 	ActivityV0 string
 	Running    string // Data/running: a file for each call running now (FR-1050a)
+	Tasks      string // Data/tasks: a file for each task, with its result once it has one (FR-1073)
 	Incoming   string // Data/incoming: files that arrived for a files_put, until they get their name
 	Saving     string // Data/saving: files arriving from the browser's pages, until they are whole
 	Update     string // Data/update.json
@@ -151,6 +152,7 @@ func PathsFor(home, xdgConfig, xdgData, xdgCache string) Paths {
 	p.Activity = filepath.Join(p.Data, "activity")
 	p.ActivityV0 = filepath.Join(p.Data, "activity.jsonl")
 	p.Running = filepath.Join(p.Data, "running")
+	p.Tasks = filepath.Join(p.Data, "tasks")
 	p.Incoming = filepath.Join(p.Data, "incoming")
 	p.Saving = filepath.Join(p.Data, "saving")
 	p.Update = filepath.Join(p.Data, "update.json")

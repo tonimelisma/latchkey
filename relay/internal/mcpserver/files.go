@@ -33,6 +33,7 @@ const claudeHost = "claude.ai"
 // capabilities are the SDK's defaults and, with files, the extension.
 func (s *Server) capabilities() *mcp.ServerCapabilities {
 	c := &mcp.ServerCapabilities{Logging: &mcp.LoggingCapabilities{}} //nolint:staticcheck // the SDK's own default, which setting capabilities replaces
+	c.AddExtension(tasksExtension, map[string]any{})
 	if s.opts.Files != nil {
 		c.AddExtension(filesExtension, map[string]any{"upload": map[string]any{}})
 	}
