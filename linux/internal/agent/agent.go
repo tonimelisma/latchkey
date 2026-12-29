@@ -29,6 +29,7 @@ import (
 	"github.com/tonimelisma/latchkey/linux/internal/latchkeylog"
 	"github.com/tonimelisma/latchkey/linux/internal/logins"
 	"github.com/tonimelisma/latchkey/linux/internal/shell"
+	"github.com/tonimelisma/latchkey/linux/internal/tasks"
 	"github.com/tonimelisma/latchkey/linux/internal/tools"
 	"github.com/tonimelisma/latchkey/relay/agentproto"
 )
@@ -42,6 +43,7 @@ type Agent struct {
 	Shell   *shell.Shell
 	Files   *files.Files
 	Browser *browser.Browser // its tools are offered while the setting is on; nil in tests
+	Tasks   *tasks.Store     // what outlasted its call; nil in tests: then no app gets a task
 	Logins  *logins.Store    // the owner's sign-ins, sent by their Mac while the browser is on; nil in tests
 	// OnWelcome is called after each welcome (the updater marks a new version good).
 	OnWelcome func()
@@ -175,6 +177,9 @@ func (a *Agent) Run(ctx context.Context) error {
 	}
 	a.Shell.Close()
 	a.closeBrowser()
+	if a.Tasks != nil {
+		a.Tasks.Settle(2 * time.Second)
+	}
 	return nil
 }
 
@@ -403,6 +408,9 @@ func (a *Agent) features(s config.Settings) []string {
 	out := []string{
 		agentproto.FeatureAudit, agentproto.FeatureAuditCheckpoint, agentproto.FeatureReportPart, agentproto.FeatureReceived,
 	}
+	if a.Tasks != nil {
+		out = append(out, agentproto.FeatureTasks)
+	}
 	if s.Browser == config.On && a.Browser != nil && a.Logins != nil {
 		out = append(out, agentproto.FeatureLogins)
 	}
@@ -540,6 +548,13 @@ func (a *Agent) call(ctx context.Context, c *conn, m *agentproto.Call) {
 		a.Log.Event("app", "Sent this server's part of a problem report to the relay")
 		return
 	}
+	if m.Tool == agentproto.TaskGetTool || m.Tool == agentproto.TaskCancelTool {
+		sent := a.task(m).Encode(m.ID)
+		if err := c.send(ctx, sent); err != nil {
+			a.Logger.Warn("a task's state not sent", "call", m.ID, "err", err)
+		}
+		return
+	}
 	start := time.Now()
 	deadline := time.Duration(m.DeadlineMS) * time.Millisecond
 	if deadline <= 0 {
@@ -578,6 +593,18 @@ func (a *Agent) call(ctx context.Context, c *conn, m *agentproto.Call) {
 	default:
 		res = run(tools.WithPut(callCtx, m.Put), tool, m.Arguments)
 	}
+	if m.Task && res.Goes != nil && a.Tasks != nil {
+		task, err := a.Tasks.Begin(s.DeviceID, m.Tool, start, res.Goes)
+		if err != nil { // the plain answer says how to go on
+			a.Logger.Error("a task couldn't be kept", "call", m.ID, "err", err)
+		} else {
+			res.Task = task
+			if res.Goes.Untold != nil {
+				res.Goes.Untold()
+			}
+			a.Log.Event("task", "Call %s goes on as task %s", m.ID, task.ID)
+		}
+	}
 	// Shell's answers name the running and kept commands (FR-1032). The other tools' don't: a server's commands can be many, and other chats'.
 	if footer := a.Shell.Footer(); footer != "" && strings.HasPrefix(m.Tool, "shell_") {
 		res.Content = append(res.Content, tools.Content{"type": "text", "text": "\n" + footer})
@@ -592,6 +619,28 @@ func (a *Agent) call(ctx context.Context, c *conn, m *agentproto.Call) {
 	if a.Log.Add(callEntry(m, sent, time.Since(start))) == nil {
 		a.unmark(m.ID)
 	}
+}
+
+// task answers what an app asks about a task, or has it stopped. The app asks every few seconds, so these are no calls in the
+// log; the task's beginning and end are events there.
+func (a *Agent) task(m *agentproto.Call) tools.Result {
+	a.mu.Lock()
+	s := a.settings
+	a.mu.Unlock()
+	var args agentproto.TaskArgs
+	if err := json.Unmarshal(m.Arguments, &args); err != nil || a.Tasks == nil {
+		return tools.Failf("No such task.")
+	}
+	if m.Tool == agentproto.TaskCancelTool { // also while paused: it only ends something
+		return a.Tasks.Cancel(s.DeviceID, args.Task)
+	}
+	res := a.Tasks.Get(s.DeviceID, args.Task)
+	if s.Paused && res.Task != nil { // the result waits until the owner lets the AI in again
+		res = tools.Result{Content: []tools.Content{}, Task: res.Task}
+		res.Task.Status, res.Task.KeptUntil = agentproto.TaskWorking, time.Time{}
+		res.Task.Message = "The server's owner paused the AI's access to this server."
+	}
+	return res
 }
 
 // callEntry is a call's line in the activity log (FR-1057): the arguments as they came and the

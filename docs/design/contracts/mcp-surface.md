@@ -347,6 +347,19 @@ A failure after the first byte cuts the connection, so the app has fewer bytes t
 and running transfers end with the app's access. The relay keeps no byte of a file; its log line has the
 size, direction, time and outcome, never the name.
 
+## Long work as a task (FR-1070 to FR-1075)
+
+The relay offers the MCP extension `io.modelcontextprotocol/tasks` in protocol 2026-07-28. A `tools/call` whose
+request declares it may be answered with `resultType: "task"`: `taskId`, `status`, `statusMessage`, `createdAt`, `lastUpdatedAt`,
+`ttlMs` (null while it runs) and `pollIntervalMs` (2,000 in the first minute, then 10,000). Today that is
+`shell_run` and `browser_act` with a script, on a Linux server.
+
+- `tasks/get` gives the same with `resultType: "complete"`, and once `completed` the tool's `result`, with the machine's state as in every
+  answer. A command that failed is `completed`, with `isError` in its result. While the machine can't be reached: `working`, with the
+  offline text below as `statusMessage` and an interval of 30,000.
+- `tasks/cancel` has the machine stop it. `tasks/update` changes nothing, since no task asks for input.
+- An id that isn't one of the account's, or is forgotten (a day after its end), is error -32602.
+
 ## Results when a machine tool cannot run
 
 All are normal `tools/call` results with `isError: true`, so the AI can explain them to the user.

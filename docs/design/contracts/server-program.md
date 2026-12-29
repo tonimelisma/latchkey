@@ -68,6 +68,7 @@ endpoints' per-address limit.
 | `~/.local/share/latchkey/browser/` | Chromium's profile, its session cookies, and `latchkey-pairing`, the device ID they belong to (spec 017) | 700 |
 | `~/.local/share/latchkey/activity/` | activity log, one file a day (spec 001 `contracts/trace-files.md`, "Linux server") | 700 |
 | `~/.local/share/latchkey/activity/YYYY-MM-DD.jsonl` | the day's entries (UTC), one JSON object per line, version 1, in full; only appended to | 600 |
+| `~/.local/share/latchkey/tasks/` | a file for each task: long work and, for a day after its end, its result (FR-1073, [ADR 0280](../../adr/0280-long-work-is-an-mcp-task.md)) | 700, files 600 |
 | `~/.local/share/latchkey/activity.jsonl` | activity log of versions before 2026-11-15 (version 0, cut short); left as it is, read, never written | 600 |
 | `~/.local/share/latchkey/running/<call id>.json` | a call running now, as its log entry without a result; removed once the entry is in the log, and one left at a start is recorded then (FR-1050a) | 600 |
 | `~/.local/share/latchkey/update.json` | last update: version, previous, confirmed, starts, skip list | 600 |

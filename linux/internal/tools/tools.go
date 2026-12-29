@@ -28,6 +28,27 @@ type Result struct {
 	Refusal string
 	// Trouble says that something seems wrong though the call succeeded (agentproto.Result.Trouble).
 	Trouble string
+	// Goes is the work that goes on after this answer; nil when none does.
+	Goes *Ongoing
+	// Task is the task the relay is told of (agentproto.Result.Task).
+	Task *agentproto.Task
+}
+
+// Ongoing is work that outlasts the call that began it: a command, or a script in a page. An app that
+// takes tasks gets one instead of the answer that says so (ADR 0280).
+type Ongoing struct {
+	// About says, for whoever follows the task, how the work can be used meanwhile.
+	About string
+	// Done closes when there is a result.
+	Done <-chan struct{}
+	// Result is what the call would have answered had it waited; called once, after Done.
+	Result func() Result
+	// Stop asks the work to end. It may still end by itself.
+	Stop func()
+	// Asked is called each time somebody asks about the task; nil when that changes nothing.
+	Asked func()
+	// Untold takes back that the answer told anything, since the app gets the task in its place; may be nil.
+	Untold func()
 }
 
 // Text answers with text.
@@ -52,7 +73,7 @@ func (r Result) Encode(callID string) *agentproto.Result {
 		content, _ = json.Marshal([]Content{{"type": "text", "text": "The result couldn't be encoded: " + err.Error()}})
 		r.IsError = true
 	}
-	res := &agentproto.Result{ID: callID, Content: content, IsError: r.IsError, File: r.File, Trouble: r.Trouble}
+	res := &agentproto.Result{ID: callID, Content: content, IsError: r.IsError, File: r.File, Trouble: r.Trouble, Task: r.Task}
 	if r.Refusal != "" {
 		res.StructuredContent, _ = json.Marshal(agentproto.TransferRefusal{Code: r.Refusal})
 	}

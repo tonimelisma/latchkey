@@ -138,6 +138,18 @@ A save also has Chromium hold answers, and Chromium has one list of what to hold
 
 `show` keeps the page's last text (`latest`) and, after an action, only names a page that reads the same.
 
+## Scripts that go on
+
+A script runs on the page's own time (`jobs.go`, [ADR 0279](../adr/0279-a-script-goes-on-after-the-answer-and-a-page-is-shown-once.md)).
+4 seconds before its call ends, the page is asked something small. A page that answers only has a script that waits: it goes on, and the page's list of scripts (`runs`) keeps
+its end for `browser_check`, which doesn't take the page's turn. One that doesn't answer is held in a loop, so Chromium is told to stop what runs. The same is
+asked when a later call to the page gets no answer. Chromium ends the wait for a script's value when its document goes, which is told as such.
+
+For an app that takes tasks, `ongoing` makes the script a task ([ADR 0280](../adr/0280-long-work-is-an-mcp-task.md)), which ends with the script or with a question
+of the page. Each question about it counts as use of the page (`touch`).
+
+`show` keeps the page's last text (`latest`) and, after an action, only names a page that reads the same.
+
 ## Saving and uploading files
 
 Chromium saves into a folder of Latchkey's own (`saves.go`), under a name of its own, and tells of each

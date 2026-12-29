@@ -221,6 +221,12 @@ func (h *Hub) AnswersReportPart(deviceID string) bool {
 	return c != nil && c.reportPart
 }
 
+// KnowsTasks says whether the machine is online and announced that it answers for tasks (FR-1070).
+func (h *Hub) KnowsTasks(deviceID string) bool {
+	c := h.conn(deviceID)
+	return c != nil && c.tasks
+}
+
 func (h *Hub) conn(deviceID string) *conn {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -245,6 +251,8 @@ type CallOptions struct {
 	Origin *agentproto.Origin
 	// Put is the relay's part of a files_put call; nil for every other call.
 	Put *agentproto.Put
+	// Task says that the app takes a task instead of the result; only a machine that knows tasks is told.
+	Task bool
 	// Progress, if not nil, receives progress messages.
 	Progress func(*agentproto.Progress)
 	// Received, if not nil, is called at most once, before CallWithID returns and on its
@@ -589,6 +597,7 @@ func (h *Hub) start(ctx context.Context, c *conn, hello *agentproto.Hello, st *s
 	c.checkpointFeature = c.auditFeature && hello.Has(agentproto.FeatureAuditCheckpoint)
 	c.reportPart = hello.Has(agentproto.FeatureReportPart)
 	c.receivedFeature = hello.Has(agentproto.FeatureReceived)
+	c.tasks = hello.Has(agentproto.FeatureTasks)
 	c.loginsFeature = hello.Has(agentproto.FeatureLogins)
 	c.keepAwake = hello.State.KeepAwake
 
@@ -738,6 +747,7 @@ type conn struct {
 	logins            outbox // sign-ins on their way to this server
 	loginsFeature     bool   // a Mac that gives its sign-ins, or a Linux server that takes them
 	receivedFeature   bool   // the agent confirms each call it gets (FR-022d)
+	tasks             bool   // the agent turns long work into tasks and answers for them (FR-1070)
 
 	frames *rate.Limiter // frames the Mac may send (FR-091)
 
@@ -1141,7 +1151,7 @@ func (c *conn) call(ctx context.Context, id, tool string, args json.RawMessage, 
 
 	timer := time.NewTimer(deadline)
 	defer timer.Stop()
-	err := c.send(ctx, &agentproto.Call{ID: id, Tool: tool, Arguments: args, DeadlineMS: deadline.Milliseconds(), Client: o.Client, Origin: o.Origin, Put: o.Put})
+	err := c.send(ctx, &agentproto.Call{ID: id, Tool: tool, Arguments: args, DeadlineMS: deadline.Milliseconds(), Client: o.Client, Origin: o.Origin, Put: o.Put, Task: o.Task && c.tasks})
 	if err != nil {
 		return nil, Delivery{}, c.failure()
 	}
