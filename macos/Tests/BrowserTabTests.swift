@@ -80,6 +80,8 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
     var pageGoal: String?
     /// False: Safari's "Allow JavaScript from Apple Events" is off (FR-406).
     var javaScriptAllowed = true
+    /// What Claude's script gives; nil while it runs.
+    var scriptGives: String? = "ok"
 
     init(userTabs: [String] = ["https://mail.example.com/", "https://news.example.com/"]) {
         windows =
@@ -260,7 +262,7 @@ final class FakeSafariTabs: ScriptRunner, @unchecked Sendable {
                 } else if js.contains("return 'started'") {
                     answer = "started"  // Claude's script, started as an async function (FR-470)
                 } else if js.contains("if (r.state === 'running')") {
-                    answer = #"{"state":"done","value":"ok"}"#  // and what it gave
+                    answer = scriptGives.map { #"{"state":"done","value":"\#($0)"}"# } ?? "running"  // and what it gave
                 } else if js.contains("JSON.stringify({ sends:") {
                     answer = #"ok\#t{"sends":""}"#  // logins_fill's look at where the button sends (no form)
                 } else {

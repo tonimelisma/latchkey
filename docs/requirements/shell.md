@@ -33,6 +33,9 @@ video) needs a terminal. From a phone, there is none.
   the answer shall give the output so far and a job id, and the command shall keep running. [verified]
 - **FR-303** The AI shall be able to check a job's new output and status, type input into it,
   stop it, and list jobs. [verified]
+- **FR-303a** The last 20 finished jobs and their output shall be kept for a day, and a job's id shall never be
+  given to another command, also not after a restart of Latchkey (2026-12-29: results were gone after 10 minutes, and ids
+  began again at job1). [verified]
 - **FR-304** Commands shall run in a terminal, so programs that ask questions behave as in
   Terminal; terminal control codes shall be removed from what the AI sees. [verified]
 - **FR-305** Output shall stay within the AI's result size, keeping the most recent part and
