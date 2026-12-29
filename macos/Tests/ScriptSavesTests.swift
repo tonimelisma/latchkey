@@ -51,7 +51,9 @@ import Testing
         let goes = try #require(r.goes)
         #expect(goes.left.contains(file))
         #expect(saved("births.jsonl").hasPrefix(#"{"id":1,"name":"Åsa\n1"}"# + "\n"), "there while the script runs")
-        let now = try #require(goes.now)()
+        // Called apart: the compiler (Xcode 27.3) crashes on a call of what `#require` gives.
+        let howFar = try #require(goes.now)
+        let now = howFar()
         #expect(now.contains("has saved") && now.contains(" of 6 done"), "\(now)")
         let done = try await result(goes)
         #expect(!done.isError)
@@ -123,7 +125,7 @@ import Testing
         #expect(!saves.told.contains("sesame"))
         saves.write(.init(lines: [String(repeating: "x", count: 40)]))
         #expect(saves.stopped.contains("at most") && saves.told.contains("Not all was saved"))
-        #expect(saved("a.jsonl").count == 27)
+        #expect(saved("a.jsonl") == "\"open •••\"\n\"two lines\"\n", "nothing of what was too much")
         saves.close()
     }
 
@@ -177,7 +179,7 @@ import Testing
 
     /// A loop that nobody awaits was taken for a script that had ended (chats of 2026-12).
     // Validates: FR-1772
-    @Test(.enabled(if: PageRequests.available)) func aScriptThatLeavesWorkBehindIsTold() async throws {
+    @Test(.enabled { await PageRequests.available }) func aScriptThatLeavesWorkBehindIsTold() async throws {
         let site = try await RegressionServerCasesTests().serve(["/": "<title>Shop</title>", "/n": "one"])
         defer { site.stop() }
         let own = OwnPages(cookies: { [] }, isLocked: { false })
@@ -192,7 +194,8 @@ import Testing
             ).plainText
         }
         #expect(await !run("await (await fetch('/n')).text()").contains("didn't await"))
-        let loose = await run("for (let i = 0; i < 5; i++) (async () => { for (;;) await fetch('/n?' + Math.random()) })(); 'started'")
+        let loose = await run(
+            "for (let i = 0; i < 5; i++) (async () => { for (;;) await fetch('/n?' + Math.random()) })(); 'started'")
         #expect(loose.contains("started") && loose.contains("didn't await"), "\(loose)")
     }
 }

@@ -690,7 +690,8 @@ enum BrowserCapability {
         let address = await page.address ?? ""
         let saves = try await MainActor.run {
             try ScriptSaves(
-                name: file, from: address, in: BrowserDownloads.savesFolder, blanked: { own.secrets.blanked($0) }, used: { own.use(name) })
+                name: file, from: address, in: BrowserDownloads.savesFolder, blanked: { own.secrets.blanked($0) },
+                used: { own.use(name) })
         }
         let left = max(CallLimit.goesOn - (CallSteps.current?.elapsed ?? .zero), .seconds(1))
         let began = ContinuousClock.now
@@ -704,9 +705,11 @@ enum BrowserCapability {
                 return await told(.text(await saves.told + "\n" + resultLine + result + behind), page)
             case .goesOn(let script, let document):
                 named = true
-                goes = goesOn(
-                    name, own: own, saves: saves, stop: { await page.endWaitingScript(document: document) }
-                ) { try await script.value }
+                if CallTools.takesTasks {
+                    goes = goesOn(
+                        name, own: own, saves: saves, stop: { await page.endWaitingScript(document: document) }
+                    ) { try await script.value }
+                }
                 let later =
                     CallTools.takesTasks
                     ? ""
