@@ -141,9 +141,9 @@ struct CapabilitiesPane: View {
     }
 }
 
-/// Spec 013 FR-1301, FR-1304, FR-1305: the sign-ins Latchkey holds, and handing them over.
+/// Spec 013 FR-1301, FR-1305: the sign-ins Latchkey holds, and handing them over.
 struct SignInSection: View {
-    @Bindable var model: AppModel
+    let model: AppModel
 
     var body: some View {
         Section("Sign-in") {
@@ -170,7 +170,6 @@ struct SignInSection: View {
             if let status = model.signInStatus {
                 Text(status).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            Toggle("Remind me weekly to export again", isOn: $model.signInReminder)
         }
     }
 }

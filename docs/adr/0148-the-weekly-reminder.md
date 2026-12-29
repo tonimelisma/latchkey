@@ -1,6 +1,6 @@
 # 0148. The weekly reminder (FR-1304)
 
-- Status: accepted
+- Status: superseded by [0281](0281-no-weekly-notification-to-export-again.md)
 - Date: 2026-11-21
 - Alias: plan 013 D4, "D4. The weekly reminder (FR-1304)"
 
@@ -20,9 +20,7 @@ are in user defaults; never a window (Constitution IV).
 
 ## Confirmation
 
-The tests that validate the requirements it cites:
-
-- `macos/Tests/SignInReminderTests.swift`
+None: the reminder and its tests are gone (ADR 0281).
 
 ## Retirement proof
 

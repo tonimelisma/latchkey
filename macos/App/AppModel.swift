@@ -222,9 +222,8 @@ final class AppModel {
         updates.startDailyCheck(current: Self.version)  // FR-669
         watchedStart()
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
-            // Spec 013: the import folder and the weekly reminder.
+            // Spec 013: the import folder.
             let watcher = SignInWatcher.shared
-            watcher.signInOn = { [weak self] in self?.capabilities.level(CapabilityRegistry.logins) != .off }
             // FR-1350 to FR-1354: Latchkey's own sign-ins, only while Sign-in is On.
             OwnSessions.shared.on = { [weak self] in self?.capabilities.level(CapabilityRegistry.logins) != .off }
             // Spec 002 FR-162, spec 008 FR-852: what Claude asked to delete or archive while the Mac
@@ -624,19 +623,6 @@ final class AppModel {
     /// The last export's or import's outcome, for Settings.
     var signInStatus: String?
     private(set) var exporting = false
-
-    /// Read through `reminderChanges`, so a change shows in Settings at once.
-    private var reminderChanges = 0
-    var signInReminder: Bool {
-        get {
-            _ = reminderChanges
-            return SignInWatcher.shared.reminderOn
-        }
-        set {
-            SignInWatcher.shared.reminderOn = newValue
-            reminderChanges += 1
-        }
-    }
 
     func refreshSignIns() {
         switch SignInStore.shared.load() {

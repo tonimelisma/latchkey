@@ -21,9 +21,9 @@ Decision record: [ADR 0146](../adr/0146-taking-a-file-in.md).
 
 Decision record: [ADR 0147](../adr/0147-the-one-touch-export.md).
 
-## D4. The weekly reminder (FR-1304)
+## D4. No weekly reminder (FR-1304 withdrawn)
 
-Decision record: [ADR 0148](../adr/0148-the-weekly-reminder.md).
+Decision record: [ADR 0281](../adr/0281-no-weekly-notification-to-export-again.md).
 
 ## D5. The tools (FR-1320, FR-1326, FR-1340, FR-1371; contract `docs/design/contracts/login-tools.md`)
 
@@ -69,8 +69,8 @@ Decision record: [ADR 0156](../adr/0156-tests-and-checks.md).
 
 - I (no inbound): unchanged. II (fail fast): every step has a limit (10 s per element, 2 minutes
   for Touch ID, the tools' 30 s). III (off is gone): the capability's tools vanish at Off. IV
-  (good citizen, never disturb): Passwords comes forward only because the Owner clicked; the
-  reminder is a notification; filling uses no keystrokes or pointer; uninstalling removes the
+  (good citizen, never disturb): Passwords comes forward only because the Owner clicked;
+  filling uses no keystrokes or pointer; uninstalling removes the
   copies. V (self-hostable): nothing on the relay. VI (store the minimum): the copies stay on the
   Mac; traces never hold a secret (tool arguments and answers don't). VII (test-first): tests
   above, written first. VIII (simplicity): one item, one folder, no new program or package. IX:
