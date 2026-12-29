@@ -222,9 +222,8 @@ final class AppModel {
         updates.startDailyCheck(current: Self.version)  // FR-669
         watchedStart()
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
-            // Spec 013: the import folder and the weekly reminder.
+            // Spec 013: the import folder.
             let watcher = SignInWatcher.shared
-            watcher.signInOn = { [weak self] in self?.capabilities.level(CapabilityRegistry.logins) != .off }
             // FR-1350 to FR-1354: Latchkey's own sign-ins, only while Sign-in is On.
             OwnSessions.shared.on = { [weak self] in self?.capabilities.level(CapabilityRegistry.logins) != .off }
             // Spec 002 FR-162, spec 008 FR-852: what Claude asked to delete or archive while the Mac
@@ -242,12 +241,13 @@ final class AppModel {
             CodeFinder.shared.mailOn = { [weak self] in
                 (self?.capabilities.level(CapabilityRegistry.mail) ?? .off) != .off
             }
-            watcher.imported = { [weak self] outcome in
+            watcher.imported = { [weak self] taken in
                 self?.refreshSignIns()
-                self?.signInStatus = outcome.told
-                if case .imported = outcome { self?.sendSignIns() }
+                self?.signInStatus = taken.told
+                if case .imported = taken.outcome { self?.sendSignIns() }
             }
             watcher.start()
+            watchDay()
             refreshSignIns()
             screenReminder = remindScreenWhileHere()
             permissionWatch = watchPermissions()
@@ -625,17 +625,21 @@ final class AppModel {
     var signInStatus: String?
     private(set) var exporting = false
 
-    /// Read through `reminderChanges`, so a change shows in Settings at once.
-    private var reminderChanges = 0
-    var signInReminder: Bool {
-        get {
-            _ = reminderChanges
-            return SignInWatcher.shared.reminderOn
+    /// Today, for the age of the passwords in the menu: a new day draws the menu again.
+    private(set) var today = Date()
+    private var dayWatch: (any NSObjectProtocol)?
+
+    private func watchDay() {
+        dayWatch = NotificationCenter.default.addObserver(
+            forName: .NSCalendarDayChanged, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.today = Date() }
         }
-        set {
-            SignInWatcher.shared.reminderOn = newValue
-            reminderChanges += 1
-        }
+    }
+
+    /// How many passwords Latchkey holds and how old they are, for the menu; nil without any (FR-1308).
+    var signInAge: String? {
+        signInImported.map { SignInImport.age(count: signInCount, imported: $0, now: max(today, $0)) }
     }
 
     func refreshSignIns() {
@@ -668,10 +672,10 @@ final class AppModel {
                     "Latchkey needs Accessibility to export for you. Or export by hand: in Passwords choose File → Export All Passwords to File, and save it in the folder that opens."
                 NSWorkspace.shared.open(SignInImport.folder)
             case .stopped(let why):
-                signInStatus = "The export stopped: \(why). Nothing was saved; Latchkey kept the sign-ins it had."
+                signInStatus = "The export stopped: \(why). Latchkey kept the passwords it had."
                 SignInWatcher.shared.post(
-                    title: "Export to Latchkey stopped",
-                    body: "Latchkey stopped because \(why). Nothing was saved. Try again from Latchkey’s menu.")
+                    title: "Password Export Stopped",
+                    body: "The export stopped: \(why). The passwords from before were kept.")
             }
         }
     }

@@ -33,7 +33,7 @@ import Testing
         let h = try Self.home()
         let file = try Self.put(path, in: h)
         let other = try Self.put("Downloads/Passwords.csv", in: h)
-        #expect(PasswordsExport.wipeStray("Passwords-AB12CD34.csv", home: h))
+        #expect(PasswordsExport.wipeStray("Passwords-AB12CD34.csv", home: h) == .deleted)
         #expect(!FileManager.default.fileExists(atPath: file.path))
         // Only the export's own name: the Owner's other files stay.
         #expect(FileManager.default.fileExists(atPath: other.path))
@@ -43,7 +43,7 @@ import Testing
     @Test func nothingFoundIsSaid() throws {
         let h = try Self.home()
         _ = try Self.put("Downloads/Other.csv", in: h)
-        #expect(!PasswordsExport.wipeStray("Passwords-AB12CD34.csv", home: h))
+        #expect(PasswordsExport.wipeStray("Passwords-AB12CD34.csv", home: h) == .none)
     }
 
     // Validates: FR-1307
@@ -54,7 +54,7 @@ import Testing
         }
         try await Task.sleep(for: .milliseconds(300))
         let file = try Self.put("Downloads/Passwords-LATE0001.csv", in: h)
-        #expect(await sweep.value)
+        #expect(await sweep.value == .deleted)
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 
@@ -62,7 +62,29 @@ import Testing
     @Test func theSweepEndsWhenNothingTurnsUp() async throws {
         let h = try Self.home()
         #expect(
-            !(await PasswordsExport.sweep(
-                "Passwords-NONE0001.csv", home: h, every: .milliseconds(50), for: .milliseconds(300))))
+            await PasswordsExport.sweep(
+                "Passwords-NONE0001.csv", home: h, every: .milliseconds(50), for: .milliseconds(300)) == .none)
+    }
+
+    /// A file that can't be deleted is never called deleted, and deleting it is tried again.
+    // Validates: FR-1307
+    @Test func aFileThatStaysIsSaid() async throws {
+        let h = try Self.home()
+        let name = "Passwords-STAY0001.csv"
+        let file = try Self.put("Downloads/\(name)", in: h)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file.path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file.path) }
+        guard case .left(let url) = PasswordsExport.wipeStray(name, home: h) else {
+            Issue.record("called deleted or not found")
+            return
+        }
+        #expect(url.lastPathComponent == name)
+        let sweep = Task {
+            await PasswordsExport.sweep(name, home: h, every: .milliseconds(50), for: .seconds(5))
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file.path)
+        #expect(await sweep.value == .deleted)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 }

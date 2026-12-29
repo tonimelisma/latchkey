@@ -19,13 +19,18 @@ import Testing
         return url
     }
 
+    static func check(_ folder: URL, _ store: SignInStore) -> [SignInImport.Taken] {
+        var stuck: Set<String> = []
+        return SignInImport.check(folder: folder, store: store, stuck: &stuck)
+    }
+
     // Validates: FR-1301
     @Test func takesInAnExportAndDeletesIt() throws {
         let f = try Self.folder()
         let store = SignInStore(vault: MemoryVault())
         let file = try Self.write(SignInDataTests.csv, in: f)
-        let outcomes = SignInImport.check(folder: f, store: store)
-        #expect(outcomes == [.imported(count: 3, codes: 1)])
+        let outcomes = Self.check(f, store)
+        #expect(outcomes == [.init(outcome: .imported(count: 3, codes: 1), deleted: true)])
         #expect(!FileManager.default.fileExists(atPath: file.path))
         #expect(store.load().logins.count == 3)
     }
@@ -36,7 +41,7 @@ import Testing
         let store = SignInStore(vault: MemoryVault())
         try store.replace(with: [SignInStoreTests.a], at: Date())
         let file = try Self.write("not,a\nfile,at all\n", in: f)
-        #expect(SignInImport.check(folder: f, store: store) == [.notAnExport])
+        #expect(Self.check(f, store) == [.init(outcome: .notAnExport, deleted: true)])
         #expect(!FileManager.default.fileExists(atPath: file.path))
         #expect(store.load().logins == [SignInStoreTests.a])
     }
@@ -45,7 +50,7 @@ import Testing
         let f = try Self.folder()
         let store = SignInStore(vault: MemoryVault())
         let file = try Self.write(SignInDataTests.csv, in: f, age: 0)
-        #expect(SignInImport.check(folder: f, store: store).isEmpty)
+        #expect(Self.check(f, store).isEmpty)
         #expect(FileManager.default.fileExists(atPath: file.path))
     }
 
@@ -55,7 +60,7 @@ import Testing
         try Data("x".utf8).write(to: other)
         try FileManager.default.setAttributes(
             [.modificationDate: Date(timeIntervalSinceNow: -60)], ofItemAtPath: other.path)
-        #expect(SignInImport.check(folder: f, store: SignInStore(vault: MemoryVault())).isEmpty)
+        #expect(Self.check(f, SignInStore(vault: MemoryVault())).isEmpty)
         #expect(FileManager.default.fileExists(atPath: other.path))
     }
 
@@ -83,8 +88,70 @@ import Testing
 
     // Validates: FR-1301
     @Test func whatTheOwnerIsTold() {
-        #expect(SignInImport.Outcome.imported(count: 3, codes: 1).told.contains("3 sign-ins"))
-        #expect(SignInImport.Outcome.imported(count: 1, codes: 0).told.contains("1 sign-in "))
-        #expect(SignInImport.Outcome.notAnExport.told.contains("Passwords"))
+        let many = SignInImport.Taken(outcome: .imported(count: 2500, codes: 1), deleted: true)
+        #expect(many.title == "Passwords Imported")
+        #expect(many.told == "\(2500.formatted()) passwords are ready to use. The exported file was deleted.")
+        let one = SignInImport.Taken(outcome: .imported(count: 1, codes: 0), deleted: true)
+        #expect(one.told.hasPrefix("1 password is ready"))
+        let wrong = SignInImport.Taken(outcome: .notAnExport, deleted: true)
+        #expect(wrong.title == "Passwords Not Imported" && wrong.told.contains("wasn’t an export"))
+    }
+
+    /// The Owner is told the file was deleted only when it is gone, and a file that stays is taken
+    /// in once, not twice a second.
+    // Validates: FR-1301
+    @Test func aFileThatStaysIsNeverCalledDeleted() throws {
+        let f = try Self.folder()
+        let store = SignInStore(vault: MemoryVault())
+        let file = try Self.write(SignInDataTests.csv, in: f)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file.path)
+        defer {
+            try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file.path)
+            try? FileManager.default.removeItem(at: f)
+        }
+        var stuck: Set<String> = []
+        let first = SignInImport.check(folder: f, store: store, stuck: &stuck)
+        #expect(first == [.init(outcome: .imported(count: 3, codes: 1), deleted: false)])
+        #expect(first.first?.told.contains("couldn’t be deleted") == true)
+        #expect(first.first?.told.contains("was deleted") == false)
+        try store.replace(with: [SignInStoreTests.a], at: Date())
+        #expect(SignInImport.check(folder: f, store: store, stuck: &stuck).isEmpty)
+        #expect(stuck.count == 1 && store.load().logins == [SignInStoreTests.a], "never over newer passwords")
+
+        // Deleted as soon as it can be, without being taken in.
+        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file.path)
+        #expect(SignInImport.check(folder: f, store: store, stuck: &stuck).isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: file.path) && stuck.isEmpty)
+        #expect(store.load().logins == [SignInStoreTests.a])
+    }
+
+    // Validates: FR-1301
+    @Test func aNewExportUnderAStuckFilesNameIsTakenIn() throws {
+        let f = try Self.folder()
+        let store = SignInStore(vault: MemoryVault())
+        let file = try Self.write(SignInDataTests.csv, in: f)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file.path)
+        var stuck: Set<String> = []
+        _ = SignInImport.check(folder: f, store: store, stuck: &stuck)
+        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file.path)
+        try FileManager.default.removeItem(at: file)
+        _ = try Self.write(SignInDataTests.csv, in: f, age: 3)
+        #expect(SignInImport.check(folder: f, store: store, stuck: &stuck).map(\.deleted) == [true])
+        #expect(stuck.isEmpty && !FileManager.default.fileExists(atPath: file.path))
+    }
+
+    // Validates: FR-1308
+    @Test func theMenuSaysHowOldThePasswordsAre() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let late = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 2, hour: 22, minute: 30)))
+        let age = { (later: TimeInterval) in
+            SignInImport.age(count: 2500, imported: late, now: late + later, calendar: calendar)
+        }
+        let count = 2500.formatted()
+        #expect(age(60) == "\(count) Passwords, Imported Today at \(late.formatted(date: .omitted, time: .shortened))")
+        #expect(age(2 * 3600) == "\(count) Passwords, Imported Yesterday", "a new day, not 24 hours")
+        #expect(age(4 * 86400) == "\(count) Passwords, Imported 4 Days Ago")
+        #expect(SignInImport.age(count: 1, imported: late, now: late, calendar: calendar).hasPrefix("1 Password, "))
     }
 }

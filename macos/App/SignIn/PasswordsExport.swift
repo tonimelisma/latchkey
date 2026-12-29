@@ -51,11 +51,18 @@ enum PasswordsExport {
             // The Owner may still press Save in a panel left open, wherever it points: a file of
             // Latchkey's name that turns up within 10 minutes is wiped (FR-1307).
             Task {
-                guard await sweep(file) else { return }
-                EventLog.shared.record(.app, "Passwords export: a file saved after the stop was found and deleted")
-                SignInWatcher.shared.post(
-                    title: "Exported passwords deleted",
-                    body: "The file of your passwords saved after the export stopped is deleted. Nothing was kept.")
+                switch await sweep(file) {
+                case .none: return
+                case .deleted:
+                    EventLog.shared.record(.app, "Passwords export: a file saved after the stop was found and deleted")
+                    SignInWatcher.shared.post(
+                        title: "Exported File Deleted",
+                        body: "The export stopped, but its file was still saved. The file was deleted.")
+                case .left(let url):
+                    EventLog.shared.record(
+                        .app, "Passwords export: a file saved after the stop couldn't be deleted", error: true)
+                    SignInWatcher.shared.post(title: "Exported File Not Deleted", body: left(url))
+                }
             }
         }
         return outcome
@@ -132,10 +139,12 @@ enum PasswordsExport {
             return .saved
         }
         // Saved somewhere else after all: find the file by its name and wipe it.
-        let wiped = wipeStray(file)
-        return .stopped(
-            "the file didn't arrive in Latchkey's folder"
-                + (wiped ? " (it was saved elsewhere and is now deleted)" : ""))
+        let why = "the file didn't arrive in Latchkey's folder"
+        switch wipeStray(file) {
+        case .none: return .stopped(why)
+        case .deleted: return .stopped("\(why) (it was saved elsewhere and is now deleted)")
+        case .left(let url): return .stopped("\(why). \(left(url))")
+        }
     }
 
     /// Presses the panel's Cancel, so nothing is saved, and checks the panel closed; the reason,
@@ -146,28 +155,44 @@ enum PasswordsExport {
         return .stopped(closed ? why : "\(why), and its save panel is still open: close it with Cancel, not Save")
     }
 
+    /// What became of an export saved outside Latchkey's folder.
+    enum Stray: Equatable {
+        case none
+        case deleted
+        case left(URL)
+    }
+
+    private nonisolated static func left(_ url: URL) -> String {
+        "A file with your passwords couldn’t be deleted. It’s at \(url.path)."
+    }
+
     /// Wipes a file of the export's name wherever a save panel may put it, looking every
-    /// `every` for `limit`; whether one was found.
+    /// `every` for `limit`, and trying again while it stays.
     nonisolated static func sweep(
         _ name: String, home: URL = .homeDirectory, every: Duration = .seconds(3), for limit: Duration = .seconds(600)
-    ) async -> Bool {
+    ) async -> Stray {
         let deadline = ContinuousClock.now + limit
+        var last = Stray.none
         while ContinuousClock.now < deadline {
-            if wipeStray(name, home: home) { return true }
+            switch wipeStray(name, home: home) {
+            case .deleted: return .deleted
+            case .left(let url): last = .left(url)
+            case .none: if last != .none { return .deleted }  // gone since
+            }
             try? await Task.sleep(for: every)
         }
-        return false
+        return last
     }
 
     /// Looks for an export by its unique name where a save panel may have put it (the home
     /// folder, Desktop, Documents, Downloads, iCloud Drive, two levels down; the cloud folders of
     /// OneDrive, Dropbox, Google Drive and the like, three) and wipes it.
-    nonisolated static func wipeStray(_ name: String, home: URL = .homeDirectory) -> Bool {
+    nonisolated static func wipeStray(_ name: String, home: URL = .homeDirectory) -> Stray {
         let places = [
             ("", 2), ("Desktop", 2), ("Documents", 2), ("Downloads", 2),
             ("Library/Mobile Documents/com~apple~CloudDocs", 2), ("Library/CloudStorage", 3),
         ]
-        var found = false
+        var found = Stray.none
         for (place, depth) in places {
             let root = place.isEmpty ? home : home.appending(path: place)
             guard
@@ -177,8 +202,11 @@ enum PasswordsExport {
             while let url = walk.nextObject() as? URL {
                 if walk.level > depth { walk.skipDescendants() }
                 if url.lastPathComponent == name {
-                    SignInImport.wipe(url)
-                    found = true
+                    if !SignInImport.wipe(url) {
+                        found = .left(url)
+                    } else if found == .none {
+                        found = .deleted
+                    }
                 }
             }
         }

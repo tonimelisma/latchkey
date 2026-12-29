@@ -271,6 +271,10 @@ Format: EARS ("When <trigger>, the <system> shall <response>"). IDs are stable; 
   that window in front of the app they are in (problem found 2026-12-10: the Activity window was
   ready in 0.4 s but behind the active app's windows, and in neither the Dock nor Cmd-Tab, until
   the menu was opened again 26 s later). [verified]
+- **FR-616b** While a check for updates that the Owner started runs, the app shall stay in the Dock and the app
+  switcher until the check and what it led to have ended, so that each of its windows opens in front (problem found
+  2026-12-29: the progress window was in front, and the window that offered the update opened behind the other apps').
+  A check the app starts by itself never brings a window to the front (Constitution IV). [verified]
 
 ### Diagnostic log (decided 2026-10-27)
 - **FR-620** The Mac app and its helper shall write to macOS's log, each time it changes: the

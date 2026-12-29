@@ -1,0 +1,6 @@
+open progress
+close progress
+open offer
+close offer
+open download
+close download

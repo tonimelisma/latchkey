@@ -45,7 +45,15 @@ final class Updates {
     /// Sparkle's own check is available (a build with an update key).
     var available: Bool { controller != nil }
 
-    func checkForUpdates() { controller?.checkForUpdates(nil) }
+    /// Hears when a check the Owner started begins and when Sparkle is done with it (FR-616b).
+    func watchChecks(_ changed: @escaping @MainActor (Bool) -> Void) { gate.ownerChecks = changed }
+
+    func checkForUpdates() {
+        guard let controller else { return }
+        // False while Sparkle checks by itself: it ignores the click then, and no end of it would follow.
+        if controller.updater.canCheckForUpdates { gate.ownerChecks?(true) }
+        controller.checkForUpdates(nil)
+    }
 
     /// Starts the daily look at GitHub's releases: the installed app only, never a Debug or test
     /// build (their version isn't a release), and not when Sparkle does the job.
@@ -94,6 +102,8 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
     /// The calls in memory: how many run and when one last started or ended.
     var calls: (@MainActor () -> (running: Int, lastChange: Date)?)?
     var relay: (@MainActor () -> URL?)?
+    /// Told true when the Owner starts a check, and false when Sparkle is done with any check (FR-616b).
+    var ownerChecks: (@MainActor (Bool) -> Void)?
     private var install: (() -> Void)?
     private var update: (version: String, build: Int?) = ("", nil)
     private var watching: Task<Void, Never>?
@@ -113,6 +123,13 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
             hold(block, version: version)
         }
         return true
+    }
+
+    /// Sparkle is done: nothing new, put off, skipped, cancelled or failed, and its windows are closed.
+    nonisolated func updater(
+        _ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: (any Error)?
+    ) {
+        MainActor.assumeIsolated { ownerChecks?(false) }
     }
 
     /// A version that was undone on this Mac isn't installed again; the next one is (FR-072e).
