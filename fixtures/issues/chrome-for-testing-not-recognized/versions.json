@@ -1,0 +1,6 @@
+[
+  {"says": "Google Chrome for Testing 159.0.1.2 ", "major": 159},
+  {"says": "Google Chrome 159.0.1.2 ", "major": 159},
+  {"says": "Chromium 159.0.1.2 built on Debian GNU/Linux", "major": 159},
+  {"says": "Another browser 3.1", "major": 0}
+]
