@@ -494,6 +494,7 @@ enum PageScripts {
 
     /// What is drawn over an element, for an answer: its reference and kind as `said` has them, and its first words in
     /// «», which the words can't close.
+    // nosemgrep: latchkey-page-script-literal -- the fixed `said` only.
     static let over = """
         \(said)
         function __lkOver(n, ref) {
