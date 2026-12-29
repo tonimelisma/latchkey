@@ -39,10 +39,8 @@ final class Updates {
         }
     }
 
-    /// The commands the AI left running (FR-072b): the gate waits for them too, since quitting stops them.
-    func watchCommands(_ jobs: ShellJobs) {
-        gate.commandsBusy = { await jobs.isBusy(within: UpdateGate.quiet) }
-    }
+    /// The work the AI left going on (FR-072b): the gate waits for it too.
+    func watchWork(_ jobs: ShellJobs, _ tasks: WorkTasks) { gate.watch(jobs, tasks) }
 
     /// The relay the version after an update must connect to (FR-072e).
     func watchRelay(_ relay: @escaping @MainActor () -> URL?) { gate.relay = relay }
@@ -106,7 +104,7 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
     private let marks: URL
     /// The calls in memory: how many run and when one last started or ended.
     var calls: (@MainActor () -> (running: Int, lastChange: Date)?)?
-    /// Whether a command runs, or one ended within `quiet`.
+    /// Whether a command or a task runs, or a command ended within `quiet`.
     var commandsBusy: (@MainActor () async -> Bool)?
     /// The log says once per update that a command holds it back.
     private var toldOfCommand = false
@@ -118,6 +116,14 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
     private var watching: Task<Void, Never>?
 
     init(marks: URL) { self.marks = marks }
+
+    /// Commands, and page scripts that go on as tasks: quitting ends both.
+    func watch(_ jobs: ShellJobs, _ tasks: WorkTasks) {
+        commandsBusy = {
+            if await jobs.isBusy(within: Self.quiet) { return true }
+            return !tasks.workingTools.isEmpty
+        }
+    }
 
     // Sparkle calls its delegate on the main thread.
     nonisolated func updater(
@@ -214,7 +220,8 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
         guard await commandsBusy?() == true else { return true }
         if !toldOfCommand {
             toldOfCommand = true
-            EventLog.shared.record(.app, "The update waits for a command that runs or has just ended")
+            EventLog.shared.record(
+                .app, "The update waits for a command that runs or has just ended, or for a page script")
         }
         return false
     }

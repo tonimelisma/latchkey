@@ -36,10 +36,11 @@ forgotten, or found another command under the old id, since each start began aga
 - While a script's task is followed, its page counts as used and isn't closed after 30 minutes.
 - What the page does after its script went on is no action of the AI's: it opens no window and saves no file by it.
 - While the Mac is locked, the task of a script in Safari goes on, and its result comes after the Mac is unlocked.
+- An update waits for a page script's task as it does for a command (FR-072b), since quitting would end it.
 
 ## Confirmation
 
-`WorkTasksTests`, `ScriptTaskTests`.
+`WorkTasksTests`, `ScriptTaskTests`, `UpdateGateTests`.
 
 ## Retirement proof
 

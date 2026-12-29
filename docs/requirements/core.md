@@ -765,7 +765,7 @@ So that a stolen account or a rogue connector shows up in the Owner's inbox at o
   hourly, Sparkle's shortest interval, while he is the main user; daily before others use it). [verified]
 - **FR-072b** The app shall install a downloaded update only while it is idle: no tool call and no
   command of the AI's running, and none started or ended for 10 minutes (decided 2026-11-22, the install script's rule;
-  commands 2026-12-29: "Wait for the command");
+  commands 2026-12-29: "Wait for the command"), and no page script going on as a task (FR-463d);
   then it quits, is replaced, and starts again by itself. [verified]
 - **FR-072c** Every Mac release shall be built, signed with the Owner's development certificate
   (so the installed app keeps its permissions and pairing) and with the update key, and published

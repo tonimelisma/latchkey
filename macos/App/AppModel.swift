@@ -230,7 +230,7 @@ final class AppModel {
         }
         leftoverTimer = Self.tidyEveryMinute()
         updates.watchCalls(inFlight)  // FR-072b
-        updates.watchCommands(ShellCapability.jobs)
+        updates.watchWork(ShellCapability.jobs, tasks)
         updates.watchRelay { [weak self] in self?.relayURL }
         updates.startDailyCheck(current: Self.version)  // FR-669
         watchedStart()
