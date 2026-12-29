@@ -73,6 +73,8 @@ type Browser struct {
 	filesLevel string   // what Files allows on this server
 	identity   identity // the compatibility identity this Chromium was launched with
 
+	visits visits // when each site last gave a page
+
 	hidden hidden // what was typed for Claude and is blanked out of every answer
 }
 
@@ -294,7 +296,7 @@ func (b *Browser) open(ctx context.Context) (*webPage, error) {
 
 // newPage is a page of a tab, not connected to it yet; without id, connecting makes a new one.
 func (b *Browser) newPage(root context.Context, id target.ID, opener *webPage) *webPage {
-	p := &webPage{id: id, opener: opener, logger: b.opts.Logger, record: newRecord(), turn: make(chan struct{}, 1), asks: make(chan struct{}, 1), ready: make(chan struct{}), used: time.Now(), numbers: map[string]int{}, frames: map[target.ID]context.Context{}}
+	p := &webPage{visits: &b.visits, id: id, opener: opener, logger: b.opts.Logger, record: newRecord(), turn: make(chan struct{}, 1), asks: make(chan struct{}, 1), ready: make(chan struct{}), used: time.Now(), numbers: map[string]int{}, frames: map[target.ID]context.Context{}}
 	opts := []chromedp.ContextOption{chromedp.WithListener(p.event), chromedp.WithRuntimeDisabled()}
 	if id != "" {
 		opts = append(opts, chromedp.WithTargetID(id))

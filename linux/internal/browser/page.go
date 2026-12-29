@@ -71,6 +71,11 @@ type webPage struct {
 
 	record *record // for problem reports
 
+	visits  *visits    // when each site last gave a page, shared by all pages
+	holding sync.Mutex // one change at a time of whether Chromium holds requests
+	saving  bool       // whether it holds documents' answers, for a save; under holding
+	pace    *pace      // the pause that a script of Claude's came with; nil: none in this document
+
 	numbers map[string]int // the number of a frame's document in references like f1e3
 	frames  map[target.ID]context.Context
 }
@@ -113,6 +118,7 @@ func (p *webPage) leave() { <-p.turn }
 // messages, so it sends nothing itself.
 func (p *webPage) event(ev any) {
 	p.follow(ev, func() context.Context { return p.ctx }, false)
+	p.pacing(ev)
 	switch e := ev.(type) {
 	case *cdppage.EventFrameStartedLoading:
 		p.setLoading(e.FrameID, true)
@@ -125,6 +131,10 @@ func (p *webPage) event(ev any) {
 		}
 	case *cdppage.EventFrameNavigated:
 		p.setGoing(e.Frame.ID, "")
+		if e.Frame.ParentID == "" {
+			p.visits.of(e.Frame.URL).now()
+			p.paceEnds()
+		}
 	case *cdppage.EventJavascriptDialogOpening:
 		if p.guard == nil {
 			p.asked(e)

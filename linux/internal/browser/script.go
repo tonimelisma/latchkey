@@ -69,9 +69,18 @@ func (b *Browser) scriptFile(path string) (string, error) {
 
 // script runs the AI's code once in the page, among the page's own scripts, and gives its last value
 // (FR-1750). One that only waits by the time the call must answer goes on in the page (FR-1765).
-func (p *webPage) script(ctx context.Context, code string, r *scriptRun) (string, error) {
+// Between the pages it asks for, Latchkey keeps the pause (FR-1769).
+func (p *webPage) script(ctx context.Context, code string, w *pause, r *scriptRun) (string, error) {
 	c, cancel := within(p.main().session, ctx)
 	defer cancel()
+	var paced *pace
+	var before int
+	if w != nil {
+		var err error
+		if paced, before, err = p.paces(c, *w); err != nil {
+			return "", err
+		}
+	}
 	run := runtime.EvaluateParams{Expression: code, ReplMode: ptr(true), AwaitPromise: ptr(true)}
 	if strings.Contains(code, "return") {
 		// How it runs is decided from its syntax alone, before it runs: decided from its error, a page
@@ -93,7 +102,22 @@ func (p *webPage) script(ctx context.Context, code string, r *scriptRun) (string
 		return "", ctx.Err()
 	}
 	r.alive.Store(true)
-	go func() { r.over(result(r.ctx, run)) }()
+	pages := func() string {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return gotPages(paced.got-before, *w)
+	}
+	go func() {
+		said, err := result(r.ctx, run)
+		if w != nil {
+			p.quiet(r.ctx, paced)
+			got := pages()
+			if said = got + "\n" + said; err != nil {
+				err = fmt.Errorf("%w.\n%s", err, got)
+			}
+		}
+		r.over(said, err)
+	}()
 	select {
 	case <-r.done:
 		return r.said, r.err
@@ -106,7 +130,11 @@ func (p *webPage) script(ctx context.Context, code string, r *scriptRun) (string
 		<-r.done
 		return "", errHeld
 	}
-	return fmt.Sprintf("The script hasn't ended after %.0f seconds and goes on in the page. Get its result with browser_check, page %s. "+
+	soFar := ""
+	if w != nil {
+		soFar = pages() + "\n"
+	}
+	return soFar + fmt.Sprintf("The script hasn't ended after %.0f seconds and goes on in the page. Get its result with browser_check, page %s. "+
 		"Opening another address in the page, or closing it, ends the script.", most.Seconds(), p.name), nil
 }
 

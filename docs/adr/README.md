@@ -286,3 +286,4 @@ saying so. New decisions get the next number.
 | [0281](0281-no-weekly-notification-to-export-again.md) | maintainer 2026-12-29 | The age of the passwords in the menu, not a weekly notification; a finished import says the file is deleted once checked |
 | [0282](0282-a-burst-of-commands-is-told-once-and-holds-an-update-back.md) | maintainer 2026-12-29 | Only the first command of a burst shows a notification; a running command holds the Mac app's update back |
 | [0283](0283-long-work-on-a-mac-is-a-task-too.md) | maintainer 2026-12-29 | Long commands and page scripts on a Mac are tasks too; finished commands are kept for a day, and their numbers never come again |
+| [0284](0284-latchkey-keeps-the-pause-between-a-scripts-pages.md) | maintainer 2026-12-29 | On a Linux server Latchkey keeps the pause that the AI names between the pages a script gets, instead of the script |

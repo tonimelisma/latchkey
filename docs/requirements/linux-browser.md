@@ -161,6 +161,10 @@ on.
   end for an update of Chromium, and Latchkey's own update shall wait as for a command. [verified]
 - **FR-1768** After an action, a page that is exactly as the last answer showed it shall be named only, with how to see it again;
   `browser_look` shall always show it. [verified]
+- **FR-1769** When the AI gives a script a pause, the browser shall hold back each page that the script asks a site for, by `fetch`,
+  `XMLHttpRequest` or in a frame, until that pause has passed since the site's last page came in any of the browser's pages, a random time between the
+  least and the most the AI named; what the page itself asks for shall go on at once. Such a script shall have ended only when the pages it
+  asked for have too, what it gives up shall take no pause, and the answer shall say how many pages it got and the pause that was kept. [verified]
 
 ## Success criteria
 
