@@ -20,12 +20,9 @@ import (
 	"github.com/tonimelisma/latchkey/relay/agentproto"
 )
 
-// The relay learns that the server has a call while the call still runs, so a call it never
-// confirmed is one that never got here.
-// Validates: FR-022e
-func TestACallIsConfirmedBeforeItEnds(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
+// relayFor is a connection to a stand-in for the relay, and what the server sends it.
+func relayFor(ctx context.Context, t *testing.T) (*websocket.Conn, chan agentproto.Message) {
+	t.Helper()
 	got := make(chan agentproto.Message, 10)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		ws, err := websocket.Accept(w, req, nil)
@@ -50,7 +47,16 @@ func TestACallIsConfirmedBeforeItEnds(t *testing.T) {
 		_ = resp.Body.Close()
 	}
 	t.Cleanup(func() { _ = ws.CloseNow() })
+	return ws, got
+}
 
+// The relay learns that the server has a call while the call still runs, so a call it never
+// confirmed is one that never got here.
+// Validates: FR-022e
+func TestACallIsConfirmedBeforeItEnds(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	ws, got := relayFor(ctx, t)
 	p := config.PathsFor(t.TempDir(), "", "", "")
 	log, err := activity.Open(activity.Files{Dir: p.Activity, Old: p.ActivityV0})
 	require.NoError(t, err)

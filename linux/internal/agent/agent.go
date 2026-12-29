@@ -578,7 +578,8 @@ func (a *Agent) call(ctx context.Context, c *conn, m *agentproto.Call) {
 	default:
 		res = run(tools.WithPut(callCtx, m.Put), tool, m.Arguments)
 	}
-	if footer := a.Shell.Footer(); footer != "" { // every answer names running and kept commands (FR-322's rule)
+	// Shell's answers name the running and kept commands (FR-1032). The other tools' don't: a server's commands can be many, and other chats'.
+	if footer := a.Shell.Footer(); footer != "" && strings.HasPrefix(m.Tool, "shell_") {
 		res.Content = append(res.Content, tools.Content{"type": "text", "text": "\n" + footer})
 	}
 	sent := res.Encode(m.ID)
