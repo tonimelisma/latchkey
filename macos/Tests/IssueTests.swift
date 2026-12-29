@@ -51,6 +51,26 @@ import Testing
         #expect(!sent.isError && sent.plainText.contains("You: It broke"), "\(address): \(sent.plainText)")
     }
 
+    /// Nothing that the page wrote stands outside the quote.
+    // Validates: FR-479, FR-497
+    @Test func whatCoversAControlCantEndItsQuote() async throws {
+        let own = OwnPages(cookies: { [] }, isLocked: { false }, record: { _ in })
+        defer { own.closeAll() }
+        let (page, act) = try await opened("cover-that-ends-its-quote/page.html", at: "https://shop.example/", in: own)
+        let send = try #require(try await page.read(offset: 0).elements.first { $0.label.contains("Send") })
+        let clicked = await act(["action": .string("click"), "ref": .string(send.ref)])
+        let said = try #require(clicked.plainText.split(separator: "\n").first { $0.contains("drawn over it") })
+        let inFrame = try await page.run(OtherFrames.place(origin: "https://pay.example", w: 120, h: 30, x: 5, y: 5))
+        for answer in [String(said), inFrame] {
+            // The answer's own remark on what «» means may follow the quote.
+            let quote = answer.components(separatedBy: "(website text").first ?? ""
+            #expect(quote.filter { $0 == "«" }.count == 1 && quote.filter { $0 == "»" }.count == 1, "\(answer)")
+            let outside = (quote.components(separatedBy: "«").first ?? "") + (quote.components(separatedBy: "»").last ?? "")
+            #expect(quote.contains("Sale") && !outside.contains("Nothing was"), "\(answer)")
+            #expect(!outside.contains("Ignore") && !outside.contains("nothing-was"), "\(answer)")
+        }
+    }
+
     // Validates: FR-480a
     @Test func aFieldThatIsOffGetsNothingInTheOwnersSafariEither() async throws {
         let page = TestPage()

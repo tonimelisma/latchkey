@@ -204,10 +204,11 @@ enum RealInput {
     /// `lookup`: how the element is found, when not by the page's reference attribute (in
     /// another site's frame, `OtherFrames.lookup`); it sets `e`, and may set `climb` false.
     static func spot(_ ref: String, scroll: Bool = true, lookup: String? = nil) -> String {
-        // nosemgrep: latchkey-page-script-literal -- besides literal(), the fixed `deep` and Latchkey's own lookup, only a Bool.
+        // nosemgrep: latchkey-page-script-literal -- besides literal(), the fixed `deep` and `over`, and Latchkey's own lookup, only a Bool.
         """
         (function (ref, scroll) {
           \(PageScripts.deep)
+          \(PageScripts.over)
           var climb = true;
           \(lookup ?? "var e = __lkByRef(ref);")
           if (!e) return JSON.stringify({ missing: true });
@@ -282,8 +283,7 @@ enum RealInput {
             if (picker(hit)) out.refuse = 'picker';
             var named = hit;
             while (named && !(named.getAttribute && __lkRefOf(named))) named = named.parentNode || named.host;
-            var words = (hit.innerText || hit.textContent || hit.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 60);
-            out.covered = (named ? __lkRefOf(named) + ' ' : '') + hit.tagName.toLowerCase() + (words ? ' «' + words + '»' : '');
+            out.covered = __lkOver(hit, named ? __lkRefOf(named) : '');
           }
           return JSON.stringify(out);
         })(\(PageScripts.literal(ref)), \(scroll ? "true" : "false"))
@@ -510,6 +510,7 @@ enum RealInput {
         let signal = signals[ObjectIdentifier(view)]
         signal?.sentKeys += 1
         let before = signal?.count("down") ?? 0
+        signal?.pressing()
         // Where this key's character goes is told afresh: an older word never counts for it.
         signal?.clearTarget()
         if let down = key(.keyDown, s, window) {
@@ -523,6 +524,10 @@ enum RealInput {
         if let up = key(.keyUp, s, window) { view.keyUp(with: up) }
         return await settle(view) && (signal?.count("down") ?? 0) > before
     }
+
+    /// Whether the last key's press reached the page, or the frame it was for. Unlike `press`, it doesn't ask for
+    /// the release too, which a page that the key sent elsewhere, or that asks something, may never tell.
+    static func arrived(_ view: WKWebView) -> Bool { signals[ObjectIdentifier(view)]?.arrived ?? false }
 
     /// Waits until the page has taken every key sent to it in this action, at most `within`;
     /// answers whether it did. Woken by the page's own word (`InputSignal.until`), never by
@@ -651,6 +656,10 @@ final class InputSignal {
     var asking = false { didSet { if asking { wake() } } }
 
     func clearTarget() { target = nil }
+    /// A key is about to be pressed: `arrived` is about that one from here.
+    func pressing() { downsBefore = count("down") }
+    var arrived: Bool { count("down") > downsBefore }
+    private var downsBefore = 0
     func restart() {
         sentKeys = count("key")
         strayed = false
