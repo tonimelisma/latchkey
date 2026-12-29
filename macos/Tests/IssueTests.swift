@@ -65,7 +65,8 @@ import Testing
             // The answer's own remark on what «» means may follow the quote.
             let quote = answer.components(separatedBy: "(website text").first ?? ""
             #expect(quote.filter { $0 == "«" }.count == 1 && quote.filter { $0 == "»" }.count == 1, "\(answer)")
-            let outside = (quote.components(separatedBy: "«").first ?? "") + (quote.components(separatedBy: "»").last ?? "")
+            let outside =
+                (quote.components(separatedBy: "«").first ?? "") + (quote.components(separatedBy: "»").last ?? "")
             #expect(quote.contains("Sale") && !outside.contains("Nothing was"), "\(answer)")
             #expect(!outside.contains("Ignore") && !outside.contains("nothing-was"), "\(answer)")
         }
