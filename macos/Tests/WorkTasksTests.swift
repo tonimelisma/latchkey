@@ -80,9 +80,9 @@ import Testing
                 return .text("")
             }, stop: {})
         let task = try tasks.begin(device: "d1", tool: "browser_act", began: Date(), work: work)
-        #expect(tasks.get(device: "d1", id: task.id).result.task?.message == "It goes on. 1 of 3")
+        #expect(tasks.get(device: "d1", id: task.id).result.task?.message == "1 of 3")
         far.said = "2 of 3"
-        #expect(tasks.get(device: "d1", id: task.id).result.task?.message == "It goes on. 2 of 3")
+        #expect(tasks.get(device: "d1", id: task.id).result.task?.message == "2 of 3")
         let restarted = WorkTasks(directory: folder, key: key).get(device: "d1", id: task.id).result
         #expect(restarted.isError && restarted.plainText.hasSuffix("It is in births.jsonl."), "\(restarted.plainText)")
         tasks.quit()

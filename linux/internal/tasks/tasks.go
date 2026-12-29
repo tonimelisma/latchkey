@@ -149,7 +149,7 @@ func (s *Store) Get(device, id string) tools.Result {
 	}
 	res := r.result()
 	if r.work != nil && r.work.Now != nil {
-		res.Task.Message += " " + r.work.Now()
+		res.Task.Message = r.work.Now()
 	}
 	return res
 }
