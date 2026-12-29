@@ -16,6 +16,7 @@
 28 LockedBrowserActionTests
 28 RegressionReportsDec26Tests
 27 RegressionFrameSignInTests
+25 ScriptTaskTests
 25 FencedBuildTests
 21 HeldDialogTests
 20 OwnSessionsBrowserTests

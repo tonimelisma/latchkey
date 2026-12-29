@@ -263,6 +263,9 @@ final class OwnPages {
         return (n, s)
     }
 
+    /// The page is in use, though no call works in it now.
+    func use(_ name: String) { pages[name]?.used = Date() }
+
     /// Notes the address a Safari page now shows, for the list.
     func noteAddress(_ name: String, _ address: String) { pages[name]?.address = address }
 

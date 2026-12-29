@@ -201,8 +201,8 @@ actor SafariBrowser {
     private var lastUse = Date()
     /// How long a page may take to load.
     private let settleLimit: Duration
-    /// How long a script with await may run in Safari before its result is given up (the call has 30 s).
-    private let asyncLimit: Duration = .seconds(20)
+    /// How long a call waits for a script with await in Safari (the call has 30 s).
+    private var asyncLimit: Duration { BrowserCapability.CallLimit.goesOn }
     /// Claude's own navigation in the tab: when it started and where to (where the page said it
     /// was going after Claude's click, typing, or back). Not `lastUse`, which every Apple Event
     /// refreshes (security review, 2026-10-29).
@@ -362,6 +362,8 @@ actor SafariBrowser {
 
     /// FR-1371a: a password or code waits in the page for the page to read it.
     private var lettingRead = false
+    /// The calls working in this tab now.
+    private var inTurn = 0
     nonisolated static let signingIn =
         "Nothing was done: another call is signing in on this page. Wait for its answer first."
 
@@ -383,6 +385,8 @@ actor SafariBrowser {
     /// call loaded its own address in the tab, and answers that instead (FR-445b).
     private func turn<T>(_ load: Int?, _ work: () async throws -> T) async throws -> T {
         guard !lettingRead else { throw Failure.failed(Self.signingIn) }
+        inTurn += 1
+        defer { inTurn -= 1 }
         let turn = PageTurn(load: load ?? loads)
         do {
             let r = try await PageTurn.$current.withValue(turn) { try await work() }
@@ -522,10 +526,47 @@ actor SafariBrowser {
     }
 
     func run(_ code: String, answer: DialogAnswer = DialogAnswer()) async throws -> String {
+        switch try await start(code, answer: answer) {
+        case .ended(let result): return result
+        case .goesOn:
+            return "The script was still running after \(asyncLimit.components.seconds) seconds; its result is lost."
+        }
+    }
+
+    /// What a script gave, or its id in the page when it goes on after `asyncLimit`.
+    enum Started: Sendable {
+        case ended(String)
+        case goesOn(id: String)
+    }
+
+    func start(_ code: String, answer: DialogAnswer = DialogAnswer()) async throws -> Started {
         try await turn(nil) { try await running(code, answer: answer) }
     }
 
-    private func running(_ code: String, answer: DialogAnswer) async throws -> String {
+    /// The result of a script that goes on (FR-463d), however long it takes. It looks every 2 seconds in the
+    /// first minute and every 10 later, never while a call works in the tab or the Mac is locked (Safari then
+    /// mostly doesn't answer).
+    func followed(_ id: String) async throws -> String {
+        let began = ContinuousClock.now
+        while true {
+            try await Task.sleep(for: ContinuousClock.now - began < .seconds(60) ? .seconds(2) : .seconds(10))
+            guard inTurn == 0, !lettingRead, !isLocked() else { continue }
+            do {
+                let given: String? = try await ScriptLooks.$repeated.withValue(true) {
+                    try await turn(nil) {
+                        beginAction()
+                        return try await asyncResult(id: id, answer: DialogAnswer(), once: true)
+                    }
+                }
+                if let given { return given }
+            } catch ScriptError.timedOut(_) {
+                // Safari doesn't answer now. The script may still run.
+                try await Task.sleep(for: .seconds(60))
+            }
+        }
+    }
+
+    private func running(_ code: String, answer: DialogAnswer) async throws -> Started {
         beginAction()
         // Always as spliced code in an async function, never through the page's eval: a page's
         // policy may forbid eval, or the page may replace it ("eval is disabled"), and the answer
@@ -536,7 +577,7 @@ actor SafariBrowser {
     /// Claude's script as spliced code in an async function: for await, and for pages whose
     /// policy forbids eval (2026-11-16). Started in one script, its result collected by the next
     /// ones, as Safari's `do JavaScript` doesn't wait for a promise.
-    private func runAsync(_ code: String, answer: DialogAnswer) async throws -> String {
+    private func runAsync(_ code: String, answer: DialogAnswer) async throws -> Started {
         let id = Self.newToken()
         // One body, chosen by the syntax check, run once: what the page answers never makes
         // Claude's code run again (security review 2026-11-23: a page that breaks the start
@@ -545,22 +586,26 @@ actor SafariBrowser {
             let started = try await javaScript(
                 PageScripts.startAsync(id: id, body: body), answer: answer, step: "the AI's script", acts: true)
             guard started == "started" else {
-                return "Error: the script didn't start in the page" + (started.isEmpty ? "." : ": \(started)")
+                return .ended("Error: the script didn't start in the page" + (started.isEmpty ? "." : ": \(started)"))
             }
-            return try await CallSteps.step("waiting for the AI's script's result", folded: true) {
+            let given = try await CallSteps.step("waiting for the AI's script's result", folded: true) {
                 try await asyncResult(id: id, answer: answer)
             }
+            return given.map { Started.ended($0) } ?? .goesOn(id: id)
         }
-        return
+        return .ended(
             "Error: SyntaxError: the script isn't valid JavaScript. With await, give one expression, or statements that end with return."
+        )
     }
 
-    /// The result of Claude's script started as `id`, asked for until it comes or `asyncLimit`.
-    private func asyncResult(id: String, answer: DialogAnswer) async throws -> String {
+    /// The result of Claude's script started as `id`, asked for until it comes or `asyncLimit`, or
+    /// `once`; nil while it runs.
+    private func asyncResult(id: String, answer: DialogAnswer, once: Bool = false) async throws -> String? {
         do {
-            let deadline = ContinuousClock.now + asyncLimit
+            // Counted from the call's arrival, so that the call isn't at its limit first.
+            let deadline = ContinuousClock.now + max(asyncLimit - (CallSteps.current?.elapsed ?? .zero), .seconds(1))
             while ContinuousClock.now < deadline {
-                try await Task.sleep(for: .milliseconds(100))
+                if !once { try await Task.sleep(for: .milliseconds(100)) }
                 let r: String
                 do {
                     // With Claude's dialog answer too: a confirm may come while the script runs.
@@ -572,7 +617,9 @@ actor SafariBrowser {
                         "The script ran and sent the tab to another page before it finished, so Latchkey no longer knows the tab: list the tabs with browser_look tabs and name it again."
                 }
                 switch r {
-                case "running": continue
+                case "running":
+                    if once { return nil }
+                    continue
                 case "gone": return "The page changed before the script finished."
                 default:
                     struct Run: Decodable { var state: String, value: String? }
@@ -580,7 +627,7 @@ actor SafariBrowser {
                     return run.state == "error" ? "Error: " + (run.value ?? "") : (run.value ?? "undefined")
                 }
             }
-            return "The script was still running after \(asyncLimit.components.seconds) seconds; its result is lost."
+            return nil
         }
     }
 

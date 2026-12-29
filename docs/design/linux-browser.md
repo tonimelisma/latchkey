@@ -126,6 +126,9 @@ A script runs on the page's own time (`jobs.go`, [ADR 0279](../adr/0279-a-script
 its end for `browser_check`, which doesn't take the page's turn. One that doesn't answer is held in a loop, so Chromium is told to stop what runs. The same is
 asked when a later call to the page gets no answer. Chromium ends the wait for a script's value when its document goes, which is told as such.
 
+For an app that takes tasks, `ongoing` makes the script a task ([ADR 0280](../adr/0280-long-work-is-an-mcp-task.md)), which ends with the script or with a question
+of the page. Each question about it counts as use of the page (`touch`).
+
 A script may come with a pause (`pace.go`, [ADR 0284](../adr/0284-latchkey-keeps-the-pause-between-a-scripts-pages.md)). From then until the page's document
 goes, Chromium holds each document, `fetch` and `XMLHttpRequest` (its `Fetch` domain) and says who asked. A line of the asking code without an address
 is the AI's script, since the page's own code has one. A `fetch` without any line, as a Promise calls it, counts as the script's too, and so does one
@@ -135,18 +138,6 @@ go. A redirect is part of the same page. An address opened in a tab starts the p
 What the script gives up leaves the line. When the document goes, what is still held is broken off before Chromium stops holding, or it would all go out at once.
 A script with a pause has ended when it has asked for nothing more for 300 ms after its last value, so a loop that it doesn't await is still seen as running.
 A save also has Chromium hold answers, and Chromium has one list of what to hold for each page, so `intercept` alone sets it.
-
-`show` keeps the page's last text (`latest`) and, after an action, only names a page that reads the same.
-
-## Scripts that go on
-
-A script runs on the page's own time (`jobs.go`, [ADR 0279](../adr/0279-a-script-goes-on-after-the-answer-and-a-page-is-shown-once.md)).
-4 seconds before its call ends, the page is asked something small. A page that answers only has a script that waits: it goes on, and the page's list of scripts (`runs`) keeps
-its end for `browser_check`, which doesn't take the page's turn. One that doesn't answer is held in a loop, so Chromium is told to stop what runs. The same is
-asked when a later call to the page gets no answer. Chromium ends the wait for a script's value when its document goes, which is told as such.
-
-For an app that takes tasks, `ongoing` makes the script a task ([ADR 0280](../adr/0280-long-work-is-an-mcp-task.md)), which ends with the script or with a question
-of the page. Each question about it counts as use of the page (`touch`).
 
 `show` keeps the page's last text (`latest`) and, after an action, only names a page that reads the same.
 

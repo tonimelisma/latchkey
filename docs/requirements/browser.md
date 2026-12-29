@@ -377,6 +377,10 @@ phone, the AI can't check a reservation in the Owner's account or fill in a form
   its address loaded anew, which never sends a form again, runs the script again, or asks again for an address
   the script had sent the page to, and the next answer says that what was typed is gone. A script that
   only waits leaves the page as it is. [verified]
+- **FR-463d** When the AI's app takes tasks and a script in a page of the AI's still waits 20 seconds after its call began, the script
+  shall go on as a task, and the page can be used meanwhile. The task shall end with the script, with a question
+  of the page, or with the page. A script in a tab of the Owner's, or one that keeps its page busy, shall be answered as before
+  (ADR 0283). [verified]
 - **FR-464** A link or button inside a closed menu (a closed `<details>`, or what a button marked
   collapsed controls: `aria-expanded` false with `aria-controls`) shall be listed with the page's
   controls, marked "(in a closed menu «<the menu's name>»)", so the AI can click it even when the

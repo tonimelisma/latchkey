@@ -26,6 +26,7 @@ Decision record: [ADR 0050](../adr/0050-output.md).
 ## D5. Levels and visibility
 
 Decision record: [ADR 0051](../adr/0051-levels-and-visibility.md).
+When a command is notified, and updates: [ADR 0282](../adr/0282-a-burst-of-commands-is-told-once-and-holds-an-update-back.md).
 
 ## D6. Leftovers are followed and swept (FR-313, FR-324, FR-326)
 
@@ -55,6 +56,11 @@ Decision record: [ADR 0057](../adr/0057-changes-that-got-past-the-fence.md).
 
 Decision record: [ADR 0058](../adr/0058-jobs-in-every-answer.md).
 
+## D14. Long commands as tasks (FR-303a, FR-1076 to FR-1081)
+
+Decision record: [ADR 0283](../adr/0283-long-work-on-a-mac-is-a-task-too.md). `ShellCapability.ongoing` follows a job with
+`ShellJobs.followed`, which looks every second whether it ended and then gives all its kept output. `JobNumbers` keeps the last number in the app's settings.
+
 ## Testing
 
 Real commands in tests: output and exit status, a non-zero exit, waiting then checking, input to
@@ -72,7 +78,7 @@ Shell goes Off (with the waiting call answered); the cap with a limit of 2.
 | III. Disabled means nonexistent | Pass |
 | IV. Good macOS citizen | Pass: the Owner's own permissions; no root |
 | V. Self-hostable | Pass: relay unchanged |
-| VI. Store the minimum | Pass: output only in memory, last 1 MB, 10 minutes after the end; Left Behind entries name files and processes, in the encrypted activity log only |
+| VI. Store the minimum | Pass: output only in memory, last 1 MB, a day after the end, and a task's result encrypted in a file for as long (ADR 0283); Left Behind entries name files and processes, in the encrypted activity log only |
 | VII. Test-first | Planned; leftovers (D6 to D12): tests first, with real commands and a real sandbox, stand-ins only for the Trash and the record |
 | VIII. Simplicity | Pass: system `script`, `sandbox-exec`, and zsh; no new dependency |
 | IX. Open source | Pass |

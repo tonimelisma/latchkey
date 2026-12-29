@@ -35,7 +35,7 @@ This doesn't go against "a tool reports, the AI judges": the AI names the pause,
   another site and is sent on, which Chromium keeps in a process of its own.
 - Where the page has code without an address of its own, such as from `eval`, or a Promise of its own calls `fetch` by itself, those requests wait too.
 - A script with a pause answers 0.3 seconds later, to see whether it asks for more.
-- The Mac's browser doesn't have it: it runs on WebKit and needs work of its own, as for scripts that go on (ADR 0279). The Mac's tool doesn't
+- The Mac's browser doesn't have it: it runs on WebKit and needs work of its own. The Mac's tool doesn't
   offer a pause.
 
 ## Confirmation

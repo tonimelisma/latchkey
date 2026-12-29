@@ -11,7 +11,8 @@ setting (Remind me weekly to export again) and the click that started an export.
 Passwords to Latchkey…, how many passwords Latchkey holds and when they were imported (FR-1308).
 
 A finished import is told in a notification with a title of its own and in that line, which also shows when a Focus hides
-the notification. The notification says that the exported file was deleted only after Latchkey has checked that it is gone.
+the notification. An import that failed is told in a line of its own above it, until one works (FR-1309).
+The notification says that the exported file was deleted only after Latchkey has checked that it is gone.
 
 ## Why
 
@@ -27,6 +28,8 @@ it describes ([Feedback](https://developer.apple.com/design/human-interface-guid
 - A mark on the menu bar icon after a week: the mark means that setup is unfinished.
 - A window with OK after an import: the guidelines advise against an alert that only informs.
 - Only the menu line after an import: the Owner would have to look to know that it is done.
+- Tell a failed import only in the notification and Settings: a Focus hides the one, and the menu's age of the older
+  passwords looks as if all were well.
 
 ## Consequences
 

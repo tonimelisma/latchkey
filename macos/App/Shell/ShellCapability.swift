@@ -10,7 +10,13 @@ enum ShellCapability {
             readTools: [], writeTools: tools(jobs: jobs), levels: [.off, .readWrite], onTitle: "On")
     }
 
-    static func operations(jobs: ShellJobs) -> [ToolEntry] {
+    /// FR-307: only the first command after five minutes without one is notified.
+    private static let idle = IdleClock()
+
+    /// `clock` and `now`: tests give their own, as the shared clock counts every command in the process.
+    static func operations(
+        jobs: ShellJobs, clock: IdleClock = idle, now: @escaping @Sendable () -> Date = { Date() }
+    ) -> [ToolEntry] {
         [
             ToolEntry(
                 tool: .make(
@@ -31,7 +37,11 @@ enum ShellCapability {
                             keepMinutes: Int(try args.number("keep_minutes", in: 0...1440) ?? 0),
                             uses: try uses(args))
                         var r = result(s)
-                        r.activity = "Your AI ran: \(command.count > 80 ? String(command.prefix(79)) + "…" : command)"
+                        if clock.isNewSpell(now: now()) {
+                            r.activity =
+                                "Your AI ran: \(command.count > 80 ? String(command.prefix(79)) + "…" : command)"
+                        }
+                        if !s.finished { r.goes = ongoing(s.job, jobs: jobs) }
                         return r
                     }
                 }),
@@ -90,7 +100,7 @@ enum ShellCapability {
             ToolEntry(
                 tool: .make(
                     "shell_jobs", title: "List Commands",
-                    description: "Lists running jobs and those finished in the last 10 minutes.", readOnly: true),
+                    description: "Lists running jobs and the last ones that finished.", readOnly: true),
                 handler: { _ in
                     let list = await jobs.list()
                     guard !list.isEmpty else { return .text("No jobs.") }
@@ -180,6 +190,16 @@ enum ShellCapability {
     /// shell_run's and shell_check's deadline: the longest wait and 15 s for the answer, within
     /// the relay's 200 s cap (ADR 0233).
     static let deadlineMS = 195_000
+
+    /// A command that goes on after its call, as a task (FR-1076).
+    private static func ongoing(_ job: String, jobs: ShellJobs) -> Ongoing {
+        Ongoing(
+            about:
+                "The command goes on as \(job). shell_check shows its output so far; shell_run with job types into it or stops it.",
+            result: { await run { result(try await jobs.followed(job)) } },
+            stop: { _ = try? await jobs.stop(job) },
+            untold: { await jobs.untold(job) })
+    }
 
     private static func result(_ s: ShellJobs.Snapshot) -> ToolResult {
         var text = s.dropped > 0 ? "(\(s.dropped) earlier characters left out)\n" : ""

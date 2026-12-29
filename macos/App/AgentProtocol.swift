@@ -168,9 +168,10 @@ struct Hello: Codable, Sendable {
     /// problem report (spec 014 FR-1443).
     /// `received`: confirm each call this Mac gets (FR-022d).
     /// `logins`: send this Mac's sign-ins when the relay says a Linux server's browser is online (FR-1720).
+    /// `tasks`: make tasks of long work, and answer for them (FR-1076).
     static let supportedFeatures = [
         "clients", "audit", AuditCheckpointCheck.feature, ReportPart.feature, CallReceived.feature,
-        LoginsUpdate.feature,
+        LoginsUpdate.feature, WorkTask.feature,
     ]
 
     /// The hello this app sends: always with the features it supports, its kind, and its name.
@@ -239,8 +240,10 @@ struct CallResult: Codable, Sendable {
     var file: OfferedFile? = nil
     /// "nothing_changed": the page was the same after a click (FR-1470).
     var trouble: String? = nil
+    /// The work that goes on after this answer, or the one the relay asked about.
+    var task: WorkTask? = nil
     enum CodingKeys: String, CodingKey {
-        case id, content, structuredContent = "structured_content", isError = "is_error", file, trouble
+        case id, content, structuredContent = "structured_content", isError = "is_error", file, trouble, task
     }
 }
 
@@ -283,7 +286,11 @@ struct Call: Codable, Sendable {
     var origin: CallOrigin?
     /// The relay's part of a `files_put`; nil in every other call.
     var put: PutStage? = nil
-    enum CodingKeys: String, CodingKey { case id, tool, arguments, deadlineMS = "deadline_ms", client, origin, put }
+    /// True when the AI's app takes a task for work that outlasts the call.
+    var task: Bool? = nil
+    enum CodingKeys: String, CodingKey {
+        case id, tool, arguments, deadlineMS = "deadline_ms", client, origin, put, task
+    }
 }
 
 struct Cancel: Codable, Sendable { var id: String; var reason: String }
@@ -689,7 +696,11 @@ enum AgentMessage: Sendable {
                 throw ProtocolError.violation("invalid tool name")
             }
             // laptop_status and machines are the relay's own tools (spec 010 FR-1006).
-            guard !["laptop_status", "machines", "feedback", ReportPart.tool, FileTransfer.tool].contains(t.name) else {
+            let reserved = [
+                "laptop_status", "machines", "feedback", ReportPart.tool, FileTransfer.tool, WorkTask.getTool,
+                WorkTask.cancelTool,
+            ]
+            guard !reserved.contains(t.name) else {
                 throw ProtocolError.violation("reserved tool name")
             }
             guard seen.insert(t.name).inserted else { throw ProtocolError.violation("duplicate tool \(t.name)") }
