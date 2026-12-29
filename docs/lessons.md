@@ -49,3 +49,7 @@ deleted here. Path-specific rules learned on the Mac app and the relay live in `
   conflict on Apple silicon charger changes. Mitigation: re-apply and read back on every power
   change and wake ([ADR 0008](adr/0008-keep-awake-smappservice-helper-daemon.md)); no hardware
   test runs it (decided 2026-10-20).
+- On a Linux server, a click on a link whose new tab turned into a file once took the call's whole 26 seconds,
+  although the file was saved (`TestAPagesFilesAreSaved`, 2026-12-29). It didn't come back in about 420 more clicks,
+  and closing a tab while it is attached to doesn't cause it. The program's log now says which step of the answer took
+  the time ("a page's answer ran out of time").

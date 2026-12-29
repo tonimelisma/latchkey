@@ -409,7 +409,9 @@ func (b *Browser) show(ctx context.Context, p *webPage, said, was string, offset
 		unemptied bool
 		secret    bool // the page shows what was typed for Claude, so there is no picture
 	}
+	began := time.Now()
 	early, over := b.adopt(ctx, p) // a window that asks something at once stops this page too
+	tabs := time.Since(began)
 	still := make(chan bool, 1)
 	err := p.do(ctx, func(ctx context.Context) error {
 		s, err := p.settle(ctx)
@@ -424,8 +426,10 @@ func (b *Browser) show(ctx context.Context, p *webPage, said, was string, offset
 		still <- s
 		return err
 	})
+	settled := time.Since(began)
 	saves := p.savesNow(ctx, err == nil) // a page that asks something is answered first
-	seen := make(chan view, 1)           // a step ended by a dialog may still be finishing
+	saved := time.Since(began)
+	seen := make(chan view, 1) // a step ended by a dialog may still be finishing
 	going := ""
 	if err == nil {
 		going = p.onItsWay()
@@ -446,6 +450,9 @@ func (b *Browser) show(ctx context.Context, p *webPage, said, was string, offset
 			}
 			return err
 		})
+	}
+	if errors.Is(err, context.DeadlineExceeded) { // which step took the time, counted from the start of the answer
+		p.logger.Warn("a page's answer ran out of time", "tabs", tabs, "settled", settled, "saved", saved, "read", time.Since(began))
 	}
 	var v view
 	if err == nil {

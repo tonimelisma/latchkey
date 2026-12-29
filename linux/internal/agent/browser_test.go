@@ -37,7 +37,7 @@ func TestTheBrowserIsOfferedOnlyWhereItIsOn(t *testing.T) {
 	on := off
 	on.Browser = config.On
 	assert.Equal(t, []string{"latchkey_log"}, sortedKeys(a.toolsFor(off)))
-	assert.Equal(t, []string{"browser_act", "browser_look", "latchkey_log"}, sortedKeys(a.toolsFor(on)))
+	assert.Equal(t, []string{"browser_act", "browser_check", "browser_look", "latchkey_log"}, sortedKeys(a.toolsFor(on)))
 	assert.NotContains(t, a.features(on), agentproto.FeatureLogins, "nowhere to keep sign-ins")
 	a.Logins = logins.New(p.Logins)
 	assert.Contains(t, a.features(on), agentproto.FeatureLogins)
