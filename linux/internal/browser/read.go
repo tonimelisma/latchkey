@@ -85,7 +85,8 @@ func (p *webPage) read(ctx context.Context, offset int) (string, error) {
 	parts := []content{}
 	hosts := []string{}
 	frames, _ := p.allFrames(ctx)
-	if err := openClosed(ctx, frames); err != nil {
+	unread, err := openClosed(ctx, frames)
+	if err != nil {
 		p.logger.Warn("closed parts of a page not read", "err", err)
 	}
 	for _, f := range frames {
@@ -123,8 +124,16 @@ func (p *webPage) read(ctx context.Context, offset int) (string, error) {
 			frameText += fmt.Sprintf("\n\nIn a frame of %s:\n%s", hosts[i], clip(t, 4_000))
 		}
 	}
-	return render(p.name, top, clip(frameText, 10_000), elements, unlisted), nil
+	out := render(p.name, top, clip(frameText, 10_000), elements, unlisted)
+	if unread {
+		out += closedUnread
+	}
+	return out, nil
 }
+
+// closedUnread is said when openClosed couldn't look into them all.
+const closedUnread = "\n\n(This page is so large that Latchkey couldn't look into all of its closed parts (closed shadow roots). " +
+	"Controls drawn there aren't listed; browser_look with screenshot shows them.)"
 
 func render(name string, top content, frameText string, elements []element, unlisted int) string {
 	head := fmt.Sprintf("Page %s: %s — %s\n%s\n\n", name, oneLine(top.Title, 300), clip(top.URL, 2_000), marking)

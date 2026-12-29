@@ -132,6 +132,9 @@ import Testing
         } catch { said = RegressionOtherSiteFrameTests.said(error) }
         #expect(said.contains("2 may not have reached the page") && said.contains("Pressed before: 1."), "\(said)")
         #expect(!got(asked).contains { $0.hasSuffix("=1") || $0.hasSuffix("=3") }, "\(got(asked))")
+        b.beforeKey = nil
+        let next = try await b.press([try PageScripts.Key("4")], ref: ref("Mine", page))
+        #expect(next.detail.contains("pressed 4"), "the lost key isn't waited for: \(next.detail)")
     }
 
     /// The Enter that ends a typing, and the Backspace that empties a field, are looked at too.
@@ -148,6 +151,50 @@ import Testing
             _ = try await b.type(mine, text: key == "Backspace" ? "" : "ab", submit: key == "Enter")
         } catch { said = RegressionOtherSiteFrameTests.said(error) }
         #expect(said.contains("\(key) may not have reached the page"), "\(said)")
+    }
+
+    /// The page around another site's frame takes the focus after the last check of where it is: it gets the
+    /// key and tells of it, but the key was the frame's.
+    // Validates: FR-481b, FR-498
+    @Test(arguments: ["2", "Enter", "b"])
+    func aFramesKeyThatThePageTookIsNotCalledPressed(_ key: String) async throws {
+        let asked = Cases.Asked()
+        let (b, page, stop) = try await framed("<input id=f aria-label=Theirs>", asked: asked)
+        defer { stop() }
+        b.beforeKey = { w, pressed in
+            guard pressed == key else { return }
+            _ = await RealInput.evaluate(w, "document.getElementById('d').focus(); 'ok'")
+        }
+        let theirs = try ref("Theirs", page)
+        var said = ""
+        do {
+            if key != "2" {
+                _ = try await b.type(theirs, text: "ab", submit: key == "Enter")
+            } else {
+                _ = try await b.press(try ["1", "2"].map { try PageScripts.Key($0) }, ref: theirs)
+            }
+        } catch { said = RegressionOtherSiteFrameTests.said(error) }
+        let expected = key == "b" ? "1 of 2 characters were typed" : "\(key) may not have reached the page"
+        #expect(said.contains(expected), "\(said)")
+    }
+
+    /// A stalled page tells of an old key when it goes on: that isn't the word on the key pressed since. A key
+    /// that the page never got isn't waited for once it answered something.
+    // Validates: FR-481b
+    @Test func aKeyToldLateDoesntCountForTheNext() {
+        let signal = InputSignal()
+        signal.pressing()
+        signal.pressing()
+        signal.received(["k": "down"], host: "a.test")
+        #expect(!signal.arrived, "the first key's word")
+        signal.received(["k": "down"], host: "a.test")
+        #expect(signal.arrived)
+
+        signal.pressing()
+        signal.answered(signal.pressed)
+        signal.pressing()
+        signal.received(["k": "down"], host: "a.test")
+        #expect(signal.arrived, "the key before was lost for good")
     }
 
     /// A page that closes itself on a key took it: the answer says that it closed, not that the key was lost.

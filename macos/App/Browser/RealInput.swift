@@ -291,10 +291,12 @@ enum RealInput {
     }
 
     /// What has the focus, as the input world sees it (through frames and shadow roots):
-    /// "select" for a one-line list (FR-484), else its tag and reference, like "input e5".
+    /// "select" for a one-line list (FR-484), else its tag and reference, like "input e5", neither in the page's own
+    /// words ("element" for a tag that isn't a standard one).
     static let focused = """
         (function () {
           \(PageScripts.deep)
+          \(PageScripts.said)
           \(OtherFrames.activeElement)
           var a = active(document);
           for (var k = 0; k < 20 && a; k++) {
@@ -311,7 +313,7 @@ enum RealInput {
           if (a.tagName === 'SELECT' && !a.multiple && !(a.size > 1)) return 'select';
           var at = (a.getAttribute('type') || '').toLowerCase();
           if (a.tagName === 'INPUT' && (at === 'color' || ['date', 'datetime-local', 'month', 'week', 'time'].indexOf(at) >= 0)) return 'select';
-          return a.tagName.toLowerCase() + (__lkRefOf(a) ? ' ' + __lkRefOf(a) : '');
+          return __lkTag(a) + (__lkSafeRef(__lkRefOf(a)) ? ' ' + __lkRefOf(a) : '');
         })()
         """
 
@@ -509,7 +511,6 @@ enum RealInput {
         guard let window = view.window else { return false }
         let signal = signals[ObjectIdentifier(view)]
         signal?.sentKeys += 1
-        let before = signal?.count("down") ?? 0
         signal?.pressing()
         // Where this key's character goes is told afresh: an older word never counts for it.
         signal?.clearTarget()
@@ -522,7 +523,7 @@ enum RealInput {
         }
         try? await Task.sleep(for: .milliseconds(15))
         if let up = key(.keyUp, s, window) { view.keyUp(with: up) }
-        return await settle(view) && (signal?.count("down") ?? 0) > before
+        return await settle(view) && (signal?.arrived ?? false)
     }
 
     /// Whether the last key's press reached the page, or the frame it was for. Unlike `press`, it doesn't ask for
@@ -581,6 +582,23 @@ enum RealInput {
         return (n, !strayed(view))
     }
 
+    /// Which frame's word on keys and text counts from here (`InputSignal.only`): the one keys go to on
+    /// purpose, or any that the page can read (nil).
+    static func only(_ frame: WKFrameInfo?, in view: WKWebView) {
+        signals[ObjectIdentifier(view)]?.only = frame.map(OtherFrames.id)
+    }
+
+    /// Whether a key meant for one frame went elsewhere in the page (`InputSignal.elsewhere`).
+    static func wentElsewhere(_ view: WKWebView) -> Bool { signals[ObjectIdentifier(view)]?.elsewhere ?? false }
+
+    /// Call it before asking the page anything, and what it gives once the page answered: a key pressed before the
+    /// question has then been told, or never will be (`InputSignal.late`).
+    static func asked(_ view: WKWebView) -> @MainActor () -> Void {
+        guard let signal = signals[ObjectIdentifier(view)] else { return {} }
+        let pressed = signal.pressed
+        return { signal.answered(pressed) }
+    }
+
     // MARK: waiting
 
     /// Each page's `InputSignal`, by its view (registered by `LockedBrowser`).
@@ -601,9 +619,11 @@ enum RealInput {
     static func evaluate(
         _ view: WKWebView, _ code: String, within: Duration = .seconds(5), in world: WKContentWorld = world
     ) async -> String? {
-        await Deadline.first(within: within) { @MainActor @Sendable in
+        let answered = asked(view)
+        return await Deadline.first(within: within) { @MainActor @Sendable in
             await withCheckedContinuation { (c: CheckedContinuation<String?, Never>) in
                 view.evaluateJavaScript(code, in: nil, in: world) { result in
+                    answered()
                     switch result {
                     case .success(let value):
                         c.resume(returning: (value as? String) ?? (value as? NSNumber)?.stringValue)
@@ -657,9 +677,25 @@ final class InputSignal {
 
     func clearTarget() { target = nil }
     /// A key is about to be pressed: `arrived` is about that one from here.
-    func pressing() { downsBefore = count("down") }
-    var arrived: Bool { count("down") > downsBefore }
-    private var downsBefore = 0
+    func pressing() {
+        arrivesAt = count("down") + (only == nil ? late : 0) + 1
+        pressed += 1
+        late += 1
+    }
+    var arrived: Bool { count("down") >= arrivesAt }
+    /// How many presses must have been told for the last one to be among them.
+    private var arrivesAt = 1
+    private(set) var pressed = 0
+    /// Presses that the page may still tell of: a page that stalled tells of an old key when it goes on, which
+    /// must not count for a newer one. A frame that keys are for (`only`) was asked right before each, so it has none.
+    private var late = 0
+    /// The page answered something it was asked when `before` keys had been pressed (`RealInput.asked`).
+    func answered(_ before: Int) { late = min(late, pressed - before) }
+    /// The frame whose word counts, by WebKit's number for it: the page around another site's frame can take the
+    /// focus right before a key, and tells of that key too.
+    var only: UInt64? { didSet { elsewhere = false } }
+    /// A key meant for that frame went to the page around it, or another frame.
+    private(set) var elsewhere = false
     func restart() {
         sentKeys = count("key")
         strayed = false
@@ -709,11 +745,18 @@ final class InputSignal {
         w.done(answer)
     }
 
-    func received(_ body: Any, host: String) {
+    /// `frame`: WebKit's number for the frame that tells it; 0 when WebKit gives none, which counts as the one meant.
+    func received(_ body: Any, host: String, frame: UInt64 = 0) {
         guard let o = body as? [String: Any], let k = o["k"] as? String else { return }
+        let meant = only == nil || frame == 0 || frame == only
         switch k {
-        case "up", "down", "input":
+        case "up":
             counts[k, default: 0] += 1
+        case "down":
+            late = max(0, late - 1)
+            if meant { counts[k, default: 0] += 1 } else { elsewhere = true }
+        case "input":  // not `elsewhere`: a page's own `execCommand` gives one too
+            if meant { counts[k, default: 0] += 1 }
         case "key":
             counts[k, default: 0] += 1
             lastTaken = (o["p"] as? Bool) == true
@@ -735,7 +778,9 @@ final class InputSignal {
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             MainActor.assumeIsolated {
-                signal?.received(message.body, host: message.frameInfo.securityOrigin.host.lowercased())
+                signal?.received(
+                    message.body, host: message.frameInfo.securityOrigin.host.lowercased(),
+                    frame: OtherFrames.id(message.frameInfo))
             }
         }
     }

@@ -529,10 +529,11 @@ keeps LOGIN disabled until one is chosen, so the sign-in came back unchanged wit
   paste are refused (they would use the Owner's clipboard), and so is every Command shortcut but
   Cmd+A, Cmd+Z, Cmd+Shift+Z and Command with an arrow or Backspace (one the page doesn't take
   would reach Latchkey's own menu: Cmd+Q would quit it; security review 2026-11-25). The answer says the keys pressed and
-  where the focus is after them. [verified]
+  where the focus is after them, with nothing in the page's own words (fixture `focus-named-by-the-page`). [verified]
 - **FR-481b** When the page doesn't tell Latchkey that a key's press arrived, pressing keys shall end there, and the answer
   shall say that this key may not have arrived, and name the keys pressed before it; the same goes for the Backspace that
-  empties a field and the Enter that ends a typing. A key that sends the page elsewhere is pressed, and a question that the
+  empties a field and the Enter that ends a typing. For a control in another site's frame only that frame's word counts, and
+  a press told late shall not count for a later key (fixture `key-that-went-to-the-page-around`). A key that sends the page elsewhere is pressed, and a question that the
   page asks meanwhile is told as the question (fixture
   `key-lost-but-called-pressed`). [verified]
 - **FR-482** Hovering (FR-434) in a page of Latchkey's own browser shall move that view's own

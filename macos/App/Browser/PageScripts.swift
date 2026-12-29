@@ -481,14 +481,25 @@ enum PageScripts {
         })()
         """
 
-    /// What is drawn over an element, for an answer: its reference, its kind, and its first words in «». All of it is
-    /// the page's to choose (a tag can have any name), so only a reference of Latchkey's shape and a standard tag are said
-    /// outside the «», and the words can't close them.
+    /// What an answer says of an element in Latchkey's own words. A page chooses both (a tag can have any name, and
+    /// Latchkey keeps a reference that the page wrote), so: a standard tag, else "element"; whether a reference has
+    /// Latchkey's shape.
+    static let said = """
+        function __lkTag(n) {
+          var tag = String(n.tagName).toLowerCase();
+          return \(literal(LoginsCapability.tags.sorted().joined(separator: " "))).split(' ').indexOf(tag) >= 0 ? tag : 'element';
+        }
+        function __lkSafeRef(ref) { return /^e[0-9]{1,5}$/.test(ref); }
+        """
+
+    /// What is drawn over an element, for an answer: its reference and kind as `said` has them, and its first words in
+    /// «», which the words can't close.
+    // nosemgrep: latchkey-page-script-literal -- the fixed `said` only.
     static let over = """
+        \(said)
         function __lkOver(n, ref) {
-          var tag = n.tagName.toLowerCase();
           var words = (n.innerText || n.textContent || n.getAttribute('aria-label') || '').replace(/[«»\\s]+/g, ' ').trim().slice(0, 60);
-          return (/^e[0-9]{1,5}$/.test(ref) ? ref + ' ' : '') + (\(literal(LoginsCapability.tags.sorted().joined(separator: " "))).split(' ').indexOf(tag) >= 0 ? tag : 'element') + (words ? ' «' + words + '»' : '');
+          return (__lkSafeRef(ref) ? ref + ' ' : '') + __lkTag(n) + (words ? ' «' + words + '»' : '');
         }
         """
 
@@ -554,9 +565,11 @@ enum PageScripts {
           }
           var m = __lkElementRefs(), ref = m.get(e);
           if (!ref) {
-            // A reference already in Latchkey's shape (fixtures and migrated pages) is kept; it
+            // A reference already in Latchkey's shape (fixtures and migrated pages) is kept, unless another
+            // element has it: a page can write any there, also one of another site's frame (f1e2). It
             // never gets written into the page here, only remembered in this private world.
-            var given = e.getAttribute('data-latchkey');
+            var given = e.getAttribute('data-latchkey'), held = given && __lkRefs().get(given);
+            if (!/^e[0-9]{1,5}$/.test(given || '') || (held && held !== e && held.isConnected)) given = null;
             ref = given || ('e' + (window.__latchkeyNext || 1));
             var n = parseInt(String(ref).slice(1), 10);
             if (isFinite(n) && n >= (window.__latchkeyNext || 1)) window.__latchkeyNext = n + 1;

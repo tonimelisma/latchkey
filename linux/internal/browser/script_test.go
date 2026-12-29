@@ -161,3 +161,26 @@ b.onmouseup = () => n.textContent = "held " + (performance.now() - at >= 1900 ? 
 		})
 	}
 }
+
+// Chromium lists closed parts only with the whole document, which is refused once it is longer than Latchkey takes in.
+// Validates: FR-1754
+func TestClosedPartsOfAnEnormousPageAreSaidToBeLeftOut(t *testing.T) {
+	t.Parallel()
+	b := start(t, t.TempDir())
+	body := `<title>t</title><button>Open one</button><div id=h></div><script>
+h.attachShadow({mode: "closed"}).innerHTML = "<button>Closed one</button>"</script>`
+	s := site(t, map[string]string{
+		"/": body, "/large": body + `<script>document.body.dataset.picture = "x".repeat(33 << 20)</script>`,
+		"/many": `<title>t</title><p>Many</p><script>for (let i = 0; i <= 200; i++) document.body.appendChild(document.createElement("div")).attachShadow({mode: "closed"})</script>`,
+	})
+	const unread = "couldn't look into"
+	said := ok(t, run(t, b, "browser_look", tools.Args{"url": s.URL}))
+	assert.Contains(t, said, "Closed one")
+	assert.NotContains(t, said, unread)
+	said = ok(t, run(t, b, "browser_look", tools.Args{"url": s.URL + "/large"}))
+	assert.Contains(t, said, "Open one")
+	assert.NotContains(t, said, "Closed one")
+	assert.Contains(t, said, unread)
+	said = ok(t, run(t, b, "browser_look", tools.Args{"url": s.URL + "/many"}))
+	assert.Contains(t, said, unread, "more closed parts than are looked into")
+}
