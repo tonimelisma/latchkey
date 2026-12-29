@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"encoding/json"
 	"fmt"
 	"image"
 	_ "image/jpeg"
@@ -27,6 +28,23 @@ func issue(t *testing.T, path string) string {
 	data, err := os.ReadFile(filepath.Join("../../../fixtures/issues", path))
 	require.NoError(t, err)
 	return string(data)
+}
+
+// Chrome for Testing puts words between its name and its version, so its pages saw a headless browser.
+// Regression for chrome_for_testing_not_recognized
+func TestChromeForTestingIsRecognized(t *testing.T) {
+	var lines []struct {
+		Says  string `json:"says"`
+		Major int    `json:"major"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(issue(t, "chrome-for-testing-not-recognized/versions.json")), &lines))
+	for _, l := range lines {
+		program := filepath.Join(t.TempDir(), "browser")
+		require.NoError(t, os.WriteFile(program, []byte("#!/bin/sh\necho '"+l.Says+"'\n"), 0o755)) //nolint:gosec // a stand-in program
+		id := identify(program)
+		assert.Equal(t, l.Major, id.major, l.Says)
+		assert.Equal(t, l.Major > 0, id.userAgent != "", l.Says)
+	}
 }
 
 // A chat's message box was off while the chat offered answers to choose, and the AI wasn't told.

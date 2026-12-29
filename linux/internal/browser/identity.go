@@ -27,7 +27,7 @@ const (
 	windowHeight = 900
 )
 
-var versionPattern = regexp.MustCompile(`(?i)(Google Chrome|Chromium|Chrome)\s+([0-9]+)(?:\.[0-9]+)*`)
+var versionPattern = regexp.MustCompile(`(?i)(Google Chrome|Chromium|Chrome)(?: for Testing)?\s+([0-9]+)(?:\.[0-9]+)*`)
 
 // identify reads the browser's own version. A program that does not answer (for example a test
 // stand-in) gets no compatibility identity rather than an invented version.

@@ -137,9 +137,11 @@ and pairing a second Mac replaces the first (spec 001 FR-053).
   sudo needs a password on this server and that the Owner can allow it without one (decided
   2026-10-31). [verified]
 - **FR-1032** Leftovers shall be handled as on the Mac (spec 004 FR-313 to FR-316, FR-321,
-  FR-322, FR-324, FR-326, FR-327): each command has its own scratch folder, and when it finishes,
+  FR-324, FR-326, FR-327): each command has its own scratch folder, and when it finishes,
   what it left running is stopped and the scratch folder removed, unless the AI asked to keep
-  them for a time. This includes what a command started with sudo. There is no write fence on a
+  them for a time. This includes what a command started with sudo. While any command is running or
+  its leftovers are kept, Shell's answers, and no other tool's, shall end with a line naming those
+  commands and when each lease ends. There is no write fence on a
   server (decided 2026-10-31: a fence blocks sudo); spec 004 FR-317 to FR-320, FR-325, FR-328 to
   FR-330 are for the Mac only. [verified]
 - **FR-1033** A removed scratch folder shall be deleted, not kept in a trash (as FR-1042). [verified]

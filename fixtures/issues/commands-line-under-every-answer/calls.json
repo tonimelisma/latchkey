@@ -1,0 +1,5 @@
+[
+  {"tool": "shell_run", "arguments": {"command": "echo built", "keep_minutes": 60}},
+  {"tool": "read_page", "arguments": {}},
+  {"tool": "shell_check", "arguments": {}}
+]

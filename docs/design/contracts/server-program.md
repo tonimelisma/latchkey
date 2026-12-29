@@ -148,8 +148,8 @@ Shell: `shell_run` (`command`, `folder`, `wait` 1–30, `keep_minutes` 0–1440,
 (`query`, `path`, `hidden`, `limit` 1–200), `files_read` (`path`, `offset`; for a PDF without text `offset` is the page, from 0), deadline 30 s;
 `files_change` (`action`: `write`, `append`, `edit`, `create_folder`, `move`, `copy`, `delete`;
 `path`, `text`, `find`, `to`, `overwrite`). Results are text or one image block (a PDF's page with a line of text before it), never
-structured content. Every answer ends with `Commands: <id> running, <id> kept until HH:MM` while
-any are, and Shell answers say when cgroups are unusable.
+structured content. Shell's answers end with `Commands: <id> running, <id> kept until HH:MM` while
+any are ([ADR 0278](../../adr/0278-on-a-server-only-shells-answers-name-the-commands.md)), and say when cgroups are unusable.
 
 `latchkey_log` (FR-1052 to FR-1056, plan D15): always offered, whatever Shell and Files are;
 refused while paused like every call. Read-only, deadline 10 s. Arguments and answer as the
