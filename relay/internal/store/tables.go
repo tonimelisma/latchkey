@@ -173,9 +173,13 @@ func (s *Store) RenameDevice(ctx context.Context, id, wanted string) (string, er
 // NameKey is the one comparison of machine names, used both here and when a call names its
 // machine, so the two can never disagree (security review, 2026-10-31): each letter is replaced
 // by the smallest letter Unicode's case folding equates it with (K, k, and the Kelvin sign alike),
-// which is exactly strings.EqualFold's sameness.
+// which is exactly strings.EqualFold's sameness. A curved apostrophe is a straight one, too: macOS names a Mac
+// with the curved one, and an AI often writes the other.
 func NameKey(name string) string {
 	return strings.Map(func(r rune) rune {
+		if r == '’' {
+			return '\''
+		}
 		smallest := r
 		for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
 			smallest = min(smallest, f)

@@ -61,7 +61,8 @@ and pairing a second Mac replaces the first (spec 001 FR-053).
   001 FR-053, decided 2026-10-31). [verified]
 - **FR-1002** Each machine shall have a name, by default its own (a Mac's computer name, a
   server's hostname), which the Owner can change on that machine (decided 2026-10-31). Two
-  machines on one account shall never share a name. [verified]
+  machines on one account shall never share a name. Letter case, and a curved or a straight apostrophe, make no
+  other name, also when the AI names a machine. [verified]
 - **FR-1003** One connector address shall reach every machine on the account (decided
   2026-10-31). [verified]
 - **FR-1004** A tool shall appear to the AI while at least one paired machine offers it. A tool
