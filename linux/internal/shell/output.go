@@ -77,6 +77,13 @@ func (b *buffer) unseen() (string, bool) {
 	return text, lost
 }
 
+// tellAgain has the next answer show all that is kept.
+func (b *buffer) tellAgain() {
+	b.mu.Lock()
+	b.checked = 0
+	b.mu.Unlock()
+}
+
 func (b *buffer) sudo() (prompt, refused bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

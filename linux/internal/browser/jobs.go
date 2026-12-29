@@ -9,6 +9,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	cdppage "github.com/chromedp/cdproto/page"
+	"github.com/chromedp/chromedp"
+
 	"github.com/tonimelisma/latchkey/linux/internal/tools"
 )
 
@@ -97,6 +100,57 @@ func (b *Browser) Busy() bool {
 	return false
 }
 
+// ongoing is a script that goes on after its call, as a task (ADR 0280). A page that asks something ends the
+// task: the script waits for that answer, and only Claude can give it.
+func (p *webPage) ongoing(r *scriptRun) *tools.Ongoing {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		p.awaitOne(p.ctx, []*scriptRun{r}, longestTask)
+	}()
+	return &tools.Ongoing{
+		About: "The script goes on in page " + p.name + ", which can be used meanwhile. Opening another address in the page, or closing it, ends the script.",
+		Done:  done,
+		Result: func() tools.Result {
+			if r.running() {
+				if asker, d := p.asking(); d != nil {
+					return tools.Text(asks(asker, d) + " The script in page " + p.name + " goes on after that. Get its result with browser_check then.")
+				}
+				return tools.Text("The script still runs. Get its result with browser_check, page " + p.name + ".")
+			}
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			said, failed := r.outcome("")
+			answer := tools.Text(said)
+			answer.IsError = failed
+			return answer
+		},
+		Stop: p.reload,
+		// A page whose script somebody waits for is in use.
+		Asked: p.touch,
+	}
+}
+
+// longestTask is how long a task follows one script at most: as long as a task may take.
+const longestTask = 7 * 24 * time.Hour
+
+// outcome says how an ended script ended, and notes that Claude was told. The page's mu is held.
+func (r *scriptRun) outcome(which string) (said string, failed bool) {
+	r.told = true
+	took := r.ended.Sub(r.began).Round(time.Second)
+	if r.err != nil {
+		return fmt.Sprintf("The script%s ran for %s. %s.", which, took, sentence(r.err.Error())), true
+	}
+	return fmt.Sprintf("The script%s ended after %s.\n%s", which, took, r.said), false
+}
+
+// reload loads the page again. That is the only way to end a script that waits: Chromium stops only what runs at the moment.
+func (p *webPage) reload() {
+	ctx, cancel := context.WithTimeout(p.ctx, 10*time.Second)
+	defer cancel()
+	_, _ = chromedp.Call(ctx, cdppage.Reload, cdppage.ReloadParams{})
+}
+
 func checkTool(run func(context.Context, tools.Args) tools.Result) tools.Tool {
 	return tools.Tool{
 		Def: tools.Make(tools.Spec{
@@ -138,18 +192,16 @@ func (b *Browser) check(ctx context.Context, args tools.Args) tools.Result {
 		if len(runs) > 1 {
 			which = fmt.Sprintf(" that begins %q", r.code)
 		}
-		switch {
-		case r.running():
+		if r.running() {
 			running++
 			lines = append(lines, fmt.Sprintf("The script%s is still running, for %s so far.", which, time.Since(r.began).Round(time.Second)))
 			continue
-		case r.err != nil:
-			failed++
-			lines = append(lines, fmt.Sprintf("The script%s ran for %s. %s.", which, r.ended.Sub(r.began).Round(time.Second), sentence(r.err.Error())))
-		default:
-			lines = append(lines, fmt.Sprintf("The script%s ended after %s.\n%s", which, r.ended.Sub(r.began).Round(time.Second), r.said))
 		}
-		r.told = true
+		said, bad := r.outcome(which)
+		if bad {
+			failed++
+		}
+		lines = append(lines, said)
 	}
 	p.mu.Unlock()
 	if asker, d := p.asking(); d != nil {

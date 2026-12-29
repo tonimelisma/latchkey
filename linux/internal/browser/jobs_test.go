@@ -129,3 +129,43 @@ func TestAPageThatStaysTheSameIsShownOnce(t *testing.T) {
 	assert.Contains(t, said, "Buy", "a page that changed is shown whole")
 	assert.NotContains(t, ok(t, script("2")), "Buy")
 }
+
+// A script that goes on after its call can be a task, whose end comes by itself.
+// Validates: FR-1070
+func TestAScriptThatGoesOnCanBeATask(t *testing.T) {
+	t.Parallel()
+	b, page, script, check := working(t, map[string]string{"/": `<title>Shop</title>`, "/n": "one"})
+	ends := func(r tools.Result) tools.Result {
+		t.Helper()
+		require.NotNil(t, r.Goes)
+		assert.Contains(t, r.Goes.About, page)
+		select {
+		case <-r.Goes.Done:
+		case <-time.After(20 * time.Second):
+			t.Fatal("it never ended")
+		}
+		return r.Goes.Result()
+	}
+	assert.Nil(t, script("1 + 1").Goes, "one that ended has its result")
+	assert.Contains(t, ok(t, ends(script(paced))), "read 4")
+	assert.Contains(t, refused(t, ends(script("await new Promise(r => setTimeout(r, 4000)); throw new Error('no stock')"))), "no stock")
+
+	// A question ends the task, since the script waits for its answer.
+	assert.Contains(t, ok(t, ends(script("await new Promise(r => setTimeout(r, 3500)); confirm('Go on?') ? 'went on' : 'gave up'"))), "Go on?")
+	ok(t, run(t, b, "browser_act", tools.Args{"action": "dialog", "page": page, "confirm": true}))
+	assert.Contains(t, ok(t, check(30)), "went on")
+
+	// One whose app still asks for it is in use for as long as it runs.
+	r := script("await new Promise(() => {})")
+	p, err := b.page(page)
+	require.NoError(t, err)
+	p.mu.Lock()
+	p.used = time.Now().Add(-2 * time.Hour)
+	p.mu.Unlock()
+	assert.False(t, b.Busy())
+	r.Goes.Asked()
+	assert.True(t, b.Busy())
+	r.Goes.Stop()
+	refused(t, ends(r))
+	assert.Contains(t, ok(t, run(t, b, "browser_look", tools.Args{"page": page})), "Shop", "the page is there again")
+}

@@ -116,7 +116,8 @@ answers the relay's `call` of the tool `latchkey_report_part` with its part of a
 tool list: a `hello` or `tools` message offering it is a protocol violation (4005), like the
 relay's own tools. `"received"` (2026-12-10, FR-022d) says the agent confirms every call it gets
 with `received`. `"logins"` (2026-12-25, FR-1720) says a Mac answers `logins_wanted`, or that a Linux
-machine is a Linux server with the browser on, which takes `logins`. Unknown strings are ignored, and
+machine is a Linux server with the browser on, which takes `logins`. `"tasks"`
+(2026-12-29, FR-1070) says the machine makes tasks of long work and answers for them ("Tasks"). Unknown strings are ignored, and
 a missing `features` means none. The relay sends `clients` messages ONLY to an agent that listed
 `"clients"`: the app up to 0.8.9 treats an unknown message type as a protocol violation.
 
@@ -177,7 +178,7 @@ limits below.
 | `tools` | Enabled capabilities changed | `tools` (full list, replaces the previous one) |
 | `received` | The agent has a `call` and its log will show it whatever happens next: sent before the call runs; only with the `received` feature (FR-022d) | `id` (the call's) |
 | `progress` | Optional, during a long call | `id`, `progress`, `total` (optional), `message` (optional) |
-| `result` | A call finished, or the Owner stopped it by turning its capability off or down (then `is_error` with the reason, FR-066) | `id`, `content` (MCP content array), `structured_content` (optional), `is_error`, `file` (a `files_get`'s, "File transfers"), `trouble` (optional: `nothing_changed`, a click after which the page was the same; the relay counts it for problem reports, spec 014 FR-1470, and never passes it on) |
+| `result` | A call finished, or the Owner stopped it by turning its capability off or down (then `is_error` with the reason, FR-066) | `id`, `content` (MCP content array), `structured_content` (optional), `is_error`, `file` (a `files_get`'s, "File transfers"), `trouble` (optional: `nothing_changed`, a click after which the page was the same; the relay counts it for problem reports, spec 014 FR-1470, and never passes it on), `task` (optional, "Tasks") |
 | `goodbye` | Before an intentional disconnect | `reason`, `state` |
 | `revoke_client` | The Owner removed one app's access in the Mac app (FR-191) | `id` (from the `clients` list) |
 | `command_finished` | A command that ran for 5 minutes or longer ended by itself (FR-1037); only from a Linux server whose `welcome` had `tells_finished` | `command` (its first line, at most 200 characters), `seconds`, `exit` |
@@ -194,7 +195,7 @@ limits below.
 
 | type | When | Fields |
 |---|---|---|
-| `call` | The AI called a Mac tool | `id`, `tool`, `arguments`, `deadline_ms`, `client` (optional, added 2026-10-27, FR-637: the AI app's name as the relay records it in its audit, e.g. "Claude Code"; empty or missing when unknown), `origin` (optional, added 2026-12-10, FR-637b: what else the relay knows of where the call came from, each part left out when unknown: `caller`, the AI's own words, at most 200 characters; `chat`, 8 hex digits, the same for every call of one chat; `tool_use`, Claude Code's id of the call; `client_version`; `user_agent`; `meta_keys`, at most 16 names) |
+| `call` | The AI called a Mac tool | `id`, `tool`, `arguments`, `deadline_ms`, `client` (optional, added 2026-10-27, FR-637: the AI app's name as the relay records it in its audit, e.g. "Claude Code"; empty or missing when unknown), `origin` (optional, added 2026-12-10, FR-637b: what else the relay knows of where the call came from, each part left out when unknown: `caller`, the AI's own words, at most 200 characters; `chat`, 8 hex digits, the same for every call of one chat; `tool_use`, Claude Code's id of the call; `client_version`; `user_agent`; `meta_keys`, at most 16 names), `task` (optional: true when the AI's app takes a task instead of the result; only to a machine with the `tasks` feature) |
 | `cancel` | Deadline passed or the AI cancelled | `id`, `reason` (`deadline` or `client_cancelled`) |
 | `notice` | Something the Owner must be told on the Mac | `kind`, `at`, `client` (optional), `machine` and `command` (for `command_finished`) |
 | `clients` | Right after `welcome`, and whenever the list changes; only to an agent that announced the `clients` feature (FR-190) | `clients` (full list, replaces the previous one) |
@@ -576,6 +577,17 @@ A tool list (in `hello` or `tools`) holds at most 256 tools and at most 512 KiB 
 FR-091). The app's full list today is 15 tools and a few tens of KiB. A `tools` message that
 repeats the current list changes nothing: the relay neither stores it again nor tells the AI the
 list changed.
+
+## Tasks (2026-12-29, FR-1070 to FR-1075, [ADR 0280](../../adr/0280-long-work-is-an-mcp-task.md))
+
+A `call` with `task: true` whose work goes on may be answered with a `task` beside the plain `content`: `id` (the machine's own),
+`status` (`working`, `completed`, `cancelled`), `message` (how it stands, for the AI or the person), `created_at`,
+`updated_at`, and once it ended `kept_until`. The machine keeps it before it answers.
+
+The relay asks about one with a `call` of `latchkey_task_get`, and stops one with `latchkey_task_cancel`, both with the
+arguments `{"task": "<id>"}`. No machine may list these names. The answer has the `task`, and for a completed one the work's `content` and `is_error`.
+An answer without a `task` means that the machine doesn't know it. These calls are in no log of the AI's calls,
+and the machine sends no `received` for them.
 
 ## Liveness
 

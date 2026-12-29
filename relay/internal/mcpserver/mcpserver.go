@@ -399,6 +399,7 @@ func (s *Server) user(ctx context.Context, id string) *userServer {
 		u.server.AddReceivingMiddleware(u.tellTools)
 		u.server.AddReceivingMiddleware(hideFileTools)
 		u.server.AddReceivingMiddleware(s.logToolLists(id))
+		s.offerTasks(u.server, id)
 		s.users[id] = u
 	}
 	s.mu.Unlock()
@@ -582,8 +583,9 @@ func (s *Server) run(ctx context.Context, req *mcp.CallToolRequest, userID, tool
 	// to have the call, so a call the machine never got isn't expected in its log.
 	row := s.auditStart(ctx, userID, d.ID, callID, client, toolName, start)
 	received := false
+	turned := taskOf(ctx) // where a task goes; nil when the app takes none
 	res, delivery, err := s.hub.CallWithID(ctx, d.ID, callID, toolName, args, deadline, hub.CallOptions{
-		Client: client, Origin: origin, Put: st.put, Progress: progressFunc(ctx, req),
+		Task: turned != nil, Client: client, Origin: origin, Put: st.put, Progress: progressFunc(ctx, req),
 		Received: func() {
 			received = true
 			s.auditReceived(ctx, row, userID, callID)
@@ -620,6 +622,10 @@ func (s *Server) run(ctx context.Context, req *mcp.CallToolRequest, userID, tool
 		result = toResult(d.Name, res)
 		if result.IsError {
 			outcome = store.OutcomeError
+		}
+		if turned != nil && res.Task != nil {
+			turned.become(d.ID, res.Task)
+			s.opts.Logger.Info("a call became a task", "user", userID, "device", d.ID, "call", callID, "tool", toolName, "task", res.Task.ID)
 		}
 		// The machine answered: add its state, read after the call so it is current (FR-065),
 		// and the other machines (spec 010 FR-1009).
