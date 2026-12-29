@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -166,4 +167,50 @@ func TestALongListIsReadByOneScript(t *testing.T) {
 	for i := 1; i < len(asked); i++ {
 		assert.GreaterOrEqual(t, asked[i].Sub(asked[i-1]), 950*time.Millisecond, "the pause before page %d", i)
 	}
+}
+
+// A window that asked something before Latchkey's whole connection to it was made kept the click for all its time.
+// Validates: FR-1704, FR-1705
+func TestAWindowsFirstQuestionIsHeard(t *testing.T) {
+	t.Parallel()
+	var pages map[string]string
+	require.NoError(t, json.Unmarshal([]byte(issue(t, "window-that-asks-at-once/pages.json")), &pages))
+	const page = `<title>List</title><p id=o></p><button onclick="go()">Open</button><script>
+function said(yes) { o.textContent = "it said " + yes }
+function work() { const end = Date.now() + 300; while (Date.now() < end); } // a busy page: the window's process answers nothing meanwhile
+function go() { %s }</script>`
+	for name, code := range pages {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b, first := opened(t, map[string]string{"/": fmt.Sprintf(page, code)})
+			opener := pageName(t, first)
+			began := time.Now()
+			answer := click(t, b, ref(t, first, "Open"))
+			if !strings.Contains(answer, "Leave the list?") { // it was read before the window asked
+				answer = ok(t, run(t, b, "browser_look", tools.Args{"page": opener}))
+			}
+			assert.Less(t, time.Since(began), 15*time.Second)
+			assert.Equal(t, 1, strings.Count(answer, "Leave the list?"), answer)
+			m := regexp.MustCompile(`browser_act, page (p[a-z0-9]{3}), action dialog`).FindStringSubmatch(answer)
+			require.NotNil(t, m, answer)
+			assert.NotEqual(t, opener, m[1], "it is the window that asks")
+			window := ok(t, run(t, b, "browser_act", tools.Args{"action": "dialog", "page": m[1], "confirm": true}))
+			assert.Contains(t, window, "Answered OK")
+			assert.Contains(t, ok(t, run(t, b, "browser_look", tools.Args{"page": opener})), "it said true")
+			assert.Contains(t, ok(t, run(t, b, "browser_act", tools.Args{"action": "script", "page": m[1], "code": "1 + 1"})), "2", "the window can be used")
+			assert.Contains(t, ok(t, run(t, b, "browser_act", tools.Args{"action": "script", "page": m[1], "code": "alert('Saved'); 3"})), "3")
+		})
+	}
+	t.Run("an alert", func(t *testing.T) {
+		t.Parallel()
+		b, first := opened(t, map[string]string{"/": fmt.Sprintf(page, "open('').alert('Leaving'); said('all')")})
+		began := time.Now()
+		answer := click(t, b, ref(t, first, "Open"))
+		assert.Less(t, time.Since(began), 15*time.Second)
+		assert.Contains(t, answer, "it said all", "nobody has to answer an alert")
+		m := regexp.MustCompile(`now page (p[a-z0-9]{3})`).FindStringSubmatch(answer)
+		require.NotNil(t, m, answer)
+		window := ok(t, run(t, b, "browser_look", tools.Args{"page": m[1]}))
+		assert.Equal(t, 1, strings.Count(window, "Leaving"), window)
+	})
 }

@@ -1,0 +1,6 @@
+{
+  "at once": "said(open('').confirm('Leave the list?'))",
+  "right after the step that opened it": "const w = open(''); w.setTimeout(() => said(w.confirm('Leave the list?')), 0)",
+  "a moment later": "const w = open(''); w.setTimeout(() => said(w.confirm('Leave the list?')), 50)",
+  "while the page is busy": "const w = open(''); w.setTimeout(() => said(w.confirm('Leave the list?')), 50); work()"
+}
