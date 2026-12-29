@@ -52,6 +52,14 @@ final class PageRequests: NSObject {
         }
     }
 
+    /// Whether a script's request to `host` that began since then has no end so far.
+    func waits(for host: String, since: ContinuousClock.Instant) -> Bool {
+        waiting.values.contains {
+            $0.started >= since && ["fetch", "xmlhttprequest"].contains($0.type)
+                && $0.address.flatMap { URL(string: $0)?.host() } == host
+        }
+    }
+
     // MARK: WebKit's calls
 
     @objc(webView:resourceLoad:didSendRequest:)

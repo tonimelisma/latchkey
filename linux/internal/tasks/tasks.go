@@ -39,6 +39,7 @@ type record struct {
 	Task    agentproto.Task `json:"task"`
 	Content json.RawMessage `json:"content,omitempty"`
 	IsError bool            `json:"is_error,omitempty"`
+	Left    string          `json:"left,omitempty"` // what is there even if a stop of the program cuts the work off
 	work    *tools.Ongoing  // nil once it ended
 	stopped bool            // the app asked to stop it
 }
@@ -82,7 +83,7 @@ func Open(dir string, logger *slog.Logger) *Store {
 		}
 		s.records[id] = r
 		if r.Task.Status == agentproto.TaskWorking {
-			s.end(r, tools.Failf("%s", cutOff))
+			s.end(r, tools.Failf("%s", strings.TrimSpace(cutOff+" "+r.Left)))
 		}
 	}
 	s.prune()
@@ -92,7 +93,7 @@ func Open(dir string, logger *slog.Logger) *Store {
 // Begin makes a task of the work. An error means that it couldn't be kept, and the app gets the plain answer.
 func (s *Store) Begin(device, tool string, began time.Time, work *tools.Ongoing) (*agentproto.Task, error) {
 	now := s.Now().UTC()
-	r := &record{Device: device, Tool: tool, work: work, Task: agentproto.Task{
+	r := &record{Device: device, Tool: tool, Left: work.Left, work: work, Task: agentproto.Task{
 		ID: "t" + rand.Text(), Status: agentproto.TaskWorking, Message: work.About, CreatedAt: began.UTC(), UpdatedAt: now,
 	}}
 	s.mu.Lock()
@@ -146,7 +147,11 @@ func (s *Store) Get(device, id string) tools.Result {
 	if r.work != nil && r.work.Asked != nil {
 		r.work.Asked()
 	}
-	return r.result()
+	res := r.result()
+	if r.work != nil && r.work.Now != nil {
+		res.Task.Message = r.work.Now()
+	}
+	return res
 }
 
 // Cancel asks the work to stop. What it had shown by then is in the task's last state.

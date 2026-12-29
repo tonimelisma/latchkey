@@ -66,6 +66,29 @@ import Testing
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
     }
 
+    @MainActor final class Far { var said = "1 of 3" }
+
+    // Validates: FR-1082, FR-1080
+    @Test func aTaskSaysHowFarItIsAndWhatAStopLeft() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tasks = WorkTasks(directory: folder, key: key)
+        let far = Far()
+        let work = Ongoing(
+            about: "It goes on.", now: { far.said }, left: "It is in births.jsonl.",
+            result: {
+                try? await Task.sleep(for: .seconds(60))
+                return .text("")
+            }, stop: {})
+        let task = try tasks.begin(device: "d1", tool: "browser_act", began: Date(), work: work)
+        #expect(tasks.get(device: "d1", id: task.id).result.task?.message == "1 of 3")
+        far.said = "2 of 3"
+        #expect(tasks.get(device: "d1", id: task.id).result.task?.message == "2 of 3")
+        let restarted = WorkTasks(directory: folder, key: key).get(device: "d1", id: task.id).result
+        #expect(restarted.isError && restarted.plainText.hasSuffix("It is in births.jsonl."), "\(restarted.plainText)")
+        tasks.quit()
+        #expect(tasks.get(device: "d1", id: task.id).result.plainText.hasSuffix("It is in births.jsonl."))
+    }
+
     /// What a command showed can be private, so it is on disk only as the activity log is: sealed.
     // Validates: FR-1079
     @Test func theFilesAreSealed() async throws {

@@ -15,6 +15,9 @@ enum BrowserDownloads {
 
     static var downloads: URL { FileManager.default.homeDirectoryForCurrentUser.appending(path: "Downloads") }
 
+    /// Where scripts save (FR-1770); tests give a folder of their own.
+    @TaskLocal static var savesFolder = downloads
+
     /// The name to save as: the server's (Content-Disposition), else the link's `download` name,
     /// else the address's last part, else "download"; made safe for a file name (no folders, no
     /// leading dot, no control characters, at most 200 characters), with the extension the type

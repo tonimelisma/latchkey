@@ -39,6 +39,10 @@ type Result struct {
 type Ongoing struct {
 	// About says, for whoever follows the task, how the work can be used meanwhile.
 	About string
+	// Now says how far the work is, each time somebody asks about the task; nil when that isn't known.
+	Now func() string
+	// Left says what of the work is there also when a stop of Latchkey cuts it off, or "".
+	Left string
 	// Done closes when there is a result.
 	Done <-chan struct{}
 	// Result is what the call would have answered had it waited; called once, after Done.

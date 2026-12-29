@@ -56,6 +56,14 @@ func scriptFrom(actions []string) string {
 	return "code"
 }
 
+// scriptSaves says where a script puts what it gathers: in a file too, when Files lets pages save files.
+func scriptSaves(actions []string) string {
+	if slices.Contains(actions, "download") {
+		return "with save_as, save(value) in the script adds a line of JSON to a file right away, which stays whatever happens to the page, and progress(\"40 of 212 read\") says how far it is"
+	}
+	return "what it gathers goes in a variable of window, which a short script can read meanwhile or in parts"
+}
+
 var directions = []string{"down", "up", "left", "right", "top", "bottom"}
 
 // Tools are browser_look and browser_act, named and used like the Mac's.
@@ -109,8 +117,8 @@ func (b *Browser) pageTools() []tools.Tool {
 					"select (ref: a list, options: the texts to choose, several in a list that takes several), key (keys, pressed in ref or the focused field), " +
 					"hover (ref), scroll (direction: down, up, left, right, top, bottom; amount in pixels; ref to scroll inside an element), " +
 					"script (runs JavaScript in the page, once, and gives its last value; await works, also where the page forbids eval; " + scriptFrom(actions) + "; one that waits longer than about 20 seconds " +
-					"goes on in the page after the answer, and browser_check gives its result: work on many addresses is one script with a loop that awaits each; give the pause between two of them as pause, which Latchkey keeps, " +
-					"and what it gathers in a variable of window, which a short script can read meanwhile or in parts), " +
+					"goes on in the page after the answer, and browser_check gives its result: work on many addresses is one script with a loop that awaits each, since what a script starts and doesn't await isn't followed to its end; " +
+					"give the pause between two of them as pause, which Latchkey keeps; " + scriptSaves(actions) + "), " +
 					"dialog (answers the dialog the page waits on: confirm true for OK or false for Cancel, prompt_text for a prompt), close (closes the page). " +
 					"Clicks and keys are a real mouse's and keyboard's: a click scrolls the element into view and presses at its middle, landing on whatever is drawn there (the answer says when that isn't the element); " +
 					"type clicks the field, selects what it holds and types over it. An alert is dismissed and told; confirm and prompt_text answer a dialog the action brings up in advance (also up to 5 seconds later); " +
@@ -145,6 +153,7 @@ func (b *Browser) pageTools() []tools.Tool {
 	}
 	if slices.Contains(actions, "download") {
 		input["url"] = tools.String("For download: an address to save instead of a link")
+		input["save_as"] = tools.String("For script: the name of a new file in the server's Downloads folder, like births.jsonl, for save(value) in the script. The script then runs as the body of a function: return gives its value")
 		input["screenshot"] = tools.Bool("For download: save a picture of the page as it looks now")
 	}
 	return list
@@ -242,11 +251,21 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 	picture, err17 := args.Bool("screenshot", false)
 	least, err18 := args.Number("pause", 0, 0, maxPause)
 	most, err19 := args.Number("pause_most", least, 0, maxPause)
-	if err := errors.Join(err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12, err13, err14, err15, err16, err17, err18, err19); err != nil {
+	saveAs, err20 := args.String("save_as")
+	if err := errors.Join(err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12, err13, err14, err15, err16, err17, err18, err19, err20); err != nil {
 		return tools.Failf("%v.", err)
 	}
-	if actions := b.actionsNow(); !slices.Contains(actions, action) {
+	actions := b.actionsNow()
+	if !slices.Contains(actions, action) {
 		return tools.Failf("action must be one of %s, not %q.", strings.Join(actions, ", "), action)
+	}
+	if saveAs != "" {
+		if action != "script" {
+			return tools.Failf("save_as is for script.")
+		}
+		if !slices.Contains(actions, "download") {
+			return tools.Failf("save_as needs Files to change files, which the server's owner doesn't allow. Nothing was run.")
+		}
 	}
 	if from != "" {
 		if action != "download" {
@@ -300,6 +319,10 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 
 	before := ""         // the page as it was, to say when a click changed nothing
 	var began *scriptRun // the script this call runs
+	var keeps func() (*keeping, error)
+	if saveAs != "" {
+		keeps = func() (*keeping, error) { return b.keepsIn(saveAs, p.touch) }
+	}
 	var step func(ctx context.Context) (string, error)
 	switch action {
 	case "close":
@@ -326,7 +349,7 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 		}
 	case "script":
 		began = p.begins(code)
-		step = func(ctx context.Context) (string, error) { return p.script(ctx, code, between, began) }
+		step = func(ctx context.Context) (string, error) { return p.script(ctx, code, between, began, keeps) }
 	case "hover":
 		step = func(ctx context.Context) (string, error) { return p.hover(ctx, ref) }
 	case "type":

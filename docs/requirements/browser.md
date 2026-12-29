@@ -381,6 +381,9 @@ phone, the AI can't check a reservation in the Owner's account or fill in a form
   shall go on as a task, and the page can be used meanwhile. The task shall end with the script, with a question
   of the page, or with the page. A script in a tab of the Owner's, or one that keeps its page busy, shall be answered as before
   (ADR 0283). [verified]
+- **FR-463e** A script in a page of the AI's in Latchkey's own browser may save what it gathers to a file in the Mac's Downloads folder
+  as it goes, and say how far it is, as on a Linux server (FR-1770 to FR-1772). It shall then go on after the call for an app that takes
+  no tasks too, and the answer name the file. In a Safari tab, `save_as` shall be refused and nothing run. [verified]
 - **FR-464** A link or button inside a closed menu (a closed `<details>`, or what a button marked
   collapsed controls: `aria-expanded` false with `aria-controls`) shall be listed with the page's
   controls, marked "(in a closed menu «<the menu's name>»)", so the AI can click it even when the

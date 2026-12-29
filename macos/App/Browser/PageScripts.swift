@@ -972,6 +972,63 @@ enum PageScripts {
         """
     }
 
+    /// FR-1770: `asyncFunction` for a script that is given `save` and `progress`. What it saved waits in the
+    /// page under `key` (Latchkey's own, new each time) until `takeSaved` says that Latchkey has it. A script
+    /// that goes on saving after its end is told so. What comes back is the page's word, which can change what
+    /// every script uses, so its amount is bounded in `takeSaved` and `ScriptSaves`.
+    static func savingFunction(_ body: String, key: String) -> String {
+        // Claude's own code, spliced in as code on purpose (`asyncFunction`).
+        // nosemgrep: latchkey-page-script-literal
+        """
+        const __latchkeyRun = (function () {
+          const kept = { __proto__: null };
+          let count = 0, given = 0, said = '', over = '', ended = 0;
+          const save = function (value) {
+            if (over) throw new Error(over);
+            const line = JSON.stringify(value);
+            if (typeof line !== 'string') throw new Error('save needs a value that JSON can hold');
+            if (line.length > 1000000) throw new Error('one save holds at most 1,000,000 characters: save it in parts');
+            kept[count++] = line;
+          };
+          const progress = function (text) { said = String(text).slice(0, 300); };
+          const take = function (have, stop) {
+            over = over || stop;
+            for (; given < have && given < count; given++) delete kept[given];
+            let n = given, text = '';
+            while (n < count && text.length < 1000000) text += kept[n++] + '\\n';
+            return ended + ',' + (n < count ? 1 : 0) + ',' + (n - given) + '\\n' + text + said;
+          };
+          Object.defineProperty(window, \(literal(key)), { value: take, configurable: true });
+          return (async function (save, progress) {
+        \(body)
+          })(save, progress).finally(function () {
+            ended = 1;
+            over = over || 'the script has ended, so nothing more is saved: have it await all that it does';
+          });
+        })();
+        const __latchkeyValue = await __latchkeyRun;
+        return typeof __latchkeyValue === 'string' ? __latchkeyValue
+          : (__latchkeyValue === undefined ? 'undefined' : JSON.stringify(__latchkeyValue));
+        """
+    }
+
+    /// Fetches what a script saved after the first `have` lines, for `ScriptSaves.Taken`; empty when its
+    /// document is gone. `stop`: why nothing more is saved, or empty.
+    static func takeSaved(_ key: String, have: Int, stop: String) -> String {
+        // `have` is a number.
+        // nosemgrep: latchkey-page-script-literal
+        """
+        (function () {
+          const take = Object.prototype.hasOwnProperty.call(window, \(literal(key))) && window[\(literal(key))];
+          if (!take) return '';
+          const got = take(\(have), \(literal(stop)));
+          return typeof got === 'string' && got.length <= 2500000 ? got : 'unread';
+        })()
+        """
+    }
+
+    static func forgetSaved(_ key: String) -> String { "delete window[\(literal(key))]; 0" }
+
     /// Safari: starts Claude's script as an async function and answers "started" (nothing when
     /// it isn't valid JavaScript); `asyncResult` collects what it gave. Safari's `do JavaScript`
     /// can't wait for a promise, so the result waits in the page under `id`.

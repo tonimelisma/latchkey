@@ -61,7 +61,8 @@ and pairing a second Mac replaces the first (spec 001 FR-053).
   001 FR-053, decided 2026-10-31). [verified]
 - **FR-1002** Each machine shall have a name, by default its own (a Mac's computer name, a
   server's hostname), which the Owner can change on that machine (decided 2026-10-31). Two
-  machines on one account shall never share a name. [verified]
+  machines on one account shall never share a name. Letter case, and a curved or a straight apostrophe, make no
+  other name, also when the AI names a machine. [verified]
 - **FR-1003** One connector address shall reach every machine on the account (decided
   2026-10-31). [verified]
 - **FR-1004** A tool shall appear to the AI while at least one paired machine offers it. A tool
@@ -254,6 +255,8 @@ working (spec 001 FR-662 to FR-665); a server the AI can't diagnose is the same 
 - **FR-1080** When Latchkey quits or stops on a Mac while a task runs, the task shall end with a result that says so. [verified]
 - **FR-1081** When the Owner pauses the AI's access or turns off the tool that began a task on a Mac, the task shall end with that
   reason. [verified]
+- **FR-1082** While a task runs whose work knows how far it is, the machine shall say so, in words a person can read too, each time the app asks about the task; when a
+  stop of Latchkey ends it, the result shall say what is left of its work, and where. [verified]
 
 ## Success criteria
 

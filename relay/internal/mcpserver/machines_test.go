@@ -180,6 +180,13 @@ func TestChooseMachine(t *testing.T) {
 	_, refusal = pick([]machine{theMac, server}, "shell_run", "")
 	assert.Equal(t, "Several machines offer shell_run: Sam's MacBook Pro (Mac, online), homeserver (Linux, online). Name one with machine.", refusal)
 
+	// macOS writes a curved apostrophe in a Mac's name, and AIs often a straight one.
+	curved := theMac
+	curved.Device.Name = "Sam’s MacBook Pro"
+	got, refusal = pick([]machine{curved, server}, "shell_run", "Sam's MacBook Pro")
+	assert.Empty(t, refusal)
+	assert.Equal(t, "Sam’s MacBook Pro", got)
+
 	// Unknown name.
 	_, refusal = pick([]machine{theMac, offServer}, "shell_run", "pi")
 	assert.Equal(t, `No machine is called "pi". Your machines: Sam's MacBook Pro (Mac, online), homeserver (Linux, offline, last seen 2 hours ago).`, refusal)

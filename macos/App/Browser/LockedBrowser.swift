@@ -2278,15 +2278,17 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
     /// A script for an app that takes tasks (FR-463d): its result, or once it ran for `limit`, the script
     /// itself, which goes on in the page after the call. Only one that waits for something goes on: a page
     /// that doesn't answer is busy in the script, which is stopped at the call's limit like any other.
-    func run(_ code: String, answer: DialogAnswer = DialogAnswer(), goingOnAfter limit: Duration) async throws
-        -> ScriptRun
-    {
+    /// With `saves`, what it saves is in the file while it runs (FR-1770).
+    func run(
+        _ code: String, answer: DialogAnswer = DialogAnswer(), goingOnAfter limit: Duration,
+        saves: ScriptSaves? = nil
+    ) async throws -> ScriptRun {
         let load = loads
         begin(answer)
         defer { end() }  // also once it goes on: what the page does later is no action of the AI's
         guard let w = web else { throw SafariBrowser.Failure.noWindow }
         let shown = commits
-        let script = Task { @MainActor in try await running(code, w, load: load) }
+        let script = Task { @MainActor in try await running(code, w, load: load, saves: saves) }
         return try await withTaskCancellationHandler {
             if let ended = await Deadline.first(within: limit, { await script.result }) {
                 return .ended(try ended.get())
@@ -2389,7 +2391,83 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         }
     }
 
-    private func running(_ code: String, _ w: WKWebView, load: Int) async throws -> String {
+    /// Runs a script that saves, and writes what it saved each second until it ends or its document is gone. A
+    /// question of the page ends the wait for its result, but the script goes on once that is answered, so
+    /// its saves are followed all the same.
+    private func saving(
+        _ script: String, _ key: String, into saves: ScriptSaves, _ w: WKWebView,
+        _ shown: @escaping @MainActor @Sendable (Any?) -> String
+    ) async throws -> String {
+        saves.follows = true
+        let follow = CallSteps.$current.withValue(nil) {
+            Task { @MainActor [weak self] in
+                defer { saves.close() }
+                while true {
+                    var waited = Duration.zero
+                    repeat {
+                        try? await Task.sleep(for: .milliseconds(100))
+                        waited += .milliseconds(100)
+                    } while waited < ScriptSaves.every && !saves.ended
+                    guard let self, await self.take(key, into: saves, w) else { return }
+                }
+            }
+        }
+        do {
+            let value = try await evaluate(script, async: true, world: .page, text: shown)
+            saves.ended = true
+            // A page that doesn't hand over the rest in time keeps no call waiting.
+            _ = await Deadline.first(within: .seconds(10)) { await follow.value }
+            return value
+        } catch {
+            if holding == nil {
+                saves.ended = true
+                _ = await Deadline.first(within: .seconds(10)) { await follow.value }
+            }
+            throw error
+        }
+    }
+
+    /// Fetches what a script saved. False once there is nothing more to come.
+    private func take(_ key: String, into saves: ScriptSaves, _ w: WKWebView) async -> Bool {
+        while web === w {
+            if holding != nil { return true }
+            let got = try? await evaluate(
+                PageScripts.takeSaved(key, have: saves.have, stop: saves.stopped), world: .page,
+                text: { $0 as? String ?? "" })
+            guard web === w else { return false }  // closed meanwhile, as when the Owner turns this off
+            // A dialog came first: what was fetched is still in the page, and is asked for again.
+            guard let got else { return holding != nil || !saves.ended }
+            if got.isEmpty { return false }  // its document is gone
+            guard let taken = ScriptSaves.taken(got) else {
+                saves.stop("the page didn't hand over all of it")
+                return false
+            }
+            saves.write(taken)
+            if taken.more, !taken.lines.isEmpty { continue }
+            if taken.over {
+                _ = try? await evaluate(PageScripts.forgetSaved(key), world: .page, text: { _ in "" })
+                return false
+            }
+            return true
+        }
+        return false
+    }
+
+    /// Whether the page asked its own site for something since then that has no answer WebKit told of (FR-1772).
+    /// Asked right after a script's end: WebKit tells of a request some milliseconds after the page sent it,
+    /// so often after the script's result, and this looks for a moment: a short one, and in the same document
+    /// only, since what the page asks for later isn't the script's.
+    func waits(since: ContinuousClock.Instant) async -> Bool {
+        let end = ContinuousClock.now + .milliseconds(20)
+        let shown = commits
+        while shown == commits, let host = web?.url?.host() {
+            if record.requests.waits(for: host, since: since) { return true }
+            guard ContinuousClock.now < end, (try? await Task.sleep(for: .milliseconds(5))) != nil else { return false }
+        }
+        return false
+    }
+
+    private func running(_ code: String, _ w: WKWebView, load: Int, saves: ScriptSaves? = nil) async throws -> String {
         let before = w.url?.absoluteString
         do {
             let shown: @MainActor @Sendable (Any?) -> String = { value in
@@ -2400,6 +2478,13 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                     return String(decoding: data, as: UTF8.self)
                 }
                 return value.map { "\($0)" } ?? "undefined"
+            }
+            if let saves {
+                let body = PageScripts.asyncBodies(code).first ?? code
+                let key = "latchkey" + UUID().uuidString.replacing("-", with: "")
+                return try await CallSteps.step("the AI's script", acts: true) {
+                    try await saving(PageScripts.savingFunction(body, key: key), key, into: saves, w, shown)
+                }
             }
             if !PageScripts.usesAwait(code), !PageScripts.returnsOutsideFunction(code) {
                 // FR-463a: all of Claude's code in one run, in the page as it is, so its variables

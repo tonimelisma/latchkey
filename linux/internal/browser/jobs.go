@@ -39,7 +39,8 @@ type scriptRun struct {
 	ended time.Time // these three are set before done closes
 	said  string
 	err   error
-	told  bool // Claude had the result; the page's mu
+	told  bool     // Claude had the result; the page's mu
+	keep  *keeping // what it saves to, or nil; the page's mu
 }
 
 func (r *scriptRun) running() bool {
@@ -108,7 +109,7 @@ func (p *webPage) ongoing(r *scriptRun) *tools.Ongoing {
 		defer close(done)
 		p.awaitOne(p.ctx, []*scriptRun{r}, longestTask)
 	}()
-	return &tools.Ongoing{
+	goes := &tools.Ongoing{
 		About: "The script goes on in page " + p.name + ", which can be used meanwhile. Opening another address in the page, or closing it, ends the script.",
 		Done:  done,
 		Result: func() tools.Result {
@@ -129,6 +130,13 @@ func (p *webPage) ongoing(r *scriptRun) *tools.Ongoing {
 		// A page whose script somebody waits for is in use.
 		Asked: p.touch,
 	}
+	p.mu.Lock()
+	keep := r.keep
+	p.mu.Unlock()
+	if keep != nil {
+		goes.Now, goes.Left = keep.soFar, "What the script had saved is in "+keep.path+"."
+	}
+	return goes
 }
 
 // longestTask is how long a task follows one script at most: as long as a task may take.
@@ -194,7 +202,11 @@ func (b *Browser) check(ctx context.Context, args tools.Args) tools.Result {
 		}
 		if r.running() {
 			running++
-			lines = append(lines, fmt.Sprintf("The script%s is still running, for %s so far.", which, time.Since(r.began).Round(time.Second)))
+			said := fmt.Sprintf("The script%s is still running, for %s so far.", which, time.Since(r.began).Round(time.Second))
+			if r.keep != nil {
+				said += " " + r.keep.soFar()
+			}
+			lines = append(lines, said)
 			continue
 		}
 		said, bad := r.outcome(which)
