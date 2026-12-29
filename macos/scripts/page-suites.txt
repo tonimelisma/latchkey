@@ -45,6 +45,7 @@ RegressionStolenKeysTests
 RegressionStoredSignInTests
 ReplacedPageTests
 ReportPartTests
+ScriptTaskTests
 SignInFillTests
 SignInRoutingTests
 SignInToolsTests

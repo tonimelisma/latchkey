@@ -10,6 +10,9 @@ extension BrowserCapability {
         static let limit: Duration = .seconds(27)
         /// The clock the limit is measured on (tests move one by hand, spec 016 FR-1602).
         @TaskLocal static var clock: any Clock<Duration> = ContinuousClock()
+        /// How long after a call's arrival its script goes on as a task, for an app that takes tasks
+        /// (FR-463d): early enough to ask the page whether it still answers. Tests shorten it.
+        @TaskLocal static var goesOn: Duration = .seconds(20)
         /// A call that took longer than this has its steps logged (FR-492).
         static let slow: Duration = .seconds(5)
     }

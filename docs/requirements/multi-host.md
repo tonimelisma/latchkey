@@ -244,6 +244,16 @@ working (spec 001 FR-662 to FR-665); a server the AI can't diagnose is the same 
 - **FR-1074** When Latchkey stops while a task runs, the task shall end with a result that says so. [verified]
 - **FR-1075** While the Owner has paused the AI's access, no task shall give its result; the app is told that access is
   paused. [verified]
+- **FR-1076** When a command, or a script in a page of the AI's, goes on after its call on a Mac and the AI's app takes tasks, the Mac
+  shall make a task of it (maintainer 2026-12-29: "Build it for the Mac"). [verified]
+- **FR-1077** The result of a command's task shall have all output that is kept, also what an answer on the way showed. [verified]
+- **FR-1078** When the app stops a task on a Mac, the Mac shall stop the command, or the script in Latchkey's own browser by loading its
+  page's address again; in Safari it shall give up the script's result. [verified]
+- **FR-1079** A Mac shall keep a task and its result for a day after its end, also across a restart of Latchkey, and on disk only
+  encrypted with the activity log's key. [verified]
+- **FR-1080** When Latchkey quits or stops on a Mac while a task runs, the task shall end with a result that says so. [verified]
+- **FR-1081** When the Owner pauses the AI's access or turns off the tool that began a task on a Mac, the task shall end with that
+  reason. [verified]
 
 ## Success criteria
 

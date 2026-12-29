@@ -352,7 +352,7 @@ size, direction, time and outcome, never the name.
 The relay offers the MCP extension `io.modelcontextprotocol/tasks` in protocol 2026-07-28. A `tools/call` whose
 request declares it may be answered with `resultType: "task"`: `taskId`, `status`, `statusMessage`, `createdAt`, `lastUpdatedAt`,
 `ttlMs` (null while it runs) and `pollIntervalMs` (2,000 in the first minute, then 10,000). Today that is
-`shell_run` and `browser_act` with a script, on a Linux server.
+`shell_run` and `browser_act` with a script.
 
 - `tasks/get` gives the same with `resultType: "complete"`, and once `completed` the tool's `result`, with the machine's state as in every
   answer. A command that failed is `completed`, with `isError` in its result. While the machine can't be reached: `working`, with the

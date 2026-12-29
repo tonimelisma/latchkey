@@ -230,6 +230,13 @@ memory, connected machines), and CPU, heap and goroutine profiles on `DATA_DIR/d
 (a 0700 folder, never the public port), read with `relay profile …`. Decision record:
 [ADR 0201](../adr/0201-the-running-relay-logs-its-use-and-serves-profiles-on-a-private-socket.md).
 
+### D31. Long work as tasks (FR-1076 to FR-1081)
+
+`WorkTasks` keeps the tasks. A tool's answer has `goes` when its work goes on (`Ongoing`: what goes on, its result, how to stop it), and
+`AppModel.handle` makes a task of it when the relay's `call` allows one. The relay's questions about tasks are answered before the
+activity log, as they come every few seconds; a task's beginning and end are events there. Decision record:
+[ADR 0283](../adr/0283-long-work-on-a-mac-is-a-task-too.md).
+
 ## Constitution check
 
 | Article | Status |

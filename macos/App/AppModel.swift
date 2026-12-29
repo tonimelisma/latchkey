@@ -71,6 +71,8 @@ final class AppModel {
     /// The calls running now, each with a mark on disk until its entry is written, so a quit or
     /// a crash never leaves a call out of the log (FR-666, FR-667).
     let inFlight: CallsInFlight
+    /// Long commands and page scripts that outlasted their calls (FR-1076).
+    private let tasks: WorkTasks
     let updates = Updates()
     /// Where an update and its undoing are recorded (FR-072e); none in tests.
     @ObservationIgnored private let updateFolder: UpdateFolder? =
@@ -157,6 +159,16 @@ final class AppModel {
                     directory: AppIdentity.current.supportDirectory.appending(
                         path: CallMarks.folderName, directoryHint: .isDirectory),
                     key: $0.reader.key)
+            })
+        tasks = WorkTasks(
+            directory: AppIdentity.current.supportDirectory.appending(
+                path: WorkTasks.folderName, directoryHint: .isDirectory),
+            key: activityLog.store?.reader.key,
+            ended: { task, tool in
+                EventLog.shared.record(
+                    .app,
+                    "Task \(task.id) (\(tool)) \(task.status == .cancelled ? "was stopped by the AI's app" : "ended") after \(Int(task.updatedAt.timeIntervalSince(task.createdAt))) s"
+                )
             })
         // Latchkey's own log for Claude, whatever the levels (FR-662); from the activity log,
         // or this launch's lines when it can't be opened (FR-665).
@@ -439,6 +451,7 @@ final class AppModel {
     /// Quit: tell the relay, restore sleep (FR-035).
     func shutdown() async {
         if uninstalling { return }
+        tasks.quit()  // before the pages and commands go, so that each task says why it ended (FR-1080)
         if !endedByTheSystem { updateWorks() }  // quit by the Owner: starting it again would be against their will
         await BrowserCapability.ownPages.saveSignIns()  // spec 013 FR-1356
         // Spec 005 FR-460: Claude's Safari tabs don't outlive Latchkey (2.5 s of the 6 s to quit).
@@ -602,6 +615,7 @@ final class AppModel {
 
     func setLevel(_ id: String, _ level: AccessLevel) {
         capabilities.setLevel(id, level)
+        tasks.stop { capabilities.stopReason(tool: $0) }
         if id == CapabilityRegistry.browser {
             BrowserCapability.ownPages.closeAll()
         }
@@ -701,6 +715,7 @@ final class AppModel {
     func setPaused(_ on: Bool) {
         paused = on
         if on {
+            tasks.stop { _ in Pause.stopped }
             BrowserCapability.ownPages.closeAll()
         }
         Pause.set(on, defaults)
@@ -1400,6 +1415,7 @@ final class AppModel {
         }
         if call.tool == ReportPart.tool { return await reportPart(call) }
         if call.tool == FileTransfer.tool { return await transfer(call, received: received) }
+        if call.tool == WorkTask.getTool || call.tool == WorkTask.cancelTool { return task(call) }
         let started = Date()
         busy += 1  // FR-132
         defer { busy -= 1 }
@@ -1422,9 +1438,24 @@ final class AppModel {
             ? Pause.refused
             : await CallSteps.$current.withValue(steps) {
                 await CallTools.$put.withValue(call.put) {
-                    await registry.call(tool: call.tool, arguments: call.arguments)
+                    await CallTools.$takesTasks.withValue(call.task == true) {
+                        await registry.call(tool: call.tool, arguments: call.arguments)
+                    }
                 }
             }
+        // Not for a call that was given up or stopped meanwhile: nobody would hear of the task.
+        if call.task == true, let goes = result.goes, let device, !Task.isCancelled, !paused,
+            capabilities.stopReason(tool: call.tool) == nil
+        {
+            do {
+                let task = try tasks.begin(device: device, tool: tool, began: started, work: goes)
+                result.task = task
+                await goes.untold()
+                event(.app, "Call \(call.id) goes on as task \(task.id)")
+            } catch {  // the plain answer says how to go on
+                event(.app, "A task couldn't be kept: \(error.localizedDescription)", error: true)
+            }
+        }
         if let line = await ShellCapability.jobs.statusLine() { result.appendText(line) }  // spec 004 FR-322
         // A call the Owner stopped by pausing or lowering the level is logged with what Claude was told.
         let told =
@@ -1448,6 +1479,30 @@ final class AppModel {
         if let made = result.made, !result.isError {  // FR-641
             let by = entry.client.map { " (\($0))" } ?? ""
             EventLog.shared.record(.leftovers, "Your AI made \(made)\(by)", systemLog: false)
+        }
+        return result
+    }
+
+    /// What an app asks about a task, or has it stopped (FR-1077, FR-1078). It asks every few seconds, so these are
+    /// no calls in the log; a task's beginning and end are events there.
+    private func task(_ call: Call) -> ToolResult {
+        guard let device, let id = call.arguments["task"]?.stringValue else {
+            return .text("No such task.", isError: true)
+        }
+        // Also while paused: it only ends something.
+        if call.tool == WorkTask.cancelTool { return tasks.cancel(device: device, id: id) }
+        let found = tasks.get(device: device, id: id)
+        var result = found.result
+        guard let tool = found.tool, var task = result.task, task.status != .cancelled else { return result }
+        if paused {  // the result waits until the Owner lets the AI in again
+            task.status = .working
+            task.keptUntil = nil
+            task.message = "The Mac's owner paused the AI's access to this Mac."
+            result = ToolResult(content: .array([]), isError: false)
+            result.task = task
+        } else if let reason = capabilities.stopReason(tool: tool) {
+            if task.status == .completed { result = .text(reason, isError: true) }
+            result.task = task
         }
         return result
     }

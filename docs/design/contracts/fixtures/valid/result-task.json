@@ -1,0 +1,13 @@
+{
+  "type": "result",
+  "id": "call_7Q2MXK4RZB3N8P5TVWYC6DHJ9F",
+  "content": [{"type": "text", "text": "[job7 is still running.]"}],
+  "is_error": false,
+  "task": {
+    "id": "t0c9f6a1be2d84f7c9a3e5b1d7f2a4c68",
+    "status": "working",
+    "message": "The command goes on as job7.",
+    "created_at": "2026-12-29T16:40:00Z",
+    "updated_at": "2026-12-29T16:40:30Z"
+  }
+}
