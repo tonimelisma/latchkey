@@ -74,7 +74,7 @@ func (p *webPage) at(ctx context.Context, ref string) (*frame, string, spot, err
 		for up := f.parent; up != nil; up = up.parent {
 			out = append(out, up)
 		}
-		if err := openClosed(ctx, out); err != nil {
+		if _, err := openClosed(ctx, out); err != nil {
 			p.logger.Warn("closed parts around a frame not read", "err", err)
 		}
 	}
