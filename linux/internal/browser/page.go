@@ -62,6 +62,9 @@ type webPage struct {
 	typedIn []*frame // frames that may still hold a password or code Latchkey typed
 	sender  *sender  // the button pressed to send it, until the page has been given time to read it
 
+	runs   []*scriptRun // Claude's scripts whose result it hasn't had, and those told since the last one began
+	latest string       // the page as the last answer had it that showed it from its beginning
+
 	record *record // for problem reports
 
 	numbers map[string]int // the number of a frame's document in references like f1e3
@@ -79,6 +82,9 @@ type answer struct {
 }
 
 func (p *webPage) lastUsed() time.Time {
+	if p.working() {
+		return time.Now()
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.used
@@ -88,9 +94,7 @@ func (p *webPage) lastUsed() time.Time {
 func (p *webPage) enter(ctx context.Context) error {
 	select {
 	case p.turn <- struct{}{}:
-		p.mu.Lock()
-		p.used = time.Now()
-		p.mu.Unlock()
+		p.touch()
 		return nil
 	case <-p.ctx.Done():
 		return errors.New("the page was closed")

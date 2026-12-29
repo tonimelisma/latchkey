@@ -57,7 +57,7 @@ The system's package manager updates the program. A running Chromium doesn't not
 file with the one that was started, and starts anew when it changed and no page was used for 10
 minutes.
 
-Its four tools have the Mac's names, so the relay offers one tool for both kinds of machine, and the AI names the machine when both are online.
+Its tools have the Mac's names, except `browser_check`, which the Mac doesn't have, so the relay offers one tool for both kinds of machine, and the AI names the machine when both are online.
 
 ## How a page is read
 
@@ -114,6 +114,15 @@ the address instead of waiting for the page.
 A window's question stops the page that opened it too, as both often run in one process. So a page's windows are taken over before the page is
 read, and the question names the window's page. A window that asks in the same step of the script that opened it can't be taken
 over in time: that call runs out its time.
+
+## Scripts that go on
+
+A script runs on the page's own time (`jobs.go`, [ADR 0279](../adr/0279-a-script-goes-on-after-the-answer-and-a-page-is-shown-once.md)).
+4 seconds before its call ends, the page is asked something small. A page that answers only has a script that waits: it goes on, and the page's list of scripts (`runs`) keeps
+its end for `browser_check`, which doesn't take the page's turn. One that doesn't answer is held in a loop, so Chromium is told to stop what runs. The same is
+asked when a later call to the page gets no answer. Chromium ends the wait for a script's value when its document goes, which is told as such.
+
+`show` keeps the page's last text (`latest`) and, after an action, only names a page that reads the same.
 
 ## Saving and uploading files
 

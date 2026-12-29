@@ -72,7 +72,7 @@ func TestAScriptThatDoesntEndIsStopped(t *testing.T) {
 	assert.Contains(t, refused(t, script("while (true) {}")), "stopped")
 	assert.Less(t, time.Since(began), 10*time.Second)
 	assert.Contains(t, ok(t, script("1 + 1")), "\n2")
-	refused(t, script("await new Promise(() => {})"))
+	assert.Contains(t, ok(t, script("await new Promise(() => {})")), "goes on in the page")
 	assert.Contains(t, ok(t, script("1 + 4")), "\n5")
 	assert.Contains(t, refused(t, script("await new Promise(r => setTimeout(r, 50)); while (true) {}")), "stopped")
 	assert.Contains(t, ok(t, script("1 + 2")), "\n3")

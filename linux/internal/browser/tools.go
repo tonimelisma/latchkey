@@ -98,10 +98,12 @@ func (b *Browser) pageTools() []tools.Tool {
 		{
 			Def: tools.Make(tools.Spec{
 				Name: "browser_act", Title: "Act on the Page",
-				Description: "Acts on one of your pages, then answers with the page. action: click (ref: a link or button; hold keeps the mouse button pressed that many seconds), type (ref: a field, text; submit presses Enter afterwards), " +
+				Description: "Acts on one of your pages, then answers with the page, or says that it is as the last answer showed it. action: click (ref: a link or button; hold keeps the mouse button pressed that many seconds), type (ref: a field, text; submit presses Enter afterwards), " +
 					"select (ref: a list, options: the texts to choose, several in a list that takes several), key (keys, pressed in ref or the focused field), " +
 					"hover (ref), scroll (direction: down, up, left, right, top, bottom; amount in pixels; ref to scroll inside an element), " +
-					"script (runs JavaScript in the page, once, and gives its last value; await works, also where the page forbids eval; " + scriptFrom(actions) + "), " +
+					"script (runs JavaScript in the page, once, and gives its last value; await works, also where the page forbids eval; " + scriptFrom(actions) + "; one that waits longer than about 20 seconds " +
+					"goes on in the page after the answer, and browser_check gives its result: work on many addresses is one script with a loop, the pause between two of them in the loop, " +
+					"and what it gathers in a variable of window, which a short script can read meanwhile or in parts), " +
 					"dialog (answers the dialog the page waits on: confirm true for OK or false for Cancel, prompt_text for a prompt), close (closes the page). " +
 					"Clicks and keys are a real mouse's and keyboard's: a click scrolls the element into view and presses at its middle, landing on whatever is drawn there (the answer says when that isn't the element); " +
 					"type clicks the field, selects what it holds and types over it. An alert is dismissed and told; confirm and prompt_text answer a dialog the action brings up in advance (also up to 5 seconds later); " +
@@ -125,6 +127,7 @@ func (b *Browser) pageTools() []tools.Tool {
 			}),
 			Run: b.act,
 		},
+		checkTool(b.check),
 	}
 	input := list[1].Def.InputSchema.(map[string]any)["properties"].(map[string]any)
 	if slices.Contains(actions, "upload") {
@@ -143,7 +146,7 @@ func (b *Browser) problem(p *webPage, err error) tools.Result {
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		s := fmt.Sprintf("The page didn't answer within %d seconds. Part of the action may have happened: read the page to see.", int(b.limit.Seconds()))
 		if p != nil {
-			s += " Page: " + p.name + "."
+			s += " Page: " + p.name + "." + p.freed()
 		}
 		return tools.Failf("%s", s)
 	}
@@ -274,7 +277,8 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 	decided := args.Has("confirm") || args.Has("prompt_text")
 	reply := answer{ok: ok, text: prompt}
 
-	before := "" // the page as it was, to say when a click changed nothing
+	before := ""         // the page as it was, to say when a click changed nothing
+	var began *scriptRun // the script this call runs
 	var step func(ctx context.Context) (string, error)
 	switch action {
 	case "close":
@@ -300,7 +304,8 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 			return said, err
 		}
 	case "script":
-		step = func(ctx context.Context) (string, error) { return p.script(ctx, code) }
+		began = p.begins(code)
+		step = func(ctx context.Context) (string, error) { return p.script(ctx, code, began) }
 	case "hover":
 		step = func(ctx context.Context) (string, error) { return p.hover(ctx, ref) }
 	case "type":
@@ -371,7 +376,14 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 		return err
 	})
 	ended() // also when the step never ran, because the page was already asking something
-	if errors.Is(err, errAsked) {
+	asked := errors.Is(err, errAsked)
+	if began != nil && (!began.alive.Load() || !asked && !began.running()) {
+		p.forget(began) // it never ran, or its end is in this answer
+	}
+	if asked && began != nil && began.alive.Load() {
+		return b.show(ctx, p, "The page asked something during the script, which goes on once that is answered. Get its result with browser_check, page "+p.name+".", "", 0, false)
+	}
+	if asked {
 		return b.show(ctx, p, "The page asked something during "+action+", which stopped there.", "", 0, false)
 	}
 	if err != nil {
@@ -380,7 +392,14 @@ func (b *Browser) act(ctx context.Context, args tools.Args) tools.Result {
 	return b.show(ctx, p, <-said, before, 0, false)
 }
 
+// asks tells Claude of a dialog that waits for it.
+func asks(p *webPage, d *dialog) string {
+	return fmt.Sprintf("Page %s asks (%s): %q. It waits for your answer: browser_act, page %s, action dialog, with confirm or prompt_text.", p.name, d.kind, oneLine(d.message, 500), p.name)
+}
+
 // show answers with what was done, the page's dialogs, and the page as it is now; was is the page before a click.
+// Without said it is a look, which always shows the page; after an action a page that is as the last answer showed it is
+// only named (FR-1768).
 func (b *Browser) show(ctx context.Context, p *webPage, said, was string, offset int, shot bool) tools.Result {
 	type view struct {
 		body    string
@@ -470,7 +489,7 @@ func (b *Browser) show(ctx context.Context, p *webPage, said, was string, offset
 	waiting, trouble := p.record.stillWaiting(waits), ""
 	switch {
 	case asked && d != nil:
-		lines = append(lines, fmt.Sprintf("Page %s asks (%s): %q. It waits for your answer: browser_act, page %s, action dialog, with confirm or prompt_text.", asker.name, d.kind, oneLine(d.message, 500), asker.name))
+		lines = append(lines, asks(asker, d))
 	case !alive:
 		lines = append(lines, "Page "+p.name+" closed itself.")
 	case err != nil:
@@ -492,6 +511,16 @@ func (b *Browser) show(ctx context.Context, p *webPage, said, was string, offset
 	}
 	if waiting != "" && !asked && alive && going == "" {
 		lines = append(lines, waiting+" Look again in a moment.")
+	}
+	if offset == 0 && !shot && v.body != "" {
+		p.mu.Lock()
+		same := said != "" && v.body == p.latest
+		p.latest = v.body
+		p.mu.Unlock()
+		if same {
+			name, _, _ := strings.Cut(v.body, "\n")
+			v.body = name + "\nIt is as the last answer that showed it had it; browser_look shows it again."
+		}
 	}
 	head := strings.Join(lines, "\n")
 	if v.picture != nil {

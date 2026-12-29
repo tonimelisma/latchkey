@@ -540,15 +540,15 @@ func run(p config.Paths) error {
 		},
 	}
 	log.Event("app", "Latchkey %s started", version)
-	go autoUpdate(ctx, p, sh, log, logger, stop)
+	go autoUpdate(ctx, p, func() bool { return sh.Busy() || a.Browser.Busy() }, log, logger, stop)
 	err = a.Run(ctx)
 	log.Event("app", "Latchkey %s stopped", version)
 	return err
 }
 
-// autoUpdate installs a new release once no command runs, and ends the service, which systemd starts
+// autoUpdate installs a new release once no command and no script in a page runs, and ends the service, which systemd starts
 // again as the new version.
-func autoUpdate(ctx context.Context, p config.Paths, sh *shell.Shell, log *activity.Log, logger *slog.Logger, stop func()) {
+func autoUpdate(ctx context.Context, p config.Paths, busy func() bool, log *activity.Log, logger *slog.Logger, stop func()) {
 	v := update.Auto{
 		Every: update.CheckEvery, MaxWait: update.MaxWait, Poll: update.PollEvery,
 		Updater: func() *update.Updater {
@@ -558,9 +558,9 @@ func autoUpdate(ctx context.Context, p config.Paths, sh *shell.Shell, log *activ
 			}
 			return update.New(p, s, version)
 		},
-		Busy: sh.Busy,
+		Busy: busy,
 		Waiting: func(v string) {
-			log.Event("update", "Version %s is out; installing it when no command runs, within %d hours", v, int(update.MaxWait.Hours()))
+			log.Event("update", "Version %s is out; installing it when nothing runs, within %d hours", v, int(update.MaxWait.Hours()))
 		},
 		Failed: func(err error) {
 			logger.Warn("update check failed", "err", err)

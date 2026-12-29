@@ -108,11 +108,11 @@ on.
 ### Scripts and long clicks (2026-12-27)
 
 - **FR-1750** The AI shall be able to run JavaScript in its page, among the page's own scripts, and get its last value
-  as text or JSON, or what a Promise gives, and then the page as it is; also where the page forbids `eval`. A value that
+  as text or JSON, or what a Promise gives, and then the page as it is (FR-1768); also where the page forbids `eval`. A value that
   can't be shown as text shall be told as such, saying that the script ran (as spec 005 FR-463a). [verified]
 - **FR-1751** A script shall run once. Whether it runs as the body of a function (it uses `return` outside one)
-  is decided before it runs, from its syntax alone (as spec 005 FR-463). One without an end shall be stopped in
-  time to answer the call, and the page shall be usable after it. [verified]
+  is decided before it runs, from its syntax alone (as spec 005 FR-463). One that holds the page in a
+  loop shall be stopped in time to answer the call, and the page shall be usable after it. [verified]
 - **FR-1752** While Files may read, the AI may give the script as a file on the server (`code_path`, at most 1 MB of
   UTF-8) that Files may read, instead of its text. [verified]
 - **FR-1753** The AI may keep the mouse button pressed for 1 to 15 seconds with a click (`hold`), as on the
@@ -147,6 +147,19 @@ on.
   up to three of them with how long each has waited, and tell the AI to look again; it shall not say then that the page may
   not have taken the click. [verified]
 - **FR-1764** When an element doesn't take the keyboard, the browser shall say what has it. [verified]
+
+### What a long run on a server showed (2026-12-28)
+
+- **FR-1765** When a script hasn't ended by the time its call must be answered and the page still answers, the browser shall let it go on in the
+  page, to its end, and say so; other calls shall work in the page meanwhile. One that holds the page up later shall be
+  stopped, and the AI told. [verified]
+- **FR-1766** `browser_check` shall give the result or the failure of the scripts left running in a page, waiting for the
+  next end for as long as the AI asks, 180 seconds at most; it shall say which still run and for how long, and what the page asks.
+  A result shall be given again until another script begins in the page. [verified]
+- **FR-1767** While a script runs in a page that was used in the last hour, the browser shall not close the page for a new one or
+  end for an update of Chromium, and Latchkey's own update shall wait as for a command. [verified]
+- **FR-1768** After an action, a page that is exactly as the last answer showed it shall be named only, with how to see it again;
+  `browser_look` shall always show it. [verified]
 
 ## Success criteria
 

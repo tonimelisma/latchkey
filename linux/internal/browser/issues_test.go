@@ -4,9 +4,13 @@ import (
 	"fmt"
 	"image"
 	_ "image/jpeg"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -112,4 +116,36 @@ func TestAPasswordStaysUntilThePageHasReadIt(t *testing.T) {
 	assert.Contains(t, said, "still turned off", "why the password is gone although the page may not have read it")
 	assert.NotContains(t, said, "(hidden)", "it is emptied all the same")
 	assert.NotContains(t, ok(t, run(t, b, "browser_look", tools.Args{"page": name})), "(hidden)")
+}
+
+// A list of pages with a pause between them took a call for every two, and each answer had the open page again.
+// Validates: FR-1765, FR-1766, FR-1768
+func TestALongListIsReadByOneScript(t *testing.T) {
+	t.Parallel()
+	b := start(t, t.TempDir())
+	var mu sync.Mutex
+	var asked []time.Time
+	rules := issue(t, "a-call-for-every-two-pages/page.html")
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/item/") {
+			mu.Lock()
+			asked = append(asked, time.Now())
+			mu.Unlock()
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, rules)
+	}))
+	t.Cleanup(s.Close)
+	name := pageName(t, ok(t, run(t, b, "browser_look", tools.Args{"url": s.URL})))
+	b.limit = 6 * time.Second // of which a script gets 2 before the answer
+	said := ok(t, run(t, b, "browser_act", tools.Args{"action": "script", "page": name, "code": `window.read = []; for (let i = 0; i < 5; i++) {
+  if (i) await new Promise(r => setTimeout(r, 1000)); read.push((await (await fetch("/item/" + i)).text()).length) } read.length + " read"`}))
+	assert.NotContains(t, said, "Aisle", "the page was in the answer before")
+	assert.Contains(t, ok(t, run(t, b, "browser_check", tools.Args{"page": name, "wait": 60})), "5 read")
+	mu.Lock()
+	defer mu.Unlock()
+	require.Len(t, asked, 5, "one script, run once")
+	for i := 1; i < len(asked); i++ {
+		assert.GreaterOrEqual(t, asked[i].Sub(asked[i-1]), 950*time.Millisecond, "the pause before page %d", i)
+	}
 }

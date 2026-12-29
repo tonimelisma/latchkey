@@ -187,7 +187,7 @@ Updates: every 5 minutes (unless `auto_update` is false), the newest
 `linux-*` release that is newer than the running version and not in the skip list is
 downloaded, checked against the built-in key, the running program is copied to
 `latchkey.previous`, the new one written, and the service exits (systemd restarts it). The restart stops every command, so
-it waits, before the download and again after it, until no command and nothing a command was asked to
+it waits, before the download and again after it, until no script goes on in a page of the browser and no command and nothing a command was asked to
 keep runs, asking every second, for 24 hours at most
 ([ADR 0274](../../adr/0274-servers-check-every-5-minutes-and-wait-for-commands.md)). `latchkey update`
 doesn't wait. The log says once that a release waits, and only the first of a run of failed checks. The new
