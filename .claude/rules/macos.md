@@ -111,6 +111,8 @@ paths:
 - A window chosen in the menu opens with `NSApp.showInFront { … }`: `.regular` first, then activate,
   then open. macOS refuses `NSApp.activate()` from a menu-bar-only app, and the window then opens
   behind the active app's, in neither the Dock nor Cmd-Tab (the Activity window until 2026-12-10).
+- Leaving the Dock (`.accessory`) also makes the app no longer the active one, so a window opened right after it lands
+  behind. Windows that follow each other with a gap (Sparkle's) need `WindowPresence` told that more are coming.
 
 - The keep-awake helper keeps running across installs: launchd doesn't restart it when the app
   is replaced. Anything it reads from its own file must be read once at start (its team ID for
