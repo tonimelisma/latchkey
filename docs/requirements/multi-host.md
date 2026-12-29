@@ -255,7 +255,7 @@ working (spec 001 FR-662 to FR-665); a server the AI can't diagnose is the same 
 - **FR-1080** When Latchkey quits or stops on a Mac while a task runs, the task shall end with a result that says so. [verified]
 - **FR-1081** When the Owner pauses the AI's access or turns off the tool that began a task on a Mac, the task shall end with that
   reason. [verified]
-- **FR-1082** While a task runs whose work knows how far it is, the machine shall say so each time the app asks about the task; when a
+- **FR-1082** While a task runs whose work knows how far it is, the machine shall say so, in words a person can read too, each time the app asks about the task; when a
   stop of Latchkey ends it, the result shall say what is left of its work, and where. [verified]
 
 ## Success criteria

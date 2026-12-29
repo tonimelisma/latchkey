@@ -140,7 +140,7 @@ final class WorkTasks {
         var answer = Self.answer(record)
         if let ongoing = working[id]?.ongoing {
             ongoing.asked()
-            if let now = ongoing.now { answer.task?.message = "\(ongoing.about) \(now())" }
+            if let now = ongoing.now { answer.task?.message = now() }
         }
         return (answer, record.tool)
     }

@@ -139,10 +139,11 @@ func TestAskingHowFarItIsNeverMeetsAWrite(t *testing.T) {
 func TestWhatIsSavedHidesWhatWasTyped(t *testing.T) {
 	t.Parallel()
 	b, p, _, script := gathering(t)
-	b.hidden.add(`pass"word`, 0)
-	r := script("a", `save('a pass"word b'); progress('pass"word'); await new Promise(r => setTimeout(r, 3000)); return 1`)
+	b.hidden.add(`ses"ame`, 0)
+	r := script("a", `save('a ses"ame b'); progress('ses"ame'); await new Promise(r => setTimeout(r, 3000)); return 1`)
 	require.NotNil(t, r.Goes)
-	assert.NotContains(t, r.Goes.Now(), "word")
+	assert.NotContains(t, r.Goes.Now(), "ame\"")
+	assert.Contains(t, r.Goes.Now(), blanked)
 	assert.Equal(t, "\"a "+blanked+" b\"\n", saved(t, p)["a.jsonl"])
 }
 

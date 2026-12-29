@@ -87,9 +87,9 @@ func TestATaskSaysHowFarItIs(t *testing.T) {
 	w.Now = func() string { return far }
 	task, err := s.Begin("d1", "browser_act", time.Now(), w)
 	require.NoError(t, err)
-	assert.Equal(t, "It goes on. 1 of 3", s.Get("d1", task.ID).Task.Message)
+	assert.Equal(t, "1 of 3", s.Get("d1", task.ID).Task.Message)
 	far = "2 of 3"
-	assert.Equal(t, "It goes on. 2 of 3", s.Get("d1", task.ID).Task.Message)
+	assert.Equal(t, "2 of 3", s.Get("d1", task.ID).Task.Message)
 	close(done)
 	s.Settle(5 * time.Second)
 	assert.Empty(t, s.Get("d1", task.ID).Task.Message)
