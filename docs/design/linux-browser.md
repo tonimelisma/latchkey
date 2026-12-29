@@ -126,7 +126,7 @@ A script runs on the page's own time (`jobs.go`, [ADR 0279](../adr/0279-a-script
 its end for `browser_check`, which doesn't take the page's turn. One that doesn't answer is held in a loop, so Chromium is told to stop what runs. The same is
 asked when a later call to the page gets no answer. Chromium ends the wait for a script's value when its document goes, which is told as such.
 
-A script may come with a pause (`pace.go`, [ADR 0282](../adr/0282-latchkey-keeps-the-pause-between-a-scripts-pages.md)). From then until the page's document
+A script may come with a pause (`pace.go`, [ADR 0284](../adr/0284-latchkey-keeps-the-pause-between-a-scripts-pages.md)). From then until the page's document
 goes, Chromium holds each document, `fetch` and `XMLHttpRequest` (its `Fetch` domain) and says who asked. A line of the asking code without an address
 is the AI's script, since the page's own code has one. A `fetch` without any line, as a Promise calls it, counts as the script's too, and so does one
 of which Chromium doesn't say within 2 seconds who asked. What comes from a worker has no number in Chromium's message and goes on at once.

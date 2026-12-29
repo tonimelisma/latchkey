@@ -284,4 +284,4 @@ saying so. New decisions get the next number.
 | [0279](0279-a-script-goes-on-after-the-answer-and-a-page-is-shown-once.md) | maintainer 2026-12-29 | On a Linux server a script goes on after the answer (`browser_check` gives its result), and a page that stays the same is shown once |
 | [0280](0280-long-work-is-an-mcp-task.md) | maintainer 2026-12-28 | A command or page script that outlasts its call is an MCP task, kept by its machine, for apps that take tasks |
 | [0281](0281-no-weekly-notification-to-export-again.md) | maintainer 2026-12-29 | The age of the passwords in the menu, not a weekly notification; a finished import says the file is deleted once checked |
-| [0282](0282-latchkey-keeps-the-pause-between-a-scripts-pages.md) | maintainer 2026-12-29 | On a Linux server Latchkey keeps the pause that the AI names between the pages a script gets, instead of the script |
+| [0284](0284-latchkey-keeps-the-pause-between-a-scripts-pages.md) | maintainer 2026-12-29 | On a Linux server Latchkey keeps the pause that the AI names between the pages a script gets, instead of the script |

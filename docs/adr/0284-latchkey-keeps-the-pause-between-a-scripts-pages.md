@@ -1,4 +1,4 @@
-# 0282. Latchkey keeps the pause between a script's pages
+# 0284. Latchkey keeps the pause between a script's pages
 
 - Status: accepted
 - Date: 2026-12-29

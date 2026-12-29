@@ -16,7 +16,7 @@ seconds, and told the person that it had kept 8 to 12.
 - What the page itself asks for isn't held, or an open page would stop working.
 - The answer says how many pages came and which pause was kept, so that the AI reports what was done.
 
-[ADR 0282](../../../docs/adr/0282-latchkey-keeps-the-pause-between-a-scripts-pages.md) has the alternatives.
+[ADR 0284](../../../docs/adr/0284-latchkey-keeps-the-pause-between-a-scripts-pages.md) has the alternatives.
 
 ## Must stay true
 
