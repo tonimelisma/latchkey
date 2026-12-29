@@ -76,7 +76,7 @@ A page can draw controls in a closed shadow root, which no script can look into,
 own. Chromium lists them (`DOM.getDocument`), so before each read `closed.go` hands page.js every closed root, at
 most 200 a page, and page.js keeps them by the element each is on
 ([ADR 0269](../adr/0269-the-linux-browser-reads-closed-shadow-roots.md)). This part is the server's alone. When it
-fails, the page is read without them and the log says so.
+fails, the page is read without them and the log says so; the answer too when the document is longer than `maxMessage` or has more of them.
 
 ## How a page is used
 

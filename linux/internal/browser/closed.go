@@ -16,7 +16,8 @@ const maxClosed = 200
 
 // openClosed hands page.js the closed shadow roots of the frames. A page draws controls in them that a
 // person sees and presses, but no script can find them, Latchkey's own neither: only Chromium tells of them.
-func openClosed(ctx context.Context, frames []*frame) error {
+// unread: there may be more, as the document is longer than Latchkey takes in (maxMessage) or has over maxClosed.
+func openClosed(ctx context.Context, frames []*frame) (unread bool, err error) {
 	reads := map[cdp.FrameID]*frame{}
 	for _, f := range frames {
 		reads[f.id] = f
@@ -28,19 +29,21 @@ func openClosed(ctx context.Context, frames []*frame) error {
 			continue
 		}
 		asked[f.session] = true
-		if err := f.closedIn(ctx, reads); err != nil {
+		more, err := f.closedIn(ctx, reads)
+		unread = unread || more
+		if err != nil {
 			errs = append(errs, err)
 		}
 	}
-	return errors.Join(errs...)
+	return unread, errors.Join(errs...)
 }
 
-func (f *frame) closedIn(ctx context.Context, reads map[cdp.FrameID]*frame) error {
+func (f *frame) closedIn(ctx context.Context, reads map[cdp.FrameID]*frame) (unread bool, err error) {
 	c, cancel := within(f.session, ctx)
 	defer cancel()
 	doc, err := chromedp.Call(c, dom.GetDocument, dom.GetDocumentParams{Depth: ptr(int64(-1)), Pierce: ptr(true)})
 	if err != nil {
-		return err
+		return tooLong(err), err
 	}
 	roots := map[*frame][]cdp.BackendNodeID{}
 	found := 0
@@ -50,9 +53,10 @@ func (f *frame) closedIn(ctx context.Context, reads map[cdp.FrameID]*frame) erro
 			return
 		}
 		for _, r := range n.ShadowRoots {
-			if r.ShadowRootType == cdp.ShadowRootTypeClosed && found < maxClosed {
-				roots[by] = append(roots[by], r.BackendNodeID)
-				found++
+			if r.ShadowRootType == cdp.ShadowRootTypeClosed {
+				if found++; found <= maxClosed {
+					roots[by] = append(roots[by], r.BackendNodeID)
+				}
 			}
 			visit(r, by)
 		}
@@ -79,7 +83,7 @@ func (f *frame) closedIn(ctx context.Context, reads map[cdp.FrameID]*frame) erro
 			errs = append(errs, handOver(c, world, id))
 		}
 	}
-	return errors.Join(errs...)
+	return found > maxClosed, errors.Join(errs...)
 }
 
 func handOver(c context.Context, world runtime.ExecutionContextID, root cdp.BackendNodeID) error {

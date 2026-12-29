@@ -154,7 +154,8 @@ in every frame before the page's own scripts, cancels each key and text event in
 unless `LockedBrowser.keys(for:)` just allowed that frame (until a time of day, taken back when the action
 ends), and tells `InputSignal.strayed`. `active(keys:)` lets one call at a time type in a page. `RealInput.type` sends a
 character only once the one before was told as taken where it was meant to go down. Named keys go on only while each one's
-press was told (`RealInput.arrived`, FR-481b).
+press was told (`RealInput.arrived`, FR-481b): by the frame they are for (`InputSignal.only`), and beyond the presses that a stalled page
+may still tell of (`late`, none once it answered anything).
 
 Closed shadow roots of the page and its site's frames (FR-466a, [ADR 0270](../adr/0270-the-macs-browser-reads-closed-shadow-roots.md)):
 `LockedBrowser.addClosedParts` reads them after the page's own reading, in the frames world, with

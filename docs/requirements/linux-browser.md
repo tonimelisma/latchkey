@@ -120,7 +120,8 @@ on.
   Mac; a hold cut short shall let the button go away from the element. [verified]
 - **FR-1754** When a page draws a link, button or field in a closed shadow root, which no script can look into, the
   browser shall list it with a reference like the page's others, also in a frame, and the AI's actions shall work on
-  it. [verified]
+  it. When the page's document is too large to look for them all (over 32 MB, or more than 200), the answer shall say so (fixture
+  `closed-parts-of-a-large-page`). [verified]
 
 ### What the Mac's tests showed (2026-12-28)
 

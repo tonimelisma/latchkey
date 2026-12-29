@@ -1513,6 +1513,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         if let file { throw SafariBrowser.Failure.failed(Self.fileNote(name, file)) }
         let w = await view()
         let id = UUID()
+        let answered = RealInput.asked(w)
         return try await withCheckedThrowingContinuation { (c: CheckedContinuation<String, Error>) in
             waiters[id] = { c.resume(with: $0) }
             // The reply is taken as WebKit delivers it, in order with the page's dialogs: a dialog
@@ -1520,6 +1521,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             if async {
                 // An async function body: WebKit awaits its promise (scripts with await).
                 w.callAsyncJavaScript(code, arguments: [:], in: nil, in: world) { [weak self] result in
+                    answered()
                     guard let self, let waiter = self.waiters.removeValue(forKey: id) else { return }
                     switch result {
                     case .success(let value): waiter(.success(text(value)))
@@ -1528,6 +1530,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 }
             } else if world == .page {
                 w.evaluateJavaScript(code) { [weak self] value, error in
+                    answered()
                     guard let self, let waiter = self.waiters.removeValue(forKey: id) else { return }
                     waiter(error.map { .failure($0) } ?? .success(text(value)))
                 }
@@ -1535,6 +1538,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                 // A world of Latchkey's own: the page's scripts can't change what this one uses
                 // (spec 013: a sign-in's checks and filling, security review 2026-11-21).
                 w.evaluateJavaScript(code, in: nil, in: world) { [weak self] result in
+                    answered()
                     guard let self, let waiter = self.waiters.removeValue(forKey: id) else { return }
                     switch result {
                     case .success(let value): waiter(.success(text(value)))
@@ -2145,16 +2149,20 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         guard !RealInput.arrived(w) else { return }
         EventLog.shared.record(.browser, "Keys stopped: a key's press wasn't told by the page it was for")
         throw SafariBrowser.Failure.failed(
-            "\(before)\(key) may not have reached the page: the page didn't tell Latchkey of it, so nothing more was pressed. A frame in the page may have taken the focus, or the page is busy or still loading. Read the page with browser_look before pressing it again."
+            "\(before)\(key) may not have reached the page: the page didn't tell Latchkey of it, so nothing more was pressed. Something else in the page may have taken the focus, or the page is busy or still loading. Read the page with browser_look before pressing it again."
                 + after)
     }
 
-    /// Runs `work` with one frame of another site taking Latchkey's keys (`RealInput.allowKeys`), and
-    /// refusing them again whatever happened: told without waiting, as a frame that asks something or is
+    /// Runs `work` with one frame of another site taking Latchkey's keys (`RealInput.allowKeys`), its word alone
+    /// counting for them (`RealInput.only`), and refusing them again whatever happened: told without waiting, as a frame that asks something or is
     /// busy answers nothing, and in line before any later key.
     private func keys<T>(for frame: WKFrameInfo, _ work: () async throws -> T) async throws -> T {
         let w = web
-        defer { w?.evaluateJavaScript(RealInput.refuseKeys, in: frame, in: RealInput.world) { _ in } }
+        if let w { RealInput.only(frame, in: w) }
+        defer {
+            if let w { RealInput.only(nil, in: w) }
+            w?.evaluateJavaScript(RealInput.refuseKeys, in: frame, in: RealInput.world) { _ in }
+        }
         _ = try await inFrame(RealInput.allowKeys(until: Date.now + 25), frame, world: RealInput.world)
         return try await work()
     }
@@ -2179,6 +2187,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                     try touch()
                     _ = NSApp.sendAction(#selector(NSText.selectAll(_:)), to: w, from: nil)
                     if text.isEmpty, let back = RealInput.stroke(for: try PageScripts.Key("Backspace")) {
+                        await self.beforeKey?(w, "Backspace")
                         await RealInput.press(back, in: w)
                         try reached(w, "Backspace", before: "\(ref) may still hold its text. ")
                     }
@@ -2199,7 +2208,13 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                         )
                     }
                     try touch()
+                    await self.beforeKey?(w, String(ch))
                     let typed = await RealInput.type(String(ch), in: w)
+                    if RealInput.wentElsewhere(w) {
+                        throw SafariBrowser.Failure.failed(
+                            "\(n) of \(text.count) characters were typed into \(ref), and the next one went elsewhere in the page: something there took the focus from \(t.host)'s frame. Nothing more was typed. Read the page with browser_look."
+                        )
+                    }
                     guard typed.taken else {
                         throw SafariBrowser.Failure.failed(Self.notTaken(n, of: text.count, submit: submit))
                     }
@@ -2212,6 +2227,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
                         )
                     }
                     try touch()
+                    await self.beforeKey?(w, "Enter")
                     await RealInput.press(enter, in: w)
                     try reached(w, "Enter", before: "The text was typed into \(ref). ")
                 }
@@ -2695,22 +2711,11 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         // character typed.
         var why = ""
         var typedCount = 0
-        // What has the focus, as Latchkey can say it safely: a tag name and a reference of
-        // Latchkey's own shape, else "another element" (the page controls both strings; review
-        // 2026-11-25). Nothing derived from the secret (no counts) goes into the answer.
+        // What has the focus, never in the page's own words (`RealInput.focused`). Nothing derived from the
+        // secret (no counts) goes into the answer.
         func focusSaid() async -> String {
             guard let f = await RealInput.evaluate(w, RealInput.focused) else { return "unknown" }
-            if f.isEmpty { return "nothing" }
-            let parts = f.split(separator: " ").map(String.init)
-            let tag = parts.first ?? ""
-            // No hyphen: a custom element's name is the page's own word (review 2026-11-26).
-            guard tag.range(of: #"^[a-z][a-z0-9]{0,15}$"#, options: .regularExpression) != nil else {
-                return "another element"
-            }
-            if parts.count > 1, parts[1].range(of: #"^e[0-9]{1,5}$"#, options: .regularExpression) != nil {
-                return "\(tag) \(parts[1])"
-            }
-            return tag
+            return f.isEmpty ? "nothing" : f
         }
         func safe(_ r: String) -> String {
             r.range(of: #"^(e[0-9]{1,5}|lkf[a-z0-9]{1,10})$"#, options: .regularExpression) != nil ? r : "the field"
