@@ -132,6 +132,7 @@ type Conn struct {
 	Clients chan *agentproto.Clients // every list of apps with access received
 	Audits  chan *agentproto.Audit   // every audit page received
 	Wanted  chan struct{}            // every logins_wanted received
+	WrapUps chan struct{}            // every wrap_up received
 	Logins  chan *agentproto.Logins  // every list of sign-ins received
 	// Checkpoints is every audit_checkpoint_saved received.
 	Checkpoints chan *agentproto.AuditCheckpointSaved
@@ -163,7 +164,7 @@ func (a *Agent) Dial(ctx context.Context) (*Conn, error) {
 		Calls: make(chan *agentproto.Call, 100), Cancels: make(chan *agentproto.Cancel, 100),
 		Notices: make(chan *agentproto.Notice, 100), Clients: make(chan *agentproto.Clients, 100),
 		Audits: make(chan *agentproto.Audit, 100), Checkpoints: make(chan *agentproto.AuditCheckpointSaved, 100), Feedback: make(chan *agentproto.Feedback, 100),
-		Wanted: make(chan struct{}, 100), Logins: make(chan *agentproto.Logins, 100),
+		Wanted: make(chan struct{}, 100), WrapUps: make(chan struct{}, 100), Logins: make(chan *agentproto.Logins, 100),
 		running: map[string]context.CancelFunc{}, frozen: make(chan struct{}), done: make(chan struct{}),
 	}
 	msg, err := c.read(ctx)
@@ -286,6 +287,13 @@ func (c *Conn) readLoop() {
 			} else {
 				c.Wanted <- struct{}{}
 			}
+		case *agentproto.WrapUp:
+			if !slices.Contains(c.agent.Features, agentproto.FeatureWrapUp) {
+				_ = c.ws.Close(agentproto.CloseProtocolViolation, "unknown message type")
+				c.err = errors.New("received wrap_up without announcing the feature")
+				return
+			}
+			c.WrapUps <- struct{}{}
 		case *agentproto.Audit:
 			if !slices.Contains(c.agent.Features, agentproto.FeatureAudit) {
 				// An app without the feature treats the message as unknown.

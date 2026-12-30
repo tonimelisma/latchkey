@@ -526,6 +526,8 @@ func run(p config.Paths) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	ctx, end := context.WithCancelCause(ctx)
+	defer end(nil)
 	whole := files.New(p)
 	sh := shell.New(p)
 	kept := tasks.Open(p.Tasks, logger)
@@ -539,13 +541,14 @@ func run(p config.Paths) error {
 			Profile: p.Browser, Logger: logger, Logins: saved, Files: whole, Downloads: filepath.Join(p.Home, "Downloads"), Saving: p.Saving,
 		}),
 		OnWelcome: up.Confirm,
+		Updating:  up.Replaced,
 		Stopping: func() bool {
 			out, _ := exec.CommandContext(context.Background(), "systemctl", "is-system-running").Output()
 			return strings.TrimSpace(string(out)) == "stopping"
 		},
 	}
 	log.Event("app", "Latchkey %s started", version)
-	go autoUpdate(ctx, p, func() bool { return sh.Busy() || a.Browser.Busy() }, log, logger, stop)
+	go autoUpdate(ctx, p, func() bool { return sh.Busy() || a.Browser.Busy() }, log, logger, func() { end(agent.ErrUpdating) })
 	err = a.Run(ctx)
 	log.Event("app", "Latchkey %s stopped", version)
 	return err

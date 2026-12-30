@@ -60,9 +60,9 @@ struct UpdateGateTests {
         try age(marks, by: 11 * 60)
         let gate = UpdateGate(marks: marks)
         #expect(await gate.ready())
-        gate.commandsBusy = { true }
+        gate.commandsBusy = { _ in true }
         #expect(await gate.ready() == false)
-        gate.commandsBusy = { false }
+        gate.commandsBusy = { _ in false }
         #expect(await gate.ready())
     }
 
@@ -85,6 +85,77 @@ struct UpdateGateTests {
         #expect(await gate.ready() == false)
         tasks.quit()
         #expect(await gate.ready())
+    }
+
+    /// The Owner chose Install: it waits for a call and a command that run, for no quiet time, and not again once
+    /// Sparkle was told to go on.
+    // Validates: FR-072g
+    @MainActor @Test func anInstallTheOwnerChoseWaitsForRunningWork() async throws {
+        let marks = try folder()
+        defer { try? FileManager.default.removeItem(at: marks) }
+        let gate = UpdateGate(marks: marks)
+        var running = 1
+        var command = true
+        var installed = 0
+        var waiting: String?
+        gate.calls = { (running, Date()) }  // a call has just ended or started: no quiet time is asked for
+        gate.commandsBusy = { quiet in
+            #expect(quiet == 0)
+            return command
+        }
+        gate.waits = { waiting = $0 }
+        var said: [String] = []
+        gate.leave = { said.append("leave") }
+        gate.stay = { said.append("stay") }
+        func settled(_ done: () -> Bool) async -> Bool {
+            for _ in 0..<100 where !done() { try? await Task.sleep(for: .milliseconds(50)) }
+            return done()
+        }
+        #expect(gate.postpone({ installed += 1 }, version: "0.9.9"))
+        #expect(await settled { waiting == "0.9.9" }, "the menu says so")
+        running = 0
+        try await Task.sleep(for: .milliseconds(1500))
+        #expect(installed == 0, "the command still runs")
+        #expect(!gate.installing)
+        command = false
+        #expect(await settled { installed == 1 })
+        #expect(waiting == nil)
+        #expect(gate.installing, "so the relay is told that Latchkey is back soon (FR-014d)")
+        #expect(!gate.postpone({ installed += 1 }, version: "0.9.9"), "Sparkle asks again: nothing holds it now")
+        #expect(said == ["leave"])
+        gate.finished(failed: true)
+        #expect(said == ["leave", "stay"], "not installed after all: Latchkey takes calls again")
+        #expect(!gate.installing)
+    }
+
+    /// A call that came as Latchkey was about to quit left a command running: the install waits again, and calls
+    /// are taken meanwhile. Sparkle gives the update up during the wait: nothing is left of it.
+    // Validates: FR-072g, FR-014d
+    @MainActor @Test func aCommandStartedAtTheLastMomentHoldsTheInstall() async throws {
+        let marks = try folder()
+        defer { try? FileManager.default.removeItem(at: marks) }
+        let gate = UpdateGate(marks: marks)
+        var command = false
+        var said: [String] = []
+        var waiting: String?
+        var installed = 0
+        gate.commandsBusy = { _ in command }
+        gate.leave = {
+            said.append("leave")
+            command = true
+        }
+        gate.stay = { said.append("stay") }
+        gate.waits = { waiting = $0 }
+        #expect(gate.postpone({ installed += 1 }, version: "0.9.9"))
+        for _ in 0..<100 where waiting == nil { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(said == ["leave", "stay"])
+        #expect(waiting == "0.9.9")
+        gate.finished(failed: false)
+        #expect(waiting == nil)
+        command = false
+        try await Task.sleep(for: .milliseconds(1500))
+        #expect(installed == 0)
+        #expect(!gate.installing)
     }
 
     @Test func callsInMemoryKeepItBusy() {
@@ -115,4 +186,4 @@ struct UpdateGateTests {
 }
 
 // The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-072b, FR-667
+// Validates: FR-072b, FR-072g, FR-667

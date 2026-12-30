@@ -2290,8 +2290,14 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         let shown = commits
         let script = Task { @MainActor in try await running(code, w, load: load, saves: saves) }
         return try await withTaskCancellationHandler {
-            if let ended = await Deadline.first(within: limit, { await script.result }) {
-                return .ended(try ended.get())
+            // In slices, so that the wait can end early when the relay is about to restart (FR-014c).
+            let end = ContinuousClock.now + limit
+            while !Task.isCancelled, !WrapUp.asked {
+                let slice = min(end - ContinuousClock.now, .milliseconds(500))
+                guard slice > .zero else { break }
+                if let ended = await Deadline.first(within: slice, { await script.result }) {
+                    return .ended(try ended.get())
+                }
             }
             if !Task.isCancelled, holding == nil, await RealInput.evaluate(w, "'ok'", within: .seconds(3)) != nil,
                 web === w, commits == shown, holding == nil, !Task.isCancelled

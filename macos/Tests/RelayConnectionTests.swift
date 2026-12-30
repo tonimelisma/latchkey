@@ -67,11 +67,14 @@ final class LoopbackRelay: @unchecked Sendable {
         for c in lock.withLock({ open }) { send(.call(call), on: c) }
     }
 
+    /// Sends a message on every open connection.
+    func tell(_ message: AgentMessage) { for c in lock.withLock({ open }) { send(message, on: c) } }
+
     /// Tells every open connection that a Linux server with a browser is online.
     func wantLogins() { for c in lock.withLock({ open }) { send(.loginsWanted, on: c) } }
     var logins: [LoginsUpdate] { lock.withLock { lists } }
 
-    /// What came back for calls, in order: "received <id>" and "result <id>".
+    /// What came back for calls, in order: "received <id>" and "result <id>"; also "goodbye <reason>".
     var answered: [String] { lock.withLock { answers } }
 
     func refusing(_ on: Bool) { lock.withLock { refuse = on } }
@@ -108,6 +111,7 @@ final class LoopbackRelay: @unchecked Sendable {
                 case .state(let s): self.lock.withLock { self.stateTimes.append((now, s.state.batteryPercent)) }
                 case .received(let r): self.lock.withLock { self.answers.append("received \(r.id)") }
                 case .logins(let l): self.lock.withLock { self.lists.append(l) }
+                case .goodbye(let g): self.lock.withLock { self.answers.append("goodbye \(g.reason.rawValue)") }
                 case .result(let r): self.lock.withLock { self.answers.append("result \(r.id)") }
                 default: break
                 }
@@ -226,6 +230,88 @@ final class LoopbackRelay: @unchecked Sendable {
         #expect(try await waitFor(10) { relay.answered == ["received call_A"] }, "\(relay.answered)")
         finish.mutate { $0 = true }
         #expect(try await waitFor(10) { relay.answered == ["received call_A", "result call_A"] }, "\(relay.answered)")
+        await c.stop(goodbye: nil)
+    }
+
+    /// The relay is about to restart: a call that waits for a command answers at once, and the command goes on.
+    // Validates: FR-014c
+    @Test func aWaitingCallAnswersWhenTheRelayWrapsUp() async throws {
+        let url = try await relay.start()
+        defer { relay.stop() }
+        let jobs = ShellJobs()
+        let c = connection(
+            to: url,
+            call: { _, received in
+                received()
+                let s = try? await jobs.run("sleep 60", folder: nil, wait: .seconds(60))
+                return .text(s?.finished == false ? "running" : "failed")
+            })
+        await c.start()
+        #expect(try await waitFor(10) { isConnected })
+        relay.call("call_A")
+        #expect(try await waitFor(10) { relay.answered == ["received call_A"] }, "\(relay.answered)")
+        relay.tell(.wrapUp)
+        #expect(try await waitFor(5) { relay.answered.last == "result call_A" }, "\(relay.answered)")
+        #expect(await jobs.isBusy(within: 0), "the command goes on")
+        await jobs.stopAll()
+        await c.stop(goodbye: nil)
+    }
+
+    /// Quitting for an update, the Mac takes no more calls and says nothing of them, so that the relay gives
+    /// them to the next version; the one that runs is still answered.
+    // Validates: FR-014d
+    @Test func quittingForAnUpdateTakesNoMoreCalls() async throws {
+        let url = try await relay.start()
+        defer { relay.stop() }
+        let finish = Locked(false)
+        let c = connection(
+            to: url,
+            call: { _, received in
+                received()
+                while !finish.value { try? await Task.sleep(for: .milliseconds(10)) }
+                return .text("done")
+            })
+        await c.start()
+        #expect(try await waitFor(10) { isConnected })
+        relay.call("call_A")
+        #expect(try await waitFor(10) { relay.answered == ["received call_A"] }, "\(relay.answered)")
+        await c.leaveForUpdate(state: StateFramesTests.state(80))
+        relay.call("call_B")
+        try await Task.sleep(for: .milliseconds(300))
+        finish.mutate { $0 = true }
+        #expect(
+            try await waitFor(10) {
+                relay.answered == ["received call_A", "goodbye updating", "result call_A"]
+            }, "\(relay.answered)")
+        await c.stop(goodbye: nil)
+    }
+
+    /// A call taken just before: its confirmation goes out before the goodbye, or the relay would give the call to
+    /// the next version too, and it would run twice.
+    // Validates: FR-014d
+    @Test func theGoodbyeForAnUpdateOvertakesNoConfirmation() async throws {
+        let url = try await relay.start()
+        defer { relay.stop() }
+        let arrived = Locked(false)
+        let c = connection(
+            to: url,
+            call: { _, received in
+                arrived.mutate { $0 = true }
+                try? await Task.sleep(for: .milliseconds(400))
+                received()
+                try? await Task.sleep(for: .milliseconds(400))
+                return .text("done")
+            })
+        await c.start()
+        #expect(try await waitFor(10) { isConnected })
+        relay.call("call_A")
+        #expect(try await waitFor(10) { arrived.value })
+        await c.leaveForUpdate(state: StateFramesTests.state(80))
+        #expect(
+            try await waitFor(10) { relay.answered == ["received call_A", "goodbye updating", "result call_A"] },
+            "\(relay.answered)")
+        await c.stayAfterAll()
+        #expect(try await waitFor(15) { relay.hellos.count == 2 }, "back when the update wasn't installed")
         await c.stop(goodbye: nil)
     }
 

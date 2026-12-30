@@ -135,12 +135,13 @@ func traceEvents(st *store.Store, rec *events.Recorder, ts *trace.Store) {
 }
 
 // Shutdown stops the relay for a restart without losing the calls that are running (spec 001
-// FR-014a): srv stops taking requests at once, the calls on the Macs are waited for until ctx
-// ends, then the Macs are disconnected (they reconnect to the next relay) and the last requests
+// FR-014a): srv stops taking requests at once, the machines answer the calls that only wait for long
+// work (FR-014c), the calls on the machines are waited for until ctx ends, then the Macs are disconnected (they reconnect to the next relay) and the last requests
 // are waited for; whatever is still open when ctx ends is closed.
 func (r *Relay) Shutdown(ctx context.Context, srv *http.Server) error {
 	stopped := make(chan error, 1)
 	go func() { stopped <- srv.Shutdown(ctx) }() // closes the listener now; waits for the requests
+	r.Hub.WrapUp(ctx)
 	r.Hub.WaitIdle(ctx)
 	r.Hub.Close()
 	err := <-stopped

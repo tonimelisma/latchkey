@@ -95,11 +95,13 @@ import Testing
         let hello = Hello.make(
             deviceID: "dev_1", signature: "sig", appVersion: "0.8.10", osVersion: "26.1", tools: [], state: .sample)
         #expect(
-            hello.features == ["clients", "audit", "audit_checkpoint", "report_part", "received", "logins", "tasks"])
+            hello.features == [
+                "clients", "audit", "audit_checkpoint", "report_part", "received", "logins", "tasks", "wrap_up",
+            ])
         let object = try jsonObject(AgentMessage.hello(hello).encode()) as! [String: Any]
         #expect(
             object["features"] as? [String] == [
-                "clients", "audit", "audit_checkpoint", "report_part", "received", "logins", "tasks",
+                "clients", "audit", "audit_checkpoint", "report_part", "received", "logins", "tasks", "wrap_up",
             ])
     }
 

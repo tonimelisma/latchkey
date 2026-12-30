@@ -79,10 +79,15 @@ func site(t *testing.T, pages map[string]string) *httptest.Server {
 
 func run(t *testing.T, b *Browser, tool string, args tools.Args) tools.Result {
 	t.Helper()
+	return runIn(context.Background(), t, b, tool, args)
+}
+
+func runIn(ctx context.Context, t *testing.T, b *Browser, tool string, args tools.Args) tools.Result {
+	t.Helper()
 	for _, x := range b.Tools() {
 		if x.Def.Name == tool {
 			began := time.Now()
-			r := x.Run(context.Background(), args)
+			r := x.Run(ctx, args)
 			t.Logf("%s %v took %s", tool, args, time.Since(began).Round(time.Millisecond))
 			return r
 		}

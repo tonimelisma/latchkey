@@ -765,6 +765,7 @@ actor ShellJobs {
     private func waitForEnd(_ job: Job, _ limit: Duration, evenIfCancelled: Bool = false) async -> Bool {
         let deadline = ContinuousClock.now + limit
         while !job.isFinished, ContinuousClock.now < deadline {
+            if !evenIfCancelled, WrapUp.asked { break }
             if Task.isCancelled {
                 if !evenIfCancelled { break }
                 await Self.pause(.milliseconds(50))

@@ -72,3 +72,36 @@ func TestShutdownLetsRunningCallsFinish(t *testing.T) {
 	assert.False(t, ans.res.IsError, "the running call got the Mac's answer: %v", ans.res.Content)
 	assert.False(t, h.relay.Hub.Online(a.DeviceID), "the Macs are disconnected at the end")
 }
+
+// A restart waits seconds for the running calls, and a command's wait can last minutes: the relay asks for the answer
+// that is there, instead of cutting the call off.
+//
+// Validates: FR-014c
+func TestShutdownAsksForTheAnswersOfCallsThatWait(t *testing.T) {
+	h := newHarness(t, nil)
+	o := h.owner("owner@example.com")
+	a := o.mac()
+	a.Features = []string{agentproto.FeatureWrapUp}
+	started, wrap := make(chan struct{}), make(chan struct{})
+	battery := testagent.BatteryHandler(82)
+	a.Handler = func(ctx context.Context, call *agentproto.Call) *agentproto.Result {
+		close(started)
+		select {
+		case <-wrap:
+		case <-time.After(20 * time.Second):
+		}
+		return battery(ctx, call)
+	}
+	conn := h.dial(a)
+	go func() { <-conn.WrapUps; close(wrap) }()
+	got := make(chan error, 1)
+	go func() {
+		_, err := h.relay.Hub.Call(tctx(t), a.DeviceID, "battery_status", nil, 30*time.Second, nil)
+		got <- err
+	}()
+	<-started
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	require.NoError(t, h.relay.Shutdown(ctx, h.srv.Config))
+	require.NoError(t, <-got)
+}

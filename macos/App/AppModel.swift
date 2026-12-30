@@ -231,6 +231,9 @@ final class AppModel {
         leftoverTimer = Self.tidyEveryMinute()
         updates.watchCalls(inFlight)  // FR-072b
         updates.watchWork(ShellCapability.jobs, tasks)
+        updates.watchQuits(
+            leave: { [weak self] in await self?.leaveForUpdate() },
+            stay: { [weak self] in Task { await self?.connection?.stayAfterAll() } })
         updates.watchRelay { [weak self] in self?.relayURL }
         updates.startDailyCheck(current: Self.version)  // FR-669
         watchedStart()
@@ -452,6 +455,8 @@ final class AppModel {
     /// Quit: tell the relay, restore sleep (FR-035).
     func shutdown() async {
         if uninstalling { return }
+        // First of all, so that calls from now on wait for the next version (FR-014d).
+        if updates.installing { await leaveForUpdate() }
         tasks.quit()  // before the pages and commands go, so that each task says why it ended (FR-1080)
         if !endedByTheSystem { updateWorks() }  // quit by the Owner: starting it again would be against their will
         await BrowserCapability.ownPages.saveSignIns()  // spec 013 FR-1356
@@ -460,13 +465,23 @@ final class AppModel {
             await BrowserCapability.ownPages.closeSafariTabs()
             return true
         }
-        await connection?.stop(goodbye: .userQuit, state: agentState)
+        await connection?.stop(goodbye: updates.installing ? nil : .userQuit, state: agentState)
         // Again, with what the pages set while the steps above ran, and for the last time.
         await BrowserCapability.ownPages.saveSignIns(last: true)
         // Nothing more can be answered: every call still running is recorded as cut off (FR-666).
         if let trace, inFlight.recordQuit(record: { try trace.record($0) }) > 0 { loadRecentActivity() }
         await ShellCapability.jobs.stopAll()  // spec 004 FR-309
         await keepAwakeController.restore()
+    }
+
+    /// Calls from now on wait for the version after an update. Never long: quitting has 6 seconds.
+    private func leaveForUpdate() async {
+        guard let connection else { return }
+        let state = agentState
+        _ = await Deadline.first(within: .seconds(2)) {
+            await connection.leaveForUpdate(state: state)
+            return true
+        }
     }
 
     private func watchSystem() {

@@ -144,6 +144,14 @@ Format: EARS ("When <trigger>, the <system> shall <response>"). IDs are stable; 
   was connected in the 5 minutes before the start and said no goodbye, the relay shall wait up to 20
   seconds for it to reconnect before it answers that the machine is offline, and shall not choose
   another machine only because it reconnected first (problem report 2026-12-10, ADR 0240). [verified]
+- **FR-014c** When the relay is told to stop, it shall ask the machines whose calls are running to answer
+  now every call that only waits for a command or a page script, and such a machine shall answer it
+  with "still running" and leave the command or script going (maintainer 2026-12-30, ADR 0288). Why: such a wait can
+  last 3 minutes, and FR-014a gives the calls 8 seconds. [verified]
+- **FR-014d** When a machine restarts for an update of its own, it shall say so to the relay, still answer the calls
+  it has, and take no more. The relay shall hold a call that the machine didn't take, for up to 40 seconds, and
+  give it to the new version; no call shall run twice. While the machine is away, the answer to a call that
+  waited in vain shall say that it restarts for an update (maintainer 2026-12-30, ADR 0288). [verified]
 
 ### State the relay remembers
 - **FR-020** The relay shall record, per Mac: connected or not, last seen time, last known battery
@@ -782,6 +790,9 @@ So that a stolen account or a rogue connector shows up in the Owner's inbox at o
   to the Trash, replaced or uninstalled shall not be started or put back. Only a complete Latchkey
   signed by the same team shall be put back, in one step. When an update isn't installed after all, the app shall be
   running again within 3 minutes. [verified]
+- **FR-072g** When the Owner chooses to install an update, the app shall install it once no call, command or page
+  script of the AI's runs, without the 10 quiet minutes of FR-072b, and say in the menu and in Settings that it waits
+  (maintainer 2026-12-30, ADR 0288). [verified]
 - **FR-669** While the app has no signed updates, it shall check once a day whether a newer
   release of the Mac app is published and, when one is, offer to download it from the menu and
   from Settings; installing stays the Owner's (decided 2026-11-09). The check sends no account,

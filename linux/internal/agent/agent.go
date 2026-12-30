@@ -49,6 +49,9 @@ type Agent struct {
 	OnWelcome func()
 	// Stopping reports whether the whole system is shutting down, for goodbye's reason.
 	Stopping func() bool
+	// Updating reports whether the program ends for another version of it to start, though nothing said so to Run
+	// (the service is restarted after latchkey update); nil: it never does.
+	Updating func() bool
 	// SettingsEvery is how often settings.json is read again (default 1 s).
 	SettingsEvery time.Duration
 
@@ -61,6 +64,15 @@ type Agent struct {
 	cutOffs     <-chan struct{} // closed once an earlier run's cut off calls are recorded; nil in tests that don't Run
 	lastProblem string          // the last reason recorded by once, "" after a connection
 }
+
+// ErrUpdating, as the cause that ends Run, says that another version of the program is installed and starts next.
+var ErrUpdating = errors.New("restarting as another version")
+
+// How long the end for an update waits for the calls that run.
+const (
+	finishMost   = 30 * time.Second // longer than most take
+	finishInStop = 12 * time.Second // when systemd stops the service, which it kills after 20 s
+)
 
 // ErrNotPaired: no device ID or key yet; `latchkey install` pairs.
 var ErrNotPaired = errors.New("this server isn't paired yet; run latchkey install")
@@ -279,6 +291,74 @@ func agentURL(relay string) (string, error) {
 type conn struct {
 	ws *websocket.Conn
 	mu sync.Mutex // one writer at a time
+
+	wrapOnce sync.Once
+	wrap     chan struct{} // closed once calls that only wait should answer now
+
+	calls       sync.Mutex
+	busy        int
+	unconfirmed map[string]bool // calls taken whose confirmation hasn't gone out
+	leaving     chan struct{}   // made once the program is about to end; closed when no call runs
+}
+
+// wrapUp has the calls that only wait answer now, with how far their work is.
+func (c *conn) wrapUp() { c.wrapOnce.Do(func() { close(c.wrap) }) }
+
+// begin counts a call that arrived; false: the program is about to end, so the call isn't taken. The relay, which hears
+// nothing of it, gives it to the next version.
+func (c *conn) begin(m *agentproto.Call) bool {
+	c.calls.Lock()
+	defer c.calls.Unlock()
+	if c.leaving != nil {
+		return false
+	}
+	c.busy++
+	if m.Tool != agentproto.TransferTool { // which is never confirmed; the relay waits for its answer all the same
+		if c.unconfirmed == nil {
+			c.unconfirmed = map[string]bool{}
+		}
+		c.unconfirmed[m.ID] = true
+	}
+	return true
+}
+
+func (c *conn) confirmed(id string) {
+	c.calls.Lock()
+	defer c.calls.Unlock()
+	delete(c.unconfirmed, id)
+}
+
+// allConfirmed waits a moment for the confirmations on their way: the relay takes a call that is unconfirmed at the
+// goodbye for one that never ran, and gives it to the next version.
+func (c *conn) allConfirmed() bool {
+	for end := time.Now().Add(2 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		c.calls.Lock()
+		left := len(c.unconfirmed)
+		c.calls.Unlock()
+		if left == 0 || time.Now().After(end) {
+			return left == 0
+		}
+	}
+}
+
+func (c *conn) end(id string) {
+	c.confirmed(id)
+	c.calls.Lock()
+	defer c.calls.Unlock()
+	if c.busy--; c.busy == 0 && c.leaving != nil {
+		close(c.leaving)
+	}
+}
+
+// leave takes no more calls, and gives what closes once those taken are answered.
+func (c *conn) leave() <-chan struct{} {
+	c.calls.Lock()
+	defer c.calls.Unlock()
+	c.leaving = make(chan struct{})
+	if c.busy == 0 {
+		close(c.leaving)
+	}
+	return c.leaving
 }
 
 func (c *conn) send(ctx context.Context, m agentproto.Message) error {
@@ -322,7 +402,7 @@ func (a *Agent) session(ctx context.Context, s config.Settings, key *devicekey.K
 		return err
 	}
 	ws.SetReadLimit(agentproto.MaxFrameBytes)
-	c := &conn{ws: ws}
+	c := &conn{ws: ws, wrap: make(chan struct{})}
 	defer func() { _ = ws.CloseNow() }()
 
 	hsCtx, hsCancel := context.WithTimeout(ctx, 15*time.Second)
@@ -370,7 +450,8 @@ func (a *Agent) session(ctx context.Context, s config.Settings, key *devicekey.K
 		a.OnWelcome()
 	}
 
-	sessCtx, stop := context.WithCancel(ctx)
+	// Not ended by ctx: before an update the running calls still finish.
+	sessCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
 	defer stop()
 	a.tellFinished(sessCtx, c, welcome)
 	defer a.Shell.OnLong(nil)
@@ -390,10 +471,22 @@ func (a *Agent) session(ctx context.Context, s config.Settings, key *devicekey.K
 	case err = <-errs:
 	case <-ctx.Done():
 		reason := agentproto.ReasonUserQuit
-		if a.Stopping != nil && a.Stopping() {
+		var answered <-chan struct{}
+		most := finishInStop
+		switch {
+		case a.Stopping != nil && a.Stopping():
 			reason = agentproto.ReasonSystemShutdown
+		case errors.Is(context.Cause(ctx), ErrUpdating):
+			reason, answered, most = agentproto.ReasonUpdating, c.leave(), finishMost
+		case a.Updating != nil && a.Updating():
+			reason, answered = agentproto.ReasonUpdating, c.leave()
 		}
-		_ = c.send(context.Background(), &agentproto.Goodbye{Reason: reason, State: state()})
+		if answered == nil || c.allConfirmed() {
+			_ = c.send(context.Background(), &agentproto.Goodbye{Reason: reason, State: state()})
+		}
+		if answered != nil {
+			a.finishCalls(answered, errs, most)
+		}
 		_ = ws.Close(websocket.StatusNormalClosure, "")
 		err = ctx.Err()
 	}
@@ -403,11 +496,25 @@ func (a *Agent) session(ctx context.Context, s config.Settings, key *devicekey.K
 	return err
 }
 
+// finishCalls waits until the calls taken are answered.
+func (a *Agent) finishCalls(answered <-chan struct{}, errs <-chan error, most time.Duration) {
+	start := time.Now()
+	select {
+	case <-answered:
+		a.Logger.Info("ending for an update: every call is answered", "after", time.Since(start).Round(time.Millisecond))
+	case err := <-errs:
+		a.Logger.Warn("ending for an update: the connection ended before every call was answered", "err", err)
+	case <-time.After(most):
+		a.Logger.Warn("ending for an update: calls that still run are cut off", "after", most)
+	}
+}
+
 // features names the parts of the protocol this machine takes part in. Only one that offers the
 // browser is sent the owner's sign-ins.
 func (a *Agent) features(s config.Settings) []string {
 	out := []string{
 		agentproto.FeatureAudit, agentproto.FeatureAuditCheckpoint, agentproto.FeatureReportPart, agentproto.FeatureReceived,
+		agentproto.FeatureWrapUp,
 	}
 	if a.Tasks != nil {
 		out = append(out, agentproto.FeatureTasks)
@@ -494,7 +601,17 @@ func (a *Agent) readLoop(ctx context.Context, c *conn, audits chan<- *agentproto
 		}
 		switch m := msg.(type) {
 		case *agentproto.Call:
-			go a.call(ctx, c, m)
+			if !c.begin(m) {
+				a.Logger.Info("a call came as the program ends for an update; the next version gets it", "call", m.ID)
+				continue
+			}
+			go func() {
+				defer c.end(m.ID)
+				a.call(ctx, c, m)
+			}()
+		case *agentproto.WrapUp:
+			a.Logger.Info("the relay is about to restart: waiting calls answer now")
+			c.wrapUp()
 		case *agentproto.Cancel:
 			a.mu.Lock()
 			cancel := a.running[m.ID]
@@ -575,6 +692,7 @@ func (a *Agent) call(ctx context.Context, c *conn, m *agentproto.Call) {
 	// The relay learns that this server has the call before anything runs (FR-022e), so a call
 	// that kills this program is in its audit too. When it can't be sent the connection is ending.
 	unconfirmed := c.send(ctx, &agentproto.Received{ID: m.ID})
+	c.confirmed(m.ID)
 	// Read only now: sending can wait, and a pause or a cancel meanwhile holds.
 	a.mu.Lock()
 	s := a.settings
@@ -592,7 +710,7 @@ func (a *Agent) call(ctx context.Context, c *conn, m *agentproto.Call) {
 	case !ok:
 		res = tools.Failf("%s isn't turned on on this server.", m.Tool)
 	default:
-		res = run(tools.WithPut(callCtx, m.Put), tool, m.Arguments)
+		res = run(tools.WithWrapUp(tools.WithPut(callCtx, m.Put), c.wrap), tool, m.Arguments)
 	}
 	if m.Task && res.Goes != nil && a.Tasks != nil {
 		task, err := a.Tasks.Begin(s.DeviceID, m.Tool, start, res.Goes)

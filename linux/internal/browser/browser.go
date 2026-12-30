@@ -24,6 +24,7 @@ import (
 
 	"github.com/tonimelisma/latchkey/linux/internal/files"
 	"github.com/tonimelisma/latchkey/linux/internal/logins"
+	"github.com/tonimelisma/latchkey/linux/internal/tools"
 )
 
 const (
@@ -239,7 +240,7 @@ func (b *Browser) stop() {
 
 // within is a page's context that also ends when ctx does, and says when that is.
 func within(page, ctx context.Context) (context.Context, context.CancelFunc) {
-	c, cancel := context.WithCancel(page)
+	c, cancel := context.WithCancel(tools.WithWrapUp(page, tools.WrapUp(ctx)))
 	stop := context.AfterFunc(ctx, cancel)
 	end := func() { stop(); cancel() }
 	if at, limited := ctx.Deadline(); limited {

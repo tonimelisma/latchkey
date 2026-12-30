@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import os
 
 // MARK: calls cut off by the app stopping (spec 001 FR-666 to FR-668)
 
@@ -177,6 +178,20 @@ final class CallsInFlight {
     }
 }
 
+/// Told to a call when the way to its AI is about to be cut for a moment (the relay restarts): one that only
+/// waits for work that goes on answers now, with how far the work is (FR-014c).
+final class WrapUp: Sendable {
+    /// The message's type, and the feature that announces it.
+    static let feature = "wrap_up"
+    @TaskLocal static var current: WrapUp?
+    /// Whether the call running now should answer.
+    static var asked: Bool { current?.isAsked ?? false }
+
+    private let told = OSAllocatedUnfairLock(initialState: false)
+    var isAsked: Bool { told.withLock { $0 } }
+    func ask() { told.withLock { $0 = true } }
+}
+
 /// The calls the Mac is running for the relay. Each gets exactly one answer, or none when the
 /// relay cancelled it or the connection ended.
 actor RunningCalls {
@@ -187,6 +202,7 @@ actor RunningCalls {
         var token: UUID
         var task: Task<Void, Never>
         var steps: CallSteps
+        var wrapUp: WrapUp
     }
 
     private var running: [String: Entry] = [:]
@@ -200,14 +216,21 @@ actor RunningCalls {
         // the app's main thread too (a limit counted
         // from later fired at 28.8 s of the call, and the relay gave up at 30).
         let steps = CallSteps()
+        let wrapUp = WrapUp()
         let task = Task {
-            let result = await CallSteps.$current.withValue(steps) { await run(call) }
+            let result = await CallSteps.$current.withValue(steps) {
+                await WrapUp.$current.withValue(wrapUp) { await run(call) }
+            }
             // Cancelled, or already answered by `stop`: the late result is dropped.
             guard self.finish(call.id, token) else { return }
             await answer(call.id, result)
         }
-        running[call.id] = Entry(tool: FileTransfer.governing(call), token: token, task: task, steps: steps)
+        running[call.id] = Entry(
+            tool: FileTransfer.governing(call), token: token, task: task, steps: steps, wrapUp: wrapUp)
     }
+
+    /// The relay is about to restart: the calls that only wait answer now (FR-014c).
+    func wrapUp() { running.values.forEach { $0.wrapUp.ask() } }
 
     private func finish(_ id: String, _ token: UUID) -> Bool {
         guard running[id]?.token == token else { return false }

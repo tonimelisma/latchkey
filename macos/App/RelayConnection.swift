@@ -74,6 +74,10 @@ actor RelayConnection {
     /// The relay said on this connection that a Linux server with a browser is online. Without that word no
     /// password leaves this Mac.
     private var loginsWanted = false
+    /// Latchkey is about to quit for an update: it takes no more calls and makes no new connection (FR-014d).
+    private var leaving = false
+    /// The calls taken whose `received` hasn't gone out: the goodbye must not overtake one.
+    private var unconfirmed: Set<String> = []
     /// How long one page may take (Constitution II).
     static let auditPageDeadline: Duration = .seconds(15)
 
@@ -126,6 +130,29 @@ actor RelayConnection {
     func sendGoodbye(_ reason: GoodbyeReason) async {
         guard let task else { return }
         try? await send(.goodbye(Goodbye(reason: reason, state: await hooks.state())), on: task)
+    }
+
+    /// Latchkey quits for an update: the relay, which hears nothing of a call that arrives from now on, gives
+    /// it to the next version (FR-014d). The relay takes a call unconfirmed at the goodbye for one that never ran,
+    /// so the goodbye waits for the confirmations on their way, and isn't said when one doesn't go out.
+    func leaveForUpdate(state: AgentState) async {
+        guard !leaving else { return }
+        leaving = true
+        guard let task else {
+            opening?.cancel(with: .goingAway, reason: nil)
+            return
+        }
+        for _ in 0..<100 where !unconfirmed.isEmpty { try? await Task.sleep(for: .milliseconds(20)) }
+        guard unconfirmed.isEmpty else { return }
+        try? await send(.goodbye(Goodbye(reason: .updating, state: state)), on: task)
+    }
+
+    /// The update wasn't installed after all: a new connection takes calls again.
+    func stayAfterAll() {
+        guard leaving else { return }
+        leaving = false
+        task?.cancel(with: .goingAway, reason: nil)
+        reconnectNow()
     }
 
     func reconnectNow() {
@@ -292,6 +319,8 @@ actor RelayConnection {
         var attempt = 0
         var showing = false
         while !Task.isCancelled {
+            while leaving, !Task.isCancelled { await sleep(1) }
+            if Task.isCancelled { return }
             // A Mac shown suspended, replaced, or refused keeps saying so while it tries again
             // (FR-204, FR-206).
             if !showing { await hooks.status(.connecting) }
@@ -323,6 +352,7 @@ actor RelayConnection {
             opening = nil
             endAudits(closeCode: t.closeCode.rawValue)
             await calls.cancelAll()
+            unconfirmed = []
             if Task.isCancelled { return }
             let reason = t.closeReason.map { String(decoding: $0, as: UTF8.self) }
             let next = policy.next(afterClose: t.closeCode.rawValue, reason: reason, attempt: attempt)
@@ -409,7 +439,9 @@ actor RelayConnection {
         while !Task.isCancelled {
             switch try await receive(t) {
             case .call(let call): await startCall(call, on: t)
-            case .cancel(let c): await calls.cancel(c.id)
+            case .cancel(let c):
+                unconfirmed.remove(c.id)
+                await calls.cancel(c.id)
             case .notice(let n): await hooks.notice(n)
             case .clients(let c): await hooks.clients(c.clients)
             case .audit(let page): answerAudit(page.id, page)
@@ -417,6 +449,9 @@ actor RelayConnection {
             case .loginsWanted:
                 loginsWanted = true
                 await sendLogins()
+            case .wrapUp:
+                EventLog.shared.record(.connection, "The relay is about to restart: waiting calls answer now")
+                await calls.wrapUp()
             case .feedback: break  // only to an app that announced the feature; this one doesn't
             default: throw ProtocolError.violation("unexpected message")
             }
@@ -448,6 +483,12 @@ actor RelayConnection {
     }
 
     private func startCall(_ call: Call, on t: URLSessionWebSocketTask) async {
+        guard !leaving else {
+            EventLog.shared.record(.connection, "A call came while quitting for an update; the next version gets it")
+            return
+        }
+        // A transfer is never confirmed; the relay waits for its answer all the same.
+        if call.tool != FileTransfer.tool { unconfirmed.insert(call.id) }
         let run = hooks.call
         // Its own task: the call doesn't wait for a slow network to take the message.
         let received: @Sendable () -> Void = { Task { await self.confirm(call.id, on: t) } }
@@ -460,6 +501,7 @@ actor RelayConnection {
     /// the relay records the call as one that never got here; the activity log has it all the same.
     private func confirm(_ id: String, on t: URLSessionWebSocketTask) async {
         try? await send(.received(CallReceived(id: id)), on: t)
+        unconfirmed.remove(id)
     }
 
     private func answer(_ id: String, _ result: ToolResult, on t: URLSessionWebSocketTask) async {
@@ -474,6 +516,7 @@ actor RelayConnection {
                 isError: result.isError, file: result.file,
                 trouble: result.nothingChanged ? "nothing_changed" : nil, task: result.task))
         try? await send(msg, on: t)
+        unconfirmed.remove(id)
     }
 
     /// The Owner lowered a capability's level: stops the running calls `reason` names a reason

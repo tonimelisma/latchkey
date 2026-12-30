@@ -290,3 +290,4 @@ saying so. New decisions get the next number.
 | [0285](0285-a-script-saves-what-it-gathers-to-a-file.md) | maintainer 2026-12-29 | A page's script can save what it gathers to a file as it goes, and say how far it is |
 | [0286](0286-long-output-shows-both-ends-and-can-be-read-again.md) | maintainer 2026-12-30 | A long output shows its start and its end and can be read again, and `files_read` takes a length |
 | [0287](0287-a-long-log-holds-nothing-up.md) | bug 2026-12-30 | A server's long log holds up neither `latchkey_log`'s answer nor the connection at a start |
+| [0288](0288-an-update-cuts-no-call-off.md) | maintainer 2026-12-30 | Waiting calls answer before the relay restarts, calls to a machine that restarts for an update wait for it, and an update chosen on the Mac waits for running work |

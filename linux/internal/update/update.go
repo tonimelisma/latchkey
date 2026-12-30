@@ -298,6 +298,13 @@ func (u *Updater) Confirmed() bool {
 	return st.Version != u.Current || st.Confirmed
 }
 
+// Replaced reports whether the installed program is another version than this one, which runs still: the next start
+// is that one.
+func (u *Updater) Replaced() bool {
+	st := u.load()
+	return Newer(st.Version, u.Current) || contains(st.Skip, u.Current)
+}
+
 // RollBack puts the previous version back and skips this one from now on.
 func (u *Updater) RollBack(why string) error {
 	program := filepath.Join(u.Paths.Program, "latchkey")

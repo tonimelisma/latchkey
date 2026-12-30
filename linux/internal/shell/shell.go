@@ -506,6 +506,7 @@ func (s *Shell) wait(ctx context.Context, j *job, seconds int) tools.Result {
 	select {
 	case <-j.done:
 	case <-time.After(time.Duration(seconds) * time.Second):
+	case <-tools.WrapUp(ctx):
 	case <-ctx.Done():
 	}
 	finished := false

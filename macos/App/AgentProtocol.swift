@@ -24,6 +24,8 @@ enum GoodbyeReason: String, Codable, Sendable {
     case systemSleep = "system_sleep"
     case systemShutdown = "system_shutdown"
     case userDisconnected = "user_disconnected"
+    /// Quitting for an update: the relay keeps new calls for the next version (FR-014d).
+    case updating
 }
 
 /// The Mac's condition, sent in hello, state, and goodbye. Unknown values are sent as null.
@@ -169,9 +171,10 @@ struct Hello: Codable, Sendable {
     /// `received`: confirm each call this Mac gets (FR-022d).
     /// `logins`: send this Mac's sign-ins when the relay says a Linux server's browser is online (FR-1720).
     /// `tasks`: make tasks of long work, and answer for them (FR-1076).
+    /// `wrap_up`: answer the calls that only wait when the relay is about to restart (FR-014c).
     static let supportedFeatures = [
         "clients", "audit", AuditCheckpointCheck.feature, ReportPart.feature, CallReceived.feature,
-        LoginsUpdate.feature, WorkTask.feature,
+        LoginsUpdate.feature, WorkTask.feature, WrapUp.feature,
     ]
 
     /// The hello this app sends: always with the features it supports, its kind, and its name.
@@ -538,7 +541,7 @@ enum AgentMessage: Sendable {
     case auditCheckpoint(AuditCheckpoint), auditCheckpointSaved(AuditCheckpointSaved)
     case feedback(FeedbackMessage), feedbackSaved(FeedbackSaved)
     case received(CallReceived)
-    case loginsWanted, logins(LoginsUpdate)
+    case loginsWanted, logins(LoginsUpdate), wrapUp
 
     var type: String {
         switch self {
@@ -565,6 +568,7 @@ enum AgentMessage: Sendable {
         case .received: "received"
         case .loginsWanted: "logins_wanted"
         case .logins: "logins"
+        case .wrapUp: WrapUp.feature
         }
     }
 
@@ -633,6 +637,7 @@ enum AgentMessage: Sendable {
                 guard !r.id.isEmpty else { throw ProtocolError.violation("received needs an id") }
                 return .received(r)
             case "logins_wanted": return .loginsWanted
+            case WrapUp.feature: return .wrapUp
             case "logins":
                 let l = try dec.decode(LoginsUpdate.self, from: data)
                 guard l.logins.allSatisfy({ !$0.site.isEmpty }) else {
@@ -677,7 +682,7 @@ enum AgentMessage: Sendable {
         case .feedback(let m): body = try enc.encode(m)
         case .feedbackSaved(let m): body = try enc.encode(m)
         case .received(let m): body = try enc.encode(m)
-        case .loginsWanted: body = Data("{}".utf8)
+        case .loginsWanted, .wrapUp: body = Data("{}".utf8)
         case .logins(let m): body = try enc.encode(m)
         }
         guard var object = try JSONSerialization.jsonObject(with: body) as? [String: Any] else {

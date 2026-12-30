@@ -48,6 +48,26 @@ func TestALongScriptGoesOnAfterTheAnswer(t *testing.T) {
 	assert.Contains(t, refused(t, check(0)), "No script")
 }
 
+// The relay is about to restart: a call that only waits for a script answers at once, and the script goes on.
+// Validates: FR-014c
+func TestAScriptsWaitEndsWhenTheRelayWrapsUp(t *testing.T) {
+	t.Parallel()
+	b, page, _, check := working(t, map[string]string{"/": `<title>Shop</title>`})
+	b.limit = answerWithin
+	soon := func(name string, args tools.Args) string {
+		wrap := make(chan struct{})
+		time.AfterFunc(500*time.Millisecond, func() { close(wrap) })
+		began := time.Now()
+		said := ok(t, runIn(tools.WithWrapUp(t.Context(), wrap), t, b, name, args))
+		assert.Less(t, time.Since(began), 3*time.Second, name)
+		return said
+	}
+	said := soon("browser_act", tools.Args{"action": "script", "page": page, "code": "await new Promise(r => setTimeout(r, 6000)); 'late'"})
+	assert.Contains(t, said, "goes on in the page")
+	assert.Contains(t, soon("browser_check", tools.Args{"page": page, "wait": 60}), "still running")
+	assert.Contains(t, ok(t, check(60)), "late")
+}
+
 // Validates: FR-1766
 func TestALongScriptsFailureIsTold(t *testing.T) {
 	t.Parallel()

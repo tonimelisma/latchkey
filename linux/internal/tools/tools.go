@@ -98,6 +98,20 @@ func PutOf(ctx context.Context) *agentproto.Put {
 	return p
 }
 
+type wrapUpKey struct{}
+
+// WithWrapUp gives a tool what closes when a call that only waits should answer now, because the way to its app is
+// about to be cut for a moment.
+func WithWrapUp(ctx context.Context, wrap <-chan struct{}) context.Context {
+	return context.WithValue(ctx, wrapUpKey{}, wrap)
+}
+
+// WrapUp closes when a call that only waits for work that goes on should answer now; nil when that never comes.
+func WrapUp(ctx context.Context) <-chan struct{} {
+	wrap, _ := ctx.Value(wrapUpKey{}).(<-chan struct{})
+	return wrap
+}
+
 // Tool is one tool: its definition and what runs it.
 type Tool struct {
 	Def *mcp.Tool

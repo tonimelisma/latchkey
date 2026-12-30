@@ -14,6 +14,8 @@ import (
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/chromedp"
+
+	"github.com/tonimelisma/latchkey/linux/internal/tools"
 )
 
 const (
@@ -116,6 +118,7 @@ func (p *webPage) script(ctx context.Context, code string, w *pause, r *scriptRu
 		p.mu.Unlock()
 	}
 	r.alive.Store(true)
+	began, wrapped := time.Now(), false
 	pages := func() string {
 		p.mu.Lock()
 		defer p.mu.Unlock()
@@ -152,9 +155,11 @@ func (p *webPage) script(ctx context.Context, code string, w *pause, r *scriptRu
 		return r.said, r.err
 	case <-ctx.Done(): // the page asks something, or nobody waits for the answer
 		return "", ctx.Err()
+	case <-tools.WrapUp(ctx):
+		wrapped = true
 	case <-time.After(most):
 	}
-	if p.onItsWay() == "" && free(c) {
+	if !wrapped && p.onItsWay() == "" && free(c) {
 		r.stop(errHeld)
 		<-r.done
 		return "", errHeld
@@ -167,7 +172,7 @@ func (p *webPage) script(ctx context.Context, code string, w *pause, r *scriptRu
 		soFar += keep.soFar() + "\n"
 	}
 	return soFar + fmt.Sprintf("The script hasn't ended after %.0f seconds and goes on in the page. Get its result with browser_check, page %s. "+
-		"Opening another address in the page, or closing it, ends the script.", most.Seconds(), p.name), nil
+		"Opening another address in the page, or closing it, ends the script.", time.Since(began).Seconds(), p.name), nil
 }
 
 // result runs the script to its end and gives its value as Claude reads it.

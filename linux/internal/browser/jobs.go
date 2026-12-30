@@ -243,6 +243,8 @@ func (p *webPage) awaitOne(ctx context.Context, runs []*scriptRun, most time.Dur
 		select {
 		case <-ctx.Done():
 			return
+		case <-tools.WrapUp(ctx):
+			return
 		case <-look.C:
 		}
 	}
