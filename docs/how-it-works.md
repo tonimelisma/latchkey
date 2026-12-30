@@ -154,7 +154,8 @@ curl -fsSL https://raw.githubusercontent.com/tonimelisma/latchkey/main/linux/ins
 
 It shows a code: open your relay's `/link` page on any device where you're signed in, type the
 code, and click Connect. The service starts (sudo asks for your password once if it needs one),
-comes back after every reboot, and updates itself, checking each update's signature. On the
+comes back after every reboot, and updates itself, checking each update's signature; running commands
+and open pages go on meanwhile. On the
 server, `latchkey shell on|off`, `latchkey files off|read|write` and `latchkey browser on|off` ([below](#add-a-browser-that-works-while-your-mac-is-off)) choose what your AI can do
 there (Shell on, Files read & write and no browser to start), `latchkey pause` stops everything, `latchkey
 activity` shows what your AI did (`latchkey activity export` writes the full trace), and

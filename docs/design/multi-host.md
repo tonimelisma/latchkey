@@ -73,10 +73,11 @@ Decision record: [ADR 0121](../adr/0121-files-on-linux.md).
 Decision records: [ADR 0122](../adr/0122-activity-on-linux.md), and
 [ADR 0287](../adr/0287-a-long-log-holds-nothing-up.md) for a long log.
 
-### D12. Install, updates, uninstall (FR-1026, FR-1027, FR-1061)
+### D12. Install, updates, uninstall (FR-1026, FR-1027, FR-1061, FR-1083, FR-1084)
 
 Decision records: [ADR 0123](../adr/0123-install-updates-uninstall.md),
-[ADR 0274](../adr/0274-servers-check-every-5-minutes-and-wait-for-commands.md).
+[ADR 0274](../adr/0274-servers-check-every-5-minutes-and-wait-for-commands.md),
+[ADR 0289](../adr/0289-a-new-version-on-a-server-takes-over-commands-and-pages.md).
 
 ### D13. Mac app (FR-1002, FR-1012)
 

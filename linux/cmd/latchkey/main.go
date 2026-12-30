@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -27,6 +28,7 @@ import (
 	"github.com/tonimelisma/latchkey/linux/internal/config"
 	"github.com/tonimelisma/latchkey/linux/internal/devicekey"
 	"github.com/tonimelisma/latchkey/linux/internal/files"
+	"github.com/tonimelisma/latchkey/linux/internal/handover"
 	"github.com/tonimelisma/latchkey/linux/internal/logins"
 	"github.com/tonimelisma/latchkey/linux/internal/pdfpage"
 	"github.com/tonimelisma/latchkey/linux/internal/setup"
@@ -76,6 +78,8 @@ func main() {
 		err = install(paths, args)
 	case "run":
 		err = run(paths)
+	case handover.FormatCommand: // asked by the version that installed this one, never typed
+		fmt.Println(handover.Format)
 	case "browser":
 		err = setBrowser(paths, args)
 	case "status":
@@ -469,8 +473,22 @@ func updateNow(p config.Paths) error {
 	if err != nil {
 		return err
 	}
+	if pid := servicePID(); pid > 0 && handover.Takes(context.Background(), program(p)) && syscall.Kill(pid, syscall.SIGUSR1) == nil {
+		fmt.Println("Installed " + v + "; the service goes over to it now. Running commands and open pages go on.")
+		return nil
+	}
 	fmt.Println("Installed " + v + "; restarting the service (sudo may ask for your password)…")
 	return setup.Terminal("sudo", "systemctl", "restart", "latchkey")
+}
+
+// servicePID is the running service's process, 0 when there is none.
+func servicePID() int {
+	out, err := exec.CommandContext(context.Background(), "systemctl", "show", "--property", "MainPID", "--value", "latchkey").Output()
+	if err != nil {
+		return 0
+	}
+	pid, _ := strconv.Atoi(strings.TrimSpace(string(out)))
+	return pid
 }
 
 func uninstall(p config.Paths) error {
@@ -503,6 +521,7 @@ func newLogger() *slog.Logger {
 // run is the service: connected until systemd stops it, updating itself.
 func run(p config.Paths) error {
 	logger := newLogger()
+	handed, handedErr := handover.Taken() // before anything starts a program
 	saved := logins.New(p.Logins)
 	log, err := activity.Open(logFiles(p))
 	if err != nil {
@@ -510,36 +529,51 @@ func run(p config.Paths) error {
 	}
 	s, _ := config.Load(p)
 	up := update.New(p, s, version)
-	if rollBack, awaiting := up.Started(); rollBack {
+	rollBack, awaiting := up.Started()
+	if rollBack {
 		log.Problem("update", "Version %s went back to the previous version: it never connected", version)
 		os.Exit(1) // systemd starts the previous version
-	} else if awaiting {
-		go func() {
-			time.Sleep(3 * time.Minute)
-			if !up.Confirmed() {
-				if up.RollBack("not welcomed within 3 minutes") == nil {
-					log.Problem("update", "Version %s went back to the previous version: the relay didn't welcome it within 3 minutes", version)
-					os.Exit(1)
-				}
-			}
-		}()
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	ctx, end := context.WithCancelCause(ctx)
 	defer end(nil)
+	if awaiting {
+		go func() {
+			time.Sleep(3 * time.Minute)
+			if !up.Confirmed() {
+				if up.RollBack("not welcomed within 3 minutes") == nil {
+					log.Problem("update", "Version %s went back to the previous version: the relay didn't welcome it within 3 minutes", version)
+					end(ending(handover.Takes(ctx, program(p))))
+				}
+			}
+		}()
+	}
+	var commands json.RawMessage
+	if handed != nil {
+		commands = handed.Shell
+	}
+	sh, lost := shell.Resume(p, commands)
+	if err := errors.Join(handedErr, lost); err != nil {
+		log.Problem("update", "Not all of what ran before the update goes on: %v", err)
+	}
 	whole := files.New(p)
-	sh := shell.New(p)
-	kept := tasks.Open(p.Tasks, logger)
+	pages := browser.New(browser.Options{
+		Profile: p.Browser, Logger: logger, Logins: saved, Files: whole, Downloads: filepath.Join(p.Home, "Downloads"), Saving: p.Saving,
+	})
+	if handed != nil && len(handed.Browser) > 0 {
+		if err := pages.Resume(handed.Browser); err != nil {
+			log.Problem("update", "Not all pages open before the update stay open: %v", err)
+		}
+	}
+	kept := tasks.Open(p.Tasks, logger, sh.Ongoing)
 	kept.Ended = func(id, tool, status string, took time.Duration) {
 		log.Event("task", "Task %s (%s) ended after %s: %s", id, tool, took.Round(time.Second), status)
 	}
 	a := &agent.Agent{
 		Paths: p, Version: version, Logger: logger, Log: log,
 		Shell: sh, Files: whole, Logins: saved, Tasks: kept,
-		Browser: browser.New(browser.Options{
-			Profile: p.Browser, Logger: logger, Logins: saved, Files: whole, Downloads: filepath.Join(p.Home, "Downloads"), Saving: p.Saving,
-		}),
+		Browser:   pages,
 		OnWelcome: up.Confirm,
 		Updating:  up.Replaced,
 		Stopping: func() bool {
@@ -547,17 +581,82 @@ func run(p config.Paths) error {
 			return strings.TrimSpace(string(out)) == "stopping"
 		},
 	}
-	log.Event("app", "Latchkey %s started", version)
-	go autoUpdate(ctx, p, func() bool { return sh.Busy() || a.Browser.Busy() }, log, logger, func() { end(agent.ErrUpdating) })
+	if handed == nil {
+		log.Event("app", "Latchkey %s started", version)
+	} else {
+		log.Event("app", "Latchkey %s took over from %s with %s and %s", version, handed.From,
+			counted(sh.Running(), "running command"), counted(pages.Open(), "open page"))
+	}
+	go autoUpdate(ctx, p, sh, a.Browser, log, logger, func(takesOver bool) { end(ending(takesOver)) })
+	go updateAsked(ctx, p, up, end)
 	err = a.Run(ctx)
+	if errors.Is(context.Cause(ctx), agent.ErrHandingOver) {
+		err = handOver(p, a, log) // comes back only when that failed
+		log.Problem("update", "The commands couldn't be handed over, so they are stopped: %v", err)
+		a.Close()
+	}
 	log.Event("app", "Latchkey %s stopped", version)
 	return err
 }
 
-// autoUpdate installs a new release once no command and no script in a page runs, and ends the service, which systemd starts
-// again as the new version.
-func autoUpdate(ctx context.Context, p config.Paths, busy func() bool, log *activity.Log, logger *slog.Logger, stop func()) {
-	v := update.Auto{
+// program is the installed program, which is another version than this one after an update.
+func program(p config.Paths) string { return filepath.Join(p.Program, "latchkey") }
+
+// ending is why the service ends for the version just installed.
+func ending(takesOver bool) error {
+	if takesOver {
+		return agent.ErrHandingOver
+	}
+	return agent.ErrUpdating
+}
+
+func counted(n int, what string) string {
+	if n == 1 {
+		return "1 " + what
+	}
+	return fmt.Sprintf("%d %ss", n, what)
+}
+
+// handOver replaces this program with the installed one, which goes on with the commands, the pages and the tasks (ADR
+// 0289).
+func handOver(p config.Paths, a *agent.Agent, log *activity.Log) error {
+	pages, pipes, err := a.Browser.HandOver()
+	if err != nil {
+		log.Problem("update", "The open pages couldn't be handed over, so they are closed: %v", err)
+		a.Browser.Close()
+	}
+	commands, keep, shellBack, err := a.Shell.HandOver()
+	if err != nil {
+		return err
+	}
+	tasksBack := a.Tasks.HandOver()
+	log.Event("app", "Latchkey %s hands over to the version just installed", version)
+	err = handover.To(program(p), handover.State{From: version, Shell: commands, Browser: pages}, append(keep, pipes...))
+	tasksBack()
+	shellBack()
+	return err
+}
+
+// updateAsked ends the service for the version that latchkey update installed.
+func updateAsked(ctx context.Context, p config.Paths, up *update.Updater, end context.CancelCauseFunc) {
+	asked := make(chan os.Signal, 1)
+	signal.Notify(asked, syscall.SIGUSR1)
+	defer signal.Stop(asked)
+	select {
+	case <-ctx.Done():
+	case <-asked:
+		if up.Replaced() {
+			end(ending(handover.Takes(ctx, program(p))))
+		}
+	}
+}
+
+// autoUpdate installs a new release and has end end the service for it: at once when that version takes over the
+// commands and no script runs in a page, or else once nothing runs.
+func autoUpdate(ctx context.Context, p config.Paths, sh *shell.Shell, b *browser.Browser, log *activity.Log, logger *slog.Logger,
+	end func(takesOver bool),
+) {
+	v, takesOver := update.Auto{
 		Every: update.CheckEvery, MaxWait: update.MaxWait, Poll: update.PollEvery,
 		Updater: func() *update.Updater {
 			s, err := config.Load(p)
@@ -566,9 +665,11 @@ func autoUpdate(ctx context.Context, p config.Paths, busy func() bool, log *acti
 			}
 			return update.New(p, s, version)
 		},
-		Busy: busy,
+		Busy:      b.Unsettled,
+		Stops:     func() bool { return sh.Busy() || b.Busy() },
+		TakesOver: func() bool { return handover.Takes(ctx, program(p)) },
 		Waiting: func(v string) {
-			log.Event("update", "Version %s is out; installing it when nothing runs, within %d hours", v, int(update.MaxWait.Hours()))
+			log.Event("update", "Version %s is out; installing it when no page is in the middle of something, within %d hours", v, int(update.MaxWait.Hours()))
 		},
 		Failed: func(err error) {
 			logger.Warn("update check failed", "err", err)
@@ -577,6 +678,6 @@ func autoUpdate(ctx context.Context, p config.Paths, busy func() bool, log *acti
 	}.Run(ctx)
 	if v != "" {
 		log.Event("update", "Updated from %s to %s; restarting", version, v)
-		stop()
+		end(takesOver)
 	}
 }

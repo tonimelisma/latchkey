@@ -51,6 +51,8 @@ type Ongoing struct {
 	Stop func()
 	// Asked is called each time somebody asks about the task; nil when that changes nothing.
 	Asked func()
+	// Ref names the work for the next version of the program, which may take it over in an update; "" when it can't.
+	Ref string
 	// Untold takes back that the answer told anything, since the app gets the task in its place; may be nil.
 	Untold func()
 }

@@ -59,8 +59,11 @@ type Browser struct {
 
 	mu    sync.Mutex
 	root  context.Context
-	ran   build     // the program that runs
-	first target.ID // the empty tab Chromium starts with
+	link  *link         // between Chromium and chromedp; nil: it couldn't be made
+	pid   int           // Chromium's process
+	exit  chan struct{} // closed when a Chromium that was taken over has ended; nil for one started here
+	ran   build         // the program that runs
+	first target.ID     // the empty tab Chromium starts with
 	pages map[string]*webPage
 	// closed are pages that are gone, for problem reports.
 	closed []closedPage
@@ -69,6 +72,8 @@ type Browser struct {
 	// openers is which tab opened each tab, by id: one opened for a file is gone before its file arrives.
 	openers map[target.ID]target.ID
 	windows map[target.ID]*webPage        // tabs that pages opened and that weren't taken over yet
+	line    target.SessionID              // the line's connection (windows.go)
+	handed  *link                         // Chromium's, once it was handed over
 	guards  map[target.SessionID]*webPage // whose guard each is, by its connection (windows.go)
 
 	filesLevel string   // what Files allows on this server
@@ -104,7 +109,11 @@ func (b *Browser) flags(program string, id identity) []chromedp.ExecAllocatorOpt
 		chromedp.UserDataDir(b.opts.Profile),
 		chromedp.WindowSize(windowWidth, windowHeight),
 		chromedp.StartTimeout(20 * time.Second),
-		chromedp.ModifyCmdFunc(limitMessages(b.opts.Logger)),
+		chromedp.ModifyCmdFunc(linked(b.opts.Logger, func(l *link) {
+			b.mu.Lock()
+			b.link = l
+			b.mu.Unlock()
+		})),
 	}
 	if id.userAgent != "" {
 		o = append(o, chromedp.Flag("user-agent", id.userAgent))
@@ -200,7 +209,7 @@ func (b *Browser) launch(program string) (context.Context, error) {
 	b.mu.Lock()
 	b.lose()
 	b.root, b.ran, b.first, b.pages = root, ran, chromedp.FromContext(root).Target.TargetID, map[string]*webPage{}
-	b.identity = id
+	b.identity, b.pid, b.exit = id, chromedp.FromContext(root).Browser.Process().Pid, nil
 	b.mu.Unlock()
 	b.restoreSessions(root)
 	if err := b.openLine(root); err != nil {
@@ -219,18 +228,28 @@ func (b *Browser) Close() {
 	b.starting.Lock()
 	defer b.starting.Unlock()
 	b.stop()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.handed != nil { // the next version didn't start after all
+		b.handed.close()
+		b.handed = nil
+	}
 }
 
 // stop is Close for a caller that holds starting.
 func (b *Browser) stop() {
 	b.mu.Lock()
-	root := b.root
+	root, l, pid, exit := b.root, b.link, b.pid, b.exit
 	b.root = nil
 	b.mu.Unlock()
 	if root == nil || root.Err() != nil {
 		return
 	}
 	b.keepSessions(root)
+	if exit != nil {
+		b.quit(l, pid, exit)
+		return
+	}
 	ctx, cancel := context.WithTimeout(root, 8*time.Second)
 	defer cancel()
 	if err := chromedp.Cancel(ctx); err != nil {
@@ -329,21 +348,12 @@ func (b *Browser) attach(ctx, root context.Context, id target.ID, opener *webPag
 		p.id = chromedp.FromContext(p.ctx).Target.TargetID
 		p.mu.Unlock()
 	}
-	// A site that asks for a passkey gets Chromium's window for it, which nobody sees and which keeps the keyboard.
-	// With passkeys emulated and no authenticator there is no window, and the site's request ends at its own time limit.
-	noPasskeys := func(ctx context.Context) {
-		if _, err := chromedp.Call(ctx, webauthn.Enable, webauthn.EnableParams{}); err != nil && p.ctx.Err() == nil {
-			b.opts.Logger.Warn("a page's passkey requests may take its keyboard", "err", err)
-		}
-	}
 	if opener == nil {
-		c, cancel := within(p.ctx, ctx)
-		defer cancel()
-		noPasskeys(c)
+		b.noPasskeys(ctx, p)
 	} else {
 		go func() { // a window that asks something is connected to only after the answer
 			if p.awaitReady(p.ctx) == nil {
-				noPasskeys(p.ctx)
+				b.noPasskeys(p.ctx, p)
 			}
 		}()
 	}
@@ -353,6 +363,16 @@ func (b *Browser) attach(ctx, root context.Context, id target.ID, opener *webPag
 	p.name = b.newName()
 	b.pages[p.name] = p
 	return p, nil
+}
+
+// noPasskeys keeps away Chromium's window for a passkey, which nobody sees and which keeps the keyboard. With passkeys
+// emulated and no authenticator there is no window, and the site's request ends at its own time limit.
+func (b *Browser) noPasskeys(ctx context.Context, p *webPage) {
+	ctx, cancel := within(p.ctx, ctx)
+	defer cancel()
+	if _, err := chromedp.Call(ctx, webauthn.Enable, webauthn.EnableParams{}); err != nil && p.ctx.Err() == nil {
+		b.opts.Logger.Warn("a page's passkey requests may take its keyboard", "err", err)
+	}
 }
 
 // lose remembers the pages of a Chromium that ended. The caller holds mu.

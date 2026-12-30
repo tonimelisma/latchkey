@@ -63,6 +63,7 @@ type linuxCheck struct {
 	ctx          context.Context
 	dir          string
 	container    string
+	goarch       string // of the server
 	cleanups     []func()
 	cs           *mcp.ClientSession
 }
@@ -242,13 +243,11 @@ func (c *linuxCheck) release() (string, error) {
 	if err := os.MkdirAll(rel, 0o750); err != nil {
 		return "", err
 	}
-	bin := filepath.Join(rel, "latchkey-linux-"+goarch)
-	build := exec.CommandContext(c.ctx, "go", "build", "-trimpath", "-ldflags", "-X main.version=0.0.0-check", "-o", bin, "./cmd/latchkey") //nolint:gosec // go build of this repository's Linux program
-	build.Dir = filepath.Join(repo, "linux")
-	build.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS=linux", "GOARCH="+goarch)
-	if out, err := build.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("build: %w: %s", err, out)
+	c.goarch = goarch
+	if err := c.build("latchkey-linux-"+goarch, "0.0.0-check"); err != nil {
+		return "", err
 	}
+	bin := filepath.Join(rel, "latchkey-linux-"+goarch)
 	data, err := os.ReadFile(bin) //nolint:gosec // the program the check just built
 	if err != nil {
 		return "", err
@@ -272,6 +271,21 @@ func (c *linuxCheck) release() (string, error) {
 	go func() { _ = files.Serve(fl) }()
 	c.defer_(func() { _ = files.Close() })
 	return fmt.Sprintf("http://host.docker.internal:%d", fl.Addr().(*net.TCPAddr).Port), nil
+}
+
+// build puts the Linux program into the release folder, as the version.
+func (c *linuxCheck) build(name, version string) error {
+	repo, err := filepath.Abs("..")
+	if err != nil {
+		return err
+	}
+	build := exec.CommandContext(c.ctx, "go", "build", "-trimpath", "-ldflags", "-X main.version="+version, "-o", filepath.Join(c.dir, "release", name), "./cmd/latchkey") //nolint:gosec // go build of this repository's Linux program
+	build.Dir = filepath.Join(repo, "linux")
+	build.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS=linux", "GOARCH="+c.goarch)
+	if out, err := build.CombinedOutput(); err != nil {
+		return fmt.Errorf("build: %w: %s", err, out)
+	}
+	return nil
 }
 
 // startServer starts a Debian server with systemd, which the check then works on; options are more of

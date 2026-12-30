@@ -18,6 +18,8 @@ import (
 type auto struct {
 	update.Auto
 	busy    atomic.Bool
+	stops   atomic.Bool // a command runs, which only a version that takes over leaves running
+	takes   atomic.Bool // the new version takes over
 	off     atomic.Bool
 	waiting chan string
 	failed  chan error
@@ -33,9 +35,11 @@ func newAuto(u *update.Updater) *auto {
 			}
 			return u
 		},
-		Busy:    a.busy.Load,
-		Waiting: func(v string) { a.waiting <- v },
-		Failed:  func(err error) { a.failed <- err },
+		Busy:      a.busy.Load,
+		Stops:     func() bool { return a.stops.Load() || a.busy.Load() },
+		TakesOver: a.takes.Load,
+		Waiting:   func(v string) { a.waiting <- v },
+		Failed:    func(err error) { a.failed <- err },
 	}
 	return a
 }
@@ -45,7 +49,10 @@ func (a *auto) start(t *testing.T) <-chan string {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	done := make(chan string, 1)
-	go func() { done <- a.Run(ctx) }()
+	go func() {
+		v, _ := a.Run(ctx)
+		done <- v
+	}()
 	return done
 }
 
@@ -103,6 +110,30 @@ func TestAnUpdateWaitsForRunningCommands(t *testing.T) {
 	assert.Empty(t, a.waiting, "a wait is told once")
 	a.busy.Store(false)
 	assert.Equal(t, "0.2.0", within(t, done, "the update"))
+}
+
+// Validates: FR-1061, FR-1083
+func TestAnUpdateWaitsForCommandsOnlyWhenTheyWouldStop(t *testing.T) {
+	for name, takes := range map[string]bool{"takes over": true, "doesn't": false} {
+		t.Run(name, func(t *testing.T) {
+			u, g, priv, program := setup(t, "0.1.0")
+			publish(g, priv)
+			a := newAuto(u)
+			a.takes.Store(takes)
+			a.stops.Store(true)
+			done := a.start(t)
+			if !takes {
+				require.Eventually(t, func() bool { return read(t, program) == "new program" }, 10*time.Second, time.Millisecond)
+				select {
+				case <-done:
+					require.Fail(t, "it restarted under a running command")
+				case <-time.After(100 * time.Millisecond):
+				}
+				a.stops.Store(false)
+			}
+			assert.Equal(t, "0.2.0", within(t, done, "the update"))
+		})
+	}
 }
 
 // Validates: FR-1061

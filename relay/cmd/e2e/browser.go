@@ -43,7 +43,7 @@ func browserCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println("PASS: the browser was turned on on a Linux server, opened and used pages, kept its sign-in over a restart, signed in with the Mac's passwords while the Mac was off, and forgot them when it was turned off.")
+	fmt.Println("PASS: the browser was turned on on a Linux server, opened and used pages, went on over an update, kept its sign-in over a restart, signed in with the Mac's passwords while the Mac was off, and forgot them when it was turned off.")
 	return nil
 }
 
@@ -152,6 +152,10 @@ func (c *browserCheck) run(open string) error {
 		return err
 	}
 
+	if err := c.update(site); err != nil {
+		return err
+	}
+
 	step("the server restarts: still paired, still signed in")
 	if _, err := docker(ctx, "restart", "-t", "30", c.container); err != nil {
 		return err
@@ -177,6 +181,69 @@ func (c *browserCheck) run(open string) error {
 			return err
 		}
 		step("%s: %d characters, %d elements\n%s", address, len(text), strings.Count(text, "\n["), indent(text[:min(len(text), 700)]))
+	}
+	return nil
+}
+
+// update has the service go over to a newer version while a command runs, a call waits for it and a page is open.
+//
+// Validates: FR-1083, FR-1084
+func (c *browserCheck) update(site string) error {
+	step("a new version takes over while a command runs and a page is open")
+	if _, err := c.use("browser_act", map[string]any{"action": "script", "code": "window.kept = 'still the same page'; 1"}); err != nil {
+		return err
+	}
+	pid := func() (string, error) { return c.asOwner("systemctl show --property MainPID --value latchkey") }
+	before, err := pid()
+	if err != nil {
+		return err
+	}
+	if err := c.build("latchkey-next", "1.0.0"); err != nil {
+		return err
+	}
+	type answer struct {
+		text string
+		err  error
+	}
+	waiting := make(chan answer, 1)
+	go func() {
+		text, err := c.use("shell_run", map[string]any{"command": "echo begun; read -r color; echo \"it is $color\"; exit 7", "wait": 120})
+		waiting <- answer{text, err}
+	}()
+	time.Sleep(2 * time.Second) // the command runs
+	// As latchkey update leaves it, which takes signed releases only.
+	if out, err := c.asOwner("cd ~/.local/lib/latchkey && cp latchkey latchkey.previous && curl -fsS -o next " + c.releaseURL + "/latchkey-next && chmod 755 next && mv next latchkey && " +
+		`echo '{"version":"1.0.0","previous":"0.0.0-check"}' > ~/.local/share/latchkey/update.json && kill -USR1 ` + strings.TrimSpace(before)); err != nil {
+		return fmt.Errorf("the new version: %w\n%s", err, out)
+	}
+	began := time.Now()
+	var said answer
+	select {
+	case said = <-waiting:
+	case <-time.After(30 * time.Second):
+		return fmt.Errorf("the call that waited got no answer\n%s", c.journal())
+	}
+	job := regexp.MustCompile(`Still running as job (\w+)`).FindStringSubmatch(said.text)
+	if said.err != nil || job == nil {
+		return fmt.Errorf("the call that waited: %w %q\n%s", said.err, said.text, c.journal())
+	}
+	text, err := c.use("shell_run", map[string]any{"job": job[1], "input": "blue\n", "wait": 10})
+	if err != nil || !strings.Contains(text, "it is blue") || !strings.Contains(text, "status 7") {
+		return fmt.Errorf("the command after the update: %w %q\n%s", err, text, c.journal())
+	}
+	step("the first call to the new version was answered %s after the old one was told", time.Since(began).Round(time.Millisecond))
+	if text, err = c.use("browser_act", map[string]any{"action": "script", "code": "window.kept"}); err != nil || !strings.Contains(text, "still the same page") {
+		return fmt.Errorf("the page after the update: %w %q\n%s", err, text, c.journal())
+	}
+	if text, err = c.use("shell_run", map[string]any{"command": "sleep 0.1 & latchkey version"}); err != nil || !strings.Contains(text, "latchkey 1.0.0") {
+		return fmt.Errorf("the version after the update: %w %q", err, text)
+	}
+	after, err := pid()
+	if err != nil || after != before {
+		return fmt.Errorf("systemd's process was %s and is %s: %w\n%s", before, after, err, c.journal())
+	}
+	if text, err = c.use("browser_look", map[string]any{"url": site}); err != nil || !strings.Contains(text, "Signed in as sam") {
+		return fmt.Errorf("opening a page after the update: %w %q\n%s", err, text, c.journal())
 	}
 	return nil
 }

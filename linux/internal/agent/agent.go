@@ -68,6 +68,9 @@ type Agent struct {
 // ErrUpdating, as the cause that ends Run, says that another version of the program is installed and starts next.
 var ErrUpdating = errors.New("restarting as another version")
 
+// ErrHandingOver is the same, and that version takes over the commands: Run leaves them running.
+var ErrHandingOver = errors.New("handing over to another version")
+
 // How long the end for an update waits for the calls that run.
 const (
 	finishMost   = 30 * time.Second // longer than most take
@@ -188,12 +191,20 @@ func (a *Agent) Run(ctx context.Context) error {
 			break
 		}
 	}
+	if errors.Is(context.Cause(ctx), ErrHandingOver) {
+		return nil // the caller hands over, or closes
+	}
+	a.Close()
+	return nil
+}
+
+// Close stops all work and saves how the tasks ended.
+func (a *Agent) Close() {
 	a.Shell.Close()
 	a.closeBrowser()
 	if a.Tasks != nil {
 		a.Tasks.Settle(2 * time.Second)
 	}
-	return nil
 }
 
 // wait is sleep that ends early when the owner pairs anew or switches the browser.
@@ -476,6 +487,9 @@ func (a *Agent) session(ctx context.Context, s config.Settings, key *devicekey.K
 		switch {
 		case a.Stopping != nil && a.Stopping():
 			reason = agentproto.ReasonSystemShutdown
+		case errors.Is(context.Cause(ctx), ErrHandingOver):
+			reason, answered, most = agentproto.ReasonUpdating, c.leave(), finishMost
+			c.wrapUp()
 		case errors.Is(context.Cause(ctx), ErrUpdating):
 			reason, answered, most = agentproto.ReasonUpdating, c.leave(), finishMost
 		case a.Updating != nil && a.Updating():

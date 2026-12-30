@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base32"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -56,6 +57,8 @@ type Shell struct {
 	disabled string                            // why commands are refused (Shell off or paused); "" while they may start
 	onLong   func(*agentproto.CommandFinished) // told of long commands that ended by themselves
 	starting int                               // commands past the limit check and not yet in jobs: they count toward it
+	changing int                               // jobs being finished or cleaned up
+	held     chan struct{}                     // while the jobs are handed over: closed if they go on here after all; nil otherwise
 }
 
 // SetEnabled lets commands start, or refuses them from now on with the reason, under the same
@@ -81,8 +84,9 @@ func (s *Shell) OnLong(tell func(*agentproto.CommandFinished)) {
 
 type job struct {
 	id, command, folder string
-	cmd                 *exec.Cmd
+	pid                 int
 	pty                 *os.File
+	read                chan struct{} // closed when nobody reads the terminal any more
 	out                 *buffer
 	done                chan struct{}
 	exit                int
@@ -95,9 +99,18 @@ type job struct {
 	leftover            string // what its cleanup did, for the answer
 }
 
+const stoppedAtSudo = "sudo asked for a password"
+
 // New prepares Shell: the sudo wrapper, and the control groups (whose absence is said in every
 // answer). It removes what an earlier run left (FR-324's rule).
 func New(p config.Paths) *Shell {
+	s, _ := Resume(p, nil)
+	return s
+}
+
+// Resume is New with the commands that the version before this one handed over (HandOver), if any. The error says
+// what of them was lost; Shell works all the same.
+func Resume(p config.Paths, handed json.RawMessage) (*Shell, error) {
 	s := &Shell{paths: p, jobs: map[string]*job{}, now: time.Now, Long: agentproto.LongCommand, quit: make(chan struct{})}
 	s.bash = firstExisting("/bin/bash", "/usr/bin/bash", "/bin/sh")
 	s.sudo = firstExisting("/usr/bin/sudo", "/bin/sudo", "/usr/local/bin/sudo")
@@ -109,13 +122,32 @@ func New(p config.Paths) *Shell {
 		s.warn = strings.TrimSpace(s.warn + " What commands leave running may not be stopped: " + err.Error() + ".")
 	} else {
 		s.groups = g
+	}
+	var lost error
+	if len(handed) > 0 {
+		lost = s.takeOver(handed)
+	}
+	s.mu.Lock()
+	mine := map[string]bool{}
+	for id := range s.jobs {
+		mine[id] = true
+	}
+	s.mu.Unlock()
+	if s.groups != nil {
 		for _, old := range g.Leftovers() {
-			_, _ = g.Kill(old)
+			if !mine[filepath.Base(old)] {
+				_, _ = g.Kill(old)
+			}
 		}
 	}
-	_ = os.RemoveAll(p.Jobs) // scratch folders of an earlier run
+	scratch, _ := os.ReadDir(p.Jobs) // the folders of an earlier run
+	for _, old := range scratch {
+		if !mine[old.Name()] {
+			_ = os.RemoveAll(filepath.Join(p.Jobs, old.Name()))
+		}
+	}
 	go s.reap()
-	return s
+	return s, lost
 }
 
 func firstExisting(paths ...string) string {
@@ -237,9 +269,22 @@ func (s *Shell) run(ctx context.Context, a tools.Args) tools.Result {
 	return r
 }
 
+const refStart = "shell:"
+
+// Ongoing is the work that the version before this one gave the reference to, nil when it isn't here: it was no
+// command's, or wasn't handed over.
+func (s *Shell) Ongoing(ref string) *tools.Ongoing {
+	id, mine := strings.CutPrefix(ref, refStart)
+	if j := s.job(id); mine && j != nil {
+		return s.ongoing(j)
+	}
+	return nil
+}
+
 // ongoing is a command that goes on after its call, as a task (ADR 0280).
 func (s *Shell) ongoing(j *job) *tools.Ongoing {
 	return &tools.Ongoing{
+		Ref:   refStart + j.id,
 		About: "The command goes on as job " + j.id + ". shell_check shows its output so far; shell_run with job types into it or stops it.",
 		Done:  j.done,
 		// All of its newest output, also what was shown on the way: whoever gets this may not have asked.
@@ -259,6 +304,10 @@ func (s *Shell) start(command, folder string, keep time.Duration) (*job, error) 
 	}
 	// Counted and reserved under one lock: calls arriving together all saw room and started 40
 	// commands (a test, 2026-11-28).
+	if s.held != nil {
+		s.mu.Unlock()
+		return nil, errors.New("the server is going over to a new version of Latchkey; run it again in a moment")
+	}
 	running := s.starting
 	for _, j := range s.jobs {
 		if j.finished.IsZero() {
@@ -313,7 +362,7 @@ func (s *Shell) start(command, folder string, keep time.Duration) (*job, error) 
 		"LATCHKEY_COMMAND="+command, "LATCHKEY_BIN="+s.paths.Bin, "LATCHKEY_JOB="+id,
 		"LATCHKEY_SCRATCH="+j.scratch, "TMPDIR="+j.scratch, "TERM=xterm-256color",
 	)
-	j.out.notify = func() { s.stop(j, "sudo asked for a password") }
+	j.out.notify = func() { s.stop(j, stoppedAtSudo) }
 	f, err := pty.StartWithAttrs(cmd, &pty.Winsize{Rows: 50, Cols: 200}, procAttr(groupFile))
 	if groupFile != nil {
 		_ = groupFile.Close()
@@ -325,14 +374,24 @@ func (s *Shell) start(command, folder string, keep time.Duration) (*job, error) 
 		}
 		return nil, fmt.Errorf("the command couldn't start: %w", err)
 	}
-	j.cmd, j.pty = cmd, f
+	j.pid = cmd.Process.Pid
+	_ = cmd.Process.Release() // reap waits for it
+	if j.pty, err = terminal(f); err != nil {
+		_ = syscall.Kill(-j.pid, syscall.SIGKILL)
+		go reap(j.pid)
+		if j.group != "" {
+			_, _ = s.groups.Kill(j.group)
+		}
+		return nil, fmt.Errorf("the command's terminal can't be used: %w", err)
+	}
 	s.mu.Lock()
 	s.jobs[id] = j
 	s.starting--
 	added = true
 	turnedOff := s.disabled // turned off while it was starting: StopAll may have missed it
+	s.follow(j)
 	s.mu.Unlock()
-	go s.follow(j)
+	go s.finish(j)
 	if turnedOff != "" {
 		s.stop(j, turnedOff)
 	}
@@ -356,13 +415,12 @@ func baseEnv() []string {
 	return out
 }
 
-// follow copies the terminal's output and finishes the job when its command ends. The end is the
-// command's own process exiting, not the terminal closing: what it left in the background may
-// hold the terminal open for ever (and is stopped by the cleanup).
+// follow copies the terminal's output until it ends, or the job is held (HandOver).
 func (s *Shell) follow(j *job) {
-	readDone := make(chan struct{})
+	read := make(chan struct{})
+	j.read = read
 	go func() {
-		defer close(readDone)
+		defer close(read)
 		buf := make([]byte, 32<<10)
 		for {
 			n, err := j.pty.Read(buf)
@@ -374,22 +432,34 @@ func (s *Shell) follow(j *job) {
 			}
 		}
 	}()
-	err := j.cmd.Wait()
+}
+
+// finish finishes the job when its command ends. The end is the command's own process exiting, not the terminal
+// closing: what it left in the background may hold the terminal open for ever (and is stopped by the cleanup).
+func (s *Shell) finish(j *job) {
+	awaitExit(j.pid)
+	s.mu.Lock()
+	for s.held != nil { // the next version finishes it, or this one if that doesn't start
+		back := s.held
+		s.mu.Unlock()
+		<-back
+		s.mu.Lock()
+	}
+	s.changing++
+	read := j.read
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.changing--
+		s.mu.Unlock()
+	}()
+	exit := reap(j.pid)
 	select { // the last output still on its way
-	case <-readDone:
+	case <-read:
 	case <-time.After(200 * time.Millisecond):
-		// A leftover still holds the terminal; the reader ends when the cleanup stops it. Closing
-		// the terminal here doesn't wake a blocked read, so the job doesn't wait for it.
+		// A leftover still holds the terminal.
 	}
 	_ = j.pty.Close()
-	exit := 0
-	var ee *exec.ExitError
-	if errors.As(err, &ee) {
-		exit = ee.ExitCode()
-		if status, ok := ee.Sys().(syscall.WaitStatus); ok && status.Signaled() {
-			exit = 128 + int(status.Signal())
-		}
-	}
 	s.mu.Lock()
 	j.exit, j.finished = exit, s.now()
 	j.leaseUntil = j.finished.Add(j.keep)
@@ -410,12 +480,18 @@ func (s *Shell) follow(j *job) {
 // cleanup stops what the job left running and deletes its scratch folder (FR-1032, FR-1033).
 func (s *Shell) cleanup(j *job) {
 	s.mu.Lock()
-	if j.cleaned {
+	if j.cleaned || s.held != nil {
 		s.mu.Unlock()
 		return
 	}
 	j.cleaned = true
+	s.changing++
 	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.changing--
+		s.mu.Unlock()
+	}()
 	var parts []string
 	switch {
 	case j.group != "":
@@ -430,8 +506,8 @@ func (s *Shell) cleanup(j *job) {
 		default:
 			parts = append(parts, "nothing was left running")
 		}
-	case j.cmd != nil && j.cmd.Process != nil:
-		_ = syscall.Kill(-j.cmd.Process.Pid, syscall.SIGKILL) // its terminal's process group, at least
+	default:
+		_ = syscall.Kill(-j.pid, syscall.SIGKILL) // its terminal's process group, at least
 	}
 	if err := os.RemoveAll(j.scratch); err == nil {
 		parts = append(parts, "its scratch folder was deleted")
@@ -450,18 +526,37 @@ func (s *Shell) stop(j *job, why string) {
 	}
 	j.stopped = why
 	s.mu.Unlock()
-	pid := j.cmd.Process.Pid
-	_ = syscall.Kill(-pid, syscall.SIGINT)
-	go func() {
-		select {
-		case <-j.done:
-		case <-time.After(2 * time.Second):
-			if j.group != "" {
-				_, _ = s.groups.Kill(j.group)
-			}
-			_ = syscall.Kill(-pid, syscall.SIGKILL)
+	_ = syscall.Kill(-j.pid, syscall.SIGINT)
+	go s.force(j)
+}
+
+// force stops a job that doesn't end within 2 seconds of being asked.
+func (s *Shell) force(j *job) {
+	select {
+	case <-j.done:
+	case <-time.After(2 * time.Second):
+		if j.group != "" {
+			_, _ = s.groups.Kill(j.group)
 		}
-	}()
+		_ = syscall.Kill(-j.pid, syscall.SIGKILL)
+	}
+}
+
+// reap takes the exit status of a command whose process ended: 128 and the signal's number for one that a signal ended.
+func reap(pid int) int {
+	var status syscall.WaitStatus
+	for {
+		_, err := syscall.Wait4(pid, &status, 0, nil)
+		switch {
+		case errors.Is(err, syscall.EINTR):
+		case err != nil:
+			return -1 // somebody else took it
+		case status.Signaled():
+			return 128 + int(status.Signal())
+		default:
+			return status.ExitStatus()
+		}
+	}
 }
 
 // StopAll stops every job and removes every leftover: Shell turned off, paused, or the program
@@ -667,6 +762,19 @@ func (s *Shell) Footer() string {
 	}
 	sort.Strings(parts)
 	return "Commands: " + strings.Join(parts, ", ")
+}
+
+// Running is how many commands run.
+func (s *Shell) Running() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, j := range s.jobs {
+		if j.finished.IsZero() {
+			n++
+		}
+	}
+	return n
 }
 
 // Busy is whether a restart would stop something: a command runs, or what one was asked to keep still does.
