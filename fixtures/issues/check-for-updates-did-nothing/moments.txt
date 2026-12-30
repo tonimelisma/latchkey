@@ -1,0 +1,6 @@
+# moment | whether the updater takes a check | the version that is downloaded and waits
+nothing under way | yes | -
+looks for a new version by itself | no | -
+downloads the new version by itself | no | -
+downloaded, waits for idle time | no | 0.9.9
+shows its own window about an update | yes | -

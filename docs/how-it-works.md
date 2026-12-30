@@ -74,7 +74,8 @@ Your AI (web, desktop, phone) ──HTTPS──▶  Latchkey relay  ◀──out
   is turned off later, a notification says which one; click it to turn it back on.
 - **You hear when long work is done:** a command that ran for 5 minutes or longer, on this Mac or on one of your
   Linux servers, ends with a notification on your Macs that are online. Your relay passes a server's on and keeps nothing of it.
-- **A bad update undoes itself:** Latchkey updates while idle and keeps the version before. When the new one keeps stopping or
+- **A bad update undoes itself:** Latchkey updates while idle, or when you choose Install in its menu. An update it installs while
+  idle keeps the version before. When the new one keeps stopping or
   can't connect although your relay answers, the version before comes back, says so, and waits for the next release.
 - **You can pause your AI in one click:** Pause Your AI’s Access in the menu stops everything that
   is running and answers every request with "paused" until you resume, even across restarts.

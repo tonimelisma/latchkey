@@ -1,9 +1,10 @@
 import AppKit
+import Combine
 import Foundation
 import Observation
 import Sparkle
 
-/// Updates (spec 001 FR-072 to FR-072d, FR-669). A build that carries Latchkey's own update key
+/// Updates (spec 001 FR-072 to FR-072h, FR-669). A build that carries Latchkey's own update key
 /// (EdDSA, `SPARKLE_PUBLIC_ED_KEY`; no Developer ID needed) updates itself with Sparkle 2: it
 /// checks the published feed every hour, downloads a newer release in the background without
 /// showing anything (Constitution IV), and installs it only while Latchkey is idle
@@ -19,6 +20,11 @@ final class Updates {
     private(set) var notice: ReleaseNotice?
     /// The version the Owner chose to install, while it waits for running work (FR-072g).
     private(set) var waiting: String?
+    /// The version Latchkey downloaded by itself, while it waits for idle time (FR-072h).
+    private(set) var ready: String?
+    /// Whether Sparkle takes a check now: it ignores one while it looks or downloads by itself.
+    private var canCheck = false
+    @ObservationIgnored private var canCheckWatch: AnyCancellable?
     @ObservationIgnored private var checking: Task<Void, Never>?
 
     init() {
@@ -33,7 +39,20 @@ final class Updates {
             key.isEmpty || testing || AppIdentity.current != .release
             ? nil : SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: gate, userDriverDelegate: nil)
         gate.waits = { [weak self] in self?.waiting = $0 }
+        gate.readies = { [weak self] in self?.ready = $0 }
+        canCheckWatch = controller?.updater.publisher(for: \.canCheckForUpdates).sink { [weak self] can in
+            MainActor.assumeIsolated { self?.canCheck = can }  // Sparkle changes it on the main thread
+        }
     }
+
+    /// What the menu and Settings offer.
+    var offer: UpdateOffer {
+        UpdateOffer(
+            waiting: waiting, ready: ready, updatesItself: controller != nil, canCheck: canCheck, notice: notice)
+    }
+
+    /// The Owner chose to install the update that waits for idle time (FR-072h).
+    func installReady() { gate.installReady() }
 
     /// Latchkey quits for an update (FR-014d).
     var installing: Bool { gate.installing }
@@ -57,16 +76,18 @@ final class Updates {
     /// The relay the version after an update must connect to (FR-072e).
     func watchRelay(_ relay: @escaping @MainActor () -> URL?) { gate.relay = relay }
 
-    /// Sparkle's own check is available (a build with an update key).
-    var available: Bool { controller != nil }
-
     /// Hears when a check the Owner started begins and when Sparkle is done with it (FR-616b).
     func watchChecks(_ changed: @escaping @MainActor (Bool) -> Void) { gate.ownerChecks = changed }
 
     func checkForUpdates() {
         guard let controller else { return }
-        // False while Sparkle checks by itself: it ignores the click then, and no end of it would follow.
-        if controller.updater.canCheckForUpdates { gate.ownerChecks?(true) }
+        // Sparkle would ignore it, and no end of it would follow. The menu offers no check then (FR-072h), but
+        // may have been open since before.
+        guard controller.updater.canCheckForUpdates else {
+            EventLog.shared.record(.app, "A check for updates was chosen while one was under way")
+            return
+        }
+        gate.ownerChecks?(true)
         controller.checkForUpdates(nil)
     }
 
@@ -105,6 +126,35 @@ final class Updates {
     }
 }
 
+/// What the menu and Settings offer about updates. Sparkle ignores Check for Updates from the moment it looks for
+/// an update by itself until that one is installed, so the check is offered only when it does something (FR-072h).
+enum UpdateOffer: Equatable {
+    /// The Owner chose this version; it waits for running work (FR-072g).
+    case waits(String)
+    /// This version is downloaded, and can be installed now.
+    case install(String)
+    /// Sparkle looks for an update or downloads one by itself.
+    case checking
+    case check
+    /// A build without an update key found a newer release (FR-669).
+    case download(ReleaseNotice)
+    case nothing
+
+    init(waiting: String?, ready: String?, updatesItself: Bool, canCheck: Bool, notice: ReleaseNotice?) {
+        if let waiting {
+            self = .waits(waiting)
+        } else if let ready {
+            self = .install(ready)
+        } else if updatesItself {
+            self = canCheck ? .check : .checking
+        } else if let notice {
+            self = .download(notice)
+        } else {
+            self = .nothing
+        }
+    }
+}
+
 /// Holds a downloaded update until Latchkey is idle (FR-072b; decided 2026-11-22: an install had
 /// restarted Latchkey in the middle of a task), and one the Owner chose to install until nothing of the
 /// AI's runs (FR-072g). Idle is: no call or command running and none started or
@@ -127,6 +177,8 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
     var stay: (@MainActor () -> Void)?
     /// Told the version the Owner chose to install while it waits for running work, and nil when that ends.
     var waits: (@MainActor (String?) -> Void)?
+    /// Told the version that is downloaded and waits for idle time, and nil when it no longer does (FR-072h).
+    var readies: (@MainActor (String?) -> Void)?
     /// The log says once per update that a command holds it back.
     private var toldOfCommand = false
     var relay: (@MainActor () -> URL?)?
@@ -156,10 +208,7 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
         let version = item.displayVersionString
         let build = Int(item.versionString)
         nonisolated(unsafe) let block = immediateInstallationBlock  // used on the main thread only
-        MainActor.assumeIsolated {
-            update = (version, build)
-            hold(block, version: version)
-        }
+        MainActor.assumeIsolated { hold(block, version: version, build: build) }
         return true
     }
 
@@ -178,8 +227,21 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
     /// what runs and for no quiet time (FR-072g).
     func postpone(_ block: @escaping () -> Void, version: String) -> Bool {
         if installing { return false }
-        watching?.cancel()  // the same update, waiting by itself for idle time
-        held = nil
+        letGo()  // the same update, waiting by itself for idle time
+        installOnceNothingRuns(block, version)
+        return true
+    }
+
+    /// The Owner chose to install the update that waits for idle time. It stays held until Latchkey quits, so that it
+    /// can be chosen again when nothing quit Latchkey.
+    func installReady() {
+        guard let held, !installing else { return }
+        EventLog.shared.record(.app, "Installing Latchkey \(update.version) was chosen, without waiting for idle time")
+        installOnceNothingRuns(held, update.version)
+    }
+
+    private func installOnceNothingRuns(_ block: @escaping () -> Void, _ version: String) {
+        watching?.cancel()
         chosen = version
         var told = false
         watching = Task { [weak self] in
@@ -195,7 +257,14 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
                 try? await Task.sleep(for: .seconds(1))
             }
         }
-        return true
+    }
+
+    /// No update waits for idle time any more.
+    private func letGo() {
+        watching?.cancel()
+        watching = nil
+        held = nil
+        readies?(nil)
     }
 
     /// The version the Owner chose to install, until Sparkle is done with it.
@@ -251,15 +320,14 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
         MainActor.assumeIsolated { finished(failed: failed) }
     }
 
-    /// An install the Owner chose that Sparkle gave up on waits no longer, and one that failed quits nothing.
+    /// An install that Sparkle gave up on waits no longer, and one that failed quits nothing.
     func finished(failed: Bool) {
-        if chosen != nil, !installing {
-            watching?.cancel()
-            watching = nil
-            waits?(nil)
-        }
         if installing, failed { staysAfterAll() }
-        if !installing { chosen = nil }
+        if !installing {
+            letGo()
+            if chosen != nil { waits?(nil) }
+            chosen = nil
+        }
         ownerChecks?(false)
     }
 
@@ -279,11 +347,15 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
         }
     }
 
-    private func hold(_ block: @escaping () -> Void, version: String) {
+    /// Keeps Sparkle's way to go on with an update it downloaded by itself until Latchkey is idle.
+    func hold(_ block: @escaping () -> Void, version: String, build: Int?) {
+        update = (version, build)
         held = block
+        readies?(version)
         guard watching == nil else { return }
         toldOfCommand = false
-        EventLog.shared.record(.app, "Latchkey \(version) is downloaded; it installs once Latchkey is idle")
+        EventLog.shared.record(
+            .app, "Latchkey \(version) is downloaded; it installs once Latchkey is idle, or when chosen in the menu")
         watching = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }

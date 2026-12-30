@@ -131,6 +131,67 @@ struct UpdateGateTests {
         #expect(!gate.installing)
     }
 
+    /// Sparkle ignores Check for Updates while it looks, downloads, or has an update waiting: the menu offered it all
+    /// the same, and choosing it did nothing. fixtures/issues/check-for-updates-did-nothing
+    // Validates: FR-072h
+    @MainActor @Test func checkForUpdatesIsOfferedOnlyWhenItDoesSomething() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../fixtures/issues/check-for-updates-did-nothing/moments.txt")
+            .standardizedFileURL
+        let moments = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").filter { !$0.hasPrefix("#") }
+        #expect(moments.count > 2)
+        for moment in moments {
+            let parts = moment.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+            try #require(parts.count == 3)
+            let marks = try folder()
+            defer { try? FileManager.default.removeItem(at: marks) }
+            let gate = UpdateGate(marks: marks)
+            gate.commandsBusy = { _ in true }  // never idle
+            var ready: String?
+            gate.readies = { ready = $0 }
+            if parts[2] != "-" { gate.hold({}, version: parts[2], build: nil) }
+            let offer = UpdateOffer(
+                waiting: nil, ready: ready, updatesItself: true, canCheck: parts[1] == "yes", notice: nil)
+            #expect((offer == .check) == (parts[1] == "yes"), "\(parts[0])")
+            #expect((offer == .install(parts[2])) == (parts[2] != "-"), "\(parts[0])")
+            gate.finished(failed: false)
+            #expect(ready == nil, "Sparkle is done with it: nothing is left to install")
+        }
+    }
+
+    /// The Owner chose to install the update that waits for idle time: it waits for a command that runs and for no
+    /// quiet time, and stays on offer until Latchkey quits.
+    // Validates: FR-072h, FR-072g
+    @MainActor @Test func theUpdateThatWaitsForIdleTimeCanBeInstalledNow() async throws {
+        let marks = try folder()
+        defer { try? FileManager.default.removeItem(at: marks) }
+        let gate = UpdateGate(marks: marks)
+        var command = true
+        var installed = 0
+        var ready: String?
+        var waiting: String?
+        gate.calls = { (0, Date()) }  // a call has just ended: Latchkey isn't idle
+        gate.commandsBusy = { _ in command }
+        gate.readies = { ready = $0 }
+        gate.waits = { waiting = $0 }
+        gate.hold({ installed += 1 }, version: "0.9.9", build: nil)
+        #expect(ready == "0.9.9")
+        gate.installReady()
+        for _ in 0..<100 where waiting == nil { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(waiting == "0.9.9")
+        #expect(installed == 0, "the command still runs")
+        command = false
+        for _ in 0..<100 where installed == 0 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(installed == 1)
+        #expect(waiting == nil)
+        gate.installReady()
+        try await Task.sleep(for: .milliseconds(1500))
+        #expect(installed == 1, "Latchkey is quitting for it already")
+        gate.finished(failed: true)
+        #expect(ready == nil)
+        #expect(!gate.installing)
+    }
+
     /// A call that came as Latchkey was about to quit left a command running: the install waits again, and calls
     /// are taken meanwhile. Sparkle gives the update up during the wait: nothing is left of it.
     // Validates: FR-072g, FR-014d
@@ -212,4 +273,4 @@ struct UpdateGateTests {
 }
 
 // The requirements this file's tests cite (docs/requirements/; script/process-check).
-// Validates: FR-072b, FR-072g, FR-667
+// Validates: FR-072b, FR-072g, FR-072h, FR-667

@@ -48,12 +48,19 @@ struct MenuContent: View {
             NSApp.showInFront { openSettings() }
         }
         .keyboardShortcut(",")
-        if let version = model.updates.waiting {  // FR-072g
+        switch model.updates.offer {
+        case .waits(let version):  // FR-072g
             Text(verbatim: "Latchkey \(version) Installs When Your AI’s Work Ends")
-        } else if model.updates.available {
+        case .install(let version):  // FR-072h
+            Button("Install Latchkey \(version) and Relaunch") { model.updates.installReady() }
+        case .checking:
+            Text("Checking for Updates…")
+        case .check:
             Button("Check for Updates…") { model.updates.checkForUpdates() }
-        } else if let notice = model.updates.notice {  // FR-669
+        case .download(let notice):  // FR-669
             Button("Download Latchkey \(notice.version)…") { model.updates.openDownload() }
+        case .nothing:
+            EmptyView()
         }
         Divider()
         Button("Quit \(AppIdentity.current.name)") { NSApp.terminate(nil) }
@@ -351,16 +358,25 @@ struct GeneralPane: View {
                 .foregroundStyle(.secondary)
             }
             LabeledContent("Version", value: AppModel.version)
-            if let version = model.updates.waiting {  // FR-072g
+            switch model.updates.offer {
+            case .waits(let version):  // FR-072g
                 LabeledContent("Updates", value: "Latchkey \(version) installs when your AI’s work ends")
-            } else if model.updates.available {
+            case .install(let version):  // FR-072h
+                LabeledContent("Latchkey \(version) is ready to install") {
+                    Button("Install and Relaunch") { model.updates.installReady() }
+                }
+            case .checking:
+                LabeledContent("Updates", value: "Checking for updates…")
+            case .check:
                 LabeledContent("Updates") {
                     Button("Check for Updates…") { model.updates.checkForUpdates() }
                 }
-            } else if let notice = model.updates.notice {  // FR-669
+            case .download(let notice):  // FR-669
                 LabeledContent("Latchkey \(notice.version) is available") {
                     Button("Download…") { model.updates.openDownload() }
                 }
+            case .nothing:
+                EmptyView()
             }
         }
         .formStyle(.grouped)

@@ -793,6 +793,10 @@ So that a stolen account or a rogue connector shows up in the Owner's inbox at o
 - **FR-072g** When the Owner chooses to install an update, the app shall install it once no call, command or page
   script of the AI's runs, without the 10 quiet minutes of FR-072b, and say in the menu and in Settings that it waits
   (maintainer 2026-12-30, ADR 0288). [verified]
+- **FR-072h** While an update that the app downloaded by itself waits for idle time (FR-072b), the menu and Settings
+  shall offer to install it now (as FR-072g) in place of Check for Updates; while the app looks for an update or downloads one by
+  itself, they shall say that it checks. Check for Updates shall be offered only when it starts a check or shows the one
+  under way (problem found 2026-12-30: chosen while an update waited, it did nothing). [verified]
 - **FR-669** While the app has no signed updates, it shall check once a day whether a newer
   release of the Mac app is published and, when one is, offer to download it from the menu and
   from Settings; installing stays the Owner's (decided 2026-11-09). The check sends no account,
