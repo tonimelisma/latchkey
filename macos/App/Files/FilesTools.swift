@@ -31,10 +31,11 @@ extension FilesCapability {
                 tool: .make(
                     "files_read", title: "Read a File",
                     description:
-                        "Reads a file: text, the text of PDFs and documents (Word, RTF, HTML), or an image, which is shown. Long text comes in parts; pass offset to read on. A PDF without text (a scan) is shown as a picture of a page; offset picks the page (from 0).",
+                        "Reads a file: text, the text of PDFs and documents (Word, RTF, HTML), or an image, which is shown. Long text comes in parts; pass offset to read on, and length for a smaller part. A PDF without text (a scan) is shown as a picture of a page; offset picks the page (from 0).",
                     input: [
                         "path": .stringParam("The file"),
                         "offset": .integerParam("Start at this character, from a previous answer"),
+                        "length": .integerParam("How many characters to give (default: as many as fit in one answer)"),
                     ], required: ["path"], readOnly: true, deadlineMS: 30_000),
                 handler: { args in await ops.call("files_read", args) }),
         ]

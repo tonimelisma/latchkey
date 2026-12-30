@@ -1,6 +1,6 @@
 # 0050. Output
 
-- Status: accepted
+- Status: superseded by [0286](0286-long-output-shows-both-ends-and-can-be-read-again.md)
 - Date: 2026-10-22
 - Alias: plan 004 D4, "D4. Output"
 

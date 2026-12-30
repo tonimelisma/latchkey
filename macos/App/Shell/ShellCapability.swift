@@ -49,15 +49,28 @@ enum ShellCapability {
                 tool: .make(
                     "shell_check", title: "Check a Command",
                     description:
-                        "Shows a job's new output since the last check and whether it has finished, waiting up to wait seconds.",
+                        "Shows a job's new output since the last check and whether it has finished, waiting up to wait seconds; with offset, reads its whole output again from there.",
                     input: [
                         "job": .stringParam("The job id from shell_run"),
                         "wait": .integerParam("Seconds to wait for more output or the end (0 to 180, default 10)"),
+                        "offset": .integerParam("With job: read its output from this character on (0: its start)"),
+                        "length": .integerParam(
+                            "With offset: how many characters to give (default: as many as fit in one answer)"),
                     ], required: ["job"], readOnly: true, deadlineMS: deadlineMS),
                 handler: { args in
                     await run {
                         guard let job = args["job"]?.stringValue else {
                             throw ShellJobs.Failure(message: "Give the job id.")
+                        }
+                        if args.hasAny("offset", "length") {
+                            let offset = try args.integer("offset", in: 0...Int.max) ?? 0
+                            let length = try args.integer("length", in: 1...Int.max) ?? ResultLimit.characters
+                            let (part, total, next) = try await jobs.reread(job, offset: offset, length: length)
+                            var out =
+                                "The output of \(job) so far (\(total) characters), from character \(offset):\n\n"
+                                + part
+                            if let next { out += "\n\n(Shortened to fit: read on with offset \(next).)" }
+                            return .text(out)
                         }
                         return result(try await jobs.check(job, wait: try wait(args, default: 10)))
                     }
@@ -202,8 +215,7 @@ enum ShellCapability {
     }
 
     private static func result(_ s: ShellJobs.Snapshot) -> ToolResult {
-        var text = s.dropped > 0 ? "(\(s.dropped) earlier characters left out)\n" : ""
-        text += s.output.isEmpty ? "(no new output)" : s.output
+        var text = s.output.isEmpty ? "(no new output)" : s.output
         if s.refusedWrite {
             text += "\n" + Fence.hint
             // "Operation not permitted" is also macOS's privacy protection refusing a read (FR-625).

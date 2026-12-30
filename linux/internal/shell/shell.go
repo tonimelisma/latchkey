@@ -171,10 +171,13 @@ func (s *Shell) Tools() []tools.Tool {
 				Name: "shell_check", Title: "Check Commands",
 				Description: "With job: shows that job's new output since the last check and whether it has finished, waiting up to wait seconds; for a " +
 					"job whose leftovers are kept, checking keeps them longer. Without: lists running jobs, those whose leftovers are kept, and those " +
-					"finished in the last 10 minutes.",
+					"finished in the last 10 minutes. With job and offset: reads the job's whole output again from there, such as what an answer left out; " +
+					"it doesn't wait.",
 				Input: map[string]any{
-					"job":  tools.String("The job id from shell_run"),
-					"wait": tools.Integer("Seconds to wait for more output or the end (0 to 180, default 10)"),
+					"job":    tools.String("The job id from shell_run"),
+					"wait":   tools.Integer("Seconds to wait for more output or the end (0 to 180, default 10)"),
+					"offset": tools.Integer("With job: read its output from this character on (0: its start)"),
+					"length": tools.Integer("With offset: how many characters to give (default: as many as fit in one answer)"),
 				},
 				ReadOnly: true, DeadlineMS: deadlineMS,
 			}),
@@ -516,13 +519,9 @@ func (s *Shell) wait(ctx context.Context, j *job, seconds int) tools.Result {
 
 // report is the job's new output and what became of it.
 func (s *Shell) report(j *job, running bool) string {
-	text, lost := j.out.unseen()
-	text, cut := tail(text)
+	text, before := j.out.unseen()
 	var b strings.Builder
-	if lost || cut {
-		b.WriteString("(Earlier output left out.)\n")
-	}
-	b.WriteString(strings.TrimRight(text, "\n"))
+	b.WriteString(strings.TrimRight(ends(text, j.id, before), "\n"))
 	if b.Len() > 0 {
 		b.WriteString("\n")
 	}
@@ -581,6 +580,9 @@ func (s *Shell) check(ctx context.Context, a tools.Args) tools.Result {
 		j.leaseUntil = min64(s.now().Add(j.keep), j.finished.Add(maxKeep))
 	}
 	s.mu.Unlock()
+	if a.Has("offset") || a.Has("length") {
+		return s.answer(reread(j, a))
+	}
 	if wait == 0 {
 		select {
 		case <-j.done:
@@ -590,6 +592,23 @@ func (s *Shell) check(ctx context.Context, a tools.Args) tools.Result {
 		}
 	}
 	return s.wait(ctx, j, wait)
+}
+
+// reread gives a part of a job's output, whatever was shown of it before (FR-305a).
+func reread(j *job, a tools.Args) tools.Result {
+	offset, err := a.Int("offset", 0, 0, 1<<31-1)
+	if err != nil {
+		return tools.Failf("%v", err)
+	}
+	length, err := a.Int("length", maxShown, 1, 1<<31-1)
+	if err != nil {
+		return tools.Failf("%v", err)
+	}
+	total, part, err := tools.Part(j.out.all(), offset, length, maxShown)
+	if err != nil {
+		return tools.Failf("The output of %s has %v.", j.id, err)
+	}
+	return tools.Text(fmt.Sprintf("The output of %s so far (%d characters), from character %d:\n\n%s", j.id, total, offset, part))
 }
 
 func min64(a, b time.Time) time.Time {

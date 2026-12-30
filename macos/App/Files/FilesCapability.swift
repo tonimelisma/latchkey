@@ -106,22 +106,26 @@ enum FilesCapability {
                 tool: .make(
                     "files_read", title: "Read a File",
                     description:
-                        "Reads a file: text, the text of PDFs and documents (Word, RTF, HTML), or an image, which is shown. Long text comes in pages; pass offset to read on. A PDF without text (a scan) is shown as a picture of a page; offset picks the page (from 0).",
+                        "Reads a file: text, the text of PDFs and documents (Word, RTF, HTML), or an image, which is shown. Long text comes in pages; pass offset to read on, and length for a smaller part. A PDF without text (a scan) is shown as a picture of a page; offset picks the page (from 0).",
                     input: [
                         "path": .stringParam("The file"),
                         "offset": .integerParam("Start at this character, from a previous answer"),
+                        "length": .integerParam("How many characters to give (default: as many as fit in one answer)"),
                     ], required: ["path"], readOnly: true, deadlineMS: 30_000),
                 handler: { args in
                     await run {
                         let url = try existing(args["path"]?.stringValue, home: home)
                         let offset = try args.integer("offset", in: 0...Int.max) ?? 0
+                        let length = try args.integer("length", in: 1...Int.max) ?? FileReader.pageSize
                         // A file that didn't download is still tried: the read itself may fetch it.
                         let notHere = await CloudFile.download(url.resolvingSymlinksInPath())
                         if let notHere {
                             EventLog.shared.record(.app, "Files: a cloud file didn't download: \(notHere)", error: true)
                         }
                         let content: FileReader.Content
-                        do { content = try FileReader.read(url, offset: offset) } catch  where notHere != nil {
+                        do {
+                            content = try FileReader.read(url, offset: offset, length: length)
+                        } catch  where notHere != nil {
                             throw Failure(message: cloudFailure(url, notHere, error))
                         }
                         switch content {

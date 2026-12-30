@@ -19,7 +19,7 @@ enum FileReader {
 
     private struct TooLarge: Error {}
 
-    static func read(_ url: URL, offset: Int) throws -> Content {
+    static func read(_ url: URL, offset: Int, length: Int = pageSize) throws -> Content {
         // Type and size of the file actually read: a symbolic link's own size is a few bytes
         // whatever it points to (security scan, 2026-10-24).
         let target = url.resolvingSymlinksInPath()
@@ -55,7 +55,7 @@ enum FileReader {
             else { return .notReadable("a PDF without text whose page couldn't be drawn") }
             return .image(image)
         }
-        let (page, next) = ResultLimit.page(text, offset: offset)
+        let (page, next) = ResultLimit.page(text, offset: offset, length: length)
         return .text(page, total: text.count, next: next)
     }
 

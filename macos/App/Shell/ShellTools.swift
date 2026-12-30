@@ -35,10 +35,13 @@ extension ShellCapability {
                 tool: .make(
                     "shell_check", title: "Check Commands",
                     description:
-                        "With job: shows that job's new output since the last check and whether it has finished, waiting up to wait seconds; for a job whose leftovers are kept, checking keeps them longer. Without: lists running jobs, those whose leftovers are kept, and the last 20 finished, for a day.",
+                        "With job: shows that job's new output since the last check and whether it has finished, waiting up to wait seconds; for a job whose leftovers are kept, checking keeps them longer. Without: lists running jobs, those whose leftovers are kept, and the last 20 finished, for a day. With job and offset: reads the job's whole output again from there, such as what an answer left out; it doesn't wait.",
                     input: [
                         "job": .stringParam("The job id from shell_run"),
                         "wait": .integerParam("Seconds to wait for more output or the end (0 to 180, default 10)"),
+                        "offset": .integerParam("With job: read its output from this character on (0: its start)"),
+                        "length": .integerParam(
+                            "With offset: how many characters to give (default: as many as fit in one answer)"),
                     ], readOnly: true, deadlineMS: deadlineMS),
                 handler: { args in
                     args.hasAny("job") ? await ops.call("shell_check", args) : await ops.call("shell_jobs", args)

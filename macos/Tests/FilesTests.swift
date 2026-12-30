@@ -467,6 +467,13 @@ final class ConnectionCounter: @unchecked Sendable {
         let rest = await call(
             tools(f), "files_read", ["path": .string("long.txt"), "offset": .number(Double(FileReader.pageSize))])
         #expect(!rest.isError && !rest.content.jsonText.contains("Shortened to fit"))
+        let some = await call(
+            tools(f), "files_read", ["path": .string("long.txt"), "offset": .number(100), "length": .number(300)])
+        #expect(some.content.jsonText.contains("Shortened to fit: read on with offset 400"))
+        let most = await call(tools(f), "files_read", ["path": .string("long.txt"), "length": .number(1_000_000)])
+        #expect(
+            most.content.jsonText.contains("read on with offset \(FileReader.pageSize)"),
+            "more than fits gives what fits")
     }
 
     /// Every change names the file it changed, for its notification and the activity list.
