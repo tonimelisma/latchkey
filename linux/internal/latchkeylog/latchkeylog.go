@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -27,6 +28,8 @@ const (
 	maxLineCharacters = 2000
 	// room is what the lines may take of one answer (the Mac's ResultLimit less the header).
 	room = 40000 - 600
+	// readFor is how long the log may be read: half the deadline, so the answer still gets there.
+	readFor = 5 * time.Second
 )
 
 // Categories are the kinds of event Claude can ask for.
@@ -34,12 +37,12 @@ var Categories = []string{"app", "connection", "pairing", "settings", "pause", "
 
 // Tool is the tool for the service: times in the server's own zone.
 func Tool(log *activity.Log, files activity.Files, version string) tools.Tool {
-	return New(log, files, version, time.Local)
+	return New(log, files, version, time.Local, readFor)
 }
 
 // New is the tool reading the activity log's files (the daily files and the old single file),
-// with log's memory when they can't be read.
-func New(log *activity.Log, files activity.Files, version string, zone *time.Location) tools.Tool {
+// for within at most, with log's memory when they can't be read or not in that time.
+func New(log *activity.Log, files activity.Files, version string, zone *time.Location, within time.Duration) tools.Tool {
 	return tools.Tool{
 		Def: tools.Make(tools.Spec{
 			Name: Name, Title: "Latchkey's Log",
@@ -54,13 +57,15 @@ func New(log *activity.Log, files activity.Files, version string, zone *time.Loc
 			},
 			ReadOnly: true, DeadlineMS: 10000,
 		}),
-		Run: func(_ context.Context, args tools.Args) tools.Result {
-			return answer(args, log, files, version, zone)
+		Run: func(ctx context.Context, args tools.Args) tools.Result {
+			ctx, cancel := context.WithTimeout(ctx, within)
+			defer cancel()
+			return answer(ctx, args, log, files, version, zone)
 		},
 	}
 }
 
-func answer(args tools.Args, log *activity.Log, files activity.Files, version string, zone *time.Location) tools.Result {
+func answer(ctx context.Context, args tools.Args, log *activity.Log, files activity.Files, version string, zone *time.Location) tools.Result {
 	count, err := args.Int("lines", defaultLines, 1, maxLines)
 	if err != nil {
 		return tools.Failf("lines must be a whole number from 1 to %d.", maxLines)
@@ -77,10 +82,18 @@ func answer(args tools.Args, log *activity.Log, files activity.Files, version st
 		category = s
 	}
 	var note string
-	found, err := files.Public(category, count)
-	if err != nil {
-		note = fmt.Sprintf("Latchkey's activity log isn't available just now (%s), so these are only the lines since Latchkey started.", why(err))
-		found = log.Recent(category, count)
+	found := log.Recent(category, count)
+	if len(found) < count { // the rest are from before Latchkey started, or none
+		stored, err := files.Public(ctx, category, count)
+		switch {
+		case err == nil:
+			found = stored
+		case ctx.Err() != nil:
+			found = together(stored, found, count)
+			note = "Latchkey's activity log was too long to read in time, so lines from before Latchkey started may be missing."
+		default:
+			note = fmt.Sprintf("Latchkey's activity log isn't available just now (%s), so these are only the lines since Latchkey started.", why(err))
+		}
 	}
 	kind := ""
 	if category != "" {
@@ -117,6 +130,25 @@ func answer(args tools.Args, log *activity.Log, files activity.Files, version st
 		fmt.Fprintf(&b, "\n%d older lines left out to keep the answer short; ask for fewer lines or one category.", left)
 	}
 	return tools.Text(b.String())
+}
+
+// together is the newest n of both, each once, oldest first: a line of this run can be in both.
+func together(stored, recent []activity.Entry, n int) []activity.Entry {
+	type words struct {
+		at           time.Time
+		category, is string
+	}
+	has := map[words]bool{}
+	for _, e := range stored {
+		has[words{e.At.UTC(), e.Category, e.Public}] = true
+	}
+	for _, e := range recent {
+		if !has[words{e.At.UTC(), e.Category, e.Public}] {
+			stored = append(stored, e)
+		}
+	}
+	sort.SliceStable(stored, func(i, j int) bool { return stored[i].At.Before(stored[j].At) })
+	return stored[max(0, len(stored)-n):]
 }
 
 func contains(list []string, s string) bool {

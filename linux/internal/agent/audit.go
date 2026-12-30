@@ -26,6 +26,13 @@ const auditAnswerTimeout = 30 * time.Second
 func (a *Agent) auditCheck(ctx context.Context, c *conn, answers <-chan *agentproto.Audit,
 	saved <-chan *agentproto.AuditCheckpointSaved,
 ) {
+	if a.cutOffs != nil { // the relay's audit has them, so the log must first
+		select {
+		case <-a.cutOffs:
+		case <-ctx.Done():
+			return
+		}
+	}
 	entries, _, err := a.Log.Files().Calls(time.Time{}, time.Time{})
 	if err != nil {
 		return

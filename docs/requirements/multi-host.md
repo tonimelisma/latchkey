@@ -190,7 +190,7 @@ and pairing a second Mac replaces the first (spec 001 FR-053).
 - **FR-1050a** When the program stops on a server while calls are running (it is killed, or the
   server restarts), it shall record each at its next start, before its first comparison with the
   relay's audit, as ended by that stop, with its tool and arguments; never a call the log already
-  has (the Mac's FR-667). [verified]
+  has (the Mac's FR-667). Its connection shall not wait for this. [verified]
 - **FR-1051** The activity log shall be readable only by the Owner's account. [verified]
 
 ### Linux server: full traces in daily files (decided 2026-11-15; spec 001 FR-680 to FR-686)
@@ -224,7 +224,8 @@ working (spec 001 FR-662 to FR-665); a server the AI can't diagnose is the same 
   was an error, and the text; the version that answered; and the oldest lines left out, saying
   how many, when they wouldn't fit in one answer. [verified]
 - **FR-1055** When the activity log can't be read, the tool shall return this run's lines from
-  memory instead and say so (as spec 001 FR-665). [verified]
+  memory instead and say so (as spec 001 FR-665). When it can't be read through within 5 seconds, the
+  tool shall return the lines it found and this run's from memory, and say that earlier ones may be missing. [verified]
 - **FR-1056** The server shall record, as such events, its start and stop, each connection and
   why it ended, why it isn't connecting, an answer it couldn't send, setting and pause changes,
   updates and failed update checks, and the audit check, each in words without the details of
