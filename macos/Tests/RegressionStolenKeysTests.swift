@@ -72,10 +72,14 @@ import Testing
         }
         let after = try await b.answerDialog(ok: true, text: nil)
         let before = got(asked).count
-        await #expect(throws: SafariBrowser.Failure.self) {
+        let refused = await #expect(throws: SafariBrowser.Failure.self) {
             _ = try await b.type(ref("Mine", after), text: "meant for the page é", submit: false)
         }
-        #expect(asked.all.contains("GET /took"), "\(asked.all)")
+        // The frame's request may still be on its way when the typing stops.
+        for _ in 0..<100 where !asked.all.contains("GET /took") {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(asked.all.contains("GET /took"), "\(asked.all), \(String(describing: refused))")
         #expect(got(asked).count == before, "\(got(asked))")
     }
 

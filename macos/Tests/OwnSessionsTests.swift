@@ -466,7 +466,13 @@ import WebKit
         #expect(try await cookies(own, b).contains("safari_b"))
         lock.on = false
         await own.forgetCopiesIfUnlocked()
-        #expect(try await cookies(own, b) == "", "the copy of Safari's went")
+        // The page's own process hears of it a moment after the store let the cookies go.
+        var left = try await cookies(own, b)
+        for _ in 0..<100 where left != "" {
+            try await Task.sleep(for: .milliseconds(50))
+            left = try await cookies(own, b)
+        }
+        #expect(left == "", "the copy of Safari's went: \(left)")
         #expect(try await cookies(own, a) == "own_a=mine", "Latchkey's own sign-in stayed")
     }
 
