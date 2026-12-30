@@ -10,14 +10,6 @@ import Testing
         #expect(TerminalText.clean("\u{1B}]0;title\u{07}text") == "text")
         #expect(TerminalText.clean("10%\r50%\r100%\ndone") == "100%\ndone", "progress redraws keep the last")
     }
-
-    // Validates: FR-305
-    @Test func keepsTheEndOfLongOutput() {
-        let (text, dropped) = TerminalText.tail(String(repeating: "x", count: 60_000) + "END", limit: 50_000)
-        #expect(text.hasSuffix("END"))
-        #expect(text.count == 50_000)
-        #expect(dropped == 10_003)
-    }
 }
 
 @Suite(.serialized) struct ShellJobTests {
@@ -268,16 +260,6 @@ import Testing
         _ = try await jobs.stop(started.job)
         #expect(await jobs.isBusy(within: 600))
         #expect(await jobs.isBusy(within: 600, now: Date().addingTimeInterval(601)) == false)
-    }
-
-    /// Past Claude's result size the answer keeps the end of the output and says how much it left out.
-    // Validates: FR-305
-    @Test func longOutputKeepsTheEndAndSaysSo() async {
-        let run = ShellCapability.operations(jobs: ShellJobs()).first { $0.tool.name == "shell_run" }!
-        let r = await run.handler(.object(["command": .string("head -c 60000 /dev/zero | tr '\\0' a; echo; echo END")]))
-        let text = r.content.jsonText
-        #expect(text.contains("earlier characters left out"), "\(text.prefix(200))")
-        #expect(text.contains("END"))
     }
 
     // Validates: FR-308

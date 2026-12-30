@@ -10,10 +10,8 @@ actor ShellJobs {
     struct Snapshot: Sendable {
         var job: String
         var command: String
-        /// Cleaned output since the previous answer about this job.
+        /// Cleaned output since the previous answer about this job; of a long one, its start and end.
         var output: String
-        /// Characters of that output left out to stay within the limit.
-        var dropped: Int
         var finished: Bool
         var exitCode: Int32?
         /// What the job left (FR-321), once, in the first answer after its leftovers were dealt
@@ -49,8 +47,6 @@ actor ShellJobs {
     /// every 3 minutes, not every 30 s (problem report, 2026-12-02). The tools' deadlines
     /// (`ShellCapability.deadlineMS`) add the answer's margin, within the relay's 200 s cap.
     static let maxWait: Duration = .seconds(180)
-    static let outputLimit = 50_000
-    static let keptBytes = 1_000_000
     /// The longest a job's leftovers are kept after the command finished (FR-314).
     static let longestLease: TimeInterval = 24 * 3600
 
@@ -69,9 +65,7 @@ actor ShellJobs {
         let keepMinutes: Int
         let uses: Set<Fence.Use>
         private let lock = NSLock()
-        private var bytes = Data()
-        private var trimmed = 0
-        private var mark0 = 0
+        private var output = ShellOutput()
         private(set) var ended: Date?
         private var sessionLeader: pid_t?
         /// Actor-isolated state (only touched by ShellJobs).
@@ -103,16 +97,7 @@ actor ShellJobs {
         }
 
         func append(_ d: Data) {
-            lock.withLock {
-                bytes.append(d)
-                if bytes.count > ShellJobs.keptBytes {  // keep the last 1 MB
-                    // removeSubrange, not removeFirst: on Data, removeFirst re-slices, so the
-                    // indices stop starting at 0 and the memory is never freed.
-                    let cut = bytes.count - ShellJobs.keptBytes
-                    bytes.removeSubrange(bytes.startIndex..<bytes.startIndex + cut)
-                    trimmed += cut
-                }
-            }
+            lock.withLock { output.append(d) }
         }
 
         /// The command's terminal session: `script` starts the shell as the leader of a new one,
@@ -164,7 +149,7 @@ actor ShellJobs {
 
         /// The next answer tells everything again.
         func forgetTold() {
-            lock.withLock { mark0 = 0 }
+            lock.withLock { output.forgetSeen() }
             keptShown = false
             leftShown = false
         }
@@ -173,14 +158,10 @@ actor ShellJobs {
         var isFinished: Bool { lock.withLock { ended != nil } }
 
         /// Output since the last call, and moves the mark.
-        func takeNew() -> Data {
-            lock.withLock {
-                let start = max(mark0 - trimmed, 0)
-                let d = bytes.count > start ? Data(bytes[(bytes.startIndex + start)...]) : Data()
-                mark0 = trimmed + bytes.count
-                return d
-            }
-        }
+        func takeNew() -> (text: String, before: Int) { lock.withLock { output.takeNew() } }
+
+        /// Everything kept of the output, marking nothing.
+        var allOutput: String { lock.withLock { output }.all }
     }
 
     static let maxRunning = 32
@@ -311,6 +292,20 @@ actor ShellJobs {
         let job = try job(id)
         renew(job)
         return try await snapshot(job, waiting: min(wait, Self.maxWait))
+    }
+
+    /// A part of a job's output, whatever was shown of it before, the output's full length so far, and where
+    /// the next part starts (FR-305a).
+    func reread(_ id: String, offset: Int, length: Int) throws -> (String, total: Int, next: Int?) {
+        let job = try job(id)
+        renew(job)
+        let all = job.allOutput
+        let total = all.count
+        guard offset <= total else {
+            throw Failure(message: "The output of \(id) has \(total) characters; offset \(offset) is past its end.")
+        }
+        let (part, next) = ResultLimit.page(all, offset: offset, length: length)
+        return (part, total, next)
     }
 
     /// The command's end, however long it takes, with all of its output that is kept: whoever gets
@@ -793,8 +788,7 @@ actor ShellJobs {
             if job.keepMinutes == 0 { await sweep(job) } else if job.leaseEnd == nil { renew(job) }
         }
         if all { job.forgetTold() }
-        let raw = String(decoding: job.takeNew(), as: UTF8.self)
-        let (text, dropped) = TerminalText.tail(TerminalText.clean(raw), limit: Self.outputLimit)
+        let (text, before) = job.takeNew()
         let refused = Fence.refusals(in: text)
         var left: String?
         if finished {
@@ -806,8 +800,9 @@ actor ShellJobs {
                 job.keptShown = true
             }
         }
+        let shown = ShellOutput.ends(text, job: job.id, before: before)
         return Snapshot(
-            job: job.id, command: job.command, output: text, dropped: dropped, finished: finished,
+            job: job.id, command: job.command, output: shown, finished: finished,
             exitCode: finished ? job.process.terminationStatus : nil, left: left,
             refusedWrite: refused.write, refusedHandoff: refused.handoff, refusedSettings: refused.settings,
             nestedSandbox: refused.nestedSandbox, fenceWarning: fenceWarning, stopped: stoppedPrograms(answering: job))
@@ -1077,11 +1072,5 @@ enum TerminalText {
         return t.split(separator: "\n", omittingEmptySubsequences: false).map { line in
             line.split(separator: "\r").last.map(String.init) ?? ""
         }.joined(separator: "\n")
-    }
-
-    /// The last `limit` characters, and how many were left out.
-    static func tail(_ s: String, limit: Int) -> (String, Int) {
-        guard s.count > limit else { return (s, 0) }
-        return (String(s.suffix(limit)), s.count - limit)
     }
 }

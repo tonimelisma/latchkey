@@ -1,16 +1,19 @@
 package shell
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"sync"
+	"unicode/utf8"
 )
 
-// maxKept is how much of a job's output is kept in memory; maxShown how much of it an answer
-// shows (the most recent part, FR-305).
+// maxKept is how much of a job's output is kept in memory, keptStart of it from the output's start and the rest
+// from its end; maxShown how many characters of it an answer shows, half from each end (FR-305).
 const (
-	maxKept  = 512 << 10
-	maxShown = 20_000
+	maxKept   = 512 << 10
+	keptStart = 128 << 10
+	maxShown  = 20_000
 )
 
 // sudoPrompt is what sudo writes when it waits for a password at the terminal (a sudo the wrapper
@@ -24,11 +27,11 @@ const sudoRefused = "sudo: a password is required"
 const SudoHint = "sudo needs a password on this server, and Latchkey never types one. The server's owner can allow passwordless sudo " +
 	"(NOPASSWD in /etc/sudoers.d) for the commands you should run."
 
-// buffer is a job's output: what the terminal printed, the newest maxKept bytes of it.
+// buffer is a job's output: what the terminal printed, its first keptStart bytes and the newest after them.
 type buffer struct {
 	mu      sync.Mutex
 	data    []byte
-	dropped int // bytes dropped from the front
+	dropped int // bytes dropped after the first keptStart
 	checked int // absolute offset Claude has seen up to
 	prompt  bool
 	refused bool
@@ -39,7 +42,7 @@ func (b *buffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	b.data = append(b.data, p...)
 	if over := len(b.data) - maxKept; over > 0 {
-		b.data = append([]byte(nil), b.data[over:]...)
+		b.data = append(b.data[:keptStart], b.data[keptStart+over:]...)
 		b.dropped += over
 	}
 	tail := string(b.data[max(0, len(b.data)-len(p)-64):])
@@ -54,27 +57,36 @@ func (b *buffer) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// since returns the output after the absolute offset from (cleaned for reading), whether some of
-// it was dropped, and the new end offset.
-func (b *buffer) since(from int) (string, bool, int) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	end := b.dropped + len(b.data)
-	lost := from < b.dropped
-	start := max(from, b.dropped) - b.dropped
-	return clean(string(b.data[start:])), lost, end
+// since returns the output after the absolute offset from, cleaned for reading, with a note where some of it isn't kept.
+// b.mu is held.
+func (b *buffer) since(from int) string {
+	switch {
+	case b.dropped == 0:
+		return clean(string(b.data[from:]))
+	case from >= keptStart+b.dropped:
+		return clean(string(b.data[from-b.dropped:]))
+	}
+	gap := fmt.Sprintf("\n(%d KB of the output that came here isn't kept.)\n", (b.dropped+1023)>>10)
+	return clean(string(b.data[min(from, keptStart):keptStart])) + gap + clean(string(b.data[keptStart:]))
 }
 
-// unseen returns what Claude hasn't seen yet and marks it seen.
-func (b *buffer) unseen() (string, bool) {
+// all is everything that is kept; reading it marks nothing seen.
+func (b *buffer) all() string {
 	b.mu.Lock()
-	from := b.checked
-	b.mu.Unlock()
-	text, lost, end := b.since(from)
+	defer b.mu.Unlock()
+	return b.since(0)
+}
+
+// unseen returns what Claude hasn't seen yet and marks it seen, and how many characters of all() came before it.
+func (b *buffer) unseen() (text string, before int) {
 	b.mu.Lock()
-	b.checked = end
-	b.mu.Unlock()
-	return text, lost
+	defer b.mu.Unlock()
+	text = b.since(b.checked)
+	if b.checked > 0 {
+		before = max(0, utf8.RuneCountInString(b.since(0))-utf8.RuneCountInString(text))
+	}
+	b.checked = b.dropped + len(b.data)
+	return text, before
 }
 
 // tellAgain has the next answer show all that is kept.
@@ -113,11 +125,14 @@ func clean(s string) string {
 	return controls.ReplaceAllString(strings.Join(lines, "\n"), "")
 }
 
-// tail keeps the most recent maxShown characters.
-func tail(s string) (string, bool) {
-	r := []rune(s)
-	if len(r) <= maxShown {
-		return s, false
+// ends keeps the start and the end of a text longer than maxShown characters, and says how many are left out between them
+// and how to read them (FR-305, FR-305a). before is how many characters of the job's output came before the text.
+func ends(text, job string, before int) string {
+	r := []rune(text)
+	cut := len(r) - maxShown
+	if cut <= 0 {
+		return text
 	}
-	return string(r[len(r)-maxShown:]), true
+	return fmt.Sprintf("%s\n\n(%d characters are left out here. To read them: shell_check with job %s and offset %d.)\n\n%s",
+		string(r[:maxShown/2]), cut, job, before+maxShown/2, string(r[maxShown/2+cut:]))
 }

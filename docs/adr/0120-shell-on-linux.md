@@ -16,7 +16,7 @@ The design it belongs to: [design/multi-host.md](../design/multi-host.md).
 Same two tools and arguments as the Mac minus `writes`, `why`, `uses`. Bash as a login shell
 (`/bin/bash -l -c`, the command passed in the environment and run with `eval`, so `/etc/profile`
 can't drop the sudo wrapper from `PATH`), in a terminal (pty), 32 at once, `wait` up to 30 s then
-a job id, input/stop/check, output tail kept within 20,000 characters, terminal codes stripped. A
+a job id, input/stop/check, output within 20,000 characters (ADR 0286), terminal codes stripped. A
 job ends when its command's process exits, not when the terminal closes: a leftover holding the
 terminal would keep it open for ever (found in the Linux container tests, 2026-11-01).
 

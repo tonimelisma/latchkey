@@ -21,7 +21,8 @@ Decision record: [ADR 0049](../adr/0049-jobs.md).
 
 ## D4. Output
 
-Decision record: [ADR 0050](../adr/0050-output.md).
+Decision record: [ADR 0286](../adr/0286-long-output-shows-both-ends-and-can-be-read-again.md), which replaced
+[ADR 0050](../adr/0050-output.md). `ShellOutput` holds what a job printed and what the AI has seen of it.
 
 ## D5. Levels and visibility
 
@@ -78,7 +79,7 @@ Shell goes Off (with the waiting call answered); the cap with a limit of 2.
 | III. Disabled means nonexistent | Pass |
 | IV. Good macOS citizen | Pass: the Owner's own permissions; no root |
 | V. Self-hostable | Pass: relay unchanged |
-| VI. Store the minimum | Pass: output only in memory, last 1 MB, a day after the end, and a task's result encrypted in a file for as long (ADR 0283); Left Behind entries name files and processes, in the encrypted activity log only |
+| VI. Store the minimum | Pass: output only in memory, at most 1 MB, a day after the end, and a task's result encrypted in a file for as long (ADR 0283); Left Behind entries name files and processes, in the encrypted activity log only |
 | VII. Test-first | Planned; leftovers (D6 to D12): tests first, with real commands and a real sandbox, stand-ins only for the Trash and the record |
 | VIII. Simplicity | Pass: system `script`, `sandbox-exec`, and zsh; no new dependency |
 | IX. Open source | Pass |

@@ -49,7 +49,7 @@ Documents, downloads, photos and projects live on the Mac. From a phone, the AI 
 - **FR-216** (renumbered from spec 003 FR-206, a duplicate of spec 001's) File contents shall be marked as the file's content, not instructions (as spec 002
   FR-114). [verified]
 - **FR-217** (renumbered from spec 003 FR-207, a duplicate of spec 001's) Results shall stay within one answer's size (`ResultLimit`, 40,000 characters), saying when shortened and how to
-  read on. [verified]
+  read on. When the AI says how many characters of a file it wants, the answer shall have no more than that. [verified]
 - **FR-208** When the AI creates, changes, moves, or deletes a file, the Mac shall show a
   notification and list it in the menu's activity (as spec 002 FR-130, FR-131). [verified]
 - **FR-209** Files shall have the levels Off, Read only, Read & write, and start at Read & write

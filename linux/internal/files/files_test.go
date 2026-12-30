@@ -138,6 +138,12 @@ func TestReadText(t *testing.T) {
 	text, _ = e.call("files_read", tools.Args{"path": "long.txt", "offset": 20000})
 	assert.Contains(t, text, "(25000 characters)")
 	assert.Equal(t, 5000, strings.Count(text, "é"))
+	text, _ = e.call("files_read", tools.Args{"path": "long.txt", "offset": 100, "length": 300})
+	assert.Equal(t, 300, strings.Count(text, "é"), "as much as was asked for")
+	assert.Contains(t, text, "(Shortened to fit: read on with offset 400.)")
+	text, isErr = e.call("files_read", tools.Args{"path": "long.txt", "length": 1_000_000})
+	require.False(t, isErr, "more than fits gives what fits")
+	assert.Equal(t, 20_000, strings.Count(text, "é"))
 
 	require.NoError(t, os.WriteFile(filepath.Join(e.home, "latin1.txt"), []byte{'c', 'a', 'f', 0xe9}, 0o644))
 	text, _ = e.call("files_read", tools.Args{"path": "latin1.txt"})

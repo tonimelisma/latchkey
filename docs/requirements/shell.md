@@ -38,8 +38,11 @@ video) needs a terminal. From a phone, there is none.
   began again at job1). [verified]
 - **FR-304** Commands shall run in a terminal, so programs that ask questions behave as in
   Terminal; terminal control codes shall be removed from what the AI sees. [verified]
-- **FR-305** Output shall stay within the AI's result size, keeping the most recent part and
-  saying so. [verified]
+- **FR-305** Output shall stay within the AI's result size, keeping the start and the end and saying between
+  them how much is left out and how to read it. [verified]
+- **FR-305a** The AI shall be able to read a job's output again from any character on, as much as it asks for up to
+  one answer's size, without running the command again and without marking it as seen. Of an output longer than
+  Latchkey keeps, the start and the newest part stay, and the answer shall say what isn't kept. [verified]
 - **FR-306** Commands shall never run as administrator; Latchkey's keep-awake helper is not used. [verified]
 - **FR-307** The first command the AI runs after five minutes without one shall show a notification; every
   command appears in the menu's activity (decided 2026-12-29: "One per burst of work"). [verified]
