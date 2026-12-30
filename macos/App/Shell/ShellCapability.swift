@@ -67,7 +67,8 @@ enum ShellCapability {
                             let length = try args.integer("length", in: 1...Int.max) ?? ResultLimit.characters
                             let (part, total, next) = try await jobs.reread(job, offset: offset, length: length)
                             var out =
-                                "The output of \(job) so far (\(total) characters), from character \(offset):\n\n" + part
+                                "The output of \(job) so far (\(total) characters), from character \(offset):\n\n"
+                                + part
                             if let next { out += "\n\n(Shortened to fit: read on with offset \(next).)" }
                             return .text(out)
                         }
