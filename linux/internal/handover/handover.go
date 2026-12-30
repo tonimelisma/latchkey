@@ -18,8 +18,6 @@ const (
 	Format = 1
 	// FormatCommand is the argument with which the program prints its Format.
 	FormatCommand = "handover-format"
-	// variable names the open file with the state, for the program that takes over.
-	variable = "LATCHKEY_HANDOVER"
 )
 
 // State is what one version gives the next.

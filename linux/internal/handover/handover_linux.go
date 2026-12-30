@@ -11,6 +11,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// variable names the open file with the state, for the program that takes over.
+const variable = "LATCHKEY_HANDOVER"
+
 // To replaces this program with the one at path, which gets the state and the open files with the numbers in keep. It
 // returns only when that failed, and everything is as before then.
 func To(path string, s State, keep []int) error {
