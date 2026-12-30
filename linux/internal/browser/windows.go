@@ -54,6 +54,9 @@ func (b *Browser) openLine(root context.Context) error {
 	if err != nil {
 		return err
 	}
+	b.mu.Lock()
+	b.line = line.SessionID
+	b.mu.Unlock()
 	if err := chromedp.ListenBrowser(root, func(ev any) {
 		if e, ok := ev.(*target.EventReceivedMessageFromTarget); ok && e.SessionID == line.SessionID {
 			b.overheard(root, line.SessionID, e.Message)

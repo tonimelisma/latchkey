@@ -39,9 +39,10 @@ type record struct {
 	Task    agentproto.Task `json:"task"`
 	Content json.RawMessage `json:"content,omitempty"`
 	IsError bool            `json:"is_error,omitempty"`
-	Left    string          `json:"left,omitempty"` // what is there even if a stop of the program cuts the work off
+	Left    string          `json:"left,omitempty"`    // what is there even if a stop of the program cuts the work off
+	Ref     string          `json:"ref,omitempty"`     // the work's, for the version after an update
+	Stopped bool            `json:"stopped,omitempty"` // the app asked to stop it
 	work    *tools.Ongoing  // nil once it ended
-	stopped bool            // the app asked to stop it
 }
 
 // Store is the tasks of this machine.
@@ -57,8 +58,9 @@ type Store struct {
 	follows sync.WaitGroup
 }
 
-// Open reads the tasks an earlier run left. The ones that were still working then ended with it.
-func Open(dir string, logger *slog.Logger) *Store {
+// Open reads the tasks an earlier run left. The ones that were still working then ended with it, except those whose work
+// resume still knows by its reference: it was handed over in an update. resume may be nil.
+func Open(dir string, logger *slog.Logger, resume func(ref string) *tools.Ongoing) *Store {
 	s := &Store{dir: dir, logger: logger, Now: time.Now, records: map[string]*record{}}
 	files, err := os.ReadDir(dir)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -83,6 +85,12 @@ func Open(dir string, logger *slog.Logger) *Store {
 		}
 		s.records[id] = r
 		if r.Task.Status == agentproto.TaskWorking {
+			if r.Ref != "" && resume != nil {
+				if r.work = resume(r.Ref); r.work != nil {
+					s.follow(r)
+					continue
+				}
+			}
 			s.end(r, tools.Failf("%s", strings.TrimSpace(cutOff+" "+r.Left)))
 		}
 	}
@@ -93,7 +101,7 @@ func Open(dir string, logger *slog.Logger) *Store {
 // Begin makes a task of the work. An error means that it couldn't be kept, and the app gets the plain answer.
 func (s *Store) Begin(device, tool string, began time.Time, work *tools.Ongoing) (*agentproto.Task, error) {
 	now := s.Now().UTC()
-	r := &record{Device: device, Tool: tool, Left: work.Left, work: work, Task: agentproto.Task{
+	r := &record{Device: device, Tool: tool, Left: work.Left, Ref: work.Ref, work: work, Task: agentproto.Task{
 		ID: "t" + rand.Text(), Status: agentproto.TaskWorking, Message: work.About, CreatedAt: began.UTC(), UpdatedAt: now,
 	}}
 	s.mu.Lock()
@@ -103,6 +111,14 @@ func (s *Store) Begin(device, tool string, began time.Time, work *tools.Ongoing)
 		return nil, err
 	}
 	s.records[r.Task.ID] = r
+	s.follow(r)
+	task := r.Task
+	return &task, nil
+}
+
+// follow ends the task with its work.
+func (s *Store) follow(r *record) {
+	work := r.work
 	s.follows.Add(1)
 	go func() {
 		defer s.follows.Done()
@@ -112,8 +128,21 @@ func (s *Store) Begin(device, tool string, began time.Time, work *tools.Ongoing)
 		defer s.mu.Unlock()
 		s.end(r, res)
 	}()
-	task := r.Task
-	return &task, nil
+}
+
+// HandOver writes down what the next version of the program needs to follow the tasks, and lets none change until back
+// is called, for when that version couldn't start.
+func (s *Store) HandOver() (back func()) {
+	s.mu.Lock()
+	for id, r := range s.records {
+		if r.work == nil {
+			continue
+		}
+		if err := s.save(r); err != nil {
+			s.logger.Error("a task couldn't be saved for the next version", "task", id, "err", err)
+		}
+	}
+	return s.mu.Unlock
 }
 
 // end notes the work's result. s.mu is held, or nobody else has s yet.
@@ -123,7 +152,7 @@ func (s *Store) end(r *record, res tools.Result) {
 	r.work = nil
 	r.Content, r.IsError = enc.Content, enc.IsError
 	r.Task.Status, r.Task.Message = agentproto.TaskCompleted, ""
-	if r.stopped {
+	if r.Stopped {
 		r.Task.Status = agentproto.TaskCancelled
 	}
 	r.Task.UpdatedAt, r.Task.KeptUntil = now, now.Add(Kept)
@@ -164,7 +193,7 @@ func (s *Store) Cancel(device, id string) tools.Result {
 	}
 	work := r.work
 	if work != nil {
-		r.stopped = true
+		r.Stopped = true
 	}
 	res := r.result()
 	s.mu.Unlock()

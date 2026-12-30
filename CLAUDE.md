@@ -218,7 +218,7 @@ of merged PRs. That information belongs in the PR and its comments.
   only when its folder changed since its last release (tests and what runs them don't count): `macos/` gets the tag `mac-<x.y.z>` (built, signed,
   published as `Latchkey.dmg` with Sparkle's zip and feed; installed Macs update after 10 minutes without a
   tool call); `linux/` gets `linux-<x.y.z>` (both architectures, Ed25519-signed, with `SHA256SUMS`, checked
-  after publishing; servers check every 5 minutes and update once no command runs, within a day); `relay/` publishes
+  after publishing; servers check every 5 minutes and go over to it while commands and pages go on, or once nothing runs that it would stop, within a day); `relay/` publishes
   `ghcr.io/tonimelisma/latchkey-relay` and the intake image, signed with cosign by a key that never leaves
   the release vault (hosts verify that key, so it and its name never change). The version is the highest
   tag's patch + 1 (`scripts/release-tag.sh`); to start a new series, edit its line in `release-series`

@@ -28,7 +28,7 @@ func status(s *Store, id string) string { return s.Get("d1", id).Task.Status }
 // Validates: FR-1073
 func TestATasksResultIsKeptADayAlsoAcrossARestart(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "tasks")
-	s := Open(dir, slog.Default())
+	s := Open(dir, slog.Default(), nil)
 	w, done := work("exit status 3", true)
 	began := time.Now().Add(-30 * time.Second)
 	task, err := s.Begin("d1", "shell_run", began, w)
@@ -45,7 +45,7 @@ func TestATasksResultIsKeptADayAlsoAcrossARestart(t *testing.T) {
 
 	close(done)
 	s.Settle(5 * time.Second)
-	for _, now := range []*Store{s, Open(dir, slog.Default())} {
+	for _, now := range []*Store{s, Open(dir, slog.Default(), nil)} {
 		got := now.Get("d1", task.ID)
 		require.NotNil(t, got.Task)
 		assert.Equal(t, agentproto.TaskCompleted, got.Task.Status)
@@ -68,10 +68,10 @@ func TestATaskThatARestartCutOffSaysSo(t *testing.T) {
 	dir := t.TempDir()
 	w, _ := work("never", false)
 	w.Left = "It is in births.jsonl."
-	task, err := Open(dir, slog.Default()).Begin("d1", "shell_run", time.Now(), w)
+	task, err := Open(dir, slog.Default(), nil).Begin("d1", "shell_run", time.Now(), w)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "half.tmp"), []byte("{"), 0o600))
-	got := Open(dir, slog.Default()).Get("d1", task.ID)
+	got := Open(dir, slog.Default(), nil).Get("d1", task.ID)
 	require.NotNil(t, got.Task)
 	assert.Equal(t, agentproto.TaskCompleted, got.Task.Status)
 	assert.True(t, got.IsError)
@@ -81,7 +81,7 @@ func TestATaskThatARestartCutOffSaysSo(t *testing.T) {
 
 // Validates: FR-1082
 func TestATaskSaysHowFarItIs(t *testing.T) {
-	s := Open(t.TempDir(), slog.Default())
+	s := Open(t.TempDir(), slog.Default(), nil)
 	w, done := work("all", false)
 	far := "1 of 3"
 	w.Now = func() string { return far }
@@ -97,7 +97,7 @@ func TestATaskSaysHowFarItIs(t *testing.T) {
 
 // Validates: FR-1072
 func TestACancelledTaskStops(t *testing.T) {
-	s := Open(t.TempDir(), slog.Default())
+	s := Open(t.TempDir(), slog.Default(), nil)
 	var told string
 	s.Ended = func(_, tool, status string, _ time.Duration) { told = tool + " " + status }
 	w, _ := work("half", false)
