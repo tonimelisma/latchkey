@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -99,7 +100,7 @@ func TestACallCutOffByAKillIsRecordedAtTheNextStart(t *testing.T) {
 	<-done
 
 	next, _ := markedAgent(t, killed, func() {})
-	next.recordCutOff()
+	<-next.recordCutOff()
 	calls := loggedCalls(t, next)
 	require.Len(t, calls, 1)
 	e := calls[0]
@@ -109,7 +110,7 @@ func TestACallCutOffByAKillIsRecordedAtTheNextStart(t *testing.T) {
 	assert.WithinDuration(t, time.Now(), e.At, time.Minute)
 	assert.Empty(t, marks(t, killed))
 
-	next.recordCutOff()
+	<-next.recordCutOff()
 	assert.Len(t, loggedCalls(t, next), 1, "once")
 }
 
@@ -123,7 +124,7 @@ func TestACallThatEndedLeavesNoMark(t *testing.T) {
 
 	// Killed after the entry was written and before its mark was removed: not recorded twice.
 	a.mark(&agentproto.Call{ID: "call_A", Tool: "act"}, time.Now())
-	a.recordCutOff()
+	<-a.recordCutOff()
 	assert.Len(t, loggedCalls(t, a), 1)
 	assert.Empty(t, marks(t, p))
 }
@@ -138,7 +139,47 @@ func TestDamagedMarksAndOddIDs(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(p.Running, "call_B.json"), []byte(`{"kind":"ca`), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(p.Running, "call_C.json.new"), []byte(`{}`), 0o600))
 	a.mark(&agentproto.Call{ID: "../../call_D", Tool: "act"}, time.Now())
-	a.recordCutOff()
+	<-a.recordCutOff()
 	assert.Empty(t, marks(t, p))
 	assert.Empty(t, loggedCalls(t, a))
+}
+
+// The log's file of the day after a call was cut off can't be read for a while, as on a busy disk or when it is gigabytes long.
+//
+// Regression for log_too_long_to_read_in_time
+// Validates: FR-1050a
+func TestAServerConnectsBeforeItsLogIsRead(t *testing.T) {
+	hello := make(chan struct{}, 10)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hello <- struct{}{}
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(srv.Close)
+	a := pairedAgent(t, config.Settings{Relay: srv.URL, DeviceID: "dev_x", Shell: config.Off, Files: config.FilesOff})
+	at := time.Now().Add(-48 * time.Hour)
+	a.mark(&agentproto.Call{ID: "call_A", Tool: "act"}, at)
+	day := filepath.Join(a.Paths.Activity, at.UTC().Add(24*time.Hour).Format("2006-01-02")+".jsonl")
+	require.NoError(t, syscall.Mkfifo(day, 0o600))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- a.Run(ctx) }()
+	select {
+	case <-hello:
+	case <-time.After(5 * time.Second):
+		t.Error("it didn't try to connect")
+	}
+	assert.Len(t, marks(t, a.Paths), 1, "not yet recorded")
+
+	// The file can be read now.
+	w, err := os.OpenFile(day, os.O_WRONLY, 0) //nolint:gosec // the test's own file
+	require.NoError(t, err)
+	require.NoError(t, w.Close())
+	require.Eventually(t, func() bool { return len(marks(t, a.Paths)) == 0 }, 5*time.Second, 10*time.Millisecond)
+	cancel()
+	assert.NoError(t, <-done)
+	require.NoError(t, os.Remove(day))
+	calls := loggedCalls(t, a)
+	require.Len(t, calls, 1)
+	assert.Equal(t, "call_A", calls[0].CallID)
 }

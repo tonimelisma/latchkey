@@ -13,6 +13,7 @@ package activity
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -131,9 +132,11 @@ const MaxRecent = 1000
 
 // Log appends entries.
 type Log struct {
-	mu     sync.Mutex
-	files  Files
-	recent []Entry // this run's public events, oldest first
+	mu    sync.Mutex // held while writing, which can wait for the disk
+	files Files
+
+	recentMu sync.Mutex // never held while writing
+	recent   []Entry    // this run's public events, oldest first
 }
 
 // Open makes the daily files' folder, readable only by the Owner. The old file is left alone.
@@ -162,15 +165,21 @@ func (l *Log) Add(e Entry) error {
 	if err != nil {
 		return err
 	}
+	if e.shown("") {
+		l.remember(e)
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if e.shown("") {
-		if len(l.recent) == MaxRecent {
-			l.recent = append(l.recent[:0], l.recent[1:]...)
-		}
-		l.recent = append(l.recent, e)
-	}
 	return l.files.append(e.At.Format(dayLayout), data)
+}
+
+func (l *Log) remember(e Entry) {
+	l.recentMu.Lock()
+	defer l.recentMu.Unlock()
+	if len(l.recent) == MaxRecent {
+		l.recent = append(l.recent[:0], l.recent[1:]...)
+	}
+	l.recent = append(l.recent, e)
 }
 
 // encode is the entry's version 1 line, with its line break.
@@ -261,17 +270,18 @@ func (l *Log) Private(category string, isError bool, text, public string) {
 
 // LastCheckpoint is the newest checkpoint the log records; nil when there is none.
 func (f Files) LastCheckpoint() (*Checkpoint, error) {
-	found, _, err := f.newest(1, []byte(`"checkpoint"`), func(e *Entry) bool { return e.Checkpoint != nil })
+	found, _, err := f.newest(context.Background(), 1, []byte(`"checkpoint"`), func(e *Entry) bool { return e.Checkpoint != nil })
 	if err != nil || len(found) == 0 {
 		return nil, err
 	}
 	return found[0].Checkpoint, nil
 }
 
-// Recent is this run's newest n public events of the category ("" any), oldest first.
+// Recent is this run's newest n public events of the category ("" any), oldest first. It never
+// waits for the disk.
 func (l *Log) Recent(category string, n int) []Entry {
-	l.mu.Lock()
-	defer l.mu.Unlock()
+	l.recentMu.Lock()
+	defer l.recentMu.Unlock()
 	var out []Entry
 	for i := len(l.recent) - 1; i >= 0 && len(out) < n; i-- {
 		if l.recent[i].shown(category) {
@@ -329,8 +339,10 @@ func scanFrom(path string, start int64, fn func(b []byte, off int64) bool) error
 		return err
 	}
 	defer func() { _ = file.Close() }()
-	if _, err := file.Seek(start, io.SeekStart); err != nil {
-		return err
+	if start > 0 {
+		if _, err := file.Seek(start, io.SeekStart); err != nil {
+			return err
+		}
 	}
 	r := bufio.NewReaderSize(file, 64<<10)
 	off := start
@@ -388,11 +400,12 @@ func (f Files) dayPath(day string) string { return filepath.Join(f.Dir, day+suff
 // many lines couldn't be read. It reads the newest day first and stops once it has n; keep may
 // change the entry it keeps (dropping a result it doesn't need, say).
 func (f Files) Newest(n int, keep func(*Entry) bool) ([]Entry, int, error) {
-	return f.newest(n, nil, keep)
+	return f.newest(context.Background(), n, nil, keep)
 }
 
-// newest is Newest reading only lines that contain hint (nil: all).
-func (f Files) newest(n int, hint []byte, keep func(*Entry) bool) ([]Entry, int, error) {
+// newest is Newest reading only lines that contain hint (nil: all). When ctx ends first, it returns
+// at once with ctx's error and what the days it had read through hold.
+func (f Files) newest(ctx context.Context, n int, hint []byte, keep func(*Entry) bool) ([]Entry, int, error) {
 	days, old, err := f.days("", "")
 	if err != nil || n <= 0 {
 		return nil, 0, err
@@ -406,32 +419,26 @@ func (f Files) newest(n int, hint []byte, keep func(*Entry) bool) ([]Entry, int,
 	}
 	var found []Entry
 	skipped := 0
+	var stopped error
 	for _, path := range paths {
-		ring := make([]Entry, 0, min(n, 64))
-		oldest := 0 // ring's oldest once it is full
-		err := scan(path, func(b []byte, _ int64) {
-			if hint != nil && !bytes.Contains(b, hint) {
-				return
-			}
-			e, ok := decode(b)
-			if !ok {
-				skipped++
-				return
-			}
-			if keep != nil && !keep(&e) {
-				return
-			}
-			if len(ring) < n {
-				ring = append(ring, e)
-			} else {
-				ring[oldest] = e
-				oldest = (oldest + 1) % n
-			}
-		})
-		if err != nil {
-			return nil, skipped, err
+		// On its own, since a busy disk can keep one read waiting longer than ctx allows.
+		read := make(chan part, 1)
+		go func() { read <- newestIn(ctx, path, n, hint, keep) }()
+		var p part
+		select {
+		case p = <-read:
+		case <-ctx.Done():
+			p.err = ctx.Err()
 		}
-		found = append(append(ring[oldest:], ring[:oldest]...), found...)
+		if p.err != nil && ctx.Err() != nil {
+			stopped = ctx.Err()
+			break
+		}
+		skipped += p.skipped
+		if p.err != nil {
+			return nil, skipped, p.err
+		}
+		found = append(p.entries, found...)
 		if len(found) >= n {
 			break
 		}
@@ -440,13 +447,56 @@ func (f Files) newest(n int, hint []byte, keep func(*Entry) bool) ([]Entry, int,
 	if len(found) > n {
 		found = found[len(found)-n:]
 	}
-	return found, skipped, nil
+	return found, skipped, stopped
+}
+
+// part is what one file of the log holds.
+type part struct {
+	entries []Entry
+	skipped int
+	err     error
+}
+
+// newestIn is newest for one file. It ends soon after ctx does, with ctx's error.
+func newestIn(ctx context.Context, path string, n int, hint []byte, keep func(*Entry) bool) part {
+	var p part
+	ring := make([]Entry, 0, min(n, 64))
+	oldest := 0 // ring's oldest once it is full
+	err := scanFrom(path, 0, func(b []byte, _ int64) bool {
+		if ctx.Err() != nil {
+			return false
+		}
+		if hint != nil && !bytes.Contains(b, hint) {
+			return true
+		}
+		e, ok := decode(b)
+		if !ok {
+			p.skipped++
+			return true
+		}
+		if keep != nil && !keep(&e) {
+			return true
+		}
+		if len(ring) < n {
+			ring = append(ring, e)
+		} else {
+			ring[oldest] = e
+			oldest = (oldest + 1) % n
+		}
+		return true
+	})
+	if err == nil {
+		err = ctx.Err()
+	}
+	p.entries, p.err = slices.Concat(ring[oldest:], ring[:oldest]), err
+	return p
 }
 
 // Public returns the log's newest n events Claude may see, of the category ("" any), oldest
-// first (FR-1053): never a call, never an event without public words.
-func (f Files) Public(category string, n int) ([]Entry, error) {
-	found, _, err := f.newest(n, []byte(`"public":`), func(e *Entry) bool { return e.shown(category) })
+// first (FR-1053): never a call, never an event without public words. When ctx ends first, it
+// returns at once with ctx's error and what it had found in the days it read through.
+func (f Files) Public(ctx context.Context, category string, n int) ([]Entry, error) {
+	found, _, err := f.newest(ctx, n, []byte(`"public":`), func(e *Entry) bool { return e.shown(category) })
 	return found, err
 }
 

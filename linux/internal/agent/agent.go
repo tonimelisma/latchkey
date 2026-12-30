@@ -58,7 +58,8 @@ type Agent struct {
 	running  map[string]context.CancelFunc // call id → cancel
 	moving   map[string]moving             // the running transfers of whole files, by call id
 
-	lastProblem string // the last reason recorded by once, "" after a connection
+	cutOffs     <-chan struct{} // closed once an earlier run's cut off calls are recorded; nil in tests that don't Run
+	lastProblem string          // the last reason recorded by once, "" after a connection
 }
 
 // ErrNotPaired: no device ID or key yet; `latchkey install` pairs.
@@ -83,7 +84,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	if a.SettingsEvery == 0 {
 		a.SettingsEvery = time.Second
 	}
-	a.recordCutOff() // before the first audit check
+	a.cutOffs = a.recordCutOff()
 	if a.Files != nil {
 		if err := a.Files.CleanUp(); err != nil {
 			a.Logger.Warn("files left from an earlier run weren't removed", "err", err)

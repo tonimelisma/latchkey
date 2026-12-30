@@ -59,22 +59,26 @@ func (a *Agent) unmark(callID string) {
 }
 
 // recordCutOff records the calls that were running when the program last stopped without
-// answering them, at the time they started, never one the log already has.
-func (a *Agent) recordCutOff() {
+// answering them, at the time they started, never one the log already has. It takes the marks
+// that are there now, before this run's own calls make any, and goes on by itself, since reading
+// a long log can take minutes (ADR 0287); the channel closes once it is done.
+func (a *Agent) recordCutOff() <-chan struct{} {
+	done := make(chan struct{})
 	files, err := os.ReadDir(a.Paths.Running)
 	if err != nil || len(files) == 0 {
-		return
+		close(done)
+		return done
 	}
-	calls, _, err := a.Log.Files().Calls(time.Time{}, time.Time{})
-	if err != nil {
-		a.Log.Problem("app", "Calls cut off when Latchkey stopped couldn't be recorded: the log can't be read")
-		return // the marks stay for the next start
-	}
-	logged := map[string]bool{}
-	for _, e := range calls {
-		logged[e.CallID] = true
-	}
-	recorded := 0
+	go func() {
+		defer close(done)
+		a.recordMarks(files)
+	}()
+	return done
+}
+
+func (a *Agent) recordMarks(files []os.DirEntry) {
+	left := map[string]activity.Entry{} // by the mark's path
+	var from time.Time
 	for _, f := range files {
 		path := filepath.Join(a.Paths.Running, f.Name())
 		id, isMark := strings.CutSuffix(f.Name(), markSuffix)
@@ -84,8 +88,29 @@ func (a *Agent) recordCutOff() {
 			_ = os.Remove(path) // a half-written mark, or none of ours
 			continue
 		}
-		if !logged[id] {
-			res := tools.Failf("Latchkey stopped while this was running (it was killed, or the server restarted), so the AI got no answer from this server. It may not have finished.").Encode(id)
+		left[path] = e
+		if from.IsZero() || e.At.Before(from) {
+			from = e.At
+		}
+	}
+	if len(left) == 0 {
+		return
+	}
+	began := time.Now()
+	// A call is logged when it ends, so the days before the first mark's can't have it.
+	calls, _, err := a.Log.Files().Calls(from.UTC().Truncate(24*time.Hour), time.Time{})
+	if err != nil {
+		a.Log.Problem("app", "Calls cut off when Latchkey stopped couldn't be recorded: the log can't be read")
+		return // the marks stay for the next start
+	}
+	logged := map[string]bool{}
+	for _, e := range calls {
+		logged[e.CallID] = true
+	}
+	recorded := 0
+	for path, e := range left {
+		if !logged[e.CallID] {
+			res := tools.Failf("Latchkey stopped while this was running (it was killed, or the server restarted), so the AI got no answer from this server. It may not have finished.").Encode(e.CallID)
 			e.Result, e.IsError = res.Content, true
 			if a.Log.Add(e) != nil {
 				continue // the mark stays for the next start
@@ -94,7 +119,6 @@ func (a *Agent) recordCutOff() {
 		}
 		_ = os.Remove(path)
 	}
-	if recorded > 0 {
-		a.Log.Event("app", "Recorded %d calls that were running when Latchkey last stopped", recorded)
-	}
+	a.Log.Event("app", "Looked for %d calls that were running when Latchkey last stopped, in %d seconds, and recorded %d",
+		len(left), int(time.Since(began).Seconds()), recorded)
 }

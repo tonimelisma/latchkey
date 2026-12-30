@@ -169,7 +169,9 @@ Latchkey's own log on this server (Latchkey 0.1.1): the newest 3 lines, newest l
 ```
 
 Without the log: "… Latchkey's activity log isn't available just now (<why in fixed words: it isn't there, permission denied, it is a folder, it couldn't be read>), so these
-are only the lines since Latchkey started." The time zone is `TZ`, else the name `/etc/localtime`
+are only the lines since Latchkey started." With a log that takes over 5 seconds to read
+([ADR 0287](../../adr/0287-a-long-log-holds-nothing-up.md)): "… Latchkey's activity log was too long to read in time, so lines from before
+Latchkey started may be missing." The time zone is `TZ`, else the name `/etc/localtime`
 points to, else its abbreviation. Activity entries gain `category` and `public` (the words the AI
 may see; absent: none).
 

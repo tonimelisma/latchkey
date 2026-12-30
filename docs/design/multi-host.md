@@ -70,7 +70,8 @@ Decision record: [ADR 0121](../adr/0121-files-on-linux.md).
 
 ### D11. Activity on Linux (FR-1050, FR-1051)
 
-Decision record: [ADR 0122](../adr/0122-activity-on-linux.md).
+Decision records: [ADR 0122](../adr/0122-activity-on-linux.md), and
+[ADR 0287](../adr/0287-a-long-log-holds-nothing-up.md) for a long log.
 
 ### D12. Install, updates, uninstall (FR-1026, FR-1027, FR-1061)
 

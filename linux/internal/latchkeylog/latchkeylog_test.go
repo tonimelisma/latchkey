@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -46,7 +47,7 @@ func TestAnswer(t *testing.T) {
 	add(activity.Entry{At: at.Add(2 * time.Second), Kind: "event", Category: "connection", IsError: true, Text: "Disconnected: dial tcp 10.0.0.1:443", Public: "Disconnected: the relay refused the connection;\ntrying again in 2s"})
 	add(activity.Entry{At: at.Add(4 * time.Second), Kind: "event", Category: "connection", Text: `Connected to https://relay.example as "box"`, Public: `Connected as "box"`})
 	add(activity.Entry{At: at.Add(5 * time.Second), Kind: "event", Category: "audit", Text: "Audit check: call_1 missing"})
-	tool := latchkeylog.New(log, files, "0.1.1", zone)
+	tool := latchkeylog.New(log, files, "0.1.1", zone, time.Minute)
 
 	r := tool.Run(context.Background(), tools.Args{})
 	assert.False(t, r.IsError)
@@ -75,7 +76,7 @@ func TestReadsTheOldFileToo(t *testing.T) {
 			`{"at":"2026-11-04T08:00:01Z","kind":"call","tool":"shell_run","arguments":"{\"command\":\"ls\"}","result":"x"}`+"\n"+
 			`{"at":"2026-11-04T08:00:0`+"\n"), 0o600))
 	require.NoError(t, log.Add(activity.Entry{At: time.Date(2026, 11, 15, 8, 0, 0, 0, time.UTC), Kind: "event", Category: "app", Text: "Latchkey 0.1.5 started", Public: "Latchkey 0.1.5 started"}))
-	r := latchkeylog.New(log, files, "0.1.5", zone).Run(context.Background(), tools.Args{})
+	r := latchkeylog.New(log, files, "0.1.5", zone, time.Minute).Run(context.Background(), tools.Args{})
 	assert.Equal(t, `Latchkey's own log on this server (Latchkey 0.1.5): the newest 2 lines, newest last; times in Test/Zone (UTC-08:00).
 2026-11-04 00:00:00 app: Latchkey 0.1.4 started
 2026-11-15 00:00:00 app: Latchkey 0.1.5 started`, text(t, r))
@@ -83,14 +84,14 @@ func TestReadsTheOldFileToo(t *testing.T) {
 
 func TestEmpty(t *testing.T) {
 	log, files := setup(t)
-	r := latchkeylog.New(log, files, "0.1.1", zone).Run(context.Background(), tools.Args{})
+	r := latchkeylog.New(log, files, "0.1.1", zone, time.Minute).Run(context.Background(), tools.Args{})
 	assert.Equal(t, "Latchkey's log on this server has no lines yet.", text(t, r))
 }
 
 // Validates: FR-1054
 func TestBadArguments(t *testing.T) {
 	log, files := setup(t)
-	tool := latchkeylog.New(log, files, "0.1.1", zone)
+	tool := latchkeylog.New(log, files, "0.1.1", zone, time.Minute)
 	for _, v := range []any{float64(0), float64(1001), 2.5, "ten"} {
 		r := tool.Run(context.Background(), tools.Args{"lines": v})
 		assert.True(t, r.IsError)
@@ -111,7 +112,7 @@ func TestFromMemoryWhenTheLogCantBeRead(t *testing.T) {
 	today := filepath.Join(files.Dir, time.Now().UTC().Format("2006-01-02")+".jsonl")
 	require.NoError(t, os.Remove(today))
 	require.NoError(t, os.Mkdir(today, 0o700)) // today's file is now a folder: unreadable as a file
-	r := latchkeylog.New(log, files, "0.1.1", zone).Run(context.Background(), tools.Args{})
+	r := latchkeylog.New(log, files, "0.1.1", zone, time.Minute).Run(context.Background(), tools.Args{})
 	got := text(t, r)
 	assert.False(t, r.IsError)
 	assert.Contains(t, got, "Latchkey's activity log isn't available just now (it is a folder), ")
@@ -127,7 +128,7 @@ func TestLongAnswersLeaveOutTheOldest(t *testing.T) {
 		log.Event("app", "line %04d %s", i, strings.Repeat("x", 100))
 	}
 	log.Event("app", "long %s", strings.Repeat("y\n", 3000))
-	r := latchkeylog.New(log, files, "0.1.1", zone).Run(context.Background(), tools.Args{"lines": float64(1000)})
+	r := latchkeylog.New(log, files, "0.1.1", zone, time.Minute).Run(context.Background(), tools.Args{"lines": float64(1000)})
 	got := text(t, r)
 	assert.LessOrEqual(t, len([]rune(got)), 40000)
 	lines := strings.Split(got, "\n")
@@ -146,7 +147,7 @@ func TestTwoHundredLinesByDefault(t *testing.T) {
 	for i := range 250 {
 		log.Event("app", "line %03d", i)
 	}
-	got := text(t, latchkeylog.New(log, files, "0.1.1", zone).Run(context.Background(), tools.Args{}))
+	got := text(t, latchkeylog.New(log, files, "0.1.1", zone, time.Minute).Run(context.Background(), tools.Args{}))
 	assert.Contains(t, got, "the newest 200 lines, newest last")
 	assert.Contains(t, got, "line 050")
 	assert.NotContains(t, got, "line 049")
@@ -159,4 +160,39 @@ func TestZoneName(t *testing.T) {
 	assert.Equal(t, "Europe/Helsinki", latchkeylog.ZoneName(time.Local, ":Europe/Helsinki", ""), "TZ first")
 	assert.Equal(t, "Etc/UTC", latchkeylog.ZoneName(time.Local, "", "/usr/share/zoneinfo/Etc/UTC"), "then /etc/localtime's target")
 	assert.NotEmpty(t, latchkeylog.ZoneName(time.Local, "", ""), "else the abbreviation")
+}
+
+// A log too long to be read in time: the day before the newest one stands for the gigabytes, a pipe whose reading waits.
+//
+// Regression for log_too_long_to_read_in_time
+// Validates: FR-1055
+func TestALogTooLongToReadInTimeStillGetsAnAnswer(t *testing.T) {
+	log, files := setup(t)
+	stored, err := os.ReadFile(filepath.Join("..", "..", "..", "fixtures", "issues", "log-too-long-to-read-in-time", "log.jsonl"))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(files.Dir, "2026-12-02.jsonl"), stored, 0o600))
+	require.NoError(t, syscall.Mkfifo(filepath.Join(files.Dir, "2026-12-01.jsonl"), 0o600))
+	log.Event("update", "Version 0.1.10 is out; installing it when nothing runs, within 24 hours")
+
+	answered := make(chan tools.Result, 1)
+	go func() {
+		answered <- latchkeylog.New(log, files, "0.1.9", zone, 200*time.Millisecond).
+			Run(context.Background(), tools.Args{"category": "update"})
+	}()
+	select {
+	case r := <-answered:
+		got := text(t, r)
+		assert.False(t, r.IsError)
+		assert.Contains(t, got, "may be missing")
+		assert.Contains(t, got, "Version 0.1.9 is out", "a day that was read")
+		assert.Equal(t, 1, strings.Count(got, "Version 0.1.10 is out"), "this run's line, once")
+		assert.NotContains(t, got, "echo hello", "FR-1053")
+	case <-time.After(5 * time.Second):
+		t.Fatal("no answer")
+	}
+
+	// As many lines as asked for in memory: nothing has to be read.
+	r := latchkeylog.New(log, files, "0.1.9", zone, time.Minute).Run(context.Background(), tools.Args{"category": "update", "lines": float64(1)})
+	assert.Contains(t, text(t, r), "Version 0.1.10 is out")
+	assert.NotContains(t, text(t, r), "missing")
 }

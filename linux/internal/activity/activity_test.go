@@ -2,10 +2,13 @@ package activity_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -241,7 +244,7 @@ func TestNothingYet(t *testing.T) {
 	f := activity.Files{Dir: filepath.Join(t.TempDir(), "activity"), Old: filepath.Join(t.TempDir(), "activity.jsonl")}
 	_, _, err := f.Newest(10, nil)
 	require.ErrorIs(t, err, os.ErrNotExist)
-	_, err = f.Public("", 10)
+	_, err = f.Public(context.Background(), "", 10)
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
@@ -279,7 +282,7 @@ func TestPublicEventsForClaude(t *testing.T) {
 	log.Private("audit", true, "Audit check: 1 call missing (call_9)", "")
 	log.Problem("connection", "Disconnected: %s", "the connection dropped")
 
-	all, err := f.Public("", 10)
+	all, err := f.Public(context.Background(), "", 10)
 	require.NoError(t, err)
 	var words []string
 	for _, e := range all {
@@ -289,11 +292,11 @@ func TestPublicEventsForClaude(t *testing.T) {
 		"oldest first, the old file too; no calls, nothing from before the mark, nothing without public words (FR-1053)")
 	assert.True(t, all[3].IsError)
 
-	last, err := f.Public("connection", 1)
+	last, err := f.Public(context.Background(), "connection", 1)
 	require.NoError(t, err)
 	require.Len(t, last, 1)
 	assert.Equal(t, "Disconnected: the connection dropped", last[0].Public, "the newest of one category")
-	two, err := f.Public("app", 2)
+	two, err := f.Public(context.Background(), "app", 2)
 	require.NoError(t, err)
 	assert.Len(t, two, 2, "reaching back into the old file when today's isn't enough")
 
@@ -339,4 +342,44 @@ func TestTheLogsFirstCallIsComparedToo(t *testing.T) {
 	missingHere, missingThere := activity.Compare(log, activity.FromLogStart(relay, start, log), nil)
 	assert.Empty(t, missingThere)
 	assert.Empty(t, missingHere, "a call from before the log began isn't this log's to have")
+}
+
+// While a long result is being written to a disk that doesn't take it yet, this run's lines are still told.
+//
+// Regression for log_too_long_to_read_in_time
+// Validates: FR-1055
+func TestMemoryAnswersWhileTheDiskIsBusy(t *testing.T) {
+	f := files(t)
+	log := open(t, f)
+	log.Event("app", "started")
+	at := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
+	pipe := filepath.Join(f.Dir, "2026-12-01.jsonl")
+	require.NoError(t, syscall.Mkfifo(pipe, 0o600))
+	written := make(chan struct{})
+	go func() {
+		defer close(written)
+		// More than a pipe holds, so writing it waits for a reader.
+		_ = log.Add(activity.Entry{At: at, Kind: "call", Tool: "act", Result: json.RawMessage(`"` + strings.Repeat("x", 1<<20) + `"`)})
+	}()
+	reader, err := os.Open(pipe) //nolint:gosec // the test's own file
+	require.NoError(t, err)      // there is a writer now
+	first := make([]byte, 1)
+	_, err = reader.Read(first) // which has begun
+	require.NoError(t, err)
+
+	told := make(chan []activity.Entry, 1)
+	go func() { told <- log.Recent("", 10) }()
+	select {
+	case got := <-told:
+		require.Len(t, got, 1)
+		assert.Equal(t, "started", got[0].Public)
+	case <-time.After(5 * time.Second):
+		t.Error("memory waited for the disk")
+	}
+	require.NoError(t, reader.Close())
+	drain, err := os.OpenFile(pipe, os.O_RDWR, 0) //nolint:gosec // the test's own file; never waits for the other end
+	require.NoError(t, err)
+	go func() { _, _ = io.Copy(io.Discard, drain) }()
+	<-written
+	_ = drain.Close()
 }
