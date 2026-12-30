@@ -43,7 +43,9 @@ Decision record: [ADR 0179](../adr/0179-two-ways-to-work.md).
 ### D7. Checks and releases on the developer's Mac (FR-1601, FR-1613)
 
 Decision record: [ADR 0256](../adr/0256-checks-and-releases-run-on-the-developers-mac.md). `script/ci parts` lists the parts and what each
-depends on. A part's record is a file in the clone's git folder named for the hash of that content.
+depends on. A part's record is a file in the clone's git folder named for the hash of that content. Beside them
+`script/stage start` notes when it last ran, and `pre-merge` refuses when that is over a day ago: it says that the
+start stage ran, not that what it showed was fixed.
 
 ## Constitution check
 

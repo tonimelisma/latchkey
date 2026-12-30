@@ -39,7 +39,8 @@ case "\$path" in
   *) echo "gh stand-in: unexpected \$path" >&2; exit 1 ;;
 esac | jq -r "\$jq"
 EOS
-printf '#!/bin/sh\n' >"$work/bin/git"
+mkdir "$work/clone"
+printf '#!/bin/sh\ncase "$*" in *--git-common-dir) echo "%s/clone" ;; esac\n' "$work" >"$work/bin/git"
 for s in script/ci script/pr-check script/release scripts/branch-cleanup.sh scripts/local-cleanup.sh; do
   printf '#!/bin/sh\necho "%s $*" >>"%s/calls"\n[ "${BREAK:-}" != %s ]\n' "$s" "$work" "$s" >"$work/repo/$s"
 done
@@ -48,6 +49,11 @@ unset CLAUDE_CODE_REMOTE # a cloud session sets it; the cases that need it do to
 stage() { : >"$work/calls"; PATH="$work/bin:$PATH" GH_REPO=o/r "$work/repo/script/stage" "$@" >"$work/out" 2>&1; }
 status="gh -H Accept: application/vnd.github+json repos/o/r/statuses/h111 -f state=success -f context=CI gate"
 
+stage pre-merge 7 && bad "pre-merge passed though start never ran" || ok "pre-merge fails when start never ran"
+grep -qF "script/stage start" "$work/out" && ok "and says what to run" || bad "it doesn't say what to run: $(cat "$work/out")"
+never "and GitHub isn't told that it passed" "statuses"
+stage start && ok "start passes" || bad "start failed: $(cat "$work/out")"
+called "and clears what an earlier session left" "scripts/local-cleanup.sh"
 stage pre-merge 7 && ok "a commit that passed may merge" || bad "pre-merge failed: $(cat "$work/out")"
 called "its checks are looked up by commit" "script/ci check h111"
 called "GitHub is told" "$status"
@@ -65,7 +71,7 @@ called "and what finished work left on this computer" "scripts/local-cleanup.sh"
 (export CLAUDE_CODE_REMOTE=true; stage post-merge 7) && ok "a cloud session merges" || bad "a cloud session's post-merge failed"
 never "and leaves the release to a Mac" "script/release"
 never "and has no worktrees to clear" "scripts/local-cleanup.sh"
-stage start && ok "start passes" || bad "start failed: $(cat "$work/out")"
-called "and clears what an earlier session left" "scripts/local-cleanup.sh"
+touch -t 202001010000 "$work/clone/latchkey-ci/started"
+stage pre-merge 7 && bad "pre-merge passed though start ran long ago" || ok "pre-merge fails when start ran over a day ago"
 
 [ "$fails" = 0 ] || exit 1

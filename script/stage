@@ -6,9 +6,10 @@
 #                                 is released; run the day's security checks; list open issues, and
 #                                 review comments nobody replied to on the last 5 merged PRs; clear
 #                                 away finished worktrees and local branches (scripts/local-cleanup.sh)
-#   script/stage pre-merge <PR>   fail unless the PR's newest commit passed script/ci on this computer and
-#                                 its description is complete, then tell GitHub (the status
-#                                 `CI gate`, without which main takes no merge)
+#   script/stage pre-merge <PR>   fail unless `start` ran in this clone in the last day, the PR's
+#                                 newest commit passed script/ci on this computer and its description
+#                                 is complete, then tell GitHub (the status `CI gate`, without which
+#                                 main takes no merge)
 #   script/stage post-merge <PR>  squash-merge pinned to the head commit if not merged yet, release what
 #                                 it changed (script/release), delete branches whose PR is over, and
 #                                 list the others besides main and open PRs' heads; clear away
@@ -26,6 +27,9 @@ fi
 case "$repo" in */*) ;; *) echo "stage: cannot tell the repository from origin; set GH_REPO" >&2; exit 2 ;; esac
 api() { gh api -H "Accept: application/vnd.github+json" "$@"; }
 default=$(api "repos/$repo" --jq .default_branch)
+
+# When `start` last ran, beside script/ci's records: one file for all worktrees of the clone.
+started() { printf '%s/latchkey-ci/started\n' "$(git rev-parse --path-format=absolute --git-common-dir)"; }
 
 # What finished work left on this computer. Its trouble never stops the stage. A cloud session's clone is
 # its own.
@@ -58,11 +62,17 @@ cmd_start() {
       | \"  #$n \(.user) \(.path): \(.body[0:100])\""
   done
   clear_local
+  mkdir -p "$(dirname "$(started)")"
+  touch "$(started)"
   echo "== anything red above is fixed before new work"
 }
 
 cmd_pre_merge() {
   pr=$1
+  if [ -z "$(find "$(started)" -mmin -1440 2>/dev/null)" ]; then
+    echo "stage: no start stage in this clone in the last day. Run script/stage start, fix what is red, then this again" >&2
+    exit 1
+  fi
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
   api "repos/$repo/pulls/$pr" >"$work/pr.json"

@@ -193,7 +193,7 @@ of merged PRs. That information belongs in the PR and its comments.
 - GitHub runs nothing: no workflows, ever ([ADR 0256](docs/adr/0256-checks-and-releases-run-on-the-developers-mac.md)).
   Checks and releases run on the developer's Mac with `script/ci` and `script/release`.
 - Every change lands through a PR whose body fills `.github/pull_request_template.md`.
-  `script/stage pre-merge <PR>` checks the body (filled, and no "Requested by" line, which names a person
+  `script/stage pre-merge <PR>` checks that `script/stage start` ran in this clone in the last day, the body (filled, and no "Requested by" line, which names a person
   in public), that a PR titled `fix...` changes a test, and that `script/ci` passed for the PR's newest
   commit; then it sets the status `CI gate`, without which main takes no merge. Never set that status by
   hand, and never push with `--no-verify`.
