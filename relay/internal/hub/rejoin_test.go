@@ -167,14 +167,17 @@ func TestACallThatMetTheGoodbyeGoesToTheNewVersion(t *testing.T) {
 		got <- err
 	}()
 	require.Equal(t, "call_1", (<-c.Calls).ID)
-	e.agent.ConfirmAfter = 0
-	e.agent.Handler = func(_ context.Context, call *agentproto.Call) *agentproto.Result {
+	next := *e.agent
+	next.ConfirmAfter = 0
+	next.Handler = func(_ context.Context, call *agentproto.Call) *agentproto.Result {
 		ran <- call.ID
 		return &agentproto.Result{ID: call.ID, Content: json.RawMessage(`[]`)}
 	}
 	e.goodbye(c, agentproto.ReasonUpdating)
 	require.NoError(t, c.Close())
-	e.back(0)
+	c, err := next.Dial(ctxT(t))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = c.Close() })
 	require.NoError(t, <-got)
 	assert.Equal(t, "call_1", <-ran)
 }
