@@ -119,6 +119,11 @@ func TestOfflineText(t *testing.T) {
 			"homeserver is offline. Latchkey was stopped on it at 9:02 PM UTC on Oct 19 (3 hours ago).",
 		},
 		{
+			"restarted for an update and not back",
+			machine{Device: linux("homeserver"), LastSeen: threeHoursAgo, OfflineReason: agentproto.ReasonUpdating},
+			"homeserver is offline. Latchkey restarted on it for an update at 9:02 PM UTC on Oct 19 (3 hours ago) and isn't back yet. It reconnects by itself.",
+		},
+		{
 			"Linux server gone silent: no battery talk",
 			machine{Device: linux("homeserver"), LastSeen: threeHoursAgo, State: lastState(0, "unknown")},
 			"homeserver is offline. It was last seen at 2:02 PM (3 hours ago). It didn't give a reason (shutting down or Latchkey being stopped). While it's on and has a network, it reconnects by itself, trying at least every 45 seconds.",

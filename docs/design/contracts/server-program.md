@@ -189,14 +189,20 @@ main, then downloads the release and checks it against `SHA256SUMS` and that key
 Updates: every 5 minutes (unless `auto_update` is false), the newest
 `linux-*` release that is newer than the running version and not in the skip list is
 downloaded, checked against the built-in key, the running program is copied to
-`latchkey.previous`, the new one written, and the service exits (systemd restarts it). The restart stops every command, so
-it waits, before the download and again after it, until no script goes on in a page of the browser and no command and nothing a command was asked to
-keep runs, asking every second, for 24 hours at most
+`latchkey.previous`, the new one written, and the service hands over to it: it replaces itself in place, as the same process
+([ADR 0289](../../adr/0289-a-new-version-on-a-server-takes-over-commands-and-pages.md)). It asks the new program first with
+`latchkey handover-format`, which prints the format of the state it takes; when that isn't the running one's, the service exits
+instead (systemd restarts it), which stops every command. Before the download and again after it, it waits until no page has a
+script, a question or a file on its way, and, when the new version takes nothing over, until no command and nothing a command
+was asked to keep runs, asking every second, for 24 hours at most
 ([ADR 0274](../../adr/0274-servers-check-every-5-minutes-and-wait-for-commands.md)). `latchkey update`
-doesn't wait. The log says once that a release waits, and only the first of a run of failed checks. The new
+sends the service SIGUSR1 to go over at once, or restarts it when the new version takes nothing over.
+
+The state goes over in a file in memory (`memfd_create`), never on the disk, since it holds what commands printed and the
+passwords to blank out. `LATCHKEY_HANDOVER` names its descriptor. With it go the commands' terminals and Chromium's two pipes. The log says once that a release waits, and only the first of a run of failed checks. The new
 version counts its unconfirmed starts; welcomed by the relay, it is confirmed. Not welcomed within
 3 minutes, or at the third unconfirmed start, it puts `latchkey.previous` back, adds its version to
-the skip list, and exits.
+the skip list, and goes over to that one in the same way.
 
 ## Implementation choices
 

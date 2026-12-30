@@ -17,6 +17,8 @@ final class Updates {
     @ObservationIgnored private let gate: UpdateGate
     /// A newer Latchkey on GitHub, once the daily check has found one.
     private(set) var notice: ReleaseNotice?
+    /// The version the Owner chose to install, while it waits for running work (FR-072g).
+    private(set) var waiting: String?
     @ObservationIgnored private var checking: Task<Void, Never>?
 
     init() {
@@ -30,7 +32,11 @@ final class Updates {
         controller =
             key.isEmpty || testing || AppIdentity.current != .release
             ? nil : SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: gate, userDriverDelegate: nil)
+        gate.waits = { [weak self] in self?.waiting = $0 }
     }
+
+    /// Latchkey quits for an update (FR-014d).
+    var installing: Bool { gate.installing }
 
     /// The calls running now (FR-072b): the gate waits for them as well as for the marks on disk.
     func watchCalls(_ calls: CallsInFlight) {
@@ -41,6 +47,12 @@ final class Updates {
 
     /// The work the AI left going on (FR-072b): the gate waits for it too.
     func watchWork(_ jobs: ShellJobs, _ tasks: WorkTasks) { gate.watch(jobs, tasks) }
+
+    /// Before Latchkey quits for an update, and when it doesn't quit after all (FR-014d).
+    func watchQuits(leave: @escaping @MainActor () async -> Bool, stay: @escaping @MainActor () -> Void) {
+        gate.leave = leave
+        gate.stay = stay
+    }
 
     /// The relay the version after an update must connect to (FR-072e).
     func watchRelay(_ relay: @escaping @MainActor () -> URL?) { gate.relay = relay }
@@ -94,7 +106,8 @@ final class Updates {
 }
 
 /// Holds a downloaded update until Latchkey is idle (FR-072b; decided 2026-11-22: an install had
-/// restarted Latchkey in the middle of a task): no call or command running and none started or
+/// restarted Latchkey in the middle of a task), and one the Owner chose to install until nothing of the
+/// AI's runs (FR-072g). Idle is: no call or command running and none started or
 /// ended for 10 minutes, the same rule the Mac's install script used (`idle_verdict`). Sparkle
 /// asks before installing a downloaded update on quit; the gate keeps its install block, looks
 /// every minute, and installs (Sparkle quits, replaces, and starts the app again) once idle.
@@ -104,13 +117,23 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
     private let marks: URL
     /// The calls in memory: how many run and when one last started or ended.
     var calls: (@MainActor () -> (running: Int, lastChange: Date)?)?
-    /// Whether a command or a task runs, or a command ended within `quiet`.
-    var commandsBusy: (@MainActor () async -> Bool)?
+    /// Whether a command or a task runs, or a command ended within the seconds given.
+    var commandsBusy: (@MainActor (TimeInterval) async -> Bool)?
+    /// Sparkle was told to install, and quits the app for it.
+    private(set) var installing = false
+    /// Has the relay keep new calls for the next version, and says whether every call taken before has its answer;
+    /// and the opposite, when Latchkey doesn't quit.
+    var leave: (@MainActor () async -> Bool)?
+    var stay: (@MainActor () -> Void)?
+    /// Told the version the Owner chose to install while it waits for running work, and nil when that ends.
+    var waits: (@MainActor (String?) -> Void)?
     /// The log says once per update that a command holds it back.
     private var toldOfCommand = false
     var relay: (@MainActor () -> URL?)?
     /// Told true when the Owner starts a check, and false when Sparkle is done with any check (FR-616b).
     var ownerChecks: (@MainActor (Bool) -> Void)?
+    /// Sparkle's way to go on: with the update that waits for idle time, and with the one about to be installed.
+    private var held: (() -> Void)?
     private var install: (() -> Void)?
     private var update: (version: String, build: Int?) = ("", nil)
     private var watching: Task<Void, Never>?
@@ -119,8 +142,8 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
 
     /// Commands, and page scripts that go on as tasks: quitting ends both.
     func watch(_ jobs: ShellJobs, _ tasks: WorkTasks) {
-        commandsBusy = {
-            if await jobs.isBusy(within: Self.quiet) { return true }
+        commandsBusy = { quiet in
+            if await jobs.isBusy(within: quiet) { return true }
             return !tasks.workingTools.isEmpty
         }
     }
@@ -140,11 +163,104 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
         return true
     }
 
+    /// Sparkle is about to quit Latchkey for an update: one the Owner chose to install, or the one this gate let
+    /// through.
+    nonisolated func updater(
+        _ updater: SPUUpdater, shouldPostponeRelaunchForUpdate item: SUAppcastItem,
+        untilInvokingBlock installHandler: @escaping () -> Void
+    ) -> Bool {
+        let version = item.displayVersionString
+        nonisolated(unsafe) let block = installHandler  // used on the main thread only
+        return MainActor.assumeIsolated { postpone(block, version: version) }
+    }
+
+    /// Whether the install waits; `block` then goes on with it. The Owner wants the update now, so it waits for
+    /// what runs and for no quiet time (FR-072g).
+    func postpone(_ block: @escaping () -> Void, version: String) -> Bool {
+        if installing { return false }
+        watching?.cancel()  // the same update, waiting by itself for idle time
+        held = nil
+        chosen = version
+        var told = false
+        watching = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                if await self.nothingRuns(), !Task.isCancelled, await self.quit(for: block, version) { return }
+                if !Task.isCancelled, !told {
+                    told = true
+                    self.waits?(version)
+                    EventLog.shared.record(
+                        .app, "Latchkey \(version) installs once no call, command or page script runs")
+                }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+        return true
+    }
+
+    /// The version the Owner chose to install, until Sparkle is done with it.
+    private var chosen: String?
+
+    /// Has calls from now on wait for the next version, and then Sparkle go on with the install, which quits the
+    /// app. False when a call that had just come runs, left something running, or has its answer still on the way:
+    /// Latchkey takes calls again then.
+    private func quit(for block: @escaping () -> Void, _ version: String) async -> Bool {
+        installing = true
+        let answered = await leave?() ?? true
+        guard answered, await nothingRuns(), !Task.isCancelled else {
+            staysAfterAll()
+            return false
+        }
+        watching = nil
+        waits?(nil)
+        install = block
+        EventLog.shared.record(.app, "Installing Latchkey \(version) now that nothing runs")
+        // Sparkle quits the app: never from inside a main-queue job (.claude/rules/macos.md).
+        perform(#selector(goOn), with: nil, afterDelay: 0)
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(60))
+            guard let self, self.installing else { return }
+            EventLog.shared.record(.app, "Latchkey \(version) wasn't installed: nothing quit Latchkey", error: true)
+            self.staysAfterAll()
+        }
+        return true
+    }
+
+    private func staysAfterAll() {
+        installing = false
+        stay?()
+    }
+
+    @objc private func goOn() {
+        let block = install
+        install = nil
+        if chosen == nil { keepThisVersion() }  // FR-072e is for the installs Latchkey does by itself
+        block?()
+    }
+
+    private func nothingRuns() async -> Bool {
+        if await commandsBusy?(0) == true { return false }
+        return idleNow(quiet: 0)  // last, so that a call that came meanwhile counts
+    }
+
     /// Sparkle is done: nothing new, put off, skipped, cancelled or failed, and its windows are closed.
     nonisolated func updater(
         _ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: (any Error)?
     ) {
-        MainActor.assumeIsolated { ownerChecks?(false) }
+        let failed = error != nil
+        MainActor.assumeIsolated { finished(failed: failed) }
+    }
+
+    /// An install the Owner chose that Sparkle gave up on waits no longer, and one that failed quits nothing.
+    func finished(failed: Bool) {
+        if chosen != nil, !installing {
+            watching?.cancel()
+            watching = nil
+            waits?(nil)
+        }
+        if installing, failed { staysAfterAll() }
+        if !installing { chosen = nil }
+        ownerChecks?(false)
     }
 
     /// A version that was undone on this Mac isn't installed again; the next one is (FR-072e).
@@ -164,38 +280,19 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
     }
 
     private func hold(_ block: @escaping () -> Void, version: String) {
-        install = block
+        held = block
         guard watching == nil else { return }
         toldOfCommand = false
         EventLog.shared.record(.app, "Latchkey \(version) is downloaded; it installs once Latchkey is idle")
         watching = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
-                if await self.ready() {
-                    self.watching = nil
-                    EventLog.shared.record(.app, "Installing Latchkey \(version) now that Latchkey is idle")
-                    // Sparkle quits the app: never from inside a main-queue job (.claude/rules/macos.md).
-                    self.perform(#selector(self.installNow), with: nil, afterDelay: 0)
+                if await self.ready(), !Task.isCancelled, let block = self.held, await self.quit(for: block, version) {
                     return
                 }
                 try? await Task.sleep(for: .seconds(60))
             }
         }
-    }
-
-    @objc private func installNow() {
-        // A call may have started since the last look: then keep waiting.
-        guard idleNow() else {
-            if let block = install {
-                install = nil
-                hold(block, version: update.version)
-            }
-            return
-        }
-        let block = install
-        install = nil
-        keepThisVersion()
-        block?()
     }
 
     /// Keeps this version, which watches the new one and comes back when that doesn't work (FR-072e).
@@ -213,11 +310,10 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
         }
     }
 
-    /// Idle, and no command of the AI's runs or has just ended. A new command needs a call, which
-    /// `installNow` still sees.
+    /// Idle, and no command of the AI's runs or has just ended.
     func ready() async -> Bool {
-        guard idleNow() else { return false }
-        guard await commandsBusy?() == true else { return true }
+        guard idleNow(quiet: Self.quiet) else { return false }
+        guard await commandsBusy?(Self.quiet) == true else { return true }
         if !toldOfCommand {
             toldOfCommand = true
             EventLog.shared.record(
@@ -228,17 +324,18 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
 
     /// Idle by both the marks on disk and the calls in memory (marks exist only while the
     /// activity log is open, so the disk alone could say idle while a call runs).
-    private func idleNow() -> Bool {
+    private func idleNow(quiet: TimeInterval) -> Bool {
         let now = Date()
-        guard Self.isIdle(marks: marks, now: now, quiet: Self.quiet) else { return false }
+        guard Self.isIdle(marks: marks, now: now, quiet: quiet) else { return false }
         guard let state = calls?() else { return calls == nil }
-        return Self.isIdle(running: state.running, lastChange: state.lastChange, now: now, quiet: Self.quiet)
+        return Self.isIdle(running: state.running, lastChange: state.lastChange, now: now, quiet: quiet)
     }
 
     /// Whether the calls in memory leave Latchkey idle: none running and none started or ended
     /// for `quiet`.
     nonisolated static func isIdle(running: Int, lastChange: Date, now: Date, quiet: TimeInterval) -> Bool {
-        running == 0 && now.timeIntervalSince(lastChange) >= quiet
+        // Without a quiet time the clock doesn't matter: one set back would hold the update for as long.
+        running == 0 && (quiet <= 0 || now.timeIntervalSince(lastChange) >= quiet)
     }
 
     /// Whether Latchkey is idle: no running-call mark in `marks`, and the folder (whose change
@@ -248,6 +345,7 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
         let manager = FileManager.default
         guard let names = try? manager.contentsOfDirectory(atPath: marks.path) else { return true }
         if names.contains(where: { $0.hasSuffix(".call") }) { return false }
+        if quiet <= 0 { return true }
         guard let changed = (try? manager.attributesOfItem(atPath: marks.path))?[.modificationDate] as? Date
         else { return true }
         return now.timeIntervalSince(changed) >= quiet

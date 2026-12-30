@@ -117,7 +117,7 @@ tool list: a `hello` or `tools` message offering it is a protocol violation (400
 relay's own tools. `"received"` (2026-12-10, FR-022d) says the agent confirms every call it gets
 with `received`. `"logins"` (2026-12-25, FR-1720) says a Mac answers `logins_wanted`, or that a Linux
 machine is a Linux server with the browser on, which takes `logins`. `"tasks"`
-(2026-12-29, FR-1070) says the machine makes tasks of long work and answers for them ("Tasks"). Unknown strings are ignored, and
+(2026-12-29, FR-1070) says the machine makes tasks of long work and answers for them ("Tasks"). `"wrap_up"` (2026-12-30, FR-014c) says the machine understands `wrap_up`. Unknown strings are ignored, and
 a missing `features` means none. The relay sends `clients` messages ONLY to an agent that listed
 `"clients"`: the app up to 0.8.9 treats an unknown message type as a protocol violation.
 
@@ -186,7 +186,13 @@ limits below.
 | `feedback_saved` | The app saved reports from a `feedback` message (FR-693); only with the `feedback` feature | `ids` |
 
 `goodbye.reason`: `low_battery`, `too_hot`, `user_quit`, `system_sleep`, `system_shutdown`,
-`user_disconnected`.
+`user_disconnected`, `updating`.
+
+`updating` (2026-12-30, FR-014d) means that the machine restarts for an update of its own and is back in seconds. It is final
+for the connection: the machine still answers the calls it confirmed with `received` before it, and says nothing about a
+call that arrives after it. It sends no `received` after it. So the relay gives every call that is unconfirmed at that point
+to the machine's next connection, with the same `id`, except a `latchkey_transfer`, which no machine confirms and which
+is waited for. A machine that doesn't restart after all answers the calls it has, closes the connection and makes a new one.
 
 `user_disconnected` means the Owner clicked "Disconnect" in the app: the relay revokes the device
 (deletes its public key) and closes with 4002. The app deletes its local key.
@@ -197,6 +203,7 @@ limits below.
 |---|---|---|
 | `call` | The AI called a Mac tool | `id`, `tool`, `arguments`, `deadline_ms`, `client` (optional, added 2026-10-27, FR-637: the AI app's name as the relay records it in its audit, e.g. "Claude Code"; empty or missing when unknown), `origin` (optional, added 2026-12-10, FR-637b: what else the relay knows of where the call came from, each part left out when unknown: `caller`, the AI's own words, at most 200 characters; `chat`, 8 hex digits, the same for every call of one chat; `tool_use`, Claude Code's id of the call; `client_version`; `user_agent`; `meta_keys`, at most 16 names), `task` (optional: true when the AI's app takes a task instead of the result; only to a machine with the `tasks` feature) |
 | `cancel` | Deadline passed or the AI cancelled | `id`, `reason` (`deadline` or `client_cancelled`) |
+| `wrap_up` | The relay is about to restart (FR-014c); only to a machine that announced the `wrap_up` feature and has calls running. The machine answers now each call that only waits for work that goes on | none |
 | `notice` | Something the Owner must be told on the Mac | `kind`, `at`, `client` (optional), `machine` and `command` (for `command_finished`) |
 | `clients` | Right after `welcome`, and whenever the list changes; only to an agent that announced the `clients` feature (FR-190) | `clients` (full list, replaces the previous one) |
 | `audit` | The answer to an `audit_request` (FR-634) | `id`, `entries`, `next_since` |
@@ -564,12 +571,12 @@ A Linux server's state adds `uptime_s` (seconds, optional) and sends the Mac-onl
 fixed values the relay ignores for it: `battery_percent` 0, `power_source` "unknown", `charging`
 and `low_power_mode` false, `time_remaining_min` and `lid_closed` null, `thermal_state` "nominal",
 `keep_awake` "on" (fixtures `valid/hello-linux.json`, `valid/state-linux.json`,
-`valid/welcome-name.json`). A Linux server announces the `audit`, `audit_checkpoint`, `report_part` and `received` features, and `logins` too when its browser is on (its
+`valid/welcome-name.json`). A Linux server announces the `audit`, `audit_checkpoint`, `report_part`, `received` and `wrap_up` features, and `logins` too when its browser is on (its
 log has no chain of its own, so its checkpoints carry `agent_seq` 0 and `agent_hash` `""`; it
 records each saved checkpoint as an audit event with a `checkpoint` field and sends one only after
 a check where every call matched); `clients` and
 `notice` go only to Macs, and a `revoke_client` from a machine that isn't a Mac, or a `command_finished` from a Mac, closes it with 4005.
-Its `goodbye` reasons are `user_quit` (the service stopped), `system_shutdown`, and
+Its `goodbye` reasons are `user_quit` (the service stopped), `system_shutdown`, `updating`, and
 `user_disconnected` (uninstall).
 
 A tool list (in `hello` or `tools`) holds at most 256 tools and at most 512 KiB of JSON (the

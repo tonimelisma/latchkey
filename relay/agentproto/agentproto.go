@@ -94,7 +94,12 @@ const (
 	TypeRevokeClient Type = "revoke_client"
 	// Linux server → relay, only after a welcome with TellsFinished: a long command ended (FR-1037).
 	TypeCommandFinished Type = "command_finished"
+	// Relay → machine, only when the hello lists FeatureWrapUp: answer the calls that wait for long work now.
+	TypeWrapUp Type = "wrap_up"
 )
+
+// FeatureWrapUp in Hello.Features says the machine understands wrap_up.
+const FeatureWrapUp = "wrap_up"
 
 // Types of the Mac's sign-ins for a Linux server's browser (docs/design/contracts/agent-protocol.md),
 // sent and understood only when the agent's hello lists FeatureLogins.
@@ -120,7 +125,7 @@ var AllTypes = []Type{
 	TypeChallenge, TypeHello, TypeWelcome, TypeState, TypeTools, TypeProgress,
 	TypeResult, TypeGoodbye, TypeCall, TypeCancel, TypeNotice, TypeClients, TypeRevokeClient,
 	TypeAuditRequest, TypeAudit, TypeFeedback, TypeFeedbackSaved, TypeAuditCheckpoint, TypeAuditCheckpointSaved,
-	TypeReceived, TypeLoginsWanted, TypeLogins, TypeCommandFinished,
+	TypeReceived, TypeLoginsWanted, TypeLogins, TypeCommandFinished, TypeWrapUp,
 }
 
 // Message is any protocol message.
@@ -195,6 +200,9 @@ const (
 	ReasonSystemSleep      = "system_sleep"
 	ReasonSystemShutdown   = "system_shutdown"
 	ReasonUserDisconnected = "user_disconnected"
+	// ReasonUpdating: the machine's program restarts for an update and is back within seconds. It still answers the
+	// calls it has, and takes no new ones on this connection.
+	ReasonUpdating = "updating"
 )
 
 // Values of Cancel.Reason.
@@ -307,6 +315,10 @@ type Goodbye struct {
 	Reason string `json:"reason"`
 	State  State  `json:"state"`
 }
+
+// WrapUp says that the relay is about to restart: a call that only waits for a command or a page's script is answered now,
+// as when its wait is over, and the work goes on. Any other call goes on too, for the seconds the relay has.
+type WrapUp struct{}
 
 // Call asks the agent to run a tool.
 type Call struct {
@@ -421,9 +433,12 @@ func (*ToolsUpdate) MessageType() Type  { return TypeTools }
 func (*Progress) MessageType() Type     { return TypeProgress }
 func (*Result) MessageType() Type       { return TypeResult }
 func (*Goodbye) MessageType() Type      { return TypeGoodbye }
-func (*Call) MessageType() Type         { return TypeCall }
-func (*Cancel) MessageType() Type       { return TypeCancel }
-func (*Notice) MessageType() Type       { return TypeNotice }
+
+// MessageType implements Message.
+func (*WrapUp) MessageType() Type { return TypeWrapUp }
+func (*Call) MessageType() Type   { return TypeCall }
+func (*Cancel) MessageType() Type { return TypeCancel }
+func (*Notice) MessageType() Type { return TypeNotice }
 
 func newMessage(t Type) Message {
 	switch t {
@@ -455,6 +470,8 @@ func newMessage(t Type) Message {
 		return &RevokeClient{}
 	case TypeCommandFinished:
 		return &CommandFinished{}
+	case TypeWrapUp:
+		return &WrapUp{}
 	case TypeAuditRequest:
 		return &AuditRequest{}
 	case TypeAudit:

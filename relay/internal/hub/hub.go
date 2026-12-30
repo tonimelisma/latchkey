@@ -5,6 +5,7 @@ package hub
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/x509"
@@ -50,6 +51,9 @@ type Config struct {
 	// Rejoining) waits up to RejoinWait for it (FR-014b). Zero, either one: no wait.
 	RejoinWindow time.Duration
 	RejoinWait   time.Duration
+	// UpdateWait is how long a call waits for a machine that restarts for its own update, the time it still takes to
+	// answer the calls it has included (FR-014d); default 40 s.
+	UpdateWait time.Duration
 	// A connection may send FrameBurst frames at once, then one every FrameInterval; more closes
 	// it with 4005 (FR-091). Defaults 60 and 200 ms: the app sends state every 15 s and on change.
 	FrameBurst    int
@@ -130,6 +134,9 @@ func New(st *store.Store, cfg Config) *Hub {
 	if cfg.FrameInterval == 0 {
 		cfg.FrameInterval = 200 * time.Millisecond
 	}
+	if cfg.UpdateWait == 0 {
+		cfg.UpdateWait = 40 * time.Second
+	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
@@ -177,33 +184,46 @@ func (h *Hub) Online(deviceID string) bool {
 // be expected back: longer than a slow restart (over a minute).
 const rejoinSeen = 5 * time.Minute
 
-// Rejoining says whether a machine that isn't connected is about to be (FR-014b): the relay
-// started within RejoinWindow, and the machine was connected shortly before that and didn't say
-// goodbye.
+// updateWindow is how long after a machine's goodbye for its own update it is expected back: longer than a slow
+// install, shorter than what would make every call to a machine that never came back wait.
+const updateWindow = 2 * time.Minute
+
+// Rejoining says whether a machine that isn't connected is about to be: it said that it restarts for an update
+// (FR-014d), or the relay started within RejoinWindow, and the machine was connected shortly before that and
+// didn't say goodbye (FR-014b).
 func (h *Hub) Rejoining(st store.DeviceState) bool {
+	if st.OfflineReason == agentproto.ReasonUpdating {
+		return h.cfg.Now().Sub(st.LastSeenAt) < updateWindow
+	}
 	return h.cfg.RejoinWait > 0 && h.cfg.Now().Sub(h.started) < h.cfg.RejoinWindow &&
 		st.OfflineReason == "" && !st.LastSeenAt.IsZero() && h.started.Sub(st.LastSeenAt) < rejoinSeen
 }
 
-// rejoined is the device's connection once it has one, waiting for a machine that is Rejoining;
-// nil when it has none.
+// rejoined is the device's connection once it has one that takes calls, waiting for a machine that is Rejoining
+// or about to restart for its update; nil when it has none.
 func (h *Hub) rejoined(ctx context.Context, deviceID string) *conn {
-	if c := h.conn(deviceID); c != nil || h.cfg.Now().Sub(h.started) >= h.cfg.RejoinWindow {
+	if c := h.staying(deviceID); c != nil {
 		return c
 	}
-	st, err := h.store.DeviceState(ctx, deviceID)
-	if err != nil || !h.Rejoining(st) {
-		return h.conn(deviceID)
+	most := h.cfg.UpdateWait
+	if h.conn(deviceID) == nil {
+		st, err := h.store.DeviceState(ctx, deviceID)
+		if err != nil || !h.Rejoining(st) {
+			return h.staying(deviceID)
+		}
+		if st.OfflineReason != agentproto.ReasonUpdating {
+			most = h.cfg.RejoinWait
+		}
 	}
 	begin := time.Now()
-	wait, cancel := context.WithTimeout(ctx, h.cfg.RejoinWait)
+	wait, cancel := context.WithTimeout(ctx, most)
 	defer cancel()
 	look := time.NewTicker(100 * time.Millisecond)
 	defer look.Stop()
 	for {
-		c := h.conn(deviceID)
+		c := h.staying(deviceID)
 		if c != nil || wait.Err() != nil {
-			h.cfg.Logger.Info("a call waited for its machine after the relay's start",
+			h.cfg.Logger.Info("a call waited for its machine to be back",
 				"device", deviceID, "waited_ms", time.Since(begin).Milliseconds(), "connected", c != nil)
 			return c
 		}
@@ -211,6 +231,20 @@ func (h *Hub) rejoined(ctx context.Context, deviceID string) *conn {
 		case <-wait.Done():
 		case <-look.C:
 		}
+	}
+}
+
+// staying is the device's connection, unless the machine said on it that it restarts for an update.
+func (h *Hub) staying(deviceID string) *conn {
+	c := h.conn(deviceID)
+	if c == nil {
+		return nil
+	}
+	select {
+	case <-c.leaving:
+		return nil
+	default:
+		return c
 	}
 }
 
@@ -293,11 +327,17 @@ const maxLate = 256
 func (h *Hub) CallWithID(ctx context.Context, deviceID, callID, tool string, args json.RawMessage,
 	deadline time.Duration, o CallOptions,
 ) (*agentproto.Result, Delivery, error) {
-	c := h.rejoined(ctx, deviceID)
-	if c == nil {
-		return nil, Delivery{}, ErrOffline
+	for {
+		c := h.rejoined(ctx, deviceID)
+		if c == nil {
+			return nil, Delivery{}, ErrOffline
+		}
+		// One that met the machine's goodbye for its update never ran: the machine's next connection gets it.
+		res, d, err := c.call(ctx, callID, tool, args, deadline, o)
+		if !errors.Is(err, errLeaving) {
+			return res, d, err
+		}
 	}
-	return c.call(ctx, callID, tool, args, deadline, o)
 }
 
 // Revoke closes the device's connection with 4002; in-flight calls fail with ErrRevoked.
@@ -315,6 +355,29 @@ func (h *Hub) SendNotice(ctx context.Context, deviceID string, n *agentproto.Not
 		return ErrOffline
 	}
 	return c.send(ctx, n)
+}
+
+// WrapUp asks every machine that knows how to answer the calls that only wait for long work now (FR-014c): such a wait
+// can last minutes, and a restart gives the calls seconds.
+func (h *Hub) WrapUp(ctx context.Context) {
+	h.mu.Lock()
+	var busy []*conn
+	for _, c := range h.conns {
+		c.mu.Lock()
+		if c.wrapUp && len(c.pending) > 0 {
+			busy = append(busy, c)
+		}
+		c.mu.Unlock()
+	}
+	h.mu.Unlock()
+	for _, c := range busy {
+		go func() { // a machine that takes no message holds up no other
+			if err := c.send(ctx, &agentproto.WrapUp{}); err != nil {
+				h.cfg.Logger.Warn("couldn't ask a machine to wrap up", "device", c.device.ID, "err", err)
+			}
+		}()
+	}
+	h.cfg.Logger.Info("asked machines to answer the calls that wait", "machines", len(busy))
 }
 
 // WaitIdle returns once no device has a call running, or when ctx ends (a restart, spec 001
@@ -599,6 +662,7 @@ func (h *Hub) start(ctx context.Context, c *conn, hello *agentproto.Hello, st *s
 	c.receivedFeature = hello.Has(agentproto.FeatureReceived)
 	c.tasks = hello.Has(agentproto.FeatureTasks)
 	c.loginsFeature = hello.Has(agentproto.FeatureLogins)
+	c.wrapUp = hello.Has(agentproto.FeatureWrapUp)
 	c.keepAwake = hello.State.KeepAwake
 
 	st.mark("stored")
@@ -739,6 +803,9 @@ type conn struct {
 	ws     *websocket.Conn
 	device store.Device
 	done   chan struct{}
+	// leaving closes when the machine says that it restarts for an update: it runs no call it hasn't confirmed by
+	// then (FR-014d).
+	leaving chan struct{}
 
 	auditFeature bool // the agent announced audit_request and audit (FR-634)
 	// the agent announced audit_checkpoint and reads the witness in audit pages (FR-634b)
@@ -747,6 +814,7 @@ type conn struct {
 	logins            outbox // sign-ins on their way to this server
 	loginsFeature     bool   // a Mac that gives its sign-ins, or a Linux server that takes them
 	receivedFeature   bool   // the agent confirms each call it gets (FR-022d)
+	wrapUp            bool   // the agent understands wrap_up (FR-014c)
 	tasks             bool   // the agent turns long work into tasks and answers for them (FR-1070)
 
 	frames *rate.Limiter // frames the Mac may send (FR-091)
@@ -780,7 +848,7 @@ type conn struct {
 
 func (h *Hub) newConn(ws *websocket.Conn, d store.Device) *conn {
 	return &conn{
-		hub: h, ws: ws, device: d, done: make(chan struct{}), pending: map[string]*pendingCall{}, late: map[string]*lateCall{},
+		hub: h, ws: ws, device: d, done: make(chan struct{}), leaving: make(chan struct{}), pending: map[string]*pendingCall{}, late: map[string]*lateCall{},
 		frames: rate.NewLimiter(rate.Every(h.cfg.FrameInterval), h.cfg.FrameBurst),
 	}
 }
@@ -1035,8 +1103,12 @@ func (c *conn) handle(ctx context.Context, msg agentproto.Message, d Delivery) b
 		c.setState(m.State)
 		c.mu.Lock()
 		c.state.OfflineReason = m.Reason
+		first := c.goodbye != agentproto.ReasonUpdating
 		c.goodbye = m.Reason
 		c.mu.Unlock()
+		if first && m.Reason == agentproto.ReasonUpdating {
+			close(c.leaving)
+		}
 		c.keepAwakeChanged(ctx, m.State.KeepAwake)
 		if m.Reason == agentproto.ReasonUserDisconnected {
 			if err := c.hub.store.RevokeDevice(ctx, c.device.ID, c.hub.now()); err != nil {
@@ -1094,10 +1166,13 @@ func (c *conn) handle(ctx context.Context, msg agentproto.Message, d Delivery) b
 			fmt.Sprintf("%s is not an agent message", msg.MessageType()))
 		return false
 	}
-	// A new frame after a goodbye means the Mac is still here.
+	// A new frame after a goodbye means the Mac is still here, except after one for an update: that is final for the
+	// connection, and the machine still answers the calls it has.
 	if _, ok := msg.(*agentproto.Goodbye); !ok {
 		c.mu.Lock()
-		c.state.OfflineReason = ""
+		if c.goodbye != agentproto.ReasonUpdating {
+			c.state.OfflineReason = ""
+		}
 		c.mu.Unlock()
 	}
 	return true
@@ -1164,7 +1239,7 @@ func (c *conn) call(ctx context.Context, id, tool string, args json.RawMessage, 
 	if !c.receivedFeature {
 		note()
 	}
-	cancelled := ctx.Done()
+	cancelled, leaving := ctx.Done(), c.leaving
 	// noAnswer ends the wait without an answer, after noting a received that came with its end.
 	noAnswer := func(err error) (*agentproto.Result, Delivery, error) {
 		select {
@@ -1202,11 +1277,22 @@ func (c *conn) call(ctx context.Context, id, tool string, args json.RawMessage, 
 			// to be learned, until its deadline: else cancelling at once would make a call that
 			// ran look like one that never got there.
 			cancelled = nil
+		case <-leaving:
+			// Frames come in order, so a call that isn't confirmed or answered by now never ran. Only a file's
+			// transfer runs without a word: it is waited for, not run twice.
+			leaving = nil
+			_, _, _ = noAnswer(nil)
+			if !known && len(p.result) == 0 && tool != agentproto.TransferTool {
+				return nil, Delivery{}, cmp.Or(ctx.Err(), errLeaving)
+			}
 		case <-c.done:
 			return noAnswer(c.failure())
 		}
 	}
 }
+
+// errLeaving: the machine restarts for an update and didn't take the call.
+var errLeaving = errors.New("the machine restarts for an update")
 
 // slowTransfer is how long an answer's frame takes to arrive before it is logged.
 const slowTransfer = time.Second

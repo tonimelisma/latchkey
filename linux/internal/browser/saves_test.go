@@ -3,6 +3,7 @@ package browser
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	cdpbrowser "github.com/chromedp/cdproto/browser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -173,6 +175,24 @@ func TestAPageDoesNotFillDownloadsByItself(t *testing.T) {
 		assert.Empty(c, list)
 	}, 15*time.Second, 20*time.Millisecond)
 	assert.LessOrEqual(t, len(saved(t, p)), savesPerAction)
+}
+
+// A small file can be whole only after its save was stopped and forgotten: it is removed then too, not left in Latchkey's folder.
+//
+// Validates: FR-1742
+func TestAFileThatArrivesAfterItsSaveWasStoppedIsRemoved(t *testing.T) {
+	t.Parallel()
+	b := &Browser{saves: map[string]*save{}, opts: Options{Saving: t.TempDir(), Logger: slog.New(slog.DiscardHandler)}}
+	s := &save{guid: "late", name: "late.txt", over: make(chan struct{}), known: make(chan struct{})}
+	b.saves[s.guid] = s
+	b.stopSave(s, "the page started it on its own, not during your action")
+	file := filepath.Join(b.opts.Saving, s.guid)
+	require.NoError(t, os.WriteFile(file, []byte("0"), 0o600))
+	b.saveEvent(t.Context(), &cdpbrowser.EventDownloadProgress{GUID: s.guid, State: cdpbrowser.DownloadProgressStateCompleted})
+	assert.Eventually(t, func() bool {
+		_, err := os.Stat(file)
+		return errors.Is(err, os.ErrNotExist)
+	}, 5*time.Second, 5*time.Millisecond)
 }
 
 // An action that never ran, because the page was already asking something, leaves no open window in

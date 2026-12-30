@@ -48,7 +48,9 @@ struct MenuContent: View {
             NSApp.showInFront { openSettings() }
         }
         .keyboardShortcut(",")
-        if model.updates.available {
+        if let version = model.updates.waiting {  // FR-072g
+            Text(verbatim: "Latchkey \(version) Installs When Your AI’s Work Ends")
+        } else if model.updates.available {
             Button("Check for Updates…") { model.updates.checkForUpdates() }
         } else if let notice = model.updates.notice {  // FR-669
             Button("Download Latchkey \(notice.version)…") { model.updates.openDownload() }
@@ -349,7 +351,9 @@ struct GeneralPane: View {
                 .foregroundStyle(.secondary)
             }
             LabeledContent("Version", value: AppModel.version)
-            if model.updates.available {
+            if let version = model.updates.waiting {  // FR-072g
+                LabeledContent("Updates", value: "Latchkey \(version) installs when your AI’s work ends")
+            } else if model.updates.available {
                 LabeledContent("Updates") {
                     Button("Check for Updates…") { model.updates.checkForUpdates() }
                 }

@@ -156,13 +156,16 @@ func TestRollBackAfterThreeUnconfirmedStarts(t *testing.T) {
 	g.release("linux-0.1.1", []byte("broken program"), priv)
 	_, err := u.Update(context.Background())
 	require.NoError(t, err)
+	assert.True(t, u.Replaced(), "the old program still runs, and the next start is the new one (FR-014d)")
 	u.Current = "0.1.1"
+	assert.False(t, u.Replaced())
 	for range 2 {
 		rollBack, _ := u.Started()
 		require.False(t, rollBack)
 	}
 	rollBack, _ := u.Started()
 	assert.True(t, rollBack, "the third start without a welcome goes back")
+	assert.True(t, u.Replaced())
 	data, _ := os.ReadFile(program)
 	assert.Equal(t, "old program", string(data))
 

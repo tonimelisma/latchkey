@@ -154,6 +154,10 @@ func (b *Browser) saveEvent(root context.Context, ev any) {
 		b.mu.Unlock()
 		switch {
 		case s == nil:
+			// Stopped before Chromium had written it: its files come after end has looked for them.
+			if e.State != cdpbrowser.DownloadProgressStateInProgress {
+				go b.discard(e.GUID)
+			}
 		case e.State == cdpbrowser.DownloadProgressStateCompleted:
 			go b.finish(s)
 		case e.State == cdpbrowser.DownloadProgressStateCanceled:
@@ -350,7 +354,12 @@ func (b *Browser) end(s *save, said string) {
 	b.mu.Unlock()
 	defer close(s.over) // last: the answer that waits for it may say that nothing is left
 	b.opts.Logger.Info("a page's file", "saved", strings.HasPrefix(said, "Saved"), "bytes", s.got, "ms", time.Since(s.started).Milliseconds())
-	for _, f := range []string{s.guid, s.guid + ".crdownload"} {
+	b.discard(s.guid)
+}
+
+// discard removes what Chromium wrote of a file that isn't kept, or that was moved to Downloads.
+func (b *Browser) discard(guid string) {
+	for _, f := range []string{guid, guid + ".crdownload"} {
 		if err := os.Remove(filepath.Join(b.opts.Saving, f)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			b.opts.Logger.Warn("a page's file is left over", "err", err)
 		}

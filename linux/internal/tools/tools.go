@@ -51,6 +51,8 @@ type Ongoing struct {
 	Stop func()
 	// Asked is called each time somebody asks about the task; nil when that changes nothing.
 	Asked func()
+	// Ref names the work for the next version of the program, which may take it over in an update; "" when it can't.
+	Ref string
 	// Untold takes back that the answer told anything, since the app gets the task in its place; may be nil.
 	Untold func()
 }
@@ -96,6 +98,20 @@ func WithPut(ctx context.Context, p *agentproto.Put) context.Context {
 func PutOf(ctx context.Context) *agentproto.Put {
 	p, _ := ctx.Value(putKey{}).(*agentproto.Put)
 	return p
+}
+
+type wrapUpKey struct{}
+
+// WithWrapUp gives a tool what closes when a call that only waits should answer now, because the way to its app is
+// about to be cut for a moment.
+func WithWrapUp(ctx context.Context, wrap <-chan struct{}) context.Context {
+	return context.WithValue(ctx, wrapUpKey{}, wrap)
+}
+
+// WrapUp closes when a call that only waits for work that goes on should answer now; nil when that never comes.
+func WrapUp(ctx context.Context) <-chan struct{} {
+	wrap, _ := ctx.Value(wrapUpKey{}).(<-chan struct{})
+	return wrap
 }
 
 // Tool is one tool: its definition and what runs it.

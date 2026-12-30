@@ -116,9 +116,14 @@ and pairing a second Mac replaces the first (spec 001 FR-053).
   release. It shall check for a new release every 5 minutes, check its signature, update itself, and go
   back to the previous version when the new one doesn't connect to the relay (decided 2026-10-31; every
   5 minutes 2026-12-28). [verified]
-- **FR-1061** While a command runs on the server, or what a command was asked to keep still runs,
-  Latchkey shall not restart itself for an update, for at most 24 hours after it found the release
-  (2026-12-28). [verified]
+- **FR-1061** While something goes on that the new version can't take over (a script in a page, a page's question, a file on its
+  way from a page; every command too when the new version takes nothing over), Latchkey shall not go over to it by itself, for
+  at most 24 hours after it found the release (2026-12-28, 2026-12-30). [verified]
+- **FR-1083** When Latchkey goes over to a new version on a server, running commands, what commands left running and their tasks
+  shall go on, and the new version shall show their output, take input for them, stop them and tell how they ended. When the
+  new version can't be started, the service shall restart as before (2026-12-30). [verified]
+- **FR-1084** When Latchkey goes over to a new version on a server, the pages open in its browser shall stay open under their
+  names and with their references, without being loaded again, and what was typed for the AI shall stay hidden (2026-12-30). [verified]
 - **FR-1027** The Owner shall be able to uninstall Latchkey from a server with one command that
   removes its service, program, settings, and data, and unpairs the server (Constitution IV). [verified]
 - **FR-1028** After installing, the `latchkey` command shall be on the Owner's path in a new login

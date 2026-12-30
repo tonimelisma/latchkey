@@ -32,7 +32,7 @@ func TestALongCommandIsAnsweredWithATask(t *testing.T) {
 	t.Cleanup(sh.Close)
 	quiet := slog.New(slog.DiscardHandler)
 	a := &Agent{
-		Paths: p, Log: log, Shell: sh, Tasks: tasks.Open(p.Tasks, quiet), Logger: quiet, running: map[string]context.CancelFunc{},
+		Paths: p, Log: log, Shell: sh, Tasks: tasks.Open(p.Tasks, quiet, nil), Logger: quiet, running: map[string]context.CancelFunc{},
 		toolset:  map[string]tools.Tool{"shell_run": sh.Tools()[0]},
 		settings: config.Settings{DeviceID: "d1"},
 	}

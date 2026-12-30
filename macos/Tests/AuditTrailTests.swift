@@ -675,7 +675,9 @@ enum LogBeforeEvents {
         let hello = Hello.make(
             deviceID: "dev_1", signature: "sig", appVersion: "0.8.24", osVersion: "26.1", tools: [], state: .sample)
         #expect(
-            hello.features == ["clients", "audit", "audit_checkpoint", "report_part", "received", "logins", "tasks"])
+            hello.features == [
+                "clients", "audit", "audit_checkpoint", "report_part", "received", "logins", "tasks", "wrap_up",
+            ])
     }
 
     @Test func anAuditAnswerDecodes() throws {

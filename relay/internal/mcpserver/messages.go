@@ -85,6 +85,9 @@ func offlineText(m machine, now time.Time) string {
 		tz = m.State.TimeZone
 	}
 	at := when(m.LastSeen, tz, now)
+	if m.OfflineReason == agentproto.ReasonUpdating {
+		return fmt.Sprintf("%s Latchkey restarted on it for an update %s and isn't back yet. It reconnects by itself.", head, at)
+	}
 	if m.Device.Kind == store.KindLinux {
 		switch m.OfflineReason {
 		case agentproto.ReasonSystemShutdown:
