@@ -5,6 +5,8 @@
    (HTML comments, the template's prompts, do not count). Dependabot's pull requests are exempt.
 2. A pull request whose title starts with `fix` changes at least one test file (the `tests`
    globs of script/process-check.conf).
+3. No line of the body starts with "Requested by": such a line names a person, and descriptions are
+   public. Claude's projects put one there, and the squash merge copies the body into main's history.
 
 Run by `script/stage pre-merge`, with the base and head commits in the clone. By hand:
     script/pr-check --title "fix: ..." --body-file body.md --base origin/main --head HEAD
@@ -17,6 +19,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EXEMPT_AUTHORS = {"dependabot[bot]"}
+WHO_ASKED = re.compile(r"^[\s>*_]*requested by\b", re.I | re.M)
 
 
 def git(*args):
@@ -95,6 +98,10 @@ def main():
                 problems.append(f"description lacks the section '## {heading}'")
             elif not have[heading].strip():
                 problems.append(f"description section '## {heading}' is empty")
+
+    if WHO_ASKED.search(body):
+        problems.append("the description says who asked for the change: take out the line 'Requested by ...', "
+                        "it names a person in public")
 
     if re.match(r"fix\b", title, re.I):
         changed = git("diff", "--name-only", f"{base}...{head}").split()

@@ -87,6 +87,7 @@ script-tests:
 	cd .. && scripts/tests/stage_test.sh
 	cd .. && scripts/tests/ci_test.py
 	cd .. && scripts/tests/private_check_test.py
+	cd .. && scripts/tests/pr_check_test.py
 	cd .. && scripts/tests/release_test.sh
 	cd .. && scripts/tests/with_docker_test.sh
 
