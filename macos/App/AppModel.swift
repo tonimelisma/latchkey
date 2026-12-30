@@ -232,7 +232,7 @@ final class AppModel {
         updates.watchCalls(inFlight)  // FR-072b
         updates.watchWork(ShellCapability.jobs, tasks)
         updates.watchQuits(
-            leave: { [weak self] in await self?.leaveForUpdate() },
+            leave: { [weak self] in await self?.leaveForUpdate() ?? true },
             stay: { [weak self] in Task { await self?.connection?.stayAfterAll() } })
         updates.watchRelay { [weak self] in self?.relayURL }
         updates.startDailyCheck(current: Self.version)  // FR-669
@@ -456,7 +456,7 @@ final class AppModel {
     func shutdown() async {
         if uninstalling { return }
         // First of all, so that calls from now on wait for the next version (FR-014d).
-        if updates.installing { await leaveForUpdate() }
+        if updates.installing { _ = await leaveForUpdate() }
         tasks.quit()  // before the pages and commands go, so that each task says why it ended (FR-1080)
         if !endedByTheSystem { updateWorks() }  // quit by the Owner: starting it again would be against their will
         await BrowserCapability.ownPages.saveSignIns()  // spec 013 FR-1356
@@ -475,13 +475,11 @@ final class AppModel {
     }
 
     /// Calls from now on wait for the version after an update. Never long: quitting has 6 seconds.
-    private func leaveForUpdate() async {
-        guard let connection else { return }
+    /// Whether every call it took has its answer.
+    private func leaveForUpdate() async -> Bool {
+        guard let connection else { return true }
         let state = agentState
-        _ = await Deadline.first(within: .seconds(2)) {
-            await connection.leaveForUpdate(state: state)
-            return true
-        }
+        return await Deadline.first(within: .seconds(2)) { await connection.leaveForUpdate(state: state) } ?? false
     }
 
     private func watchSystem() {

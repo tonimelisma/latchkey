@@ -192,7 +192,7 @@ limits below.
 for the connection: the machine still answers the calls it confirmed with `received` before it, and says nothing about a
 call that arrives after it. It sends no `received` after it. So the relay gives every call that is unconfirmed at that point
 to the machine's next connection, with the same `id`, except a `latchkey_transfer`, which no machine confirms and which
-is waited for.
+is waited for. A machine that doesn't restart after all answers the calls it has, closes the connection and makes a new one.
 
 `user_disconnected` means the Owner clicked "Disconnect" in the app: the relay revokes the device
 (deletes its public key) and closes with 4002. The app deletes its local key.

@@ -102,7 +102,18 @@ func serve(t *testing.T) (relay *standIn, end context.CancelCauseFunc, ended <-c
 		defer close(done)
 		_ = a.Run(ctx)
 	}()
-	t.Cleanup(func() { cancel(nil); <-done })
+	t.Cleanup(func() {
+		cancel(nil)
+		<-done
+		// Run waits for no call, and one that was cut off still writes to the folder the test's end removes, or starts
+		// its command.
+		assert.Eventually(t, func() bool {
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			return len(a.running) == 0
+		}, 10*time.Second, 5*time.Millisecond, "a call goes on after the end")
+		a.Shell.Close()
+	})
 	return relay, cancel, done
 }
 

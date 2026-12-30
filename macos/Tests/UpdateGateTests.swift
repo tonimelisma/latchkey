@@ -105,7 +105,10 @@ struct UpdateGateTests {
         }
         gate.waits = { waiting = $0 }
         var said: [String] = []
-        gate.leave = { said.append("leave") }
+        gate.leave = {
+            said.append("leave")
+            return true
+        }
         gate.stay = { said.append("stay") }
         func settled(_ done: () -> Bool) async -> Bool {
             for _ in 0..<100 where !done() { try? await Task.sleep(for: .milliseconds(50)) }
@@ -143,6 +146,7 @@ struct UpdateGateTests {
         gate.leave = {
             said.append("leave")
             command = true
+            return true
         }
         gate.stay = { said.append("stay") }
         gate.waits = { waiting = $0 }
@@ -156,6 +160,28 @@ struct UpdateGateTests {
         try await Task.sleep(for: .milliseconds(1500))
         #expect(installed == 0)
         #expect(!gate.installing)
+    }
+
+    /// A call that ended may still have its answer on the way, a screenshot over a slow network for one: quitting
+    /// then would cut the answer off, so the install waits for it.
+    // Validates: FR-072g, FR-014d
+    @MainActor @Test func anAnswerOnItsWayHoldsTheInstall() async throws {
+        let marks = try folder()
+        defer { try? FileManager.default.removeItem(at: marks) }
+        let gate = UpdateGate(marks: marks)
+        var sent = false
+        var stayed = 0
+        var installed = 0
+        gate.leave = { sent }
+        gate.stay = { stayed += 1 }
+        #expect(gate.postpone({ installed += 1 }, version: "0.9.9"))
+        for _ in 0..<100 where stayed == 0 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(stayed > 0)
+        #expect(installed == 0)
+        sent = true
+        for _ in 0..<100 where installed == 0 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(installed == 1)
+        gate.finished(failed: true)
     }
 
     @Test func callsInMemoryKeepItBusy() {

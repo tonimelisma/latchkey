@@ -49,7 +49,7 @@ final class Updates {
     func watchWork(_ jobs: ShellJobs, _ tasks: WorkTasks) { gate.watch(jobs, tasks) }
 
     /// Before Latchkey quits for an update, and when it doesn't quit after all (FR-014d).
-    func watchQuits(leave: @escaping @MainActor () async -> Void, stay: @escaping @MainActor () -> Void) {
+    func watchQuits(leave: @escaping @MainActor () async -> Bool, stay: @escaping @MainActor () -> Void) {
         gate.leave = leave
         gate.stay = stay
     }
@@ -121,8 +121,9 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
     var commandsBusy: (@MainActor (TimeInterval) async -> Bool)?
     /// Sparkle was told to install, and quits the app for it.
     private(set) var installing = false
-    /// Has the relay keep new calls for the next version; and the opposite, when Latchkey doesn't quit.
-    var leave: (@MainActor () async -> Void)?
+    /// Has the relay keep new calls for the next version, and says whether every call taken before has its answer;
+    /// and the opposite, when Latchkey doesn't quit.
+    var leave: (@MainActor () async -> Bool)?
     var stay: (@MainActor () -> Void)?
     /// Told the version the Owner chose to install while it waits for running work, and nil when that ends.
     var waits: (@MainActor (String?) -> Void)?
@@ -201,11 +202,12 @@ final class UpdateGate: NSObject, SPUUpdaterDelegate {
     private var chosen: String?
 
     /// Has calls from now on wait for the next version, and then Sparkle go on with the install, which quits the
-    /// app. False when a call that had just come left something running: Latchkey takes calls again then.
+    /// app. False when a call that had just come runs, left something running, or has its answer still on the way:
+    /// Latchkey takes calls again then.
     private func quit(for block: @escaping () -> Void, _ version: String) async -> Bool {
         installing = true
-        await leave?()
-        guard await nothingRuns(), !Task.isCancelled else {
+        let answered = await leave?() ?? true
+        guard answered, await nothingRuns(), !Task.isCancelled else {
             staysAfterAll()
             return false
         }

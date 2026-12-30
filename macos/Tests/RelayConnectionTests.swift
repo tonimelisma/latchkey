@@ -137,7 +137,8 @@ final class LoopbackRelay: @unchecked Sendable {
         to url: URL, welcomed: @escaping @Sendable () -> Void = {},
         call: @escaping @Sendable (Call, @escaping @Sendable () -> Void) async -> ToolResult = { _, _ in .text("unused")
         },
-        logins: @escaping @Sendable () async -> LoginsUpdate? = { nil }
+        logins: @escaping @Sendable () async -> LoginsUpdate? = { nil },
+        status: @escaping @Sendable (ConnectionStatus) async -> Void = { _ in }
     ) -> RelayConnection {
         let identity = DeviceIdentity(relayURL: url, deviceID: "dev_test", key: SoftwareSigningKey())
         let battery = self.battery
@@ -146,7 +147,10 @@ final class LoopbackRelay: @unchecked Sendable {
             state: { StateFramesTests.state(battery.value) },
             tools: { [] },
             call: call,
-            status: { s in statuses.mutate { $0.append(s) } },
+            status: { s in
+                statuses.mutate { $0.append(s) }
+                await status(s)
+            },
             notice: { _ in },
             welcomed: { _ in welcomed() },
             logins: logins)
@@ -275,7 +279,7 @@ final class LoopbackRelay: @unchecked Sendable {
         #expect(try await waitFor(10) { isConnected })
         relay.call("call_A")
         #expect(try await waitFor(10) { relay.answered == ["received call_A"] }, "\(relay.answered)")
-        await c.leaveForUpdate(state: StateFramesTests.state(80))
+        _ = await c.leaveForUpdate(state: StateFramesTests.state(80))
         relay.call("call_B")
         try await Task.sleep(for: .milliseconds(300))
         finish.mutate { $0 = true }
@@ -283,6 +287,92 @@ final class LoopbackRelay: @unchecked Sendable {
             try await waitFor(10) {
                 relay.answered == ["received call_A", "goodbye updating", "result call_A"]
             }, "\(relay.answered)")
+        await c.stop(goodbye: nil)
+    }
+
+    /// A call taken as Latchkey was about to quit keeps the update back, and is still answered: only then does a
+    /// new connection take calls again. Closing the old one at once cut the call off.
+    // Validates: FR-014d
+    @Test func anUpdateThatBacksOutCutsNoCallOff() async throws {
+        let url = try await relay.start()
+        defer { relay.stop() }
+        let finish = Locked(false)
+        let cut = Locked(false)
+        let c = connection(
+            to: url,
+            call: { _, received in
+                received()
+                while !finish.value, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
+                if Task.isCancelled { cut.mutate { $0 = true } }
+                return .text("done")
+            })
+        await c.start()
+        #expect(try await waitFor(10) { isConnected })
+        relay.call("call_A")
+        #expect(try await waitFor(10) { relay.answered == ["received call_A"] }, "\(relay.answered)")
+        #expect(await c.leaveForUpdate(state: StateFramesTests.state(80)) == false, "a call has no answer yet")
+        let staying = Task { await c.stayAfterAll() }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(!cut.value, "the call goes on")
+        #expect(relay.hellos.count == 1)
+        finish.mutate { $0 = true }
+        #expect(try await waitFor(10) { relay.answered.last == "result call_A" }, "\(relay.answered)")
+        await staying.value
+        #expect(try await waitFor(15) { relay.hellos.count == 2 }, "takes calls again")
+        await c.stop(goodbye: nil)
+    }
+
+    /// The update is tried again while the call that held it back is answered: once it is, Latchkey may quit, and
+    /// the wait to take calls again ends.
+    // Validates: FR-014d
+    @Test func anUpdateTriedAgainGoesOnOnceTheCallIsAnswered() async throws {
+        let url = try await relay.start()
+        defer { relay.stop() }
+        let finish = Locked(false)
+        let c = connection(
+            to: url,
+            call: { _, received in
+                received()
+                while !finish.value { try? await Task.sleep(for: .milliseconds(10)) }
+                return .text("done")
+            })
+        await c.start()
+        #expect(try await waitFor(10) { isConnected })
+        relay.call("call_A")
+        #expect(try await waitFor(10) { relay.answered == ["received call_A"] }, "\(relay.answered)")
+        #expect(await c.leaveForUpdate(state: StateFramesTests.state(80)) == false)
+        let staying = Task { await c.stayAfterAll() }
+        try await Task.sleep(for: .milliseconds(100))
+        async let again = c.leaveForUpdate(state: StateFramesTests.state(80))
+        try await Task.sleep(for: .milliseconds(100))
+        finish.mutate { $0 = true }
+        #expect(await again, "every call is answered")
+        await staying.value
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(relay.hellos.count == 1, "no new connection while quitting")
+        #expect(relay.answered == ["received call_A", "goodbye updating", "result call_A"], "one goodbye")
+        await c.stop(goodbye: nil)
+    }
+
+    /// Quitting for an update just before a try to connect: no connection is opened, since its calls would get no
+    /// answer and no goodbye.
+    // Validates: FR-014d
+    @Test func quittingForAnUpdateOpensNoConnection() async throws {
+        let url = try await relay.start()
+        defer { relay.stop() }
+        let leaving = Locked<RelayConnection?>(nil)
+        let c = connection(
+            to: url,
+            status: { s in
+                if case .connecting = s { _ = await leaving.value?.leaveForUpdate(state: StateFramesTests.state(80)) }
+            })
+        leaving.mutate { $0 = c }
+        await c.start()
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(relay.hellos.isEmpty)
+        leaving.mutate { $0 = nil }
+        await c.stayAfterAll()
+        #expect(try await waitFor(10) { relay.hellos.count == 1 }, "back when the update wasn't installed")
         await c.stop(goodbye: nil)
     }
 
@@ -306,7 +396,7 @@ final class LoopbackRelay: @unchecked Sendable {
         #expect(try await waitFor(10) { isConnected })
         relay.call("call_A")
         #expect(try await waitFor(10) { arrived.value })
-        await c.leaveForUpdate(state: StateFramesTests.state(80))
+        _ = await c.leaveForUpdate(state: StateFramesTests.state(80))
         #expect(
             try await waitFor(10) { relay.answered == ["received call_A", "goodbye updating", "result call_A"] },
             "\(relay.answered)")

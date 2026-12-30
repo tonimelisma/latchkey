@@ -9,7 +9,9 @@
 1. Before the relay restarts, it sends `wrap_up` to the machines that have calls running. A call that only waits for a command or a
    page script answers at once that it still runs, and the work goes on (FR-014c). The relay's 8 seconds stay as they are.
 2. A machine that restarts for its own update says goodbye with the reason `updating`. It finishes the calls it confirmed and takes
-   no more. The relay holds the others for up to 40 seconds and gives them to the machine's next connection (FR-014d).
+   no more. The relay holds the others for up to 40 seconds and gives them to the machine's next connection (FR-014d). The Mac app
+   quits only once the answers have gone out; when a call that had just come keeps the update back, it answers that one before it
+   connects again.
 3. An update of the Mac app that the Owner chose to install waits until no call, command or page script of the AI's runs. It asks for no
    quiet minutes, since the Owner wants it now, and the menu says that it waits (FR-072g).
 
