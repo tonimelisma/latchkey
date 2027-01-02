@@ -14,14 +14,15 @@
 <p id="none"></p>
 <button onclick="answer(['Ann Example, 1901', 'Ann Example, 1907'])">Two come</button>
 <button onclick="answer([])">None comes</button>
-<button onclick="bars()">Search again</button>
+<button onclick="again()">Search again</button>
+<div id="more"></div>
 <div class="far"><div class="bar"></div><div class="bar"></div><div class="bar"></div></div>
 <script>
   const rows = document.getElementById("rows");
-  function bars() {
-    for (let i = 0; i < 4; i++) rows.insertRow().insertCell().innerHTML = '<div aria-hidden="true" class="bar"></div>';
-  }
-  bars();
+  const bar = '<div aria-hidden="true" class="bar"></div>';
+  for (let i = 0; i < 4; i++) rows.insertRow().insertCell().innerHTML = bar;
+  // Outside the table: an empty row adds a line to the page's text, and here only the bars may change.
+  function again() { document.getElementById("more").innerHTML = bar.repeat(4); }
   function answer(found) {
     document.getElementById("count").textContent = "Search Results (" + found.length + ")";
     rows.textContent = "";
