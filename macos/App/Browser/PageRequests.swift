@@ -81,7 +81,8 @@ final class PageRequests: NSObject {
                 guard let address = w.address.flatMap({ URLComponents(string: $0) }), let to = address.host,
                     PublicSuffix.registrable(to) == site
                 else { return nil }
-                return Open(method: w.method ?? "GET", to: Self.shown(to, address.percentEncodedPath), asked: now - w.started)
+                return Open(
+                    method: w.method ?? "GET", to: Self.shown(to, address.percentEncodedPath), asked: now - w.started)
             }
     }
 

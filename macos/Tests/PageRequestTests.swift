@@ -144,7 +144,8 @@ final class PathServer: @unchecked Sendable {
         r.wait(3, address: "https://ads.example/count", method: "GET", type: "fetch")
         let to = r.open(toSiteOf: "shop.example", within: .seconds(30)).map(\.to)
         #expect(to.count == 2, "only the page's own site: \(to)")
-        #expect(!to.joined().contains(")") && !to.joined().contains("secret-3") && !to.joined().contains("hunter"), "\(to)")
+        #expect(
+            !to.joined().contains(")") && !to.joined().contains("secret-3") && !to.joined().contains("hunter"), "\(to)")
     }
 
     // Validates: FR-1446a
