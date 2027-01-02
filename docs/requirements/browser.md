@@ -691,6 +691,9 @@ nothing to click; Latchkey's real click can use them.
   (never by an attribute or anything the page or frame can set), in the frame WebKit knows by the
   lasting number the reference carries; scrolling a control's part scrolls within the frame.
   Nothing is written into the frame's page for it. Amends FR-498 for these three. [verified]
+- **FR-499** When a page of the AI's in Latchkey's own browser is read from its start while its scripts wait for an answer of its own site, it
+  shall be read once the answer came and the page drew it, at most 4 seconds after the reading began; a request still open then
+  shall be named in front of the page's text (method, host and path, no query, and how long it waits). [verified]
 
 Amends FR-402, FR-433, FR-434 and FR-440 for Latchkey's own browser, and the edge case of sites that
 ignore script-driven clicks; and FR-464 there: an element in a closed menu stays listed and marked,

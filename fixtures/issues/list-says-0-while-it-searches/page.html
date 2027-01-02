@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<title>Search results</title>
+<h1 id="count">Search Results (0)</h1>
+<table><thead><tr><th>Name</th><th>Year</th></tr></thead>
+<tbody id="rows"><tr><td></td></tr><tr><td></td></tr><tr><td></td></tr></tbody></table>
+<p id="none"></p>
+<script>
+  const name = new URLSearchParams(location.search).get("name");
+  fetch("/records?name=" + name).then((r) => r.json()).then((found) => {
+    document.getElementById("count").textContent = "Search Results (" + found.length + ")";
+    const rows = document.getElementById("rows");
+    rows.textContent = "";
+    for (const one of found) rows.insertRow().insertCell().textContent = one;
+    if (!found.length) document.getElementById("none").textContent = "Nothing found";
+  });
+</script>

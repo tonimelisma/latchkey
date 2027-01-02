@@ -13,7 +13,7 @@ extension PageScripts {
     /// fields (within `elementsBudget`; a link on the page's own host shows its path only).
     /// Positions are JavaScript's (UTF-16), as `offset` counts.
     static func answer(_ p: Page) -> String {
-        let head = "\(p.title) — \(p.url)\n\(marking)\n\n"
+        let head = "\(p.title) — \(p.url)\n\(marking)\n\n\(p.note ?? "")"
         var lines: [String] = []
         var used = 0
         for e in p.elements {

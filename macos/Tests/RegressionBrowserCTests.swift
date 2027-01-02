@@ -190,16 +190,16 @@ final class HangingServerC: @unchecked Sendable {
         let after = try await b.click(submit)
         #expect(after.text.contains("Submitting"), "still the page before: \(after.text)")
         let shown = "http://127.0.0.1:\(silent.port)/next"
-        #expect(after.text.contains("A load of \(shown) started"), "\(after.text)")
-        #expect(after.text.contains("has no answer yet"), "\(after.text)")
-        #expect(!after.text.contains("123456"), "the address's query is never shown")
+        #expect(after.note?.contains("A load of \(shown) started") == true, "\(after)")
+        #expect(after.note?.contains("has no answer yet") == true, "\(after)")
+        #expect(!PageScripts.answer(after).contains("123456"), "the address's query is never shown")
         // Two readings of the page while the load still waits are the same page: a click then
         // is said to have changed nothing (security review 2026-12-02: the note's seconds made
         // them differ, so it never was).
         let now = try await b.current()
         try await Task.sleep(for: .milliseconds(200))
         let later = try await b.read(offset: 0)
-        #expect(later.text.contains("has no answer yet"), "\(later.text)")
+        #expect(later.note?.contains("has no answer yet") == true, "\(later)")
         #expect(PageScripts.unchanged(now, later), "\(now.text)\n---\n\(later.text)")
         // A load that is replaced by another is recorded with how it ended.
         _ = try await b.open(first)

@@ -20,6 +20,9 @@ enum PageScripts {
         /// Latchkey's knowledge (the read runs in the page's world), so only ever shown as such;
         /// nil when it didn't say, or said something that isn't true or false.
         var hidden: Bool?
+        /// Latchkey's own word on a load or a request still under way, one line: not the page's text, so `offset`
+        /// doesn't count it, and its seconds are no change on the page.
+        var note: String?
 
         init(title: String, url: String, total: Int, offset: Int = 0, text: String, elements: [Element]) {
             self.title = title
@@ -67,17 +70,11 @@ enum PageScripts {
 
     /// Whether a click left the page as it was: the same address, title, text, and controls with
     /// their values. Claude is told, so a click the page ignored isn't taken for one that worked
-    /// (Gmail's "Create filter", each try answered with the same page).
+    /// (Gmail's "Create filter", each try answered with the same page). Latchkey's note isn't the page's
+    /// (security review 2026-12-02).
     static func unchanged(_ before: Page, _ after: Page) -> Bool {
         before.url == after.url && before.title == after.title && before.total == after.total
-            && withoutLoadNote(before.text) == withoutLoadNote(after.text) && shown(before) == shown(after)
-    }
-
-    /// The text without the load note: its seconds differ between two readings of the same page,
-    /// and a click that changed nothing must still be said (security review 2026-12-02).
-    private static func withoutLoadNote(_ text: String) -> Substring {
-        guard text.hasPrefix(LockedBrowser.loadNoteStart), let end = text.firstIndex(of: "\n") else { return text[...] }
-        return text[text.index(after: end)...]
+            && before.text == after.text && shown(before) == shown(after)
     }
 
     /// The controls as they show, without their references: a reference given anew to the

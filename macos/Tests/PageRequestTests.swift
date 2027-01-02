@@ -92,6 +92,61 @@ final class PathServer: @unchecked Sendable {
         return b.record.events
     }
 
+    /// fixtures/issues/list-says-0-while-it-searches: `/records` answers after `after`, or never.
+    private func library(after: Duration = .zero, silent: Bool = false) async throws -> PathServer {
+        let page = try String(
+            contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+                .appendingPathComponent("../../fixtures/issues/list-says-0-while-it-searches/page.html")
+                .standardizedFileURL, encoding: .utf8)
+        return try await PathServer.start { path in
+            guard path.hasPrefix("/records") else { return PathServer.Answer(body: page) }
+            let found = path.contains("nobody") ? "[]" : #"["Ann Example, 1901", "Ann Example, 1907"]"#
+            return PathServer.Answer(type: "application/json", body: found, after: after, silent: silent)
+        }
+    }
+
+    // Validates: FR-499
+    @Test func aListIsReadAfterItsSearchIsOver() async throws {
+        let site = try await library(after: .milliseconds(2500))
+        defer { site.stop() }
+        let b = LockedBrowser(cookies: { [] })
+        defer { b.discard() }
+        let found = try await b.open(site.base + "/search?name=ann")
+        #expect(found.text.contains("Ann Example, 1907"), "\(found.text)")
+        #expect(found.note == nil, "\(found)")
+        let none = try await b.open(site.base + "/search?name=nobody")
+        #expect(none.text.contains("Nothing found"), "\(none.text)")
+    }
+
+    // Validates: FR-499
+    @Test func aListWhoseSearchGoesOnSaysSo() async throws {
+        let site = try await library(silent: true)
+        defer { site.stop() }
+        let b = LockedBrowser(cookies: { [] })
+        defer { b.discard() }
+        let began = ContinuousClock.now
+        let p = try await b.open(site.base + "/search?name=ann-secret-5")
+        #expect(ContinuousClock.now - began < .seconds(15), "an answer that never comes isn't waited for")
+        #expect(p.note?.contains("/records") == true && PageScripts.answer(p).contains(p.note ?? "?"), "\(p)")
+        #expect(p.note?.contains("secret-5") == false, "the address's query is never shown: \(p)")
+        // The note's seconds aren't a change on the page.
+        let now = try await b.current()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(PageScripts.unchanged(now, try await b.current()), "\(now.text)")
+    }
+
+    /// Security review 2027-01-02: the page chooses the path, and a password in it is blanked only whole.
+    @Test func anOpenRequestsPathStaysInsideLatchkeysSentence() {
+        let r = PageRequests(PageRecord())
+        r.wait(1, address: "https://shop.example/x):_done?key=secret-3", method: "GET", type: "fetch")
+        let long = String(repeating: "a", count: 170) + "/hunter2-hunter2-hunter2"
+        r.wait(2, address: "https://api.shop.example/\(long)", method: "GET", type: "fetch")
+        r.wait(3, address: "https://ads.example/count", method: "GET", type: "fetch")
+        let to = r.open(toSiteOf: "shop.example", within: .seconds(30)).map(\.to)
+        #expect(to.count == 2, "only the page's own site: \(to)")
+        #expect(!to.joined().contains(")") && !to.joined().contains("secret-3") && !to.joined().contains("hunter"), "\(to)")
+    }
+
     // Validates: FR-1446a
     @Test func refusedHiddenAndUnansweredRequestsSaySo() async throws {
         let other = try await PathServer.start { _ in PathServer.Answer(status: 403, type: "application/json") }

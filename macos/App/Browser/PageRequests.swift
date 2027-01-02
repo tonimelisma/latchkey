@@ -60,6 +60,41 @@ final class PageRequests: NSObject {
         }
     }
 
+    /// A request of the page's own scripts to its site without an end so far.
+    struct Open: Equatable {
+        let method: String
+        /// Host and path, never the query: it may hold a token.
+        let to: String
+        let asked: Duration
+    }
+
+    /// What the page's scripts asked its own site (of `host`) for less than `within` ago and that has no end so
+    /// far, oldest first (FR-499). Older ones are left out: WebKit doesn't tell of one the page gave up, and some
+    /// sites keep one open for news. An ad's or a counter's request says nothing about the page.
+    func open(toSiteOf host: String, within: Duration) -> [Open] {
+        let now = ContinuousClock.now
+        let site = PublicSuffix.registrable(host)
+        return waiting.values
+            .filter { now - $0.started < within && ["fetch", "xmlhttprequest"].contains($0.type) }
+            .sorted { $0.started < $1.started }
+            .compactMap { w in
+                guard let address = w.address.flatMap({ URLComponents(string: $0) }), let to = address.host,
+                    PublicSuffix.registrable(to) == site
+                else { return nil }
+                return Open(method: w.method ?? "GET", to: Self.shown(to, address.percentEncodedPath), asked: now - w.started)
+            }
+    }
+
+    /// Host and path as Latchkey says them in a sentence of its own: no bracket of the page's can seem to end it,
+    /// and a long path is cut at a whole part, so a password's beginning never stands there without its end
+    /// (`HiddenSecrets` blanks whole ones).
+    private static func shown(_ host: String, _ path: String) -> String {
+        let whole = host + path.replacing("(", with: "%28").replacing(")", with: "%29")
+        guard whole.count > 200 else { return whole }
+        let cut = whole.prefix(200)
+        return "\(cut[..<(cut.lastIndex(of: "/") ?? cut.startIndex)])/…"
+    }
+
     // MARK: WebKit's calls
 
     @objc(webView:resourceLoad:didSendRequest:)
