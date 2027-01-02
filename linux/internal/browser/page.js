@@ -218,7 +218,31 @@
       found++;
     }
     var text = ((document.body && document.body.innerText) || '') + __lkFrameText();
-    return { title: document.title, url: location.href, total: text.length, offset: offset, text: text.slice(offset, offset + max), elements: out, unlisted: unlisted };
+    return { title: document.title, url: location.href, total: text.length, offset: offset, text: text.slice(offset, offset + max), elements: out, unlisted: unlisted, bars: offset ? 0 : bars() };
+  }
+
+  // How many loading bars a person sees in the window: boxes without words or pictures that pulse without end where content is to
+  // come. Three or more with the same animation, or ones that the page calls so: a single ornament isn't one.
+  function bars() {
+    var count = 0;
+    try {
+      var kinds = new Map(), seen = new Set();
+      document.getAnimations().slice(0, 400).forEach(function (a) {
+        var e = a.effect && a.effect.target;
+        if (!e || seen.has(e) || a.playState !== 'running' || a.effect.getComputedTiming().iterations !== Infinity) return;
+        seen.add(e);
+        var r = e.getBoundingClientRect();
+        if (r.width < 24 || r.height < 8 || r.bottom <= 0 || r.right <= 0 || r.top >= innerHeight || r.left >= innerWidth) return;
+        if (getComputedStyle(e).visibility !== 'visible') return;
+        if (e.textContent.trim() || e.closest('svg') || e.matches('img, video, canvas, input, button') || e.querySelector('img, svg, video, canvas, input, button, iframe')) return;
+        var kind = kinds.get(a.animationName) || { count: 0, named: false };
+        kind.count++;
+        kind.named = kind.named || /skeleton|shimmer|placeholder|loading/i.test((e.getAttribute('class') || '') + ' ' + (a.animationName || ''));
+        kinds.set(a.animationName, kind);
+      });
+      kinds.forEach(function (k) { if (k.named || k.count > 2) count += k.count; });
+    } catch (x) { return 0; }
+    return count;
   }
 
   // How much the page has changed: loading state, changes counted since the first call, text length.

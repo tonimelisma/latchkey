@@ -92,6 +92,35 @@ final class PathServer: @unchecked Sendable {
         return b.record.events
     }
 
+    // Validates: FR-499
+    @Test func loadingBarsAreSaid() async throws {
+        let page = try String(
+            contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+                .appendingPathComponent("../../fixtures/issues/list-says-0-beside-loading-bars/page.html")
+                .standardizedFileURL, encoding: .utf8)
+        let site = try await PathServer.start { _ in PathServer.Answer(body: page) }
+        defer { site.stop() }
+        let b = LockedBrowser(cookies: { [] })
+        defer { b.discard() }
+        for (button, says) in [("Two come", "Ann Example, 1907"), ("None comes", "Nothing found")] {
+            let p = try await b.open(site.base + "/")
+            #expect(p.bars == 4 && p.text.contains("Search Results (0)"), "\(p)")
+            let said = PageScripts.answer(p)
+            let note = try #require(said.range(of: "still shows loading bars, 4 of them"))
+            let marking = try #require(said.range(of: PageScripts.marking))
+            #expect(note.lowerBound < marking.lowerBound, "Latchkey's words stand before the page's: \(said)")
+            let ref = try #require(p.elements.first { $0.label == button }?.ref)
+            let done = try await b.click(ref)
+            let now = PageScripts.answer(done)
+            #expect(now.contains(says) && !now.contains("loading bars"), "\(now)")
+            guard button == "None comes" else { continue }
+            let search = try #require(done.elements.first { $0.label == "Search again" }?.ref)
+            let again = try await b.click(search)
+            #expect(again.bars == 4 && again.text == done.text, "\(again)")
+            #expect(!PageScripts.unchanged(done, again), "the click brought up the bars")
+        }
+    }
+
     // Validates: FR-1446a
     @Test func refusedHiddenAndUnansweredRequestsSaySo() async throws {
         let other = try await PathServer.start { _ in PathServer.Answer(status: 403, type: "application/json") }

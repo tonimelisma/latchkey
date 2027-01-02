@@ -691,6 +691,8 @@ nothing to click; Latchkey's real click can use them.
   (never by an attribute or anything the page or frame can set), in the frame WebKit knows by the
   lasting number the reference carries; scrolling a control's part scrolls within the frame.
   Nothing is written into the frame's page for it. Amends FR-498 for these three. [verified]
+- **FR-499** When a page is read from its start while loading bars show in the window (boxes without words or pictures that pulse without end),
+  the answer shall say so and how many, before the page's text, on a Mac and on a Linux server. [verified]
 
 Amends FR-402, FR-433, FR-434 and FR-440 for Latchkey's own browser, and the edge case of sites that
 ignore script-driven clicks; and FR-464 there: an element in a closed menu stays listed and marked,
