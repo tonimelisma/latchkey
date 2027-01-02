@@ -69,6 +69,20 @@ func TestAChatBoxThatIsOffGetsNothingAndIsSaid(t *testing.T) {
 	}
 }
 
+// A search page said 0 beside its loading bars, and the AI took the 0 for the result.
+// Validates: FR-499
+func TestLoadingBarsAreSaid(t *testing.T) {
+	b := start(t, t.TempDir())
+	s := site(t, map[string]string{"/": issue(t, "list-says-0-beside-loading-bars/page.html")})
+	for button, says := range map[string]string{"Two come": "Ann Example, 1907", "None comes": "Nothing found"} {
+		page := ok(t, run(t, b, "browser_look", tools.Args{"url": s.URL}))
+		inOrder(t, page, "still shows loading bars, 4 of them", marking, "Search Results (0)")
+		now := ok(t, run(t, b, "browser_act", tools.Args{"action": "click", "page": pageName(t, page), "ref": ref(t, page, button)}))
+		assert.Contains(t, now, says)
+		assert.NotContains(t, now, "loading bars", "an ornament and bars that nobody sees are none")
+	}
+}
+
 // The chat's window opened, and the answer must not send the AI to press the button again.
 // Validates: FR-1705, FR-1755
 func TestAClickThatOpenedAWindowDidSomething(t *testing.T) {

@@ -292,4 +292,4 @@ saying so. New decisions get the next number.
 | [0287](0287-a-long-log-holds-nothing-up.md) | bug 2026-12-30 | A server's long log holds up neither `latchkey_log`'s answer nor the connection at a start |
 | [0288](0288-an-update-cuts-no-call-off.md) | maintainer 2026-12-30 | Waiting calls answer before the relay restarts, calls to a machine that restarts for an update wait for it, and an update chosen on the Mac waits for running work |
 | [0289](0289-a-new-version-on-a-server-takes-over-commands-and-pages.md) | maintainer 2026-12-30 | A server's new version replaces the running one in place and takes over its commands and open pages |
-| [0290](0290-a-page-is-read-once-its-site-answered.md) | bug 2027-01-02 | A page of Latchkey's own browser on a Mac is read once its site answered what its scripts asked for, or says what is still open |
+| [0290](0290-a-pages-loading-bars-are-said.md) | bug 2027-01-02 | A page that shows loading bars is said to, since its text alone can read like a result; Latchkey doesn't wait for them |

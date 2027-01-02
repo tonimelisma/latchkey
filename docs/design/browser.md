@@ -61,8 +61,8 @@ with that page (FR-445b). Calls aren't queued: eight loads one after another wou
 
 What a page asked the network for is recorded by `PageRequests` (WebKit's loader) into its
 `PageRecord` ([ADR 0243](../adr/0243-a-pages-requests-are-recorded-from-webkits-loader.md)).
-A reading waits for the requests to the page's own site and names those still open (`LockedBrowser.siteAnswered`, `siteUnderWay`; FR-499,
-[ADR 0290](../adr/0290-a-page-is-read-once-its-site-answered.md)).
+A page's loading bars are counted by the script that reads it (`bars`, the same in `PageScripts.read` and the Linux program's `page.js`) and said
+before its text (FR-499, [ADR 0290](../adr/0290-a-pages-loading-bars-are-said.md)).
 
 ## D12. Sign-in cookies in Latchkey's log (FR-453, FR-454, 2026-11-15)
 

@@ -1227,51 +1227,16 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         return Self.loadNote(address: shown, waited: ContinuousClock.now - p.since)
     }
 
-    /// How long a reading waits, from its start, for the site's answers to what the page asked for.
-    static let answerLimit: Duration = .seconds(4)
-    /// How far into its call a reading still waits for them: after a long load the rest of a call's 27 seconds
-    /// (FR-491) is for reading the page and its frames.
-    static let answerLatest: Duration = .seconds(18)
-    /// How old a request without an end may be and still be said to be waiting.
-    static let answerNoted: Duration = .seconds(30)
+    /// How the load note starts: `PageScripts.unchanged` leaves the note out by it, as its seconds
+    /// differ between two readings of the same page.
+    nonisolated static let loadNoteStart = "(A load of "
 
-    /// Waits while the page's own scripts wait for its site (FR-499): a list can say "0 results" and stand still
-    /// until the answer comes. Then for the page to draw it, or the page it went on to. Ends with a dialog, the
-    /// limit, or the call.
-    private func siteAnswered(since began: ContinuousClock.Instant) async {
-        let left = Self.answerLatest - (CallSteps.current?.elapsed ?? .zero)
-        let end = min(began + Self.answerLimit, ContinuousClock.now + left)
-        func waits() -> Bool {
-            web?.url?.host().map { !record.requests.open(toSiteOf: $0, within: Self.answerLimit).isEmpty } ?? false
-        }
-        guard waits(), ContinuousClock.now < end else { return }
-        let shown = commits
-        await CallSteps.step("waiting for the site's answer to the page") {
-            while shown == commits, holding == nil, waits(), ContinuousClock.now < end {
-                guard (try? await Task.sleep(for: .milliseconds(50))) != nil else { return }
-            }
-        }
-        guard holding == nil, !Task.isCancelled else { return }
-        await PageScripts.quiet(atMost: .milliseconds(1500)) { try await script(PageScripts.changes) }
-    }
-
-    /// What the page still waits for (FR-499).
-    private func siteUnderWay() -> String? {
-        guard let host = web?.url?.host() else { return nil }
-        let waiting = record.requests.open(toSiteOf: host, within: Self.answerNoted)
-        guard !waiting.isEmpty else { return nil }
-        var each = waiting.prefix(3).map { "\($0.method) \($0.to) (\(CallSteps.secondsWords($0.asked)) so far)" }
-        if waiting.count > 3 { each.append("\(waiting.count - 3) more") }
-        return
-            "(The page still waits for the site's answer to \(each.joined(separator: "; ")): what it shows below may be from before it, such as an empty list or 0 results. Read it again in a moment with browser_look and this page's name.)\n"
-    }
-
-    /// The note on a load. `address` is shown cut to 300 characters, so a page that starts a load
+    /// The note itself. `address` is shown cut to 300 characters, so a page that starts a load
     /// to a long address can't fill every answer with it.
     nonisolated static func loadNote(address: String, waited: Duration) -> String {
         let shown = address.count > 300 ? String(address.prefix(300)) + "…" : address
         return
-            "(A load of \(shown) started \(CallSteps.secondsWords(waited)) ago and has no answer yet: the page below is what showed before it. Read it again in a moment with browser_look and this page's name.)\n"
+            "\(loadNoteStart)\(shown) started \(CallSteps.secondsWords(waited)) ago and has no answer yet: the page below is what showed before it. Read it again in a moment with browser_look and this page's name.)\n"
     }
 
     /// Instrumentation (spec 014 FR-1446): WebKit ended the page's web process (memory pressure,
@@ -1650,11 +1615,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
             let name = URL(string: file.address)?.lastPathComponent ?? ""
             return PageScripts.Page(title: name, url: file.address, total: 0, text: "", elements: [])
         }
-        if offset == 0, waiting {
-            let began = ContinuousClock.now
-            await PageScripts.quiet { try await script(PageScripts.changes) }
-            await siteAnswered(since: began)
-        }
+        if offset == 0, waiting { await PageScripts.quiet { try await script(PageScripts.changes) } }
         var p: PageScripts.Page
         do {
             p = try PageScripts.decode(
@@ -1664,7 +1625,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         }
         await CallSteps.step("reading closed shadow roots") { await addClosedParts(to: &p) }
         await CallSteps.step("reading other sites' frames") { await addOtherFrames(to: &p, offset: offset) }
-        if offset == 0 { p.note = loadUnderWay() ?? siteUnderWay() }
+        if offset == 0, let note = loadUnderWay() { p.text = note + p.text }
         return p
     }
 
@@ -2030,9 +1991,7 @@ final class LockedBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownl
         if offset > 0 { return (try await page(offset: offset, load: load), load) }
         // A slow site still loading after the limit answered with an empty page and no word of
         // why (a slow public site).
-        if file == nil, p.note == nil, web?.isLoading == true,
-            p.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        {
+        if file == nil, p.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, web?.isLoading == true {
             p.text =
                 "(The page is still loading after \(Self.loadLimit.components.seconds) seconds: read it again in a moment with browser_look and this page's name.)"
         }

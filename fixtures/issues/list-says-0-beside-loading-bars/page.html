@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<title>Search results</title>
+<style>
+  @keyframes pulse { 50% { opacity: 0.4 } }
+  @keyframes drift { 50% { transform: translateX(4px) } }
+  .bar { height: 20px; width: 120px; background: #ccd; animation: pulse 0.6s infinite }
+  .ornament { height: 40px; width: 40px; background: gold; animation: drift 3s infinite }
+  .far { position: absolute; top: 6000px }
+</style>
+<div class="ornament"></div>
+<h1 id="count">Search Results (0)</h1>
+<table><thead><tr><th>Name</th><th>Year</th></tr></thead>
+<tbody id="rows"></tbody></table>
+<p id="none"></p>
+<button onclick="answer(['Ann Example, 1901', 'Ann Example, 1907'])">Two come</button>
+<button onclick="answer([])">None comes</button>
+<div class="far"><div class="bar"></div><div class="bar"></div><div class="bar"></div></div>
+<script>
+  const rows = document.getElementById("rows");
+  for (let i = 0; i < 4; i++) rows.insertRow().insertCell().innerHTML = '<div aria-hidden="true" class="bar"></div>';
+  function answer(found) {
+    document.getElementById("count").textContent = "Search Results (" + found.length + ")";
+    rows.textContent = "";
+    for (const one of found) rows.insertRow().insertCell().textContent = one;
+    if (!found.length) document.getElementById("none").textContent = "Nothing found";
+  }
+</script>

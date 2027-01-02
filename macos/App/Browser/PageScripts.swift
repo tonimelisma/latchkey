@@ -20,9 +20,8 @@ enum PageScripts {
         /// Latchkey's knowledge (the read runs in the page's world), so only ever shown as such;
         /// nil when it didn't say, or said something that isn't true or false.
         var hidden: Bool?
-        /// Latchkey's own word on a load or a request still under way, one line: not the page's text, so `offset`
-        /// doesn't count it, and its seconds are no change on the page.
-        var note: String?
+        /// How many loading bars the page shows where content is to come (FR-499).
+        var bars = 0
 
         init(title: String, url: String, total: Int, offset: Int = 0, text: String, elements: [Element]) {
             self.title = title
@@ -34,7 +33,7 @@ enum PageScripts {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case title, url, total, offset, text, elements, unlisted, hidden
+            case title, url, total, offset, text, elements, unlisted, hidden, bars
         }
 
         init(from decoder: any Decoder) throws {
@@ -49,6 +48,7 @@ enum PageScripts {
             // A page that redefines `document.hidden` mustn't make the whole read fail (security
             // review 2026-12-02).
             hidden = (try? c.decodeIfPresent(Bool.self, forKey: .hidden)) ?? nil
+            bars = ((try? c.decodeIfPresent(Int.self, forKey: .bars)) ?? nil) ?? 0
         }
     }
 
@@ -70,11 +70,17 @@ enum PageScripts {
 
     /// Whether a click left the page as it was: the same address, title, text, and controls with
     /// their values. Claude is told, so a click the page ignored isn't taken for one that worked
-    /// (Gmail's "Create filter", each try answered with the same page). Latchkey's note isn't the page's
-    /// (security review 2026-12-02).
+    /// (Gmail's "Create filter", each try answered with the same page).
     static func unchanged(_ before: Page, _ after: Page) -> Bool {
         before.url == after.url && before.title == after.title && before.total == after.total
-            && before.text == after.text && shown(before) == shown(after)
+            && withoutLoadNote(before.text) == withoutLoadNote(after.text) && shown(before) == shown(after)
+    }
+
+    /// The text without the load note: its seconds differ between two readings of the same page,
+    /// and a click that changed nothing must still be said (security review 2026-12-02).
+    private static func withoutLoadNote(_ text: String) -> Substring {
+        guard text.hasPrefix(LockedBrowser.loadNoteStart), let end = text.firstIndex(of: "\n") else { return text[...] }
+        return text[text.index(after: end)...]
     }
 
     /// The controls as they show, without their references: a reference given anew to the
@@ -429,8 +435,31 @@ enum PageScripts {
             out.push({ ref: bref, kind: 'scrollable', label: (b.getAttribute('aria-label') || b.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 60) });
             found++;
           }
+          // How many loading bars a person sees in the window: boxes without words or pictures that pulse without end where content is to
+          // come. Three or more with the same animation, or ones that the page calls so: a single ornament isn't one.
+          function bars() {
+            var count = 0;
+            try {
+              var kinds = new Map(), seen = new Set();
+              document.getAnimations().slice(0, 400).forEach(function (a) {
+                var e = a.effect && a.effect.target;
+                if (!e || seen.has(e) || a.playState !== 'running' || a.effect.getComputedTiming().iterations !== Infinity) return;
+                seen.add(e);
+                var r = e.getBoundingClientRect();
+                if (r.width < 24 || r.height < 8 || r.bottom <= 0 || r.right <= 0 || r.top >= innerHeight || r.left >= innerWidth) return;
+                if (getComputedStyle(e).visibility !== 'visible') return;
+                if (e.textContent.trim() || e.closest('svg') || e.matches('img, video, canvas, input, button') || e.querySelector('img, svg, video, canvas, input, button, iframe')) return;
+                var kind = kinds.get(a.animationName) || { count: 0, named: false };
+                kind.count++;
+                kind.named = kind.named || /skeleton|shimmer|placeholder|loading/i.test((e.getAttribute('class') || '') + ' ' + (a.animationName || ''));
+                kinds.set(a.animationName, kind);
+              });
+              kinds.forEach(function (k) { if (k.named || k.count > 2) count += k.count; });
+            } catch (x) { return 0; }
+            return count;
+          }
           var text = closedOnly ? '' : ((document.body && document.body.innerText) || '') + __lkFrameText();
-          return JSON.stringify({ title: document.title, url: location.href, total: text.length, offset: offset, text: text.slice(offset, offset + max), elements: out, unlisted: unlisted, hidden: document.hidden === true });
+          return JSON.stringify({ title: document.title, url: location.href, total: text.length, offset: offset, text: text.slice(offset, offset + max), elements: out, unlisted: unlisted, hidden: document.hidden === true, bars: offset || closedOnly ? 0 : bars() });
         })(\(max(offset, 0)), \(pageSize), \(closedOnly ? "true" : "false"))
         """
     }

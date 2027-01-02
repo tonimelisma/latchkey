@@ -46,6 +46,7 @@ type content struct {
 	Text     string    `json:"text"`
 	Elements []element `json:"elements"`
 	Unlisted int       `json:"unlisted"`
+	Bars     int       `json:"bars"`
 }
 
 // settle waits until the page has loaded and stays the same for a moment, at most settleWithin:
@@ -131,12 +132,20 @@ func (p *webPage) read(ctx context.Context, offset int) (string, error) {
 	return out, nil
 }
 
+// loadingBars is said of a page that shows them (FR-499): its text alone can read like a result.
+const loadingBars = "(The page still shows loading bars, %d of them, where content is to come: a number or an empty list below, " +
+	"such as 0 results, may stand there only until then. Look again in a moment.)\n"
+
 // closedUnread is said when openClosed couldn't look into them all.
 const closedUnread = "\n\n(This page is so large that Latchkey couldn't look into all of its closed parts (closed shadow roots). " +
 	"Controls drawn there aren't listed; browser_look with screenshot shows them.)"
 
 func render(name string, top content, frameText string, elements []element, unlisted int) string {
-	head := fmt.Sprintf("Page %s: %s — %s\n%s\n\n", name, oneLine(top.Title, 300), clip(top.URL, 2_000), marking)
+	note := ""
+	if top.Bars > 0 {
+		note = fmt.Sprintf(loadingBars, top.Bars)
+	}
+	head := fmt.Sprintf("Page %s: %s — %s\n%s%s\n\n", name, oneLine(top.Title, 300), clip(top.URL, 2_000), note, marking)
 	list, used, shown := "", 0, 0
 	for _, e := range elements {
 		line := fmt.Sprintf("\n[%s] %s: %s", e.Ref, e.Kind, e.Label)
