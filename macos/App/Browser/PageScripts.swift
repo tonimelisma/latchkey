@@ -73,6 +73,7 @@ enum PageScripts {
     /// (Gmail's "Create filter", each try answered with the same page).
     static func unchanged(_ before: Page, _ after: Page) -> Bool {
         before.url == after.url && before.title == after.title && before.total == after.total
+            && before.bars == after.bars
             && withoutLoadNote(before.text) == withoutLoadNote(after.text) && shown(before) == shown(after)
     }
 

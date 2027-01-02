@@ -110,8 +110,14 @@ final class PathServer: @unchecked Sendable {
             let marking = try #require(said.range(of: PageScripts.marking))
             #expect(note.lowerBound < marking.lowerBound, "Latchkey's words stand before the page's: \(said)")
             let ref = try #require(p.elements.first { $0.label == button }?.ref)
-            let now = PageScripts.answer(try await b.click(ref))
+            let done = try await b.click(ref)
+            let now = PageScripts.answer(done)
             #expect(now.contains(says) && !now.contains("loading bars"), "\(now)")
+            guard button == "None comes" else { continue }
+            let search = try #require(done.elements.first { $0.label == "Search again" }?.ref)
+            let again = try await b.click(search)
+            #expect(again.bars == 4 && again.text == done.text, "\(again)")
+            #expect(!PageScripts.unchanged(done, again), "the click brought up the bars")
         }
     }
 

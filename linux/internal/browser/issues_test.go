@@ -80,6 +80,11 @@ func TestLoadingBarsAreSaid(t *testing.T) {
 		now := ok(t, run(t, b, "browser_act", tools.Args{"action": "click", "page": pageName(t, page), "ref": ref(t, page, button)}))
 		assert.Contains(t, now, says)
 		assert.NotContains(t, now, "loading bars", "an ornament and bars that nobody sees are none")
+		if button == "None comes" {
+			again := ok(t, run(t, b, "browser_act", tools.Args{"action": "click", "page": pageName(t, page), "ref": ref(t, now, "Search again")}))
+			assert.Contains(t, again, "still shows loading bars, 4 of them")
+			assert.NotContains(t, again, unchanged, "the click brought up the bars")
+		}
 	}
 }
 

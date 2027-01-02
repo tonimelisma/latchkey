@@ -14,10 +14,14 @@
 <p id="none"></p>
 <button onclick="answer(['Ann Example, 1901', 'Ann Example, 1907'])">Two come</button>
 <button onclick="answer([])">None comes</button>
+<button onclick="bars()">Search again</button>
 <div class="far"><div class="bar"></div><div class="bar"></div><div class="bar"></div></div>
 <script>
   const rows = document.getElementById("rows");
-  for (let i = 0; i < 4; i++) rows.insertRow().insertCell().innerHTML = '<div aria-hidden="true" class="bar"></div>';
+  function bars() {
+    for (let i = 0; i < 4; i++) rows.insertRow().insertCell().innerHTML = '<div aria-hidden="true" class="bar"></div>';
+  }
+  bars();
   function answer(found) {
     document.getElementById("count").textContent = "Search Results (" + found.length + ")";
     rows.textContent = "";

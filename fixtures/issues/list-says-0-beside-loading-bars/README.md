@@ -29,6 +29,7 @@ Against:
 
 - While the bars show, the answer says so before the page's text.
 - Once they are gone, it doesn't.
+- A click that only brings up the bars changed the page: the answer doesn't say that nothing changed, or the AI presses again.
 - An ornament that moves, or bars far down the page that nobody sees, aren't called loading bars.
 
 ## May change
